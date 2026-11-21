@@ -113,7 +113,13 @@ Bản build (dev mode để có `__hq`), mức mid, Chrome máy bàn. HEAD = com
 - Mỗi texture bị three thu nhỏ in một dòng cảnh báo console (`Texture has been resized`), chỉ với texture > 1024 không đến từ GLB.
 - Lỗi màn đen ở mục 4: phiên khác đã sửa nhưng chưa commit. Hình rừng `lib_` sẽ đổi hẳn; số đo bộ nhớ ở bảng trên lấy trước bản sửa đó.
 
-## 6. Goal tiếp theo
+## 6. Deploy
+
+- 2026-11-21: Worker phiên bản `2a1b083c-1119-4f01-93e8-d364a1199297`, build từ `9bfd3073` trong worktree sạch. Gồm cả `14f46ba1` (NPC Meshy) và `f04537f9` (công trình thành), hai commit này chưa từng được deploy.
+  - Kiểm bản thật (`battu.god8.shop`, `battu.maz-elements0.workers.dev`), giả lập iPhone 13 Pro (UA iOS, cảm ứng): vào game không lỗi trang, mức `mid`, dấu `huyenquan:alive` đã đặt, cảnh hiện bình thường (`output/ios-mem/live-battu.png`).
+  - Chưa thử trên iPhone thật. Chưa push.
+
+## 7. Goal tiếp theo
 
 - **Mục tiêu:** iPhone 12 trở lên chơi mức mid, dịch chuyển 20 lần liên tiếp không sập.
 - **Tiêu chí đo được:**
