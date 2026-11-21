@@ -66,6 +66,15 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Kết quả**: chưa phản hồi
 - **Rút thành luật?**: có → công trình không dùng texture duy nhất phủ cả nhà; mật độ texel gần ≥ 256 px/m; chiều cao nhà theo người (cửa ≥ 2,1 m), không phóng theo lô
 
+### 2026-11-21 — Hiệu năng: iOS sập khi dịch chuyển
+- **Nguyên văn**: "chơi trên máy anAroid khá mượt nhưng chơi trên ios mỗi lần dich chuyển lac crash rất khó chịu"
+- **Lần thứ**: 1 (đợt «Trễ ảnh khi dịch chuyển» trước đó chỉ sửa khựng khung, không sửa bộ nhớ)
+- **Chẩn đoán** (đo `scripts/mem-travel.mjs`, mức mid): mỗi lần dịch chuyển cảnh giữ lại thêm vật thể, không nhả. 8 lần dịch chuyển: lưới 6.632 → 11.077, heap 736 → 1.179 MB. Thủ phạm: ô đồ phố (citydress) không bao giờ dỡ; bộ nhớ đệm biệt phủ (estatekit) giữ mãi; bậc chi tiết công trình trùm (LOD lười) nạp rồi không nhả; bộ đệm GLB giữ mọi mô hình từng nạp. iOS giết trang khi vượt trần bộ nhớ và không báo «mất ngữ cảnh» như Android, nên game không tự hạ mức được.
+- **Đã đổi**: dỡ ô đồ phố ngoài 720 m; bộ nhớ đệm biệt phủ đếm người dùng + ngân sách hàng nhàn (iOS 24 MB); nhả bậc gần / giữa khi ra xa; dọn GLB không còn trong cảnh sau dịch chuyển và mỗi 90 s; iOS bị giết giữa chừng → lần vào sau tự xuống mức thấp (`docs/IOS-DICH-CHUYEN-MANIFEST.md`)
+- **Bằng chứng**: `output/mem-after.txt`, `output/mem-after2.txt` (số trước / sau trong manifest §4)
+- **Kết quả**: chưa phản hồi — chưa thử trên iPhone thật
+- **Rút thành luật?**: có → mọi thứ dựng theo vị trí phải có đường dỡ + dispose; bộ nhớ đệm phải có ngân sách (ART_BIBLE chưa thêm)
+
 ### <ngày> — <asset / hạng mục>
 - **Nguyên văn**: "<lời người dùng>"
 - **Lần thứ**: <1 | 2 | 3> về vấn đề này

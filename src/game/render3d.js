@@ -26,7 +26,7 @@ import { hasStation, TEXT } from './features.js';
 import { createWorld, QUALITY } from './world3d.js';
 import { createLandmarks } from './landmarks.js';
 import { cityTrees } from './archcity/trees.js';
-import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel } from './assets.js';
+import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel, trimModelCache, setTextureCap } from './assets.js';
 import { createCharacter, setViewer, NPC_TINT } from './characters.js';
 import { poseOf } from './flight-poses.js';
 import { createCitizens, setCitizenCap } from './citizens.js';
@@ -222,8 +222,21 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   };
 
   // --- THẾ GIỚI MỞ Huyền Giới: địa hình 2048², trời tán xạ, nước, rừng (docs/DAI-THE-GIOI-DESIGN.md)
+  // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §2.4): Safari / WKWebView GIẾT trang khi vượt trần bộ nhớ — không có sự kiện «mất ngữ cảnh»
+  // như Android nên đường tự hạ mức bên dưới không chạy. Dấu «đang chạy» đặt lúc vào game, xoá khi rời trang / ẩn ứng dụng; vào lại
+  // mà dấu còn = lần trước bị giết giữa chừng → tự xuống mức THẤP (một lần, kèm lời báo ở main.js), không sập lặp lại mỗi lần dịch chuyển.
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (IOS) try {
+    if (localStorage.getItem('huyenquan:alive') === '1' && localStorage.getItem('huyenquan:quality') !== 'low') { localStorage.setItem('huyenquan:quality', 'low'); localStorage.setItem('huyenquan:autoLow', '1'); }
+    const live = (v) => { try { if (v) localStorage.setItem('huyenquan:alive', '1'); else localStorage.removeItem('huyenquan:alive'); } catch (e) { /* */ } };
+    live(true);
+    addEventListener('pagehide', () => live(false));
+    document.addEventListener('visibilitychange', () => live(document.visibilityState === 'visible'));
+  } catch (e) { /* chế độ riêng tư: không có localStorage */ }
   const quality = pickQuality(coarse, renderer);
   document.documentElement.dataset.hqQuality = quality; /* để kiểm / hỗ trợ: xem mức đồ hoạ đang dùng */
+  // iOS / mức thấp: texture GLB màu ≤ 1024, pháp tuyến / nhám ≤ 512; mọi texture khác ≤ 1024 (three tự thu nhỏ khi đẩy lên GPU)
+  if (IOS || quality === 'low' || globalThis.__texCap) { setTextureCap(1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
   // ô đo fps cho người chơi tự kiểm (docs/DOHOA-MANIFEST.md): mở game.html?fps — fps · mức đồ hoạ · tỉ lệ điểm ảnh, cập nhật mỗi giây
   if (new URLSearchParams(location.search).has('fps')) {
     const box = document.createElement('div'); box.className = 'hq-fps'; document.body.appendChild(box);
@@ -1654,6 +1667,8 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     for (let i = 0; i < 3; i++) { if (composer) composer.render(); else renderer.render(scene, camera); await nextFrame(); }
   }
 
+  // dọn bộ đệm mô hình định kỳ (đi bộ qua nhiều vùng cũng tích texture) — docs/IOS-DICH-CHUYEN-MANIFEST.md §2.3
+  let trimT = 0; setInterval(() => { try { trimModelCache(scene); } catch (e) { /* */ } }, 90000);
   return {
     setStickHook(h) { stickHook = h; },
     morphStats: () => world.morphStats(),
@@ -1665,7 +1680,10 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     prepareRoom: (key) => roomsB.prepare(key),
     rebuildRoom: (key) => { roomsB.rebuild(key); const m = /^est:(\d+)$/.exec(key || ''); if (m) mansionsB.refurnish(Number(m[1])); },
     mansions: mansionsB, // gỡ lỗi
-    prefetchAt: (x, z) => mansionsB.prefetch?.(x, z), // dựng sẵn biệt phủ quanh điểm đến (main.travelTo)
+    prefetchAt: (x, z) => { // dựng sẵn biệt phủ quanh điểm đến (main.travelTo); 25 s sau dọn mô hình vùng cũ (docs/IOS-DICH-CHUYEN-MANIFEST.md)
+      clearTimeout(trimT); trimT = setTimeout(() => { try { trimModelCache(scene); } catch (e) { /* chỉ để đỡ bộ nhớ */ } }, 25000);
+      return mansionsB.prefetch?.(x, z);
+    },
     raze: RZ, // phá hủy công trình ngoài thành (main.js)
     rooms: roomsB, // gỡ lỗi
     setEstateOwner, setEstateLookup, // biển nhà rao bán / tên chủ nhà ngoài phố

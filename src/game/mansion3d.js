@@ -25,7 +25,7 @@ import { addLight, LIGHTS } from './lights.js';
 import { placeModel, dropInstances, warmObject } from './assets.js';
 import { setOpenSpots } from './rooms.js';
 import { makeZoneCtx, furnishZone } from './interior-build.js';
-import { estatePiece, NEAR_LOD } from './archcity/estatekit.js';
+import { estatePiece, NEAR_LOD, releasePieces } from './archcity/estatekit.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { estateFence, estateTrees, hedgeRow, pondRim, rockery as ekRockery, prefetchTrees } from './archcity/estate-dress.js';
 
@@ -117,7 +117,7 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
   function build(m) {
     if (m.heaven) return buildTien(m);
     const g = new THREE.Group(); g.name = `est:${m.h}`;
-    const rec = { m, g, halls: [], lights: [], furn: null, lods: [], trees: null, lodNear: null, job: null };
+    const rec = { m, g, halls: [], lights: [], furn: null, lods: [], trees: null, lodNear: null, job: null, pieces: [] };
     rec.job = buildGen(m, rec);
     built.set(m.h, rec);
     return rec;
@@ -137,6 +137,7 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     // (archcity/estatekit) đúng khuôn lô; phần nào họ chưa có thì giữ bản archkit-style cũ. __noEstateKit = bản cũ (đo A/B).
     const EK = !globalThis.__noEstateKit;
     const ekPut = (pc, x, z, ry = 0, z0 = 0) => { // nền + thân (thân có bậc vừa) vào g, không gộp (userData.dynamic)
+      rec.pieces.push(pc.key); // dỡ khuôn viên → trả phần về bộ nhớ đệm (estatekit.releasePieces)
       const bg = new THREE.Group(); bg.userData.dynamic = true; bg.position.set(x, 0, z + z0); bg.rotation.y = ry; bg.add(pc.base);
       const sg = new THREE.Group(); sg.userData.dynamic = true; sg.position.copy(bg.position); sg.rotation.y = ry; sg.add(pc.shell);
       if (pc.shellMid) { pc.shellMid.visible = false; sg.add(pc.shellMid); lods.push({ near: pc.shell, mid: pc.shellMid, x, z: z + z0, nd: villa ? 35 : NEAR_LOD }); } // biệt thự sát nhau ~25 m: bậc gần chỉ căn đang đứng cạnh
@@ -216,7 +217,8 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     unfurnish(rec);
     if (rec.props) for (const ps of [rec.props.outdoor, ...rec.props.halls, ...rec.props.floors]) if (ps) { dropInstances(ps.group); grp.remove(ps.group); }
     grp.remove(rec.g);
-    rec.g.traverse((o) => { if (!o.isMesh || o.userData.ek || o.isInstancedMesh) return; for (let p = o.parent; p; p = p.parent) if (p.userData.shared) return; o.geometry?.dispose?.(); }); // hình estatekit / cây mẫu dùng chung
+    if (rec.pieces?.length) { releasePieces(rec.pieces); rec.pieces = []; }
+    rec.g.traverse((o) => { if (!o.isMesh || o.userData.ek) return; for (let p = o.parent; p; p = p.parent) if (p.userData.shared) return; if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose?.(); }); // hình estatekit / cây mẫu dùng chung
     for (const hl of rec.halls) for (const mt of hl.mats || []) mt.dispose();
     for (const L of rec.lights) { const i = LIGHTS.indexOf(L); if (i >= 0) LIGHTS.splice(i, 1); }
     built.delete(h);
@@ -348,10 +350,10 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
       const jobs = [];
       for (const m of pick) {
         const L = m.layout, villa = m.kind === 'villa', v = villa ? VAR(m) : 0;
-        for (const b of L.buildings) jobs.push(() => estatePiece(m.style, m.S, 'hall', { id: b.id, w: b.w, d: b.d, h: b.h, floors: b.floors, plinth: b.plinth, back: !!b.back }, { villa, variant: v }));
-        for (const pv of L.pavs) jobs.push(() => estatePiece(m.style, m.S, 'pav', { w: pv.w, d: pv.d, h: pv.h, octa: !!pv.octa }));
-        for (const tw of L.towers || []) jobs.push(() => estatePiece(m.style, m.S, 'tower', { w: tw.w, d: tw.d, h: tw.h }));
-        jobs.push(() => estatePiece(m.style, m.S, 'gate', { w: L.gate.w, villa, d: 0 }, { villa, variant: v }));
+        for (const b of L.buildings) jobs.push(() => estatePiece(m.style, m.S, 'hall', { id: b.id, w: b.w, d: b.d, h: b.h, floors: b.floors, plinth: b.plinth, back: !!b.back }, { villa, variant: v, hold: false }));
+        for (const pv of L.pavs) jobs.push(() => estatePiece(m.style, m.S, 'pav', { w: pv.w, d: pv.d, h: pv.h, octa: !!pv.octa }, { hold: false }));
+        for (const tw of L.towers || []) jobs.push(() => estatePiece(m.style, m.S, 'tower', { w: tw.w, d: tw.d, h: tw.h }, { hold: false }));
+        jobs.push(() => estatePiece(m.style, m.S, 'gate', { w: L.gate.w, villa, d: 0 }, { villa, variant: v, hold: false }));
       }
       const trees = prefetchTrees(pick.flatMap((m) => m.layout.trees.map((t) => t.kind)).concat(['hedge']));
       return new Promise((res) => { let i = 0; const run = () => { const t0 = performance.now(); while (i < jobs.length && performance.now() - t0 < 12) jobs[i++](); if (i < jobs.length) setTimeout(run, 0); else trees.then(() => res(jobs.length)); }; run(); });

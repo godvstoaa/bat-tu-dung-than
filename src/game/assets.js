@@ -52,13 +52,39 @@ const priv = new Map();
 export function loadModelPrivate(id) {
   if (MODEL_FILES.size && !MODEL_FILES.has(id)) return Promise.resolve(null);
   if (!priv.has(id)) priv.set(id, fetch(modelUrl(id)).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then((buf) => new Promise((res, rej) => loader.parse(buf, '', res, rej))).catch(() => null));
+    .then((buf) => new Promise((res, rej) => loader.parse(buf, '', res, rej))).then(capTextures).catch(() => null));
   return priv.get(id);
 }
 // tải GLB có thử lại (2026-11-16): trước đây MỘT lần tải lỗi (mạng chập chờn, server dev khởi động nguội) bị nhớ «null» cả phiên →
 // mọi nhà / công trình dùng mẫu đó mất hẳn (nghi phạm «phố khối trắng» 1/7 lần chạy). Giờ: lỗi mạng / HTTP 5xx thử lại 2 lần
 // (1,5 s, 4 s); vẫn lỗi thì chỉ nhớ «chưa có» 30 s rồi cho tải lại. HTTP 404 (file thật sự không có) vẫn nhớ luôn.
 const FAILED_AT = new Map();
+const DONE = new Map(); // id → gltf đã nạp xong (trimModelCache)
+// GIỚI HẠN CẠNH TEXTURE (docs/IOS-DICH-CHUYEN-MANIFEST.md §2.6): iOS / mức thấp — texture màu ≤ TEX_CAP.color, pháp tuyến / nhám /
+// kim loại / AO ≤ TEX_CAP.aux. Thu nhỏ NGAY khi nạp GLB (vẽ sang canvas, nhả ảnh gốc) nên giảm cả bản trên GPU lẫn ảnh giải mã trên CPU.
+// Đo 2026-11-21 lúc vào game (mid): 70 texture 1024² + 10 texture 2048² của GLB = ~610 / 784 MB texture trong cảnh.
+const TEX_CAP = { color: 0, aux: 0 };
+export function setTextureCap(color, aux) { TEX_CAP.color = color; TEX_CAP.aux = aux; }
+const AUX_SLOTS = new Set(['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'displacementMap']);
+function shrink(t, cap) {
+  const im = t.image, w = im?.width || 0, h = im?.height || 0;
+  if (!cap || !w || Math.max(w, h) <= cap || im?.data) return;
+  const k = cap / Math.max(w, h), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  im.close?.(); // ImageBitmap gốc: nhả ngay
+  t.image = c; t.needsUpdate = true;
+}
+function capTextures(g) {
+  if (!TEX_CAP.color && !TEX_CAP.aux) return g;
+  const cap = new Map(); // texture → cạnh tối đa (dùng chung nhiều ô: lấy cỡ lớn nhất cần)
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture) cap.set(t, Math.max(cap.get(t) || 0, AUX_SLOTS.has(k) ? TEX_CAP.aux : TEX_CAP.color)); }
+  });
+  for (const [t, c] of cap) { try { shrink(t, c); } catch (e) { /* giữ nguyên ảnh gốc */ } }
+  return g;
+}
 const fetchGlb = async (id) => {
   let last;
   for (const wait of [0, 1500, 4000]) {
@@ -77,13 +103,14 @@ export function loadModel(id) {
   if (cache.has(id) && FAILED_AT.has(id) && performance.now() - FAILED_AT.get(id) > 30000) { cache.delete(id); FAILED_AT.delete(id); } // lỗi tạm: cho tải lại
   if (!cache.has(id)) {
     cache.set(id, fetchGlb(id)
-      .then((buf) => new Promise((res, rej) => span('glb:' + id, () => loader.parse(buf, '', res, rej)))).then((g) => {
+      .then((buf) => new Promise((res, rej) => span('glb:' + id, () => loader.parse(buf, '', res, rej)))).then(capTextures).then((g) => {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true;
         // vật liệu Meshy PBR: giữ nguyên, chỉ bật bóng + mipmap anisotropy
         for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 4;
       });
+      DONE.set(id, g);
       return g;
     }).catch((e) => { console.warn('[assets] không nạp được', id, e?.message || e); if (!e?.final) FAILED_AT.set(id, performance.now()); return null; }));
   }
@@ -208,10 +235,68 @@ async function addLazyLevel(L, tier) {
     L.lod.updateMatrixWorld(true);
   } finally { L.busy = false; }
 }
+// NHẢ BẬC (docs/IOS-DICH-CHUYEN-MANIFEST.md §2.3): trước đây bậc gần (.bk / bản gốc, texture 1024) và bậc giữa nạp rồi ở lại
+// trong LOD mãi — đi qua vùng nào là texture vùng đó nằm trên GPU tới hết phiên (iOS: vượt trần → trang bị giết khi dịch chuyển).
+// Giờ: ra xa quá ngưỡng (trễ rộng: nạp ở 1,5 × nearD, nhả ở 4 × nearD và ≥ 160 m) thì gỡ bậc khỏi LOD; mô hình không còn ai dùng
+// thì trimModelCache giải phóng. LOD đã rời cảnh (vùng bị dỡ) quá 60 s thì bỏ khỏi danh sách LAZY.
+function dropLazyLevel(L, tier) {
+  const i = L.lod.levels.findIndex((l) => l.object.userData.tier === tier);
+  if (i < 0) { if (tier === 'near') L.has.delete('near'); return; }
+  const [lv] = L.lod.levels.splice(i, 1); L.lod.remove(lv.object);
+  L.has.delete(tier);
+  if (tier === 'near') { const mid = L.lod.levels.find((l) => l.object.userData.tier === 'mid'); if (mid) mid.distance = 0; }
+  L.lod.levels.sort((a, b) => a.distance - b.distance);
+  for (const l of L.lod.levels) l.object.visible = false; if (L.lod.levels[0]) L.lod.levels[0].object.visible = true; // LOD.update chọn lại khung sau
+}
+const attached = (o) => { while (o.parent) o = o.parent; return o.isScene; };
+let lazyScan = 0;
+function releaseLazy(px, pz) {
+  const now = performance.now();
+  if (now - lazyScan < 1000) return; lazyScan = now;
+  for (let i = LAZY.length - 1; i >= 0; i--) {
+    const L = LAZY[i]; if (L.busy) continue;
+    if (!attached(L.lod)) {
+      L.gone = L.gone || now;
+      if (now - L.gone > 60000) { dropLazyLevel(L, 'near'); dropLazyLevel(L, 'mid'); LAZY.splice(i, 1); }
+      continue;
+    }
+    L.gone = 0;
+    const d = Math.hypot(L.x - px, L.z - pz);
+    if (L.has.has('near') && d > Math.max(nearDist(L.v) * 4, 160) && L.lod.levels.some((l) => l.object.userData.tier === 'near')) dropLazyLevel(L, 'near');
+    if (L.has.has('mid') && d > Math.max(farDist(L.v) * 3, 400) && L.lod.levels.some((l) => l.object.userData.tier === 'mid')) dropLazyLevel(L, 'mid');
+  }
+}
+/**
+ * Dọn bộ đệm mô hình: GLB đã nạp mà không còn lưới nào trong cảnh dùng hình học hay texture của nó → dispose (giải phóng GPU)
+ * và bỏ khỏi bộ đệm (lần sau cần thì nạp lại từ bộ đệm HTTP). Gọi sau khi dịch chuyển xong và định kỳ (render3d).
+ * Bản sao ngoài cảnh còn giữ tham chiếu (nếu có) vẫn dùng được: three tự đẩy lại lên GPU khi vẽ.
+ */
+export function trimModelCache(scene) {
+  const geos = new Set(), texs = new Set();
+  scene.traverse((o) => {
+    if (o.geometry) geos.add(o.geometry);
+    for (const m of [].concat(o.material || [])) for (const k in m) { const t = m[k]; if (t && t.isTexture) texs.add(t); }
+  });
+  let n = 0;
+  for (const [id, g] of DONE) {
+    let used = false; const own = [];
+    g.scene.traverse((o) => {
+      if (used || !o.isMesh) return;
+      if (geos.has(o.geometry)) { used = true; return; }
+      for (const m of [].concat(o.material || [])) for (const k in m) { const t = m[k]; if (t && t.isTexture) { if (texs.has(t)) { used = true; return; } own.push(t); } }
+      own.push(o.geometry);
+    });
+    if (used) continue;
+    for (const r of own) r.dispose(); // texture / hình học dùng chung giữa vài mục: dispose hai lần vô hại
+    DONE.delete(id); cache.delete(id); n++;
+  }
+  return n;
+}
 /** Gọi định kỳ (landmarks.update) với vị trí người chơi: nạp / nhả bậc chi tiết theo khoảng cách. */
 let lazyBusy = 0;
 export function tickLazyLods(px, pz) {
   tickInstances(px, pz);
+  releaseLazy(px, pz);
   for (const L of LAZY) {
     if (L.busy || lazyBusy > 2) continue;
     const d = Math.hypot(L.x - px, L.z - pz);

@@ -69,9 +69,32 @@ export function estatePiece(styleId, S, kind, o, opt = {}) {
     if (r.post) { base = r.post(base) || base; shell = r.post(shell) || shell; if (shellMid) shellMid = r.post(shellMid) || shellMid; }
     const triOf = (...gs) => { let n = 0; for (const g of gs) if (g) g.traverse((m) => { if (m.isMesh) n += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return Math.round(n); };
     for (const g of [base, shell, shellMid]) if (g) g.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.userData.ek = true; } });
-    CACHE.set(k, { base, shell, shellMid, info: { ...(r.info || {}), tris: triOf(base, shell), trisMid: triOf(base, shellMid || shell) } });
+    let bytes = 0; for (const g of [base, shell, shellMid]) if (g) g.traverse((m) => { if (m.isMesh) { for (const a of Object.values(m.geometry.attributes)) bytes += a.array.byteLength; if (m.geometry.index) bytes += m.geometry.index.array.byteLength; } });
+    CACHE.set(k, { base, shell, shellMid, refs: 0, bytes, info: { ...(r.info || {}), tris: triOf(base, shell), trisMid: triOf(base, shellMid || shell) } });
+    trim(); // phần mới dựng chưa ai giữ (vd. dựng sẵn khi đi) → vào hàng nhàn; quá ngân sách thì nhả phần nhàn cũ nhất
   }
   const c = CACHE.get(k); if (!c) return null;
-  return { base: c.base.clone(), shell: c.shell.clone(), shellMid: c.shellMid ? c.shellMid.clone() : null, info: c.info };
+  if (opt.hold !== false) { c.refs++; IDLE.delete(k); }
+  return { key: k, base: c.base.clone(), shell: c.shell.clone(), shellMid: c.shellMid ? c.shellMid.clone() : null, info: c.info };
+}
+// BỘ NHỚ ĐỆM CÓ HẠN (docs/IOS-DICH-CHUYEN-MANIFEST.md): mỗi phần đếm số khuôn viên đang dùng; hết người dùng → hàng NHÀN (Map giữ
+// thứ tự cũ → mới); tổng byte hình của hàng nhàn > IDLE_BUDGET thì nhả phần cũ nhất (dispose hình — giải phóng bộ đệm GPU).
+// Trước đây giữ mãi: mỗi phủ đi qua để lại 30–80 MB hình trên GPU → iOS vượt trần sau vài lần dịch chuyển.
+const IDLE = new Map();
+const IOS = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const IDLE_BUDGET = IOS ? 24e6 : 96e6;
+function trim() {
+  for (const [k, c] of CACHE) if (c && c.refs === 0 && !IDLE.has(k)) IDLE.set(k, c);
+  let total = 0; for (const c of IDLE.values()) total += c.bytes;
+  for (const [k, c] of IDLE) {
+    if (total <= IDLE_BUDGET) break;
+    IDLE.delete(k); CACHE.delete(k); total -= c.bytes;
+    for (const g of [c.base, c.shell, c.shellMid]) if (g) g.traverse((m) => { if (m.isMesh) m.geometry.dispose(); });
+  }
+}
+/** khuôn viên dỡ → trả các phần nó giữ (key từ estatePiece) */
+export function releasePieces(keys) {
+  for (const k of keys) { const c = CACHE.get(k); if (c && c.refs > 0) c.refs--; }
+  trim();
 }
 export const hasPiece = (styleId, kind) => !!FAM_OF[styleId]?.[kind];

@@ -1,0 +1,126 @@
+# iOS sập khi dịch chuyển — manifest
+
+Đợt «iOS crash khi dịch chuyển», 2026-11-21. Người chơi báo: «chơi trên máy Android khá mượt nhưng chơi trên iOS mỗi lần dịch chuyển lag, crash».
+
+## 0. Hiện trạng (đo trước khi sửa)
+
+Đo bằng `scripts/mem-travel.mjs` trên Chrome máy bàn, ép mức `mid` như máy cảm ứng, đi qua 8 điểm dịch chuyển:
+
+| Lúc | Heap JS | Hình (renderer) | Texture (renderer) | Lưới trong cảnh |
+|---|---|---|---|---|
+| Vào game | 736 MB | 2.117 | 370 | 6.632 |
+| Sau 8 lần | 1.179 MB | 2.647 | 504 | 11.077 |
+
+Cảnh không bao giờ trả lại thứ đã dựng, nên bộ nhớ tăng theo từng lần dịch chuyển. Android báo «mất ngữ cảnh WebGL» khi hết bộ nhớ đồ hoạ, và game đã có đường tự hạ mức cho trường hợp đó. iOS thì giết hẳn trang, nên đường tự hạ mức đó không bao giờ chạy.
+
+Phân rã theo nhóm (`top` / `cityTop` trong bản đo):
+
+| Nguồn | Hành vi trước khi sửa |
+|---|---|
+| Đồ phố (`citydress3d`) | Ô 256 m dựng khi tới gần, không bao giờ dỡ. 1.074 lưới sau 1 lần đi, tăng tiếp theo từng vùng. |
+| Bộ nhớ đệm biệt phủ (`estatekit` CACHE) | Hình mọi phủ từng đi qua nằm mãi trên GPU, 30–80 MB mỗi phủ. |
+| Công trình «trùm» nạp lười (`assets` LAZY) | Bậc gần (`.bk` / bản gốc, texture 1024) và bậc giữa nạp khi lại gần, không nhả khi đi xa. |
+| Bộ đệm GLB (`assets` cache) | Giữ mọi tệp từng nạp, mọi bậc, tới hết phiên. |
+| `wall-watch` 779 lưới | Dùng chung hình, không phải rò rỉ. |
+
+## 1. Nghiên cứu
+
+- **iOS giết trang khi quá ngân sách bộ nhớ.** Safari tự nạp lại trang; lặp lại nhiều lần thì hiện «A problem repeatedly occurred». Không có sự kiện nào báo trước.
+  - Nguồn: [Dolphin-Systems/gamish#7](https://github.com/Dolphin-Systems/gamish/pull/7), [WebKit 235594](https://bugs.webkit.org/show_bug.cgi?id=235594), [matanov/groundsat#3](https://github.com/matanov/groundsat/issues/3).
+- **Trần bộ nhớ không công bố**, tuỳ máy. Một hướng dẫn bên thứ ba nêu 384–450 MB cho thẻ WebGL; máy đời mới cao hơn. Coi đây là trần thấp, không phải số chính xác.
+  - Nguồn: [gameunity.dev](https://www.gameunity.dev/2026/10/Fixing-Unity-WebGL-Crashes-Memory-Black-Screen-Guide.html).
+- **Canvas theo tỉ lệ điểm ảnh 3× cộng MSAA** làm bộ đệm khung phình tới 9 × 4 lần. Đã kiểm trong game: tỉ lệ điểm ảnh đã chặn ở 1,25× (mid), máy cảm ứng không bật MSAA (`render3d.js:138`, `:1030`). Không phải nguyên nhân.
+  - Nguồn: [Dolphin-Systems/gamish#7](https://github.com/Dolphin-Systems/gamish/pull/7).
+- **Bộ đệm dữ liệu giữ mãi** là nguyên nhân hay gặp. Một nhà phát triển phải bỏ toàn bộ bộ nhớ đệm để lọt trần của Safari.
+  - Nguồn: [Ash Kyd — Debugging Safari](https://ashk.au/2024/02/07/dev-log-debugging-safari-an-ogre-with-layers/).
+- **three r170** (đọc mã nguồn):
+  - `Texture.dispose()` / `BufferGeometry.dispose()` chỉ nhả tài nguyên GPU. Dữ liệu trên CPU và ImageBitmap còn nguyên, nên vẽ lại thì three tự đẩy lên GPU lần nữa.
+  - `WebGLTextures` không gọi `ImageBitmap.close()`.
+  - Hệ quả: dispose một tài nguyên lỡ còn người dùng thì chỉ chậm một khung, không vỡ hình.
+
+## 2. Quy tắc (số đo)
+
+1. **Đồ phố** (`citydress3d.js`):
+   - Ô có tâm xa người chơi quá 720 m (đo theo cạnh ô, Chebyshev) thì gỡ khỏi cảnh.
+   - Dispose các InstancedMesh của ô, và hình riêng của ô (đánh dấu `userData.cellOwned`).
+   - Va chạm và đèn chỉ đăng ký ở lần dựng đầu (tập `sided`), nên dựng lại không bị đăng ký trùng.
+2. **Bộ nhớ đệm biệt phủ** (`archcity/estatekit.js`):
+   - Mỗi phần đếm số khuôn viên đang dùng (`refs`). Dỡ khuôn viên thì gọi `releasePieces`.
+   - Phần không ai dùng chuyển vào hàng nhàn (giữ thứ tự cũ → mới).
+   - Tổng byte hình của hàng nhàn vượt ngân sách thì nhả phần cũ nhất và dispose hình. Ngân sách: iOS 24 MB, máy khác 96 MB.
+   - Dựng sẵn khi dịch chuyển (`prefetch`) không giữ phần (`hold: false`).
+3. **Bậc chi tiết nạp lười** (`assets.js`):
+   - Bậc gần nạp ở 1,5 × nearD, nhả ở max(4 × nearD, 160 m).
+   - Bậc giữa nạp ở 1,3 × farD, nhả ở max(3 × farD, 400 m).
+   - Ngưỡng nạp và ngưỡng nhả cách nhau rộng để không nhấp nháy.
+   - LOD đã rời cảnh quá 60 s thì bỏ khỏi danh sách.
+4. **Bộ đệm GLB** (`assets.trimModelCache`):
+   - Mô hình mà không lưới nào trong cảnh dùng hình học hay texture của nó thì dispose và bỏ khỏi bộ đệm.
+   - Chạy 25 s sau mỗi lần dịch chuyển và mỗi 90 s.
+5. **Tự cứu trên iOS** (`render3d.js`):
+   - Dấu `huyenquan:alive` đặt khi vào game, xoá khi `pagehide` hoặc khi ẩn ứng dụng.
+   - Vào lại mà dấu còn nghĩa là lần trước bị giết giữa chừng: tự chuyển mức `low` một lần, có lời báo (`main.js`, «autoLow»).
+
+6. **Giới hạn cạnh texture** (iOS và mức `low`; `assets.setTextureCap` + `render3d.js`):
+   - Texture GLB: màu ≤ 1024; pháp tuyến / nhám / kim loại / AO ≤ 512.
+   - Thu nhỏ ngay lúc nạp (vẽ sang canvas, gọi `close()` ảnh gốc), nên giảm cả bản trên GPU lẫn ảnh giải mã trên CPU.
+   - Mọi texture khác ≤ 1024 qua `renderer.capabilities.maxTextureSize` (three r170 tự thu nhỏ khi đẩy lên GPU).
+   - Cờ đo trên máy bàn: `INIT=__texCap`.
+
+Ngân sách:
+- Texture trong cảnh lúc vào game ≤ 550 MB trên iOS (đo 784 MB trước khi sửa).
+- Lưới trong cảnh không tăng theo số lần dịch chuyển (dao động theo nơi đứng, ±15 %).
+- Số texture trên GPU sau vòng thứ hai không cao hơn vòng đầu.
+- Không thêm khựng khi đi bộ: nhả bậc là gỡ khỏi cảnh, không dựng lại gì.
+
+## 3. Checklist
+
+- [x] Đo 2 vòng × 8 điểm (`Q=mid N=2 WAIT=30000`) trên bản build riêng (không bị Vite nạp lại giữa chừng): A/B với HEAD.
+- [x] Đo bản giả lập iOS (`INIT=__texCap`), 1 vòng × 8 điểm.
+- [x] Không có `pageerror` do thay đổi đợt này.
+- [x] Ảnh so sánh giới hạn texture: `output/ios-mem/so-sanh-gioi-han-texture.jpg` (biệt phủ, ao sen, tường) và `sonmon-{khong-,}gioi-han.png`.
+- [ ] Thử trên iPhone thật (người chơi).
+
+## 4. Kết quả (2026-11-21)
+
+Bản build (dev mode để có `__hq`), mức mid, Chrome máy bàn. HEAD = commit `f04537f9`, chưa có thay đổi đợt này và chưa có thay đổi chưa commit của các phiên khác, nên điểm xuất phát lệch nhau một chút.
+
+| Chỉ số | HEAD: vào game → sau 16 lần | Đã sửa | Đã sửa + giới hạn texture (iOS) |
+|---|---|---|---|
+| Lưới trong cảnh | 6.390 → 10.831 (tăng dần) | 6.632 → 6.582 (đứng yên, 6.1–6.9k) | 6.632 → 6.582 |
+| Heap đỉnh | 1.017 MB | 954 MB | 916 MB (8 lần) |
+| Texture trong cảnh, lúc vào game | 713 MB | 783 MB | **503 MB** |
+| Texture trong cảnh, đỉnh | 936 MB | 961 MB | **681 MB** |
+| Hình (renderer) đỉnh | 2.612 | 2.539 | 2.442 |
+
+- Rò rỉ theo số lần dịch chuyển đã hết: vòng 2 không cao hơn vòng 1, cả lưới lẫn heap.
+- Bản HEAD cũng chững lại ở vòng 2, khi mọi thứ đã nằm sẵn trong bộ nhớ đệm. Nên vấn đề thật trên iOS là **đỉnh**, không phải tăng vô hạn.
+- Đỉnh texture giảm 29 % nhờ giới hạn cạnh texture; heap đỉnh giảm 10 %.
+- Bằng mắt (ảnh trên): giới hạn texture không thấy khác ở cỡ màn hình điện thoại.
+- Tỉ lệ điểm ảnh đã chặn 1,25×, và máy cảm ứng không có MSAA, nên canvas không phải nguồn tốn bộ nhớ.
+
+**Lỗi phát hiện khi kiểm, không thuộc đợt này:** đứng gần cụm hoa (vd. biệt phủ 1365,1376) ở mức mid thì màn hình đen hoàn toàn.
+- Triệu chứng thấy được: một đỉnh pháp tuyến dài 0 ở cuống hoa (`lfm_stem`) → NaN, bloom mức mid (mới bật) nhòe NaN ra cả màn hình.
+- Gốc thật (phiên «Sửa màn đen gần cụm hoa», 2026-11-21): `libGeoF32` (`world3d.js`) đọc `a.array` tuần tự trong khi thuộc tính lượng tử hoá là `InterleavedBufferAttribute`, nên 94–99 % đỉnh của mọi model `lib_` qua `libParts` bị xáo (cây rừng, bụi, hoa, sỏi, đá). Phiên đó đã sửa bằng `getComponent` và thêm lưới an toàn NaN trong high-pass bloom (`render3d.js`). Chưa commit.
+
+## 5. Chưa đạt / chưa làm
+
+- **Chưa thử trên iPhone thật.** Trần bộ nhớ iOS không công bố. Số đo ở đây lấy từ Chrome máy bàn, chỉ dùng để so tương đối.
+- Mức `mid` trên iOS vẫn dùng texture kiến trúc 1024 dùng chung (khoảng 60 MB), cây, canvas. Chưa nén GPU (KTX2 / ASTC). Đây là bước giảm lớn tiếp theo, nhưng cần dựng lại kho texture.
+- Nhân bản nâng bậc (`instanceModel` upgrade `.bk`, ≤ 4 bản sao) chưa có đường nhả khi ra xa.
+- `placeModel` trong ô đồ phố vẫn đăng ký vào danh sách LAZY. Ô bị dỡ thì LOD bị bỏ sau 60 s, nhưng nếu ô dựng lại thì đặt mô hình mới.
+- Lần đầu bị iOS giết vẫn sập một lần; chỉ từ lần vào sau mới tự xuống mức thấp.
+- Mỗi texture bị three thu nhỏ in một dòng cảnh báo console (`Texture has been resized`), chỉ với texture > 1024 không đến từ GLB.
+- Lỗi màn đen ở mục 4: phiên khác đã sửa nhưng chưa commit. Hình rừng `lib_` sẽ đổi hẳn; số đo bộ nhớ ở bảng trên lấy trước bản sửa đó.
+
+## 6. Goal tiếp theo
+
+- **Mục tiêu:** iPhone 12 trở lên chơi mức mid, dịch chuyển 20 lần liên tiếp không sập.
+- **Tiêu chí đo được:**
+  - texture trong cảnh ≤ 450 MB ở đỉnh (bản giả lập `__texCap`);
+  - lưới trong cảnh không tăng theo số lần dịch chuyển;
+  - người chơi xác nhận trên máy thật.
+- **Bước kế:**
+  1. Người chơi thử trên iPhone. Nếu sập lần đầu thì lần sau phải tự về mức thấp; báo lại.
+  2. Nén texture GPU (KTX2 / Basis, `KTX2Loader`) cho mô hình `lib_*` / `bq_*`, khoảng 4–6 lần nhỏ hơn RGBA.
+  3. Đo ngân sách theo vùng: hiện góc phố Đông (1942,64) và Nam (-69,1990) nặng nhất.

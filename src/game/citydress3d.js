@@ -19,6 +19,14 @@ import { placeModel, getModelQuality, loadModel, warmObject } from './assets.js'
 import { GUA, toWorld } from './batquai.js';
 import { seasonOf } from './season.js';
 
+// DỠ Ô XA (docs/IOS-DICH-CHUYEN-MANIFEST.md): ô cách người chơi > R_DROP gỡ khỏi cảnh + giải phóng hình RIÊNG của ô (lưới sân,
+// bộ nhân bản) — trước đây ô dựng ra giữ mãi: mỗi lần dịch chuyển +500–700 lưới, iOS vượt trần bộ nhớ → trang bị giết.
+// Va chạm + đèn của ô chỉ đăng ký LẦN ĐẦU (SIDE): dựng lại khi quay về không nhân đôi.
+let SIDE = true;
+const solidC = (...a) => (SIDE ? addSolidCircle(...a) : undefined);
+const solidO = (...a) => (SIDE ? addSolidOBB(...a) : undefined);
+const lightAt = (...a) => (SIDE ? addLight(...a) : null);
+const R_DROP = 720;
 const R_BUILD = 300, R_SHOW = 320, R_NEAR = 150; // ô dựng / hiện quanh người chơi · cây, sạp, biển hiệu chỉ hiện trong 150 m (§3.11)
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const rnd01 = (s) => (hash(s) % 10007) / 10007;
@@ -290,11 +298,11 @@ const CARD_SP = new Set(['hoe', 'du', 'dao', 'anhdao', 'phong']); // liễu, tù
 /** ghi một cây vào lô của ô (InstancedMesh dựng sau khi khuôn tải xong — xem TreeSet trong cityDress) */
 function tree(B, x, z, seed, big = 1, kind = null) {
   const sp = kind || speciesOf(seed), y = H(x, z), r = rnd01(seed), r2 = rnd01(seed + 'b');
-  if (sp === 'tre') { bamboo(B, x, y, z, seed, big); addSolidCircle(x, z, 0.8 * big); return; }
+  if (sp === 'tre') { bamboo(B, x, y, z, seed, big); solidC(x, z, 0.8 * big); return; }
   const T = TREE_SP[sp], grow = big > 1 ? 1 + (big - 1) * 0.45 : big;
   const ht = (T.h[0] + (T.h[1] - T.h[0]) * r) * grow * (0.92 + 0.16 * r2), wd = ht * T.w * (0.9 + 0.2 * rnd01(seed + 'w'));
   B.trees.push({ sp, x, y: y - 0.05, z, ry: r * 6.283, ht, wd, tone: 0.92 + 0.16 * rnd01(seed + 't') });
-  addSolidCircle(x, z, 0.35 * Math.max(1, grow));
+  solidC(x, z, 0.35 * Math.max(1, grow));
 }
 // TRE (thủ tục): thân 5 cạnh có đốt sẫm + chùm lá dạng thẻ (texture lá vẽ canvas, alpha cắt, pháp tuyến cầu) — §2.4
 const BAMBOO = (() => {
@@ -408,7 +416,7 @@ function garden(B, P, ct, cx, cz, low, keep) {
     const r = rnd01(sd);
     if (r < 0.42) tree(B, jx, jz, sd, ct.villa ? 1.15 : 0.95);
     else if (r < 0.78) B.add(G.plane, M.pave, jx, H(jx, jz) + 0.045, jz, ry, 3.5 + 3 * rnd01(sd + 'w'), 1, 6 + 4 * rnd01(sd + 'd'), ['#5e7a34', '#4e6a2e', '#7a6a3a', '#6a7a3a', '#8a7a52'][hash(sd) % 5]);
-    else if (r < 0.88 && !low) { const w = 2.4 + 1.2 * rnd01(sd + 's'); B.add(G.shedAll, M.vc, jx, H(jx, jz), jz, ry, w, 2.2, w * 0.8); addSolidOBB(jx, jz, w / 2, w * 0.4, ry); }
+    else if (r < 0.88 && !low) { const w = 2.4 + 1.2 * rnd01(sd + 's'); B.add(G.shedAll, M.vc, jx, H(jx, jz), jz, ry, w, 2.2, w * 0.8); solidO(jx, jz, w / 2, w * 0.4, ry); }
   }
 }
 /** sạp chợ thủ tục (mái vải + cột + hàng) xếp lưới trong đa giác, tránh các vùng `avoid` [{x,z,r}] (kiểu chợ Biện Kinh) */
@@ -424,14 +432,14 @@ function market(B, P, seed, avoid, low) {
     if (edge < 6) continue;
     const y = H(x, z), w = 3 + rnd01(sd + 'w'), cloth = ['#c8a050', '#a8432f', '#4a6a8a', '#7a8a4a', '#e6dcc8', '#8a4a6a'][hash(sd) % 6], rr = ry + (hash(sd) & 1 ? 0 : Math.PI);
     B.add(G.slant, M.cloth, x, y, z, rr, w, 1, 2, cloth); B.add(G.postPair, M.wood, x, y, z, rr, w, 1, 2); B.add(G.goods, M.goods, x, y, z, rr, w / 1.1, 1, 1.8, ['#c9a86a', '#8a6a4a', '#d8c9ae', '#6a8a4a', '#b8452c'][hash(sd + 'g') % 5]);
-    addSolidOBB(x + sn * 1.2 * (hash(sd) & 1 ? 1 : -1), z + cs * 1.2 * (hash(sd) & 1 ? 1 : -1), w / 2, 0.6, rr);
+    solidO(x + sn * 1.2 * (hash(sd) & 1 ? 1 : -1), z + cs * 1.2 * (hash(sd) & 1 ? 1 : -1), w / 2, 0.6, rr);
   }
 }
 /** một sạp thủ tục: mái vải + cột + hàng hoá */
 function stall(B, x, z, ry, sd) {
   const y = H(x, z), w = 3 + rnd01(sd + 'w'), cloth = ['#c8a050', '#a8432f', '#4a6a8a', '#7a8a4a', '#e6dcc8', '#8a4a6a'][hash(sd) % 6];
   B.add(G.slant, M.cloth, x, y, z, ry, w, 1, 2, cloth); B.add(G.postPair, M.wood, x, y, z, ry, w, 1, 2); B.add(G.goods, M.goods, x, y, z, ry, w / 1.1, 1, 1.8, ['#c9a86a', '#8a6a4a', '#d8c9ae', '#6a8a4a', '#b8452c'][hash(sd + 'g') % 5]);
-  addSolidOBB(x + Math.sin(ry) * 1.2, z + Math.cos(ry) * 1.2, w / 2, 0.6, ry);
+  solidO(x + Math.sin(ry) * 1.2, z + Math.cos(ry) * 1.2, w / 2, 0.6, ry);
 }
 /** cây dọc mép đa giác (lùi 3 m vào trong), mỗi ~step m */
 function ring(B, P, cx, cz, step, seed, big = 1, kind = null) {
@@ -472,7 +480,7 @@ function buildCell(id, low) {
     if (inPhuPlot(g.x, g.z)) continue;
     const ry = Math.atan2(g.nx, g.nz), y = H(g.x, g.z);
     B.add(G.wall, M.vc, g.x, y, g.z, ry, g.w + 0.5, 1, 1);
-    addSolidOBB(g.x, g.z, g.w / 2 + 0.2, 0.3, ry);
+    solidO(g.x, g.z, g.w / 2 + 0.2, 0.3, ry);
     if (!low && hash(`${g.x},${g.z}`) % 3 === 0) tree(B, g.x - g.nx * 2.2, g.z - g.nz * 2.2, `gap${g.x},${g.z}`, 0.8, speciesOf(`gap${g.x},${g.z}`, [['tre', 0.55], ['dao', 0.25], ['anhdao', 0.2]])); // cây sau tường: khóm tre / đào
   }
   // 3) sân góc: cây + đèn đá
@@ -491,7 +499,7 @@ function buildCell(id, low) {
       // quảng trường phường (§3.8): đình giữa, cây đa, giếng, cổng phường ở ngõ vào, sạp
       const ward = L.wards().find((w) => w.id === ct.ward), face = ct.passes[0] ? Math.atan2(ct.passes[0].nx, ct.passes[0].nz) : 0;
       models.push(['dinh', hash(ct.ward) & 1 ? 'lib_wood_pavilion' : 'bq_music_pav', { width: 14 }, cx, cz, face]);
-      addSolidCircle(cx, cz, 6);
+      solidC(cx, cz, 6);
       // sân lát 30 × 30 m quanh đình (Alexander: quảng trường nhỏ, không phải bãi trống) + vòng cây quanh sân lát
       const SQ = 15, c1 = Math.cos(face), s1 = Math.sin(face), sq = [[-SQ, -SQ], [SQ, -SQ], [SQ, SQ], [-SQ, SQ]].map(([a, b]) => ({ x: cx + a * c1 + b * s1, z: cz - a * s1 + b * c1 }));
       B.add(G.plane, M.pave, cx, H(cx, cz) + 0.05, cz, face, 2 * SQ, 1, 2 * SQ, '#a39a88');
@@ -500,21 +508,21 @@ function buildCell(id, low) {
       tree(B, cx + 14 * Math.cos(face + 1.2), cz + 14 * Math.sin(face + 1.2), `banyan${ct.ward}`, 1.8, 'du'); // cây đa / du cổ thụ của phường
       { const fx = Math.sin(face), fz = Math.cos(face); for (const sv of [-1, 1]) tree(B, cx + fx * 8 + fz * 7 * sv, cz + fz * 8 - fx * 7 * sv, `tung${ct.block}${sv}`, 1, 'tung'); } // đôi tùng trước đình
       const wx = cx + 12 * Math.cos(face - 1.9), wz = cz + 12 * Math.sin(face - 1.9);
-      B.add(G.well, M.vc, wx, H(wx, wz), wz); addSolidCircle(wx, wz, 1.1);
+      B.add(G.well, M.vc, wx, H(wx, wz), wz); solidC(wx, wz, 1.1);
       for (const ps of ct.passes) { const gx = ps.x - ps.nx * (L.CITY.COURT_INSET + 1), gz = ps.z - ps.nz * (L.CITY.COURT_INSET + 1); models.push(['paifang', 'lib_paifang', { width: 8 }, gx, gz, Math.atan2(ps.nx, ps.nz)]); }
       if (!low) for (let k = 0; k < 4; k++) { const a = face + Math.PI * (0.55 + k * 0.3), sx = cx + 10 * Math.cos(a), sz = cz + 10 * Math.sin(a); stall(B, sx, sz, a + Math.PI / 2, `ws${ct.block}${k}`); } // sạp thủ tục (model thư viện 9k tam giác / sạp là quá nặng)
       grp.userData.ward = ward?.name;
     } else {
       garden(B, P, ct, cx, cz, low, 4);
-      if (hash(ct.block) % 3 === 0) { B.add(G.well, M.vc, cx, H(cx, cz), cz, rnd01(ct.block) * 3); addSolidCircle(cx, cz, 1.1); }
-      else { B.add(G.lamp, M.stone, cx, H(cx, cz), cz); addSolidCircle(cx, cz, 0.4); }
+      if (hash(ct.block) % 3 === 0) { B.add(G.well, M.vc, cx, H(cx, cz), cz, rnd01(ct.block) * 3); solidC(cx, cz, 1.1); }
+      else { B.add(G.lamp, M.stone, cx, H(cx, cz), cz); solidC(cx, cz, 0.4); }
     }
   }
   if (pos.length) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(pos.idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, M.court); m.receiveShadow = true; grp.add(m);
+    const m = new THREE.Mesh(geo, M.court); m.receiveShadow = true; m.userData.cellOwned = true; grp.add(m);
   }
   // 5) đại lộ: hàng cây hai bên mỗi ~14 m, đèn lồng mỗi ~28 m · vành: đèn lồng mỗi ~32 m (§3.9)
   for (const r of C.roads) {
@@ -532,8 +540,8 @@ function buildCell(id, low) {
         if (r.kind === 'avenue' && !low) tree(B, x, z, `${r.id}|${k}|${sv}`, 1, hash(`${r.id}|${sv}`) & 1 ? 'hoe' : 'du'); // đại lộ: mỗi bên một hàng hoè hoặc du (Trường An), cao thấp / xoay khác nhau
         if ((r.kind === 'avenue' && k % 2 === 0) || r.kind === 'ring') {
           const lx = x - tx * 3, lz = z - tz * 3, ry = Math.atan2(-nx * sv, -nz * sv) - Math.PI / 2;
-          B.add(G.post, M.wood, lx, H(lx, lz), lz, ry); B.add(G.lantern, M.lantern, lx, H(lx, lz), lz, ry); addSolidCircle(lx, lz, 0.3);
-          if (k % 4 === 0) addLight(lx, H(lx, lz) + 3, lz, { color: '#ffa04a', power: 1 });
+          B.add(G.post, M.wood, lx, H(lx, lz), lz, ry); B.add(G.lantern, M.lantern, lx, H(lx, lz), lz, ry); solidC(lx, lz, 0.3);
+          if (k % 4 === 0) lightAt(lx, H(lx, lz) + 3, lz, { color: '#ffa04a', power: 1 });
         }
         // hàng quán vỉa hè đại lộ (Biện Kinh: «xâm nhai» — sạp lấn mép đường), xen giữa hai gốc cây
         if (r.kind === 'avenue' && !low && k % 3 === (sv > 0 ? 1 : 2)) { const sx = px + tx * step / 2 + nx * (off - 1.6) * sv, sz = pz + tz * step / 2 + nz * (off - 1.6) * sv; if (!nearCross(C, sx, sz, r)) stall(B, sx, sz, Math.atan2(-nx * sv, -nz * sv), `av${r.id}${k}${sv}`); }
@@ -568,12 +576,12 @@ function buildCell(id, low) {
     if (p.id.startsWith('plaza-trung')) { const P0 = p.polys[0]; avoid.push({ x: P0.reduce((a, q) => a + q.x, 0) / 4, z: P0.reduce((a, q) => a + q.z, 0) / 4, r: 24 }); }
     market(B, P, `mk${p.id}${Math.round(cx)}`, avoid, low);
   }
-  if (pq.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pq, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3)); geo.setIndex(pi); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, M.court); m.receiveShadow = true; grp.add(m); }
+  if (pq.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pq, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3)); geo.setIndex(pi); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, M.court); m.receiveShadow = true; m.userData.cellOwned = true; grp.add(m); }
   // 6) quảng trường chợ Trung Thành: tháp mốc + vòng sạp (§3.10) · đầu cầu: sạp hai bên (kiểu Biện Kinh)
   for (const p of L.plazas()) {
     if (!p.id.startsWith('plaza-trung') || !(p.centre.x >= C.x0 && p.centre.x < C.x1 && p.centre.z >= C.z0 && p.centre.z < C.z1)) continue;
     const P0 = p.polys[0], c0 = { x: P0.reduce((a, q) => a + q.x, 0) / 4, z: P0.reduce((a, q) => a + q.z, 0) / 4 };
-    models.push(['thap', hash(p.id) & 1 ? 'bq_pagoda' : 'lib_pagoda_red', { height: 30 }, c0.x, c0.z, 0]); addSolidCircle(c0.x, c0.z, 9);
+    models.push(['thap', hash(p.id) & 1 ? 'bq_pagoda' : 'lib_pagoda_red', { height: 30 }, c0.x, c0.z, 0]); solidC(c0.x, c0.z, 9);
 
   }
   for (const b of C.bridges) for (const end of [-1, 1]) {
@@ -611,16 +619,26 @@ export function cityDress(parent) {
   const vis = (id, g, px, pz) => { if (!g) return; const [i, j] = id.split('_').map(Number), cx = -4096 + (i + 0.5) * 256, cz = -4096 + (j + 0.5) * 256, d = Math.max(Math.abs(cx - px), Math.abs(cz - pz)) - 128; g.visible = d < R_SHOW; if (g.userData.near) g.userData.near.visible = d < R_NEAR; };
   // ô dựng lúc chạy: làm nóng shader (cả biến thể bóng — render3d.compileLike) rồi mới vào cảnh (docs/TRE-DICH-CHUYEN-MANIFEST.md
   // §4f: ô đồ phố thêm thẳng → bóng MeshDepthMaterial của đồ / cây biên dịch đồng bộ ở lượt bóng). settle (màn nạp) giữ thêm thẳng.
+  const sided = new Set(); // ô đã đăng ký va chạm / đèn
   const make = (id, px, pz, warm = false) => {
-    const g = buildCell(id, low()); built.set(id, g); if (!g) return;
+    SIDE = !sided.has(id); let g;
+    try { g = buildCell(id, low()); } finally { SIDE = true; }
+    sided.add(id); built.set(id, g); if (!g) return;
     vis(id, g, px, pz);
     if (!warm) { root.add(g); return; }
     const show = () => { if (built.get(id) === g) root.add(g); };
     warmObject(g).then(show, show);
   };
+  // dỡ ô: gỡ khỏi cảnh, giải phóng hình riêng (lưới sân cellOwned) + bộ đệm nhân bản; hình mẫu / model thư viện dùng chung giữ nguyên
+  const drop = (id, g) => {
+    built.delete(id); if (!g) return;
+    root.remove(g);
+    g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && o.userData.cellOwned) o.geometry.dispose(); });
+  };
   function update(px, pz) {
     if (Math.hypot(px - lx, pz - lz) > 24) {
       lx = px; lz = pz;
+      for (const [id, g] of [...built]) { const [i, j] = id.split('_').map(Number), d = Math.max(Math.abs(-4096 + (i + 0.5) * 256 - px), Math.abs(-4096 + (j + 0.5) * 256 - pz)) - 128; if (d > R_DROP) drop(id, g); }
       queue = L.cellsInRange(px, pz, R_BUILD).filter((id) => !built.has(id))
         .sort((a, b) => { const c = (id) => { const [i, j] = id.split('_').map(Number); return Math.hypot(-4096 + (i + 0.5) * 256 - px, -4096 + (j + 0.5) * 256 - pz); }; return c(a) - c(b); });
       for (const [id, g] of built) vis(id, g, px, pz);
