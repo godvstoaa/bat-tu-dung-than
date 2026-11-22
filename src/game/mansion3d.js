@@ -27,6 +27,7 @@ import { setOpenSpots } from './rooms.js';
 import { makeZoneCtx, furnishZone } from './interior-build.js';
 import { estatePiece, NEAR_LOD, releasePieces } from './archcity/estatekit.js';
 import { IOS } from './lean.js';
+import { hotCrumb } from './crashlog.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { estateFence, estateTrees, hedgeRow, pondRim, rockery as ekRockery, prefetchTrees } from './archcity/estate-dress.js';
 
@@ -118,6 +119,7 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
   // chạy job ≤ 6 ms mỗi khung, nhả sau mỗi phần (nhà / đình / tháp / rào / cổng / nước / cây / đồ bài trí) — trước đây dựng
   // một mạch 0,3–0,7 s trên luồng chính (khựng sau dịch chuyển). Xong job → làm nóng shader → vào cảnh.
   function build(m) {
+    hotCrumb(`dựng ${m.kind} ${m.h} (${m.style})`);
     if (m.heaven) return buildTien(m);
     const g = new THREE.Group(); g.name = `est:${m.h}`;
     const rec = { m, g, halls: [], lights: [], furn: null, lods: [], trees: null, lodNear: null, job: null, pieces: [] };

@@ -6,6 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { span } from './perf.js';
+import { hotCrumb } from './crashlog.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -308,6 +309,7 @@ export function trimModelCache(scene) {
     for (const r of own) r.dispose(); // texture / hình học dùng chung giữa vài mục: dispose hai lần vô hại
     DONE.delete(id); cache.delete(id); n++;
   }
+  hotCrumb(`dọn mô hình: ${n} GLB`);
   return n;
 }
 /** Gọi định kỳ (landmarks.update) với vị trí người chơi: nạp / nhả bậc chi tiết theo khoảng cách. */

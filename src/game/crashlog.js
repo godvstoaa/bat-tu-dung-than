@@ -1,0 +1,79 @@
+// ============================================================================
+//  NHẬT KÝ SẬP (docs/IOS-DICH-CHUYEN-MANIFEST.md §9) — iPhone (Safari) tự tải lại trang mỗi lần dịch chuyển; hai lần sửa theo
+//  giả thuyết đo trên Chrome máy bàn không đỡ. Thu bằng chứng từ chính máy sập:
+//   · crumb(s): ghi bước (dịch chuyển, nạp vùng, dựng phủ, biên dịch…) vào localStorage NGAY (WebKit chuyển ghi sang tiến trình lưu
+//     trữ riêng → còn lại kể cả khi tiến trình trang bị iOS giết);
+//   · nhịp sống mỗi giây trong 40 s sau dịch chuyển: số khung đã vẽ, khung dài nhất, hình / texture / shader / lưới trong cảnh —
+//     nhịp ngừng trước khi chết = luồng chính treo (vòng lặp); nhịp đều tới phút cuối = bị đóng vì bộ nhớ / GPU;
+//   · mất ngữ cảnh WebGL, lỗi JS, rời trang bình thường (pagehide) đều ghi lại.
+//  Lần mở sau: phiên trước không kết thúc bình thường → hiện bảng «Nhật ký lần sập trước» (sao chép / đóng).
+// ============================================================================
+const KEY = 'huyenquan:crashlog', PREV = 'huyenquan:crashlog:prev';
+const S = { t0: Date.now(), ua: navigator.userAgent.slice(0, 140), crumbs: [], end: null };
+let dirty = false;
+const now = () => ((Date.now() - S.t0) / 1000).toFixed(1);
+function save() { dirty = false; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* đầy / riêng tư */ } }
+/** ghi một bước; quan trọng (dịch chuyển, mất ngữ cảnh, lỗi) thì lưu ngay, còn lại gộp theo nhịp */
+export function crumb(s, important = false) {
+  S.crumbs.push(`${now()}s ${s}`);
+  if (S.crumbs.length > 120) S.crumbs.splice(0, S.crumbs.length - 120);
+  if (important) save(); else dirty = true;
+}
+// trong cửa sổ sau dịch chuyển: mọi crumb đều lưu ngay (đó là lúc sập)
+let hot = 0;
+export const hotCrumb = (s) => { if (Date.now() < hot) { crumb(s); save(); } };
+// việc lặp nhiều lần mỗi giây (biên dịch shader, ô đồ phố…): chỉ đếm, in gộp trong dòng nhịp
+const counts = new Map();
+export const hotCount = (k) => { if (Date.now() < hot) counts.set(k, (counts.get(k) || 0) + 1); };
+
+// ---- phiên trước
+let prev = null;
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) { const p = JSON.parse(raw); if (p && !p.end) { prev = p; localStorage.setItem(PREV, raw); } }
+} catch (e) { /* */ }
+save();
+// tải lại DO mất ngữ cảnh (render3d tự location.reload) vẫn tính là sập → không đánh dấu kết thúc bình thường
+addEventListener('pagehide', () => { if (!S.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c))) S.end = 'pagehide'; crumb('rời trang'); save(); });
+addEventListener('error', (e) => crumb(`LỖI JS ${String(e.message).slice(0, 120)} @${String(e.filename || '').split('/').pop()}:${e.lineno}`, true));
+addEventListener('unhandledrejection', (e) => crumb(`LỖI promise ${String(e.reason?.message || e.reason).slice(0, 120)}`, true));
+document.addEventListener('visibilitychange', () => crumb(`ẩn/hiện: ${document.visibilityState}`, true));
+
+// ---- nhịp sống
+let stats = null, frames = 0, worst = 0, lastF = 0;
+/** render3d gán hàm trả số đo GPU / cảnh (gọi mỗi giây trong cửa sổ nóng) */
+export function setStatsProvider(fn) { stats = fn; }
+export function frameTick() { const t = performance.now(); if (lastF) worst = Math.max(worst, t - lastF); lastF = t; frames++; }
+setInterval(() => {
+  if (dirty) save();
+  if (Date.now() >= hot) return;
+  let st = ''; try { st = stats ? stats() : ''; } catch (e) { st = 'stats lỗi'; }
+  const c = [...counts].map(([k, n]) => `${k} ×${n}`).join(', '); counts.clear();
+  crumb(`nhịp: ${frames} khung, khung dài nhất ${Math.round(worst)} ms · ${st}${c ? ' · ' + c : ''}`); save();
+  frames = 0; worst = 0;
+}, 1000);
+/** gọi khi bắt đầu dịch chuyển: mở cửa sổ ghi dày 40 s */
+export function travelStart(label) { hot = Date.now() + 40000; frames = 0; worst = 0; crumb(`DỊCH CHUYỂN → ${label}`, true); }
+
+// ---- bảng nhật ký lần trước
+export function showPrevious() {
+  if (!prev) return;
+  // tab bị iOS đóng khi đang ở nền (chuyển ứng dụng) không phải sập
+  const vis = prev.crumbs.filter((c) => /ẩn\/hiện/.test(c)).pop();
+  if (vis && /hidden/.test(vis) && !prev.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c))) return;
+  const lost = prev.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c));
+  const why = lost ? 'Mất ngữ cảnh WebGL (GPU của trình duyệt) → game tự tải lại'
+    : 'Trang bị đóng giữa chừng (hệ điều hành đóng tab, không có báo trước)';
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:8px;z-index:99999;background:#14111ce8;color:#eee;border:1px solid #c9a24a;border-radius:10px;padding:10px;font:12px/1.35 ui-monospace,monospace;display:flex;flex-direction:column;gap:6px';
+  const text = `Nhật ký lần sập trước\nNguyên nhân: ${why}\nMáy: ${prev.ua}\nMở lúc: ${new Date(prev.t0).toLocaleString('vi-VN')}\n\n${prev.crumbs.slice(-45).join('\n')}`;
+  d.innerHTML = '<b style="font:600 14px system-ui;color:#f0c86a">Nhật ký lần sập trước — chụp màn hình bảng này gửi cho nhà phát triển</b>';
+  const pre = document.createElement('pre'); pre.style.cssText = 'flex:1;overflow:auto;margin:0;white-space:pre-wrap'; pre.textContent = text; d.appendChild(pre);
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
+  const btn = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'flex:1;padding:10px;border-radius:8px;border:1px solid #c9a24a;background:#2a2233;color:#f0c86a;font:600 14px system-ui'; b.onclick = f; row.appendChild(b); return b; };
+  const copy = btn('Sao chép', async () => { try { await navigator.clipboard.writeText(text); copy.textContent = 'Đã sao chép'; } catch (e) { copy.textContent = 'Không sao chép được — hãy chụp màn hình'; } });
+  btn('Đóng', () => d.remove());
+  d.appendChild(row);
+  document.body.appendChild(d);
+  pre.scrollTop = pre.scrollHeight; // bước cuối trước lúc sập ở dưới cùng — hiện sẵn
+}

@@ -186,3 +186,30 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Trước khi deploy: bản dựng từ chính commit này, giả lập iPhone, 8 lần dịch chuyển — vào game 1.091 MB, không lỗi trang, không mất ngữ cảnh (`output/ios-mem/probe-commit.txt`).
 - Bản thật `battu.god8.shop` phục vụ đúng `game-D9olF4mK.js` của build; giả lập iPhone vào game không lỗi (`output/ios-mem/live2.png`).
 - Chưa thử trên iPhone thật. Chưa push.
+
+## 9. Lần 3 (2026-11-23): vẫn sập — ngừng đoán, thu bằng chứng từ máy thật
+
+**Người chơi:** Safari, trang tự tải lại, iPhone 15/16/17 (6–8 GB RAM).
+
+**Nhìn lại:**
+- Máy 6–8 GB có trần bộ nhớ tab cao hơn nhiều mức game dùng, nên giả thuyết «hết bộ nhớ» của lần 1 và lần 2 nhiều khả năng sai. Cả hai lần đều chỉ dựa trên Chrome máy bàn, chưa từng có bằng chứng từ iPhone.
+- «Trang tự tải lại» có hai đường không phân biệt được bằng mắt:
+  - iOS đóng tab;
+  - mất ngữ cảnh WebGL, rồi `render3d` tự `location.reload()`.
+- Sau lần sập đầu game đã lưu mức `low`. Ở mức `low`, mất ngữ cảnh thì game hiện thông báo chứ không tải lại. Vậy nếu lần nào cũng tải lại, nghiêng về trường hợp tab bị đóng.
+
+**Đổi phương pháp — nhật ký sập** (`src/game/crashlog.js`):
+- Ghi từng bước vào localStorage, lưu ngay trong 40 s sau mỗi lần dịch chuyển. WebKit chuyển việc ghi sang tiến trình lưu trữ riêng nên nhật ký còn lại kể cả khi tiến trình trang bị giết.
+- Mỗi giây ghi một dòng nhịp: số khung đã vẽ, khung dài nhất, số hình / texture / shader / lệnh vẽ, số lượt biên dịch và số ô đồ phố trong giây đó. Nếu nhịp ngừng trước khi chết thì luồng chính đã treo.
+- Ghi thêm: nạp vùng nào, dựng phủ nào, mất ngữ cảnh WebGL, lỗi JS, ẩn / hiện trang, rời trang.
+- Lần mở sau, nếu phiên trước kết thúc bất thường, hiện bảng «Nhật ký lần sập trước» với nguyên nhân và các bước cuối, có nút sao chép. Bị đóng khi đang ở nền thì không tính.
+
+**Kiểm** (giả lập iPhone, `scripts/tmp/crashlog-test.mjs`):
+- Giả lập tab bị đóng giữa lúc dịch chuyển: bảng nhận đúng «Trang bị đóng giữa chừng».
+- Giả lập mất ngữ cảnh: bảng nhận đúng «Mất ngữ cảnh WebGL» (`output/ios-mem/crashlog-lost.png`).
+
+**Đã thấy ngay từ nhật ký:**
+- Một lần dịch chuyển nạp dồn 8 vùng công trình cùng lúc (trong khoảng 1.000 m, bảng SPOTS có khoảng 90 vùng, không bao giờ dỡ).
+- Cũng trong giây đó: 1 biệt phủ, 9 ô đồ phố, 58 lượt biên dịch shader.
+
+**Bước kế:** người chơi dịch chuyển tới khi sập, mở lại trang, chụp hoặc sao chép bảng nhật ký gửi lại. Có dòng cuối cùng thì mới sửa.

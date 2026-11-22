@@ -66,6 +66,14 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Kết quả**: chưa phản hồi
 - **Rút thành luật?**: có → công trình không dùng texture duy nhất phủ cả nhà; mật độ texel gần ≥ 256 px/m; chiều cao nhà theo người (cửa ≥ 2,1 m), không phóng theo lô
 
+### 2026-11-23 — Hiệu năng: iOS vẫn sập khi dịch chuyển (lần 3)
+- **Nguyên văn**: "Vẫn còn sập"
+- **Lần thứ**: 3 — bản de401488 (giảm bộ nhớ trang 1.451 → 1.091 MB) không đỡ
+- **Thông tin người chơi**: Safari, trang tự tải lại, iPhone 15/16/17 (6–8 GB RAM)
+- **Chẩn đoán**: máy 6–8 GB nên trần bộ nhớ tab cao hơn nhiều mức game dùng → giả thuyết «hết bộ nhớ» của 2 lần trước nhiều khả năng sai; chưa bao giờ có bằng chứng từ máy thật. «Trang tự tải lại» còn có thể do mất ngữ cảnh WebGL → mã sẵn có tự location.reload().
+- **Đổi phương pháp**: ngừng đoán; gắn nhật ký sập vào game (lưu localStorage), lần mở sau hiện bảng nguyên nhân + bước cuối + số đo, người chơi chụp gửi lại.
+- **Kết quả**: (đang làm)
+
 ### 2026-11-22 — Hiệu năng: iOS vẫn sập khi dịch chuyển (lần 2)
 - **Nguyên văn**: "VẪN SẬP BÌNH THƯỜNG CỨ DỜI ĐỊA ĐIỂM LÀ CRASH ĐÉO PHẢI TẠI MÁY YẾU ĐỪNG XOAY QUANH LÝ DO ĐÓ TỰ TÌM NGUYÊN NHÂN ĐI"
 - **Lần thứ**: 2 — bản deploy 2a1b083c (nhả bộ nhớ theo vùng, giới hạn texture) không đỡ

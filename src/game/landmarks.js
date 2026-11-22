@@ -8,6 +8,7 @@ import { pailou } from './archcity/gates.js';
 import * as THREE from 'three';
 import * as T from './terrain.js';
 import { IOS } from './lean.js';
+import { hotCrumb } from './crashlog.js';
 import { placeModel, instanceModel, instanceModelLod, loadModel, hasLod, warmObject, tickLazyLods, modelAvailable, viewInstances } from './assets.js';
 import { rng } from './npc.js';
 import { stoneTex } from './textures.js';
@@ -507,7 +508,7 @@ export function createLandmarks(scene) {
     const ps = [];
     SPOTS.forEach((s, i) => {
       if (done.has(i) || Math.hypot(px - s.at[0], pz - s.at[1]) > R) return;
-      done.add(i);
+      done.add(i); hotCrumb(`nạp vùng ${s.name || i} (cách ${Math.round(Math.hypot(px - s.at[0], pz - s.at[1]))} m)`);
       // dựng xong + hâm nóng (biên dịch shader, đẩy texture) rồi MỚI đưa vào cảnh → vùng mới hiện ra
       // không làm khựng khung hình (root ở gốc toạ độ nên ma trận thế giới không đổi khi gắn sau)
       const g = new THREE.Group();

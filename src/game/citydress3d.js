@@ -18,6 +18,7 @@ import { addLight, glowAll } from './lights.js';
 import { placeModel, getModelQuality, loadModel, warmObject } from './assets.js';
 import { GUA, toWorld } from './batquai.js';
 import { seasonOf } from './season.js';
+import { hotCount } from './crashlog.js';
 
 // DỠ Ô XA (docs/IOS-DICH-CHUYEN-MANIFEST.md): ô cách người chơi > R_DROP gỡ khỏi cảnh + giải phóng hình RIÊNG của ô (lưới sân,
 // bộ nhân bản) — trước đây ô dựng ra giữ mãi: mỗi lần dịch chuyển +500–700 lưới, iOS vượt trần bộ nhớ → trang bị giết.
@@ -621,6 +622,7 @@ export function cityDress(parent) {
   // §4f: ô đồ phố thêm thẳng → bóng MeshDepthMaterial của đồ / cây biên dịch đồng bộ ở lượt bóng). settle (màn nạp) giữ thêm thẳng.
   const sided = new Set(); // ô đã đăng ký va chạm / đèn
   const make = (id, px, pz, warm = false) => {
+    hotCount('ô đồ phố');
     SIDE = !sided.has(id); let g;
     try { g = buildCell(id, low()); } finally { SIDE = true; }
     sided.add(id); built.set(id, g); if (!g) return;

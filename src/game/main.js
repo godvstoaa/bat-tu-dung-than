@@ -68,6 +68,7 @@ import { wardrobeBody } from './wardrobe-ui.js';
 import { REGIONS } from './terrain.js';
 const REGION_NAME = Object.fromEntries(REGIONS.map((r) => [r.id, r.name]));
 import { EMOTES, PHRASES, SEATS, REPORT_REASONS } from './protocol.js';
+import * as CL from './crashlog.js'; // nhật ký sập (docs/IOS-DICH-CHUYEN-MANIFEST.md §9)
 
 const BASE_SPEED = 3.5; // ô/giây
 const WX_NAMES = { 木: 'Mộc', 火: 'Hỏa', 土: 'Thổ', 金: 'Kim', 水: 'Thủy' };
@@ -75,6 +76,7 @@ const WX_CLS = { 木: 'moc', 火: 'hoa', 土: 'tho', 金: 'kim', 水: 'thuy' };
 const ICON = { thay: '📜', compass: '🧭', xam: '🎋', huong: '🕯', lich: '📅', tra: '🍵', sen: '🪷', an0: '❓', an1: '❓', an2: '❓', trach: '🗓', duongtrach: '🧭', dieuhau: '🌡', thuvien: '📚', hophon: '💞', tuvi: '✨', tuongphap: '👁', cachcuc: '🏯', vanbia: '🪨', thaitue: '🪔', tangy: '👘', ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`van${i}`, '🏮'])) };
 
 export function startGame({ onExit = null } = {}) {
+  try { CL.showPrevious(); } catch (e) { /* nhật ký sập chỉ để chẩn đoán */ }
   const storage = window.localStorage;
   const state = S.loadState(storage);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -396,6 +398,7 @@ export function startGame({ onExit = null } = {}) {
   }
 
   function travelTo(to, label) {
+    CL.travelStart(`${label} (ô ${to.x},${to.y})`); // nhật ký sập iOS (crashlog.js)
     api.tut?.('travel');
     if (player.flying) setFlying(false);
     const ov = document.createElement('div');

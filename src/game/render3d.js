@@ -27,6 +27,7 @@ import { createWorld, QUALITY } from './world3d.js';
 import { createLandmarks } from './landmarks.js';
 import { cityTrees } from './archcity/trees.js';
 import { LEAN } from './lean.js';
+import * as CL from './crashlog.js'; // nhật ký sập (docs/IOS-DICH-CHUYEN-MANIFEST.md §9)
 import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel, trimModelCache, setTextureCap, setLeanMemory } from './assets.js';
 import { createCharacter, setViewer, NPC_TINT } from './characters.js';
 import { poseOf } from './flight-poses.js';
@@ -235,6 +236,8 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     document.addEventListener('visibilitychange', () => live(document.visibilityState === 'visible'));
   } catch (e) { /* chế độ riêng tư: không có localStorage */ }
   const quality = pickQuality(coarse, renderer);
+  CL.crumb(`vào 3D: mức ${quality}, tỉ lệ điểm ảnh ${renderer.getPixelRatio()}, ${IOS ? 'iOS' : 'không iOS'}`, true);
+  CL.setStatsProvider(() => { const m = renderer.info.memory; return `hình ${m.geometries} · texture ${m.textures} · shader ${renderer.info.programs?.length} · lệnh vẽ ${renderer.info.render.calls}`; });
   document.documentElement.dataset.hqQuality = quality; /* để kiểm / hỗ trợ: xem mức đồ hoạ đang dùng */
   // iOS / mức thấp: texture GLB màu ≤ 1024, pháp tuyến / nhám ≤ 512; mọi texture khác ≤ 1024 (three tự thu nhỏ khi đẩy lên GPU)
   if (IOS || globalThis.__lean) { setLeanMemory(true); LEAN.on = true; } // nhả bản sao CPU (ảnh texture GLB, mảng phụ hình đã gộp) sau khi lên GPU — lean.js
@@ -253,6 +256,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   // v4: máy hết bộ nhớ đồ họa (WebGL mất ngữ cảnh — trình duyệt hay báo «xảy ra sự cố») → tự tải lại ở mức THẤP thay vì treo / sập
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    CL.crumb(`MẤT NGỮ CẢNH WebGL (mức ${quality}) · hình ${renderer.info.memory.geometries} · texture ${renderer.info.memory.textures} · shader ${renderer.info.programs?.length}`, true);
     console.warn('[huyenquan] mất ngữ cảnh WebGL — tải lại ở mức thấp');
     try { if (localStorage.getItem('huyenquan:quality') !== 'low') { localStorage.setItem('huyenquan:quality', 'low'); localStorage.setItem('huyenquan:autoLow', '1'); setTimeout(() => location.reload(), 300); return; } } catch (err) { /* ignore */ }
     const d = document.createElement('div'); d.className = 'hq-loading'; d.style.zIndex = 99; d.textContent = 'Máy hết bộ nhớ đồ họa — đóng bớt tab / ứng dụng khác rồi tải lại trang.'; document.body.appendChild(d);
@@ -953,6 +957,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
 
   let shadowTick = 0;
   function frame(S, dt) {
+    CL.frameTick();
     // bậc 1: bản đồ bóng vẽ lại cách một khung (đo sân Sơn Môn: đóng băng bóng +5 fps; bóng trễ 1 khung ~30 ms không thấy) · bậc 2: 1/6 khung
     if (degrade >= 2) { if (++shadowTick % 6 === 0) renderer.shadowMap.needsUpdate = true; } else if (degrade === 1) { renderer.shadowMap.autoUpdate = false; if (++shadowTick % 2 === 0) renderer.shadowMap.needsUpdate = true; }
     const tF = performance.now(); frame0(S, dt); record('frame:js', performance.now() - tF - lastRenderMs);
@@ -1599,6 +1604,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     return g;
   }
   function compileLike(obj, tScene = obj) {
+    CL.hotCount('biên dịch');
     try { sweepCityWind(obj); } catch (e) { /* cây phố chưa đủ dữ liệu — world3d quét lại sau */ } // vá gió v2 + vật liệu bóng TRƯỚC khi biên dịch (world3d quét mỗi 2 s → sau làm nóng: khoá ':w2' / ':depth' biên dịch lúc vẽ)
     const hidden = []; obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     const prev = renderer.getRenderTarget();
