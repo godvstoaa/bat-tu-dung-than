@@ -324,3 +324,4 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Vùng công trình vẫn không bao giờ dỡ: sau 8 lần dịch chuyển bộ nhớ trang trên Chrome lên tới khoảng 1,8 GB (gồm cả rác chưa dọn).
 - Bước dựng khung tiên phủ (+175 MB) nằm trong mã `tienphu`.
 - Chưa thử trên iPhone thật.
+- Deploy §12: Worker b61c4e0f-5faa-455b-8f15-41ebd253a9ce, build từ fedc5225. Bản thật chạy, giả lập iPhone vào game không lỗi. Chưa push.
