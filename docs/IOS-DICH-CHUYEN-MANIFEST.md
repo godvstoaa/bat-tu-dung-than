@@ -289,3 +289,4 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Hình 3D trên GPU khoảng 250 MB cộng bản CPU tương đương chưa giảm (nhả bản CPU cho mọi hình có nguy cơ NaN khi gộp lại).
 - Bước dựng khung tiên phủ (+175 MB) nằm trong mã của phiên khác.
 - Chưa thử trên iPhone thật.
+- Deploy §11: Worker e791c70a-d51d-4aae-922f-2346c8b22926, build từ 1e0c5bd3. Bản thật chạy, giả lập iPhone vào game không lỗi. Chưa push.
