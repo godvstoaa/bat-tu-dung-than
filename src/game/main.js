@@ -1426,6 +1426,7 @@ export function startGame({ onExit = null } = {}) {
     if (MOB.fps30 && lastTs && ts - lastTs < 30) { raf = requestAnimationFrame(loop); return; } // khoá 30 khung hình (P16)
     lastTs = ts;
     step(dt);
+    { const w = tileToWorld(player.x, player.y); CL.posTick(w.x, w.z); } // nhật ký sập: nhận mọi kiểu dịch chuyển
     minimap.update(ts);
     { const w0 = tileToWorld(player.x, player.y), sp = flight.lx == null ? 0 : Math.hypot(w0.x - flight.lx, w0.z - flight.lz) / Math.max(dt, 1e-3); flight.lx = w0.x; flight.lz = w0.z; FL.step(flight, { want: !!player.flying, speedH: sp, sprint: !!moveIn.sprint, vy: altCtl.down ? -7 : 0, alt: player.alt || 0 }, dt); player.fs = flight.s; }
     net.tick(dt, { x: player.x, y: player.y, h: player.sitting ? Math.PI : (player.boat ? player.boat.h : (player.h || 0)), sitting: player.sitting, alt: Math.max(0, player.alt || 0), y3: player.phys?.y3 ?? null, w: L.afterlife?.path === 'ngaquy' ? 6 : L.afterlife?.path === 'sucsinh' ? 7 : player.boat ? 3 : player.ride ? 4 : player.waterWalk ? 5 : player.swim ? 2 : player.wade ? 1 : 0, b: player.boat ? player.boat.typeIdx : player.ride ? ['lua', 'ngua', 'xengua'].indexOf(player.ride) : player.waterWalk ? MV.FX_CODE[player.waterWalk.fx] : 0, fs: flight.s }); // w 4 cưỡi (P4) · 5 đạp nước (P14) · y3: cao độ tuyệt đối cho gói mv «ay» — người trên đảo bay (460) bị máy khác vẽ xuống đất nếu chỉ dựa «a» tương đối

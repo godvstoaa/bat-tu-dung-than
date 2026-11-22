@@ -44,15 +44,23 @@ let stats = null, frames = 0, worst = 0, lastF = 0;
 /** render3d gán hàm trả số đo GPU / cảnh (gọi mỗi giây trong cửa sổ nóng) */
 export function setStatsProvider(fn) { stats = fn; }
 export function frameTick() { const t = performance.now(); if (lastF) worst = Math.max(worst, t - lastF); lastF = t; frames++; }
+let beat = 0;
 setInterval(() => {
   if (dirty) save();
-  if (Date.now() >= hot) return;
+  // ngoài cửa sổ nóng: vẫn ghi nhịp mỗi 5 s (lần 3: iPhone chết mà nhật ký chỉ có «vào 3D» — không biết chết lúc nào, làm gì)
+  if (Date.now() >= hot && (++beat % 5 !== 0 || !stats)) return;
   let st = ''; try { st = stats ? stats() : ''; } catch (e) { st = 'stats lỗi'; }
   const c = [...counts].map(([k, n]) => `${k} ×${n}`).join(', '); counts.clear();
   crumb(`nhịp: ${frames} khung, khung dài nhất ${Math.round(worst)} ms · ${st}${c ? ' · ' + c : ''}`); save();
   frames = 0; worst = 0;
 }, 1000);
 /** gọi khi bắt đầu dịch chuyển: mở cửa sổ ghi dày 40 s */
+// mọi đường dịch chuyển (xe ngựa, đi miễn phí, trạm, cửa, hồi sinh…) đều đi qua đây: vị trí nhảy > 150 m giữa hai khung
+let px0 = null, pz0 = null;
+export function posTick(x, z) {
+  if (px0 !== null && Math.hypot(x - px0, z - pz0) > 150 && Date.now() >= hot) travelStart(`nhảy vị trí ${Math.round(px0)},${Math.round(pz0)} → ${Math.round(x)},${Math.round(z)}`);
+  px0 = x; pz0 = z;
+}
 export function travelStart(label) { hot = Date.now() + 40000; frames = 0; worst = 0; crumb(`DỊCH CHUYỂN → ${label}`, true); }
 
 // ---- bảng nhật ký lần trước

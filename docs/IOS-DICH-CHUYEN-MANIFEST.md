@@ -213,3 +213,18 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Cũng trong giây đó: 1 biệt phủ, 9 ô đồ phố, 58 lượt biên dịch shader.
 
 **Bước kế:** người chơi dịch chuyển tới khi sập, mở lại trang, chụp hoặc sao chép bảng nhật ký gửi lại. Có dòng cuối cùng thì mới sửa.
+
+**Nhật ký đầu tiên từ máy người chơi** (2026-11-23, iOS 18.7, Safari):
+- Nguyên nhân: «Trang bị đóng giữa chừng», tức iOS đóng tab, không phải mất ngữ cảnh WebGL.
+- Mức `low`. Nhật ký chỉ có một dòng «4.9s vào 3D»: không có dịch chuyển, không có lỗi, không có nhịp.
+- Lý do: người chơi dịch chuyển bằng đường không đi qua `api.travel` (game có `placeAt` / `teleportTo` / cửa), và nhịp chỉ được ghi trong cửa sổ sau `api.travel`.
+
+**Sửa bộ ghi** (`cabc7c6b` → bản này):
+- Nhịp ghi suốt phiên: mỗi 5 s; sau dịch chuyển mỗi 1 s.
+- Nhận dịch chuyển theo bước nhảy vị trí > 150 m (`posTick` trong vòng lặp `main.js`), bất kể đi bằng đường nào.
+- Ghi từng bước của màn nạp.
+
+**Sửa cú dồn lúc dịch chuyển** (`landmarks.js`):
+- Thử nhảy 640 m: trước sửa, game khởi động dựng 14 vùng cùng lúc, 96 lượt biên dịch shader trong 1 s.
+- Giờ khi đang chơi, tối đa 2 vùng dựng cùng lúc, gần trước. Kết quả: khung chậm nhất 100 → 44 ms, lượt biên dịch rải ra trong nhiều giây.
+- Màn nạp vẫn dựng hết vùng gần một lượt.

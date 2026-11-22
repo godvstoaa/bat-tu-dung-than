@@ -1634,7 +1634,8 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     const P = new THREE.Vector3();
     for (const l of stray) { l.getWorldPosition(P); addLight(P.x, P.y, P.z, { color: '#' + l.color.getHexString(), power: Math.max(0.4, Math.min(1.2, l.intensity || 0.6)) }); l.parent.remove(l); }
   };
-  async function ready(px, pz, onStep = () => {}) {
+  async function ready(px, pz, onStep0 = () => {}) {
+    const onStep = (t) => { CL.crumb(`nạp: ${t}`, true); onStep0(t); }; // nhật ký sập: chết giữa màn nạp cũng biết ở bước nào
     absorbLights();
     const cap = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
     await world.prepare(px, pz, onStep);

@@ -504,10 +504,15 @@ export function createLandmarks(scene) {
   const done = new Set();
   let last = 0; const born = performance.now();
   // khởi động nạp các vùng trong tầm; trả lời hứa của những vùng vừa khởi động
-  const start = (px, pz, R) => {
+  // DỊCH CHUYỂN NẠP LẦN LƯỢT (docs/IOS-DICH-CHUYEN-MANIFEST.md §9): trước đây một cú nhảy 640 m khởi động dựng 14 vùng cùng lúc
+  // (+96 lượt biên dịch shader trong 1 giây). Đang chơi: tối đa 2 vùng dựng cùng lúc, gần trước; màn nạp vẫn dựng hết một lượt.
+  let busy = 0;
+  const start = (px, pz, R, limit = Infinity) => {
     const ps = [];
-    SPOTS.forEach((s, i) => {
-      if (done.has(i) || Math.hypot(px - s.at[0], pz - s.at[1]) > R) return;
+    const cand = SPOTS.map((s, i) => [s, i, Math.hypot(px - s.at[0], pz - s.at[1])]).filter(([, i, d]) => !done.has(i) && d <= R).sort((a, b) => a[2] - b[2]);
+    for (const [s, i] of cand) {
+      if (busy >= limit) break;
+      busy++;
       done.add(i); hotCrumb(`nạp vùng ${s.name || i} (cách ${Math.round(Math.hypot(px - s.at[0], pz - s.at[1]))} m)`);
       // dựng xong + hâm nóng (biên dịch shader, đẩy texture) rồi MỚI đưa vào cảnh → vùng mới hiện ra
       // không làm khựng khung hình (root ở gốc toạ độ nên ma trận thế giới không đổi khi gắn sau)
@@ -517,8 +522,8 @@ export function createLandmarks(scene) {
       ps.push(s.place(g).then(() => { if (s.noMerge) return; mergeStatic(g, { keepFootprints: true, dedupe: true });
         // nhóm có va chạm (hàng rào, giá binh khí, cột cờ…): gộp BÊN TRONG từng nhóm — lưới gộp vẫn là con của nhóm nên raze.js ẩn nhóm vẫn đúng
         const fps = []; g.traverse((o) => { if (o !== g && o.userData.footprint && !o.isMesh && !o.isLOD) fps.push(o); });
-        for (const o of fps) mergeStatic(o, { keepFootprints: true, dedupe: true }); }).then(() => warmObject(g)).then(() => root.add(g)).catch((e) => { console.warn('[landmarks]', e); root.add(g); }));
-    });
+        for (const o of fps) mergeStatic(o, { keepFootprints: true, dedupe: true }); }).then(() => warmObject(g)).then(() => root.add(g)).catch((e) => { console.warn('[landmarks]', e); root.add(g); }).finally(() => { busy--; }));
+    }
     return ps;
   };
   return {
@@ -530,7 +535,7 @@ export function createLandmarks(scene) {
       if (now - last < (now - born < 20000 ? 400 : 1500)) return; last = now; // 20 giây đầu: nạp bậc chi tiết dồn dập
       for (const u of LOD_UPDATERS) u(px, pz);
       tickLazyLods(px, pz);
-      start(px, pz, LOAD_R);
+      start(px, pz, LOAD_R, 2);
     },
   };
 }
