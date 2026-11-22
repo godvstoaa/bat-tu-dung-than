@@ -228,3 +228,28 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Thử nhảy 640 m: trước sửa, game khởi động dựng 14 vùng cùng lúc, 96 lượt biên dịch shader trong 1 s.
 - Giờ khi đang chơi, tối đa 2 vùng dựng cùng lúc, gần trước. Kết quả: khung chậm nhất 100 → 44 ms, lượt biên dịch rải ra trong nhiều giây.
 - Màn nạp vẫn dựng hết vùng gần một lượt.
+
+## 10. Nhật ký thứ hai từ iPhone (2026-11-23) — tìm ra chỗ chết
+
+```
+21.0s DỊCH CHUYỂN → nhảy vị trí -13,34 → 4891,1750      (Cửu Trọng Thiên)
+21.4s dựng phu 288 (thien_hao)
+21.7s nhịp: 11 khung, khung dài nhất 321 ms · hình 793 · texture 284 · shader 157
+22.2s dựng phu 283 (thien_quan)
+22.8s nhịp: 13 khung, khung dài nhất 222 ms · hình 829 · texture 293 · shader 159 · biên dịch ×20
+(tab bị iOS đóng)
+```
+
+**Đọc nhật ký:**
+- Luồng chính vẫn vẽ khung tới phút cuối, nên không phải treo.
+- Tab chết khoảng 0,6–1,5 s sau khi game bắt đầu dựng tiên phủ thứ hai liền sau tiên phủ thứ nhất: bị giết vì cú vọt bộ nhớ.
+- Các giới hạn iOS ở §8 chỉ áp cho biệt phủ / biệt thự trong thành. Tiên phủ vẫn dựng tối đa 2 phủ chi tiết trong 640 m.
+- Hai lần đo trước chỉ thử các điểm dịch chuyển trong thành, chưa từng thử Cửu Trọng Thiên.
+
+**Tái hiện** (giả lập iPhone, `SPOTS='[[4891,1750]]'`): tiến trình trang 1.099 → **1.864 MB** (+765 MB) trong vài giây.
+
+**Sửa:** iOS dựng 1 tiên phủ chi tiết, tầm 470 / 600 m (máy khác giữ 2, 640 / 780 m). Đo lại cùng cú dịch chuyển: đỉnh **1.464 MB** (−400 MB). Ảnh: `output/ios-mem/tien/1_4891_1750.png`.
+
+**Chưa đạt:**
+- Một tiên phủ vẫn làm bộ nhớ vọt khoảng +370 MB (dựng 155 công trình + khối va chạm 3D + đồ GLB). Muốn giảm tiếp phải sửa `src/game/tienphu/*` (thuộc phiên khác) hoặc bỏ bớt đồ trên iOS.
+- Chưa thử trên iPhone thật.

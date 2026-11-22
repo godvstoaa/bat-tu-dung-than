@@ -38,7 +38,10 @@ const VAR = (m) => (m.k ?? m.h) % 3;
 const NEAR = IOS ? { phu: 170, villa: 75 } : { phu: 240, villa: 110 }, FAR = IOS ? { phu: 230, villa: 105 } : { phu: 330, villa: 150 }, MAX = IOS ? { phu: 1, villa: 3 } : { phu: 3, villa: 8 };
 // Cửu Trọng Thiên: 8 đảo cách tâm 280 m — đứng quảng trường giữa phải thấy phủ thật (không phải khối hộp bản xa)
 // tiên phủ 520 m (TIEN-PHU-MANIFEST §2): dựng khi cách tâm < 640 m (đang qua cầu 330 m sang), tối đa 2 phủ chi tiết
-const nearOf = (m) => (m.heaven ? 640 : NEAR[m.kind]), farOf = (m) => (m.heaven ? 780 : FAR[m.kind]), maxOf = (m) => (m.heaven ? 2 : MAX[m.kind]);
+// iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §10): nhật ký sập từ iPhone — dịch chuyển tới Cửu Trọng Thiên dựng 2 tiên phủ liền nhau → tab bị
+// đóng sau ~1,5 s; đo giả lập: tiến trình trang 1.099 → 1.864 MB. iOS: 1 tiên phủ chi tiết, tầm 470 / 600 m (phủ kia là bản xa).
+const T_NEAR = IOS ? 470 : 640, T_FAR = IOS ? 600 : 780, T_MAX = IOS ? 1 : 2;
+const nearOf = (m) => (m.heaven ? T_NEAR : NEAR[m.kind]), farOf = (m) => (m.heaven ? T_FAR : FAR[m.kind]), maxOf = (m) => (m.heaven ? T_MAX : MAX[m.kind]);
 
 /** Dựng hệ khuôn viên vào group (gọi một lần lúc nạp). provider(key) → { mode, owner, items, couplet } (main.js) */
 export function createMansions(grp, { provider = () => null, citizens = null } = {}) {
