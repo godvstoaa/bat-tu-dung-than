@@ -253,3 +253,4 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 **Chưa đạt:**
 - Một tiên phủ vẫn làm bộ nhớ vọt khoảng +370 MB (dựng 155 công trình + khối va chạm 3D + đồ GLB). Muốn giảm tiếp phải sửa `src/game/tienphu/*` (thuộc phiên khác) hoặc bỏ bớt đồ trên iOS.
 - Chưa thử trên iPhone thật.
+- Deploy §10: Worker 587a0a46-ae89-4ff5-82e5-852c96ca6ece, build từ 93103f17 (worktree sạch). Bản thật chạy, giả lập iPhone vào game không lỗi. Chưa push.
