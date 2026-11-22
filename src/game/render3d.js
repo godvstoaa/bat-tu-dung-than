@@ -26,7 +26,7 @@ import { hasStation, TEXT } from './features.js';
 import { createWorld, QUALITY } from './world3d.js';
 import { createLandmarks } from './landmarks.js';
 import { cityTrees } from './archcity/trees.js';
-import { LEAN } from './lean.js';
+import { LEAN, capBitmaps } from './lean.js';
 import * as CL from './crashlog.js'; // nhật ký sập (docs/IOS-DICH-CHUYEN-MANIFEST.md §9)
 import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel, trimModelCache, setTextureCap, setLeanMemory } from './assets.js';
 import { createCharacter, setViewer, NPC_TINT } from './characters.js';
@@ -241,7 +241,8 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   document.documentElement.dataset.hqQuality = quality; /* để kiểm / hỗ trợ: xem mức đồ hoạ đang dùng */
   // iOS / mức thấp: texture GLB màu ≤ 1024, pháp tuyến / nhám ≤ 512; mọi texture khác ≤ 1024 (three tự thu nhỏ khi đẩy lên GPU)
   if (IOS || globalThis.__lean) { setLeanMemory(true); LEAN.on = true; } // nhả bản sao CPU (ảnh texture GLB, mảng phụ hình đã gộp) sau khi lên GPU — lean.js
-  if (IOS || quality === 'low' || globalThis.__texCap) { setTextureCap(1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
+  if (IOS || globalThis.__iosTex) { capBitmaps(512); setTextureCap(512, 256, 1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
+  else if (quality === 'low' || globalThis.__texCap) { setTextureCap(1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
   // ô đo fps cho người chơi tự kiểm (docs/DOHOA-MANIFEST.md): mở game.html?fps — fps · mức đồ hoạ · tỉ lệ điểm ảnh, cập nhật mỗi giây
   if (new URLSearchParams(location.search).has('fps')) {
     const box = document.createElement('div'); box.className = 'hq-fps'; document.body.appendChild(box);

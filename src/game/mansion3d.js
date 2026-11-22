@@ -92,30 +92,38 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     built.set(m.h, rec);
     return rec;
   }
+  // đồ GLB một sảnh / tầng: dựng lần đầu nhóm được bật hiện (update / towerView đặt visible) — iOS
+  function lazyProps(ps) {
+    let v = false;
+    Object.defineProperty(ps.group, 'visible', { configurable: true, get: () => v, set: (x) => { v = x; if (x && !ps.lazyBuilt) { ps.lazyBuilt = true; ps.build(grp); } } });
+  }
   function stepTien(rec, budgetMs) {
     const t0 = performance.now();
     while (rec.job && performance.now() - t0 < budgetMs) {
       const r = rec.job.next();
       if (r.done) {
-        rec.job = null; const out = r.value;
+        rec.job = null; const out = r.value; hotCrumb(`tiên phủ ${rec.m.h}: khung xong`);
         rec.g = out.g; rec.halls = out.halls; rec.tower = out.tower; rec.hallsWhole = out.hallsWhole;
         // đồ GLB (docs/TIEN-PHU-DOHOA-MANIFEST.md): ngoài trời luôn hiện · sảnh hiện khi trong 40 m · tầng lầu hiện khi đứng tầng đó / tầng trên
         rec.flora = out.flora; rec.props = out.props;
-        if (rec.props) { rec.props.outdoor.build(grp); for (const ps of rec.props.halls) { ps.group.visible = false; ps.build(grp); } rec.props.floors.forEach((ps) => { if (!ps) return; ps.group.visible = false; ps.build(grp); }); }
-        setHidden(rec.m, true); grp.add(rec.g);
+        // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §11): nhật ký iPhone — tab chết đúng khung tiên phủ xong (+370 hình, +700 lệnh vẽ trong 1 s:
+        // đồ GLB của MỌI sảnh + tầng lầu, gắn cảnh không làm nóng shader → khung 1,5 s, rồi khối va chạm). iOS: đồ sảnh / tầng dựng lần
+        // đầu nó được bật hiện (lazyProps), vỏ phủ làm nóng shader rồi mới vào cảnh, khối va chạm chạy sau 3 s.
+        if (rec.props) { rec.props.outdoor.build(grp); for (const ps of rec.props.halls) { ps.group.visible = false; if (IOS) lazyProps(ps); else ps.build(grp); } rec.props.floors.forEach((ps) => { if (!ps) return; ps.group.visible = false; if (IOS) lazyProps(ps); else ps.build(grp); }); }
+        if (IOS) { const show = () => { if (built.get(rec.m.h) !== rec) return; setHidden(rec.m, true); grp.add(rec.g); }; warmObject(rec.g).then(show, show); } else { setHidden(rec.m, true); grp.add(rec.g); }
         const m = rec.m, main = m.layout.buildings[0];
         for (const [x, y, z] of [[-6, 5, m.D / 2 + 3], [6, 5, m.D / 2 + 3], [main.x + Math.sin(main.ry || 0) * (main.d / 2 + 6), 4, main.z + Math.cos(main.ry || 0) * (main.d / 2 + 6)], [m.tp.tower.x, m.tp.tower.spec.podium.y + 4, m.tp.tower.z + m.tp.tower.spec.podium.a + 2]]) { const p = m.toWorld(x, z); rec.lights.push(addLight(p.x, y, p.z, { color: '#ffb35c', power: 1 })); }
         const sign = signMesh(m.name, false); sign.position.set(0, 8.5, m.D / 2 + 1.2); rec.g.add(sign);
-        furnish(rec);
+        hotCrumb(`tiên phủ ${rec.m.h}: đồ GLB + gắn cảnh`); furnish(rec); hotCrumb(`tiên phủ ${rec.m.h}: bày nội thất xong`);
         // vật cản từ lưới hình: lầu (nhiều tầng — không thêm đặc 2D trong thềm lầu) + mọi thứ đặc khác
         const sp = m.tp.tower.spec, tx = m.tp.tower.x, tz = m.tp.tower.z;
-        rec.vox = { out: {}, job: null };
+        rec.vox = { out: {}, job: null, at: performance.now() + (IOS ? 3000 : 0) };
         rec.vox.job = voxelJob(out.solidRoots, rec.vox.out, { skip2D: (x, z) => { const l = toLocal(m, x, z); return Math.abs(l.x - tx) < sp.podium.a + 1 && Math.abs(l.z - tz) < sp.podium.a + sp.podium.run + 1; } });
       }
     }
-    while (!rec.job && rec.vox?.job && performance.now() - t0 < budgetMs) {
+    while (!rec.job && rec.vox?.job && performance.now() >= rec.vox.at && performance.now() - t0 < budgetMs) {
       const r = rec.vox.job.next();
-      if (r.done) { rec.vox.job = null; rec.vox.stats = setVoxelLayer(`vox:${rec.m.h}`, rec.vox.out.cells3, rec.vox.out.cells2); rec.vox.dbg = globalThis.__voxDebug ? rec.vox.out : null; rec.vox.out = null; } // __voxDebug: script kiểm giữ lại bản ô
+      if (r.done) { hotCrumb(`tiên phủ ${rec.m.h}: khối va chạm xong`); rec.vox.job = null; rec.vox.stats = setVoxelLayer(`vox:${rec.m.h}`, rec.vox.out.cells3, rec.vox.out.cells2); rec.vox.dbg = globalThis.__voxDebug ? rec.vox.out : null; rec.vox.out = null; } // __voxDebug: script kiểm giữ lại bản ô
     }
   }
   // (2026-11-20, docs/TRE-DICH-CHUYEN-MANIFEST.md §6) DỰNG CHIA KHUNG: build() chỉ tạo bản ghi + job (generator); update()

@@ -64,8 +64,9 @@ const DONE = new Map(); // id → gltf đã nạp xong (trimModelCache)
 // GIỚI HẠN CẠNH TEXTURE (docs/IOS-DICH-CHUYEN-MANIFEST.md §2.6): iOS / mức thấp — texture màu ≤ TEX_CAP.color, pháp tuyến / nhám /
 // kim loại / AO ≤ TEX_CAP.aux. Thu nhỏ NGAY khi nạp GLB (vẽ sang canvas, nhả ảnh gốc) nên giảm cả bản trên GPU lẫn ảnh giải mã trên CPU.
 // Đo 2026-11-21 lúc vào game (mid): 70 texture 1024² + 10 texture 2048² của GLB = ~610 / 784 MB texture trong cảnh.
-const TEX_CAP = { color: 0, aux: 0 };
-export function setTextureCap(color, aux) { TEX_CAP.color = color; TEX_CAP.aux = aux; }
+// iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §11): bộ nhớ GPU TÍNH CHUNG vào trần ~1,5 GB của tab Safari → mô hình 512 / 256, nhân vật (có xương) 1024 / 512
+const TEX_CAP = { color: 0, aux: 0, charColor: 0, charAux: 0 };
+export function setTextureCap(color, aux, charColor = color, charAux = aux) { Object.assign(TEX_CAP, { color, aux, charColor, charAux }); }
 const AUX_SLOTS = new Set(['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'displacementMap']);
 function shrink(t, cap) {
   const im = t.image, w = im?.width || 0, h = im?.height || 0;
@@ -82,7 +83,8 @@ function shrink(t, cap) {
 //    tải lên). Không chỗ nào đọc lại ảnh texture GLB; lỡ phải tải lên lại thì three chỉ báo «no image data» (texture đen), không lỗi.
 let LEAN = false;
 export function setLeanMemory(on) { LEAN = !!on; }
-function freeCpu(t) { const im = t.image; if (!im) return; try { im.close?.(); } catch (e) { /* */ } t.image = null; t.userData.cpuFreed = true; }
+function freeCpu(t) { const im = t.image; if (!im) return; t.userData.w = im.width; t.userData.h = im.height; // cỡ đã lên GPU (đo bộ nhớ)
+  try { im.close?.(); } catch (e) { /* */ } t.image = null; t.userData.cpuFreed = true; }
 function leanGltf(g) {
   if (!g) return g;
   g.parser = null;
@@ -96,9 +98,10 @@ function capTextures(g) {
   leanGltf(g);
   if (!TEX_CAP.color && !TEX_CAP.aux) return g;
   const cap = new Map(); // texture → cạnh tối đa (dùng chung nhiều ô: lấy cỡ lớn nhất cần)
+  let ch = false; g.scene.traverse((o) => { if (o.isSkinnedMesh) ch = true; });
   g.scene.traverse((o) => {
     if (!o.isMesh) return;
-    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture) cap.set(t, Math.max(cap.get(t) || 0, AUX_SLOTS.has(k) ? TEX_CAP.aux : TEX_CAP.color)); }
+    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture) cap.set(t, Math.max(cap.get(t) || 0, AUX_SLOTS.has(k) ? (ch ? TEX_CAP.charAux : TEX_CAP.aux) : (ch ? TEX_CAP.charColor : TEX_CAP.color))); }
   });
   for (const [t, c] of cap) { try { shrink(t, c); } catch (e) { /* giữ nguyên ảnh gốc */ } }
   return g;

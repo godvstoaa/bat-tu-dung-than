@@ -24,3 +24,21 @@ export function leanTree(root) {
   if (LEAN.on && root) root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry) leanGeometry(o.geometry); });
   return root;
 }
+
+/** iOS: mọi ảnh nạp qua ImageBitmapLoader (GLTFLoader của assets VÀ của các bộ nạp riêng — cây cổ thụ tienphu/bigtrees…) thu nhỏ
+ *  cạnh dài ≤ max ngay khi giải mã xong. Trên iPhone bộ nhớ GPU tính chung vào trần ~1,5 GB của tab Safari
+ *  (docs/IOS-DICH-CHUYEN-MANIFEST.md §11). Giữ nguyên alpha (premultiplyAlpha none) để lá cây cắt alpha không viền đen. */
+export function capBitmaps(max) {
+  const proto = THREE.ImageBitmapLoader.prototype;
+  if (proto.__capped) return; proto.__capped = true;
+  const load = proto.load;
+  proto.load = function (url, onLoad, onProgress, onError) {
+    return load.call(this, url, (bmp) => {
+      if (!onLoad) return;
+      if (!bmp || Math.max(bmp.width, bmp.height) <= max) { onLoad(bmp); return; }
+      const k = max / Math.max(bmp.width, bmp.height);
+      createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+        .then((s) => { try { bmp.close(); } catch (e) { /* */ } onLoad(s); }, () => onLoad(bmp));
+    }, onProgress, onError);
+  };
+}

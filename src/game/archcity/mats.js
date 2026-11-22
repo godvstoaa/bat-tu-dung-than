@@ -15,10 +15,15 @@ const TEX = new Map();
 function tex(name, color) {
   const k = `${name}_${color ? 'c' : 'n'}`;
   if (TEX.has(k)) return TEX.get(k);
-  const t = loader.load(new URL(`textures/arch/${k}.webp`, document.baseURI).href);
+  // iOS: ảnh lặp 1024 → 512 lúc nạp (GPU tính chung vào trần tab Safari — docs/IOS-DICH-CHUYEN-MANIFEST.md §11)
+  const t = loader.load(new URL(`textures/arch/${k}.webp`, document.baseURI).href, (x) => {
+    const im = x.image; if (!LEAN.on || !im || im.width <= 512) return;
+    const c = document.createElement('canvas'); c.width = 512; c.height = Math.max(1, Math.round(im.height * 512 / im.width));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); x.image = c; x.needsUpdate = true;
+  });
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
-  t.onUpdate = (x) => { if (LEAN.on) x.image = null; }; // iOS: ảnh đã lên GPU → nhả bản giải mã CPU (dùng chung, không bao giờ vẽ lại) — lean.js
+  t.onUpdate = (x) => { if (LEAN.on && x.image) { x.userData.w = x.image.width; x.userData.h = x.image.height; x.image = null; } }; // iOS: ảnh đã lên GPU → nhả bản giải mã CPU (dùng chung, không bao giờ vẽ lại) — lean.js
   TEX.set(k, t); return t;
 }
 /** vật liệu lặp: texture `kind`, màu nhuộm `color`, nhám cơ sở `rough` (× alpha ảnh pháp tuyến), độ nổi `bump` */

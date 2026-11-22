@@ -254,3 +254,38 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Một tiên phủ vẫn làm bộ nhớ vọt khoảng +370 MB (dựng 155 công trình + khối va chạm 3D + đồ GLB). Muốn giảm tiếp phải sửa `src/game/tienphu/*` (thuộc phiên khác) hoặc bỏ bớt đồ trên iOS.
 - Chưa thử trên iPhone thật.
 - Deploy §10: Worker 587a0a46-ae89-4ff5-82e5-852c96ca6ece, build từ 93103f17 (worktree sạch). Bản thật chạy, giả lập iPhone vào game không lỗi. Chưa push.
+
+
+## 11. Nhật ký thứ ba (2026-11-23) — sống thêm 9 s, chết lúc tiên phủ xong khung
+
+```
+44.2s DỊCH CHUYỂN → nhảy vị trí -13,34 → 4918,1142
+44.6s dựng phu 287 (thien_u)                                   (chỉ 1 phủ — §10 có tác dụng)
+48.6s nhịp: 55 khung, khung dài nhất 1516 ms · hình 844 · texture 320
+52.6s nhịp: 60 khung, khung dài nhất 29 ms · hình 940 · texture 326 · lệnh vẽ 289
+53.6s nhịp: 53 khung, khung dài nhất 29 ms · hình 1310 · texture 329 · lệnh vẽ 1079   ← tiên phủ xong khung, gắn cảnh
+(tab bị iOS đóng)
+```
+
+**Mảnh ghép còn thiếu — trần tab Safari** ([WebKit bug 277848](https://bugs.webkit.org/show_bug.cgi?id=277848), [EmulatorJS#1220](https://github.com/EmulatorJS/EmulatorJS/issues/1220), [pooled#207](https://github.com/Nehanth/pooled/issues/207)):
+- Kỹ sư WebKit: tiến trình trang trên iPhone có trần mềm khoảng **1,5 GB** (máy 15 Pro lúc rảnh lên tới khoảng 3 GB).
+- Bộ nhớ GPU / canvas **tính chung** vào trần đó.
+- Chrome thì để GPU ở tiến trình riêng, nên mọi số đo trên Chrome trước đây (1,1–1,3 GB) **thiếu khoảng 500–750 MB** texture và hình trên GPU. Ước tính trên iPhone: game ở khoảng 1,6–1,9 GB, đã quá trần mềm ngay khi vào.
+
+**Sửa (iOS):**
+1. Texture: mô hình 512 (pháp tuyến / nhám 256), ảnh kiến trúc lặp 512.
+   - Mọi ảnh qua `ImageBitmapLoader` thu nhỏ còn ≤ 512 ngay khi giải mã (`lean.capBitmaps`). Cách này phủ cả bộ nạp riêng của cây cổ thụ `tienphu/bigtrees` mà không sửa mã `tienphu`.
+   - Ước tính texture GPU (`scripts/gpu-estimate.mjs`): **314 → 227 MB**. Ảnh CPU của cây cũng nhỏ đi 4 lần.
+   - Bằng mắt (`output/ios-mem/so-sanh-tex-512.jpg`, Sơn Môn, cỡ điện thoại): không phân biệt được.
+2. Tiên phủ hoàn tất theo nhịp:
+   - Đồ GLB từng sảnh / tầng lầu chỉ dựng khi được bật hiện lần đầu.
+   - Vỏ phủ làm nóng shader rồi mới vào cảnh (trước đây biên dịch đồng bộ, khung 1,5 s).
+   - Khối va chạm 3D chạy sau 3 s.
+   - Đỉnh bộ nhớ trang trên Chrome không đổi (1.341 MB), vì phần nặng là bước dựng khung trong `tienphu`. Nhưng các bước giờ không chồng lên nhau trong cùng một khung.
+3. Nhật ký ghi từng bước hoàn tất tiên phủ (khung xong / đồ GLB + gắn cảnh / bày nội thất / khối va chạm).
+
+**Chưa đạt:**
+- Tổng (CPU + GPU) ước tính vẫn khoảng 1,5 GB, sát trần mềm.
+- Hình 3D trên GPU khoảng 250 MB cộng bản CPU tương đương chưa giảm (nhả bản CPU cho mọi hình có nguy cơ NaN khi gộp lại).
+- Bước dựng khung tiên phủ (+175 MB) nằm trong mã của phiên khác.
+- Chưa thử trên iPhone thật.

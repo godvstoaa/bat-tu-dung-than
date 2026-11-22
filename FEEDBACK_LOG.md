@@ -72,7 +72,7 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Thông tin người chơi**: Safari, trang tự tải lại, iPhone 15/16/17 (6–8 GB RAM)
 - **Chẩn đoán**: máy 6–8 GB nên trần bộ nhớ tab cao hơn nhiều mức game dùng → giả thuyết «hết bộ nhớ» của 2 lần trước nhiều khả năng sai; chưa bao giờ có bằng chứng từ máy thật. «Trang tự tải lại» còn có thể do mất ngữ cảnh WebGL → mã sẵn có tự location.reload().
 - **Đổi phương pháp**: ngừng đoán; gắn nhật ký sập vào game (lưu localStorage), lần mở sau hiện bảng nguyên nhân + bước cuối + số đo, người chơi chụp gửi lại.
-- **Kết quả**: nhật ký thứ hai chỉ đúng chỗ chết — dịch chuyển tới Cửu Trọng Thiên, dựng 2 tiên phủ liền nhau → iOS đóng tab (giả lập: 1.099 → 1.864 MB). iOS giờ dựng 1 tiên phủ (đỉnh 1.464 MB). Chờ người chơi thử lại.
+- **Kết quả**: nhật ký thứ hai chỉ đúng chỗ chết — dịch chuyển tới Cửu Trọng Thiên, dựng 2 tiên phủ liền nhau → iOS đóng tab (giả lập: 1.099 → 1.864 MB). iOS giờ dựng 1 tiên phủ (đỉnh 1.464 MB). Nhật ký thứ ba: sống thêm 9 s, chết lúc tiên phủ xong khung; tìm ra GPU tính chung vào trần ~1,5 GB của tab Safari (đo trên Chrome thiếu phần này) → texture iOS 512, tiên phủ hoàn tất theo nhịp (§11). Chờ người chơi thử lại.
 
 ### 2026-11-22 — Hiệu năng: iOS vẫn sập khi dịch chuyển (lần 2)
 - **Nguyên văn**: "VẪN SẬP BÌNH THƯỜNG CỨ DỜI ĐỊA ĐIỂM LÀ CRASH ĐÉO PHẢI TẠI MÁY YẾU ĐỪNG XOAY QUANH LÝ DO ĐÓ TỰ TÌM NGUYÊN NHÂN ĐI"
