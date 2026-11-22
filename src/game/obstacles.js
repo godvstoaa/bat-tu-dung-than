@@ -81,7 +81,7 @@ export function setRoomSolids(key, obbs) {
   roomCells.set(key, cells);
 }
 export function clearRoomSolids(key) { const c = roomCells.get(key); if (c) for (const k of c) dyn.delete(k); roomCells.delete(key); }
-export const solidAt = (x, z) => { const k = ck(cellOf(x), cellOf(z)); return solid.has(k) || dyn.has(k); };
+export const solidAt = (x, z) => { const k = ck(cellOf(x), cellOf(z)); return solid.has(k) || dyn.has(k) || (vox2.size > 0 && voxHas2(k)); };
 
 // Vùng chừa trống quanh điểm đứng của trạm / cửa điện (world.js đăng ký): phần LẤP ĐẶC công trình
 // (collide.js › solidifyCells) không được phủ lên — cửa điện hay nằm trong hốc hiên trước mặt tiền.
@@ -164,7 +164,7 @@ export function blockedByBuilding(x, z, y = null) {
   for (const [dx, dz] of BODY) if (solidAt(x + dx, z + dz)) return true;
   for (const c of circles) if ((x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return true;
   if (actors.length && actorAt(x, z, 0.3)) return true;
-  if (y != null && (s3.size || dyn3.size)) for (const [dx, dz] of BODY) if (solid3At(x + dx, z + dz, y)) return true;
+  if (y != null && (s3.size || dyn3.size || vox3.size)) for (const [dx, dz] of BODY) if (solid3At(x + dx, z + dz, y)) return true;
   return false;
 }
 /** như blockedByBuilding nhưng BỎ vòng chặn nhân vật — NPC tự kiểm chỗ đứng / bước kế (không tự chặn chính mình) */
@@ -208,22 +208,23 @@ export function clearRoomSolids3(key) {
 }
 const BODY_LO = 0.3, BODY_HI = 1.75;
 const hitRange = (a, y) => { if (a) for (let q = 0; q < a.length; q += 2) if (a[q] < y + BODY_HI && a[q + 1] > y + BODY_LO) return true; return false; };
-export function solid3At(x, z, y) { const k = ck(cellOf(x), cellOf(z)); return hitRange(s3.get(k), y) || hitRange(dyn3.get(k), y); }
+export function solid3At(x, z, y) { const k = ck(cellOf(x), cellOf(z)); return hitRange(s3.get(k), y) || hitRange(dyn3.get(k), y) || (vox3.size > 0 && voxHit3(k, y)); }
 export const solid3Count = () => s3.size;
 /** chỉ số ô → khoá ô (tienphu/voxel.js) */
 export const cellKey = (i, j) => ck(i, j);
 // LỚP VOXEL (tiên phủ — vật cản lấy từ chính lưới hình): theo khoá phủ, thay nguyên khi dựng lại (đổi tuỳ biến / chủ đề tầng)
-const vox2 = new Map();
-/** cells3: Map<khoá ô, [y0, y1, …]> (lớp theo tầng) · cells2: Set<khoá ô> (đặc 2D — chặn cả A* / dân phố) */
+// GIỮ THEO THAM CHIẾU (docs/IOS-DICH-CHUYEN-MANIFEST.md §12): nhật ký iPhone — tab bị iOS đóng ngay sau «khối va chạm xong».
+// Trước đây mỗi ô của cells3 được chép sang dyn3 (một mảng mới / ô) + mảng «own» 3 số / dải, trong khi cells3 vẫn sống tới cuối
+// hàm → dữ liệu va chạm cả phủ 520 m nằm 3 lần cùng lúc. Nay giữ nguyên Map / Set của voxel.js làm lớp riêng, tra khi hỏi ô.
+const vox3 = new Map(), vox2 = new Map();
+const voxHit3 = (k, y) => { for (const L of vox3.values()) if (hitRange(L.get(k), y)) return true; return false; };
+const voxHas2 = (k) => { for (const S of vox2.values()) if (S.has(k)) return true; return false; };
+/** cells3: Map<khoá ô, [y0, y1, …]> (lớp theo tầng) · cells2: Set<khoá ô> (đặc 2D — chặn cả A* / dân phố). Rỗng = gỡ lớp. */
 export function setVoxelLayer(key, cells3, cells2) {
-  clearRoomSolids3(key);
-  const own = [];
-  for (const [k, ranges] of cells3) for (let q = 0; q < ranges.length; q += 2) { pushRange(dyn3, k, ranges[q], ranges[q + 1]); own.push(k, ranges[q], ranges[q + 1]); }
-  room3.set(key, own);
-  const old = vox2.get(key); if (old) for (const k of old) dyn.delete(k);
-  const mine = new Set(); for (const k of cells2) if (!dyn.has(k)) { dyn.add(k); mine.add(k); }
-  vox2.set(key, mine);
-  return { cells3: cells3.size, cells2: mine.size };
+  clearRoomSolids3(key); // lớp cũ kiểu chép (nếu có)
+  if (cells3?.size) vox3.set(key, cells3); else vox3.delete(key);
+  if (cells2?.size) vox2.set(key, cells2); else vox2.delete(key);
+  return { cells3: cells3?.size || 0, cells2: cells2?.size || 0 };
 }
 
 // VÙNG MỞ: dải trời Cửu Trọng Thiên nằm ngoài mép biển mây (T.EDGE) — motion.js không chặn đi trong vùng này

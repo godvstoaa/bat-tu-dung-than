@@ -290,3 +290,37 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Bước dựng khung tiên phủ (+175 MB) nằm trong mã của phiên khác.
 - Chưa thử trên iPhone thật.
 - Deploy §11: Worker e791c70a-d51d-4aae-922f-2346c8b22926, build từ 1e0c5bd3. Bản thật chạy, giả lập iPhone vào game không lỗi. Chưa push.
+
+
+## 12. Nhật ký thứ tư (2026-11-23) — chết ngay sau «khối va chạm xong»; trả đồ hoạ tối đa
+
+**Người chơi:** «cần đồ hoạ max nhưng vẫn mượt». Nhật ký: dịch chuyển tới 4891,1750, tiên phủ xong khung ở 16,8 s, số hình 735 → 1.665. Ở 23,0 s «khối va chạm xong», rồi tab bị đóng.
+
+**Nguyên nhân tại khung chết** (`obstacles.setVoxelLayer`):
+- Mỗi ô của `cells3` (va chạm 3D của cả phủ 520 m) được chép sang `dyn3`: một mảng mới mỗi ô, cộng mảng `own` 3 số mỗi dải.
+- Trong lúc đó `cells3` vẫn sống, nên dữ liệu va chạm nằm **3 lần cùng lúc**.
+
+**Sửa (không đổi hình, không đổi va chạm):**
+1. Lớp voxel giữ **theo tham chiếu**: `Map` / `Set` của `voxel.js` thành một lớp riêng, `solidAt` / `solid3At` tra thêm lớp đó. Heap lúc «khối va chạm xong»: 922 → 849 MB.
+2. **Nhả bản CPU của mọi hình, đọc lại từ GPU khi cần** (`lean.installGpuReadback`, iOS):
+   - three gọi `onUploadCallback` ngay sau `bindBuffer` + `bufferData`, nên bắt được đúng bộ đệm vừa tạo.
+   - Mảng JS được thay bằng một hàm đọc dùng WebGL2 `getBufferSubData`: có mã đọc lại thì nhận đúng dữ liệu gốc, nên **không rủi ro NaN**.
+   - Giữ bản CPU cho: vị trí, chỉ số, thuộc tính động / nhân bản / xen kẽ, ô địa hình (`mergeSupers` gộp ô xa → `keepCpu`).
+   - Nhả **140 MB**; chỉ còn 4 lần đọc ngược (trước khi cho địa hình giữ bản CPU: 2.350 lần, toàn từ `mergeSupers`).
+3. **Trả đồ hoạ:**
+   - Bỏ tự hạ mức thấp sau khi sập; xoá một lần mức «low» mà bản cũ đã tự lưu.
+   - Texture về 1024 / 512, ảnh kiến trúc 1024.
+
+**Kết quả** (giả lập iPhone, nhảy tới 4891,1750; texture 1024):
+
+| | Bản đang chạy (texture 512) | Bản mới (texture 1024) |
+|---|---|---|
+| Đỉnh bộ nhớ trang | 1.464 MB | **1.364 MB** |
+| Heap lúc khối va chạm xong | 944 MB | **717 MB** |
+
+- Ảnh: `output/ios-mem/so-sanh-vx.jpg`, `so-sanh-8-diem-gpu.jpg`. Hình không sai: pháp tuyến / màu đọc ngược đúng.
+
+**Chưa đạt:**
+- Vùng công trình vẫn không bao giờ dỡ: sau 8 lần dịch chuyển bộ nhớ trang trên Chrome lên tới khoảng 1,8 GB (gồm cả rác chưa dọn).
+- Bước dựng khung tiên phủ (+175 MB) nằm trong mã `tienphu`.
+- Chưa thử trên iPhone thật.

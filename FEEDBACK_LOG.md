@@ -66,6 +66,13 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Kết quả**: chưa phản hồi
 - **Rút thành luật?**: có → công trình không dùng texture duy nhất phủ cả nhà; mật độ texel gần ≥ 256 px/m; chiều cao nhà theo người (cửa ≥ 2,1 m), không phóng theo lô
 
+### 2026-11-23 — Hiệu năng + đồ hoạ: iOS vẫn sập, người chơi cần đồ hoạ tối đa (lần 4)
+- **Nguyên văn**: "tao cần đồ họa max nhưng vẫn mượt có mỗi cái lỗi fix mãi đéo được … sữa hoài vẫn sập"
+- **Lần thứ**: 4
+- **Chẩn đoán**: nhật ký — chết ngay sau «khối va chạm xong» (setVoxelLayer chép va chạm cả phủ, dữ liệu nằm 3 lần cùng lúc). Tôi đã tự hạ đồ hoạ (tự xuống mức thấp sau khi sập, texture 512) — ngược yêu cầu.
+- **Đổi phương pháp**: không hạ hình nữa; cắt bộ nhớ TRÙNG LẶP — va chạm theo tham chiếu, nhả bản CPU của mọi hình và đọc ngược từ GPU khi cần (§12). Trả mức đồ hoạ + texture 1024.
+- **Kết quả**: chờ người chơi thử
+
 ### 2026-11-23 — Hiệu năng: iOS vẫn sập khi dịch chuyển (lần 3)
 - **Nguyên văn**: "Vẫn còn sập"
 - **Lần thứ**: 3 — bản de401488 (giảm bộ nhớ trang 1.451 → 1.091 MB) không đỡ

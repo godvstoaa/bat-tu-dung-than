@@ -40,6 +40,7 @@ function geomFrom(d) {
   g.setIndex(new THREE.BufferAttribute(d.idx, 1));
   g.computeBoundingSphere();
   g.userData.relief = d.relief;
+  for (const a of Object.values(g.attributes)) a.keepCpu = true; // ô xa được gộp lại (mergeSupers) — giữ mảng CPU (lean.js, iOS)
   return g;
 }
 

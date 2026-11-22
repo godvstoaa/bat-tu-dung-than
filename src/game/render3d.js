@@ -26,7 +26,7 @@ import { hasStation, TEXT } from './features.js';
 import { createWorld, QUALITY } from './world3d.js';
 import { createLandmarks } from './landmarks.js';
 import { cityTrees } from './archcity/trees.js';
-import { LEAN, capBitmaps } from './lean.js';
+import { LEAN, capBitmaps, installGpuReadback, GPUFREE } from './lean.js';
 import * as CL from './crashlog.js'; // nhật ký sập (docs/IOS-DICH-CHUYEN-MANIFEST.md §9)
 import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel, trimModelCache, setTextureCap, setLeanMemory } from './assets.js';
 import { createCharacter, setViewer, NPC_TINT } from './characters.js';
@@ -229,7 +229,8 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   // mà dấu còn = lần trước bị giết giữa chừng → tự xuống mức THẤP (một lần, kèm lời báo ở main.js), không sập lặp lại mỗi lần dịch chuyển.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (IOS) try {
-    if (localStorage.getItem('huyenquan:alive') === '1' && localStorage.getItem('huyenquan:quality') !== 'low') { localStorage.setItem('huyenquan:quality', 'low'); localStorage.setItem('huyenquan:autoLow', '1'); }
+    // KHÔNG tự hạ mức thấp nữa (người chơi cần đồ hoạ tối đa; hạ mức cũng không chữa được sập — §12). Mức «low» do bản cũ tự lưu: xoá một lần.
+    if (!localStorage.getItem('huyenquan:iosq2')) { localStorage.setItem('huyenquan:iosq2', '1'); if (localStorage.getItem('huyenquan:quality') === 'low') localStorage.removeItem('huyenquan:quality'); }
     const live = (v) => { try { if (v) localStorage.setItem('huyenquan:alive', '1'); else localStorage.removeItem('huyenquan:alive'); } catch (e) { /* */ } };
     live(true);
     addEventListener('pagehide', () => live(false));
@@ -241,7 +242,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   document.documentElement.dataset.hqQuality = quality; /* để kiểm / hỗ trợ: xem mức đồ hoạ đang dùng */
   // iOS / mức thấp: texture GLB màu ≤ 1024, pháp tuyến / nhám ≤ 512; mọi texture khác ≤ 1024 (three tự thu nhỏ khi đẩy lên GPU)
   if (IOS || globalThis.__lean) { setLeanMemory(true); LEAN.on = true; } // nhả bản sao CPU (ảnh texture GLB, mảng phụ hình đã gộp) sau khi lên GPU — lean.js
-  if (IOS || globalThis.__iosTex) { capBitmaps(512); setTextureCap(512, 256, 1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
+  if (IOS || globalThis.__iosTex) { installGpuReadback(renderer.getContext()); capBitmaps(1024); setTextureCap(1024, 512, 1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
   else if (quality === 'low' || globalThis.__texCap) { setTextureCap(1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
   // ô đo fps cho người chơi tự kiểm (docs/DOHOA-MANIFEST.md): mở game.html?fps — fps · mức đồ hoạ · tỉ lệ điểm ảnh, cập nhật mỗi giây
   if (new URLSearchParams(location.search).has('fps')) {
