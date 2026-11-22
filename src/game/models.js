@@ -3,6 +3,7 @@
 //  Toạ độ: ô lưới (x, y) → thế giới X = (x − 10)·U, Z = (y − 7)·U, Y hướng lên.
 // ============================================================================
 import * as THREE from 'three';
+import { leanGeometry } from './lean.js';
 import { triplanar } from './archcity/mats.js';
 import { lotusLife, waterSurface } from './lotus.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -101,7 +102,7 @@ export function mergeStatic(group, { keepFootprints = false, dedupe = false } = 
     const merged = mergeGeometries(b.geos, false);
     if (!merged) continue;
     for (const o of b.meshes) o.parent.remove(o);
-    const m = new THREE.Mesh(merged, b.mat);
+    const m = new THREE.Mesh(leanGeometry(merged), b.mat); // iOS: nhả pháp tuyến / UV CPU sau khi lên GPU (lean.js)
     m.castShadow = b.cast; m.receiveShadow = true;
     group.add(m);
   }

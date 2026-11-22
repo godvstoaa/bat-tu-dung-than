@@ -130,3 +130,54 @@ Bản build (dev mode để có `__hq`), mức mid, Chrome máy bàn. HEAD = com
   1. Người chơi thử trên iPhone. Nếu sập lần đầu thì lần sau phải tự về mức thấp; báo lại.
   2. Nén texture GPU (KTX2 / Basis, `KTX2Loader`) cho mô hình `lib_*` / `bq_*`, khoảng 4–6 lần nhỏ hơn RGBA.
   3. Đo ngân sách theo vùng: hiện góc phố Đông (1942,64) và Nam (-69,1990) nặng nhất.
+
+
+## 8. Lần 2 (2026-11-22): vẫn sập — nguyên nhân thật
+
+Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 chỉ đo sau khi cảnh ổn định 30 s, và chỉ cắt texture trên GPU.
+
+**Đổi phương pháp:**
+- Đo **bộ nhớ riêng của tiến trình trang** (hệ điều hành báo; gồm JS, worker, ảnh giải mã, canvas), lấy mẫu 250 ms quanh từng lần dịch chuyển, giả lập iPhone 13 Pro: `scripts/travel-crash-probe.mjs`.
+- Phân rã bằng memory-infra của Chrome và heap snapshot (bản build không nén tên).
+
+**Bản đang chạy trên mạng (1588c203):**
+- Tiến trình trang **1.451 MB ngay khi vào game**, mỗi lần dịch chuyển vọt +100–300 MB, lên 1,9–2,2 GB.
+- Game đã chạm trần bộ nhớ trang của Safari trên iPhone ngay từ đầu; cú vọt lúc dịch chuyển đẩy qua trần, iOS giết trang. Do game, không do máy.
+
+**Thủ phạm đo được:**
+
+| Nguồn | Đo |
+|---|---|
+| Dựng sẵn biệt phủ lúc dịch chuyển (`prefetch`, ≤ 3 phủ + 8 biệt thự cùng lúc) | phần lớn cú vọt; iOS nhả gần hết ngay sau đó |
+| Biệt phủ chi tiết, ~30 MB hình mỗi phủ, 3–4 phủ cùng lúc | +45–118 MB mỗi lần tới khu biệt phủ |
+| `gltf.parser` giữ thân GLB thô + bộ đệm bufferView | ~50 MB |
+| Ảnh texture giữ bản giải mã trên CPU sau khi đã lên GPU (GLB + 24 ảnh kiến trúc lặp) | ~70–100 MB trên Safari |
+| Vùng công trình nạp trong 1,5 km, không bao giờ dỡ | nạp dồn ở mỗi chỗ mới |
+
+**Đã sửa (chỉ trên iOS, trừ `gltf.parser` áp mọi máy):**
+1. Bỏ dựng sẵn biệt phủ khi dịch chuyển.
+2. Tối đa 1 phủ + 3 biệt thự chi tiết, tầm 170 / 75 m (máy khác giữ 3 + 8, 240 / 110 m).
+3. `gltf.parser = null` sau khi nạp.
+4. Nhả bản CPU của ảnh texture GLB và ảnh kiến trúc lặp sau khi lên GPU (`texture.onUpdate`).
+5. Hình đã gộp (`mergeStatic`) và phần nhà estatekit: nhả pháp tuyến / UV / màu trên CPU sau khi lên GPU; giữ vị trí + chỉ số cho va chạm và chọn vật (`src/game/lean.js`).
+6. Tầm nạp vùng công trình 1.500 → 1.000 m.
+7. Lời báo sau khi trang bị nạp lại không còn nói «máy yếu».
+
+**Kết quả** (bản build, giả lập iPhone, 12 lần dịch chuyển; `output/ios-mem/probe-after2.txt`):
+
+| | Trước | Sau |
+|---|---|---|
+| Tiến trình trang lúc vào game | 1.451 MB | **1.128 MB** |
+| Đỉnh lần dịch chuyển đầu | 1.570 MB | **1.262 MB** |
+| Heap JS sống (sau dọn rác) | 646 MB | **535 MB** |
+| Mảng nhị phân trong heap | 436 MB | 390 MB |
+
+- Giữa các lần dọn rác, V8 trên máy bàn để rác dồn tới 1,8 GB rồi mới dọn; Safari dọn sớm hơn khi bị áp lực bộ nhớ, nhưng phần này chưa kiểm được.
+- Ảnh 8 điểm sau sửa (`output/ios-mem/so-sanh-8-diem-lean.jpg`): không chỗ nào đen hay mất texture.
+
+**Chưa đạt / chưa làm (lần 2):**
+- Chưa thử trên iPhone thật; không có cách đo trần bộ nhớ thật của máy người chơi.
+- Vùng công trình vẫn không dỡ (mỗi vùng đăng ký va chạm, bộ cập nhật LOD, nhân bản vào danh sách toàn cục; dỡ sạch cần tách đăng ký theo vùng).
+- Canvas làm texture (~117 MB) chưa nhả: một số được vẽ lại (biển tên chủ nhà) hoặc nhân bản.
+- Hình 3D trong cảnh còn ~235 MB bản CPU; mới nhả được cho hình đã gộp và phần nhà biệt phủ. Hình GLB không nhả được vì còn được dùng làm nguồn gộp.
+- Rác sinh ra mỗi lần dịch chuyển (~100 MB) chưa giảm.

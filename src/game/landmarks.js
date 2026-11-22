@@ -7,6 +7,7 @@
 import { pailou } from './archcity/gates.js';
 import * as THREE from 'three';
 import * as T from './terrain.js';
+import { IOS } from './lean.js';
 import { placeModel, instanceModel, instanceModelLod, loadModel, hasLod, warmObject, tickLazyLods, modelAvailable, viewInstances } from './assets.js';
 import { rng } from './npc.js';
 import { stoneTex } from './textures.js';
@@ -494,7 +495,8 @@ SPOTS.push({ at: [amvancoc.world.x, amvancoc.world.z], place: async (g) => {
 const LOD_UPDATERS = [];
 const VIEW_UPDATERS = []; // gọi MỖI KHUNG với hướng camera (cắt nhà ngoài khung nhìn — cityblocks3d.cityHouses.view)
 // tầm nạp vùng khi đang chơi (vùng xa chỉ có bản .lod nhẹ, chi tiết nạp lười — assets.tickLazyLods)
-const LOAD_R = 1500; // thế giới v3 (×1,6): vùng tông môn cách tâm ~1.000–1.300 m
+// iOS: 1.000 m (docs/IOS-DICH-CHUYEN-MANIFEST.md §8) — vùng chưa bao giờ dỡ, dịch chuyển tới đâu là nạp dồn mọi vùng trong tầm
+const LOAD_R = IOS ? 1000 : 1500; // thế giới v3 (×1,6): vùng tông môn cách tâm ~1.000–1.300 m
 
 export function createLandmarks(scene) {
   const root = new THREE.Group(); root.name = 'landmarks'; scene.add(root);

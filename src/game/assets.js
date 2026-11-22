@@ -75,7 +75,24 @@ function shrink(t, cap) {
   im.close?.(); // ImageBitmap gốc: nhả ngay
   t.image = c; t.needsUpdate = true;
 }
+// BẢN SAO CPU THỪA (docs/IOS-DICH-CHUYEN-MANIFEST.md §8, đo heap snapshot 2026-11-22):
+//  · gltf.parser giữ nguyên thân tệp GLB thô + bộ đệm bufferView sau khi nạp xong (~50 MB lúc vào game) → bỏ, luôn luôn;
+//  · chế độ GỌN (iOS): ảnh texture GLB đã đẩy lên GPU thì nhả bản giải mã trên CPU (three gọi texture.onUpdate ngay sau khi
+//    tải lên). Không chỗ nào đọc lại ảnh texture GLB; lỡ phải tải lên lại thì three chỉ báo «no image data» (texture đen), không lỗi.
+let LEAN = false;
+export function setLeanMemory(on) { LEAN = !!on; }
+function freeCpu(t) { const im = t.image; if (!im) return; try { im.close?.(); } catch (e) { /* */ } t.image = null; t.userData.cpuFreed = true; }
+function leanGltf(g) {
+  if (!g) return g;
+  g.parser = null;
+  if (LEAN) g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.onUpdate) t.onUpdate = freeCpu; }
+  });
+  return g;
+}
 function capTextures(g) {
+  leanGltf(g);
   if (!TEX_CAP.color && !TEX_CAP.aux) return g;
   const cap = new Map(); // texture → cạnh tối đa (dùng chung nhiều ô: lấy cỡ lớn nhất cần)
   g.scene.traverse((o) => {
@@ -282,6 +299,7 @@ export function trimModelCache(scene) {
     let used = false; const own = [];
     g.scene.traverse((o) => {
       if (used || !o.isMesh) return;
+      if (o.isSkinnedMesh) { used = true; return; } // nhân vật: bản sao rời cảnh rồi quay lại (ảnh CPU có thể đã nhả) — giữ
       if (geos.has(o.geometry)) { used = true; return; }
       for (const m of [].concat(o.material || [])) for (const k in m) { const t = m[k]; if (t && t.isTexture) { if (texs.has(t)) { used = true; return; } own.push(t); } }
       own.push(o.geometry);

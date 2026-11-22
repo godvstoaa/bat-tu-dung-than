@@ -66,6 +66,13 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Kết quả**: chưa phản hồi
 - **Rút thành luật?**: có → công trình không dùng texture duy nhất phủ cả nhà; mật độ texel gần ≥ 256 px/m; chiều cao nhà theo người (cửa ≥ 2,1 m), không phóng theo lô
 
+### 2026-11-22 — Hiệu năng: iOS vẫn sập khi dịch chuyển (lần 2)
+- **Nguyên văn**: "VẪN SẬP BÌNH THƯỜNG CỨ DỜI ĐỊA ĐIỂM LÀ CRASH ĐÉO PHẢI TẠI MÁY YẾU ĐỪNG XOAY QUANH LÝ DO ĐÓ TỰ TÌM NGUYÊN NHÂN ĐI"
+- **Lần thứ**: 2 — bản deploy 2a1b083c (nhả bộ nhớ theo vùng, giới hạn texture) không đỡ
+- **Chẩn đoán**: lần 1 chỉ đo bộ nhớ SAU khi cảnh ổn định 30 s trên Chrome và kết luận «quá trần bộ nhớ» — đó là giả định, chưa bao giờ tái hiện được cú sập. Lời báo «Máy hơi yếu nên game đã chuyển sang đồ hoạ nhẹ» làm người chơi tưởng game đổ lỗi cho máy.
+- **Đổi phương pháp**: tái hiện đúng khoảnh khắc dịch chuyển — bắt sự kiện mất ngữ cảnh WebGL / nạp lại trang / lỗi JS, lấy mẫu dày trong 10 s quanh mỗi lần dịch chuyển; chạy trên engine WebKit nếu có thể.
+- **Kết quả**: tìm ra — tiến trình trang 1,45 GB ngay khi vào game, dịch chuyển vọt thêm 100–300 MB (dựng sẵn biệt phủ, 3–4 phủ chi tiết cùng lúc, bản sao CPU của GLB / ảnh). Sửa: 1.128 MB lúc vào, đỉnh 1.262 MB. Chưa thử iPhone thật. Chi tiết: docs/IOS-DICH-CHUYEN-MANIFEST.md §8
+
 ### 2026-11-21 — Hiệu năng: iOS sập khi dịch chuyển
 - **Nguyên văn**: "chơi trên máy anAroid khá mượt nhưng chơi trên ios mỗi lần dich chuyển lac crash rất khó chịu"
 - **Lần thứ**: 1 (đợt «Trễ ảnh khi dịch chuyển» trước đó chỉ sửa khựng khung, không sửa bộ nhớ)

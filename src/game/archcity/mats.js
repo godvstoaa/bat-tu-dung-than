@@ -6,6 +6,7 @@
 //  Độ nhám đọc ở kênh alpha ảnh pháp tuyến.
 // ============================================================================
 import * as THREE from 'three';
+import { LEAN } from '../lean.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const SPAN = { tile: 2.0, brick: 1.92, plaster: 4.0, lacquer: 1.0, plank: 2.0, stone: 2.4, marble: 2.0 };
@@ -17,6 +18,7 @@ function tex(name, color) {
   const t = loader.load(new URL(`textures/arch/${k}.webp`, document.baseURI).href);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.onUpdate = (x) => { if (LEAN.on) x.image = null; }; // iOS: ảnh đã lên GPU → nhả bản giải mã CPU (dùng chung, không bao giờ vẽ lại) — lean.js
   TEX.set(k, t); return t;
 }
 /** vật liệu lặp: texture `kind`, màu nhuộm `color`, nhám cơ sở `rough` (× alpha ảnh pháp tuyến), độ nổi `bump` */

@@ -16,6 +16,7 @@
 //  của archcity/mats.js) chạy riêng trên base và shell SAU khi tách.
 // ============================================================================
 import * as THREE from 'three';
+import { IOS, leanGeometry } from '../lean.js';
 // nạp từng họ riêng: một họ đang sửa dở (lỗi cú pháp / thiếu file phụ) không làm hỏng các họ khác — họ lỗi = bản cũ
 const fam = (p) => p.then((m) => m.FAMILY || {}).catch((e) => { console.warn('estatekit: họ lỗi', e?.message || e); return {}; });
 const [CN, ASIA, MODERN, CLASSIC, WEST, MUGHAL, JP, TUDOR] = await Promise.all([
@@ -68,7 +69,7 @@ export function estatePiece(styleId, S, kind, o, opt = {}) {
     }
     if (r.post) { base = r.post(base) || base; shell = r.post(shell) || shell; if (shellMid) shellMid = r.post(shellMid) || shellMid; }
     const triOf = (...gs) => { let n = 0; for (const g of gs) if (g) g.traverse((m) => { if (m.isMesh) n += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return Math.round(n); };
-    for (const g of [base, shell, shellMid]) if (g) g.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.userData.ek = true; } });
+    for (const g of [base, shell, shellMid]) if (g) g.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.userData.ek = true; leanGeometry(m.geometry); } }); // iOS: nhả mảng phụ CPU sau khi lên GPU
     let bytes = 0; for (const g of [base, shell, shellMid]) if (g) g.traverse((m) => { if (m.isMesh) { for (const a of Object.values(m.geometry.attributes)) bytes += a.array.byteLength; if (m.geometry.index) bytes += m.geometry.index.array.byteLength; } });
     CACHE.set(k, { base, shell, shellMid, refs: 0, bytes, info: { ...(r.info || {}), tris: triOf(base, shell), trisMid: triOf(base, shellMid || shell) } });
     trim(); // phần mới dựng chưa ai giữ (vd. dựng sẵn khi đi) → vào hàng nhàn; quá ngân sách thì nhả phần nhàn cũ nhất
@@ -81,7 +82,6 @@ export function estatePiece(styleId, S, kind, o, opt = {}) {
 // thứ tự cũ → mới); tổng byte hình của hàng nhàn > IDLE_BUDGET thì nhả phần cũ nhất (dispose hình — giải phóng bộ đệm GPU).
 // Trước đây giữ mãi: mỗi phủ đi qua để lại 30–80 MB hình trên GPU → iOS vượt trần sau vài lần dịch chuyển.
 const IDLE = new Map();
-const IOS = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 export const IDLE_BUDGET = IOS ? 24e6 : 96e6;
 function trim() {
   for (const [k, c] of CACHE) if (c && c.refs === 0 && !IDLE.has(k)) IDLE.set(k, c);

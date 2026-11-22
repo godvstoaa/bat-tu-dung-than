@@ -26,12 +26,15 @@ import { placeModel, dropInstances, warmObject } from './assets.js';
 import { setOpenSpots } from './rooms.js';
 import { makeZoneCtx, furnishZone } from './interior-build.js';
 import { estatePiece, NEAR_LOD, releasePieces } from './archcity/estatekit.js';
+import { IOS } from './lean.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { estateFence, estateTrees, hedgeRow, pondRim, rockery as ekRockery, prefetchTrees } from './archcity/estate-dress.js';
 
 // biến thể nhà biệt thự 0–2 (luật ART_BIBLE «không nhân bản một lưới»): theo số nhà trong khu, hai căn kề nhau khác nhau
 const VAR = (m) => (m.k ?? m.h) % 3;
-const NEAR = { phu: 240, villa: 110 }, FAR = { phu: 330, villa: 150 }, MAX = { phu: 3, villa: 8 };
+// iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §8): mỗi phủ chi tiết ~30 MB hình — đo 2026-11-22 dịch chuyển tới khu biệt phủ dựng 3–4 phủ
+// cùng lúc = +45–118 MB → trang vượt trần bộ nhớ, bị giết. iOS: 1 phủ + 3 biệt thự chi tiết, tầm hẹp; ngoài đó là bản xa gộp.
+const NEAR = IOS ? { phu: 170, villa: 75 } : { phu: 240, villa: 110 }, FAR = IOS ? { phu: 230, villa: 105 } : { phu: 330, villa: 150 }, MAX = IOS ? { phu: 1, villa: 3 } : { phu: 3, villa: 8 };
 // Cửu Trọng Thiên: 8 đảo cách tâm 280 m — đứng quảng trường giữa phải thấy phủ thật (không phải khối hộp bản xa)
 // tiên phủ 520 m (TIEN-PHU-MANIFEST §2): dựng khi cách tâm < 640 m (đang qua cầu 330 m sang), tối đa 2 phủ chi tiết
 const nearOf = (m) => (m.heaven ? 640 : NEAR[m.kind]), farOf = (m) => (m.heaven ? 780 : FAR[m.kind]), maxOf = (m) => (m.heaven ? 2 : MAX[m.kind]);
@@ -344,7 +347,9 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
      * cây. Tới nơi build() chỉ còn sao chép từ bộ đệm. Chạy dần qua setTimeout, mỗi lượt ≤ 1 phần (1 phần nặng nhất ~0,3 s).
      */
     prefetch(x, z) {
-      if (globalThis.__noEstateKit || globalThis.__noPrefetch) return Promise.resolve(0);
+      // iOS: KHÔNG dựng sẵn — dồn dựng phần nhà cho tối đa 3 phủ + 8 biệt thự giữa lúc dịch chuyển là cú vọt bộ nhớ lớn nhất, còn hàng
+      // nhàn 24 MB nhả gần hết ngay sau đó (docs/IOS-DICH-CHUYEN-MANIFEST.md §8)
+      if (IOS || globalThis.__noEstateKit || globalThis.__noPrefetch) return Promise.resolve(0);
       const near = list.filter((m) => !m.heaven && Math.hypot(m.x - x, m.z - z) < nearOf(m)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
       const pick = [...near.filter((m) => m.kind === 'phu').slice(0, MAX.phu), ...near.filter((m) => m.kind === 'villa').slice(0, MAX.villa)];
       const jobs = [];
