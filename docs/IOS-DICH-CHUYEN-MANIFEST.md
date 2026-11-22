@@ -181,3 +181,8 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Canvas làm texture (~117 MB) chưa nhả: một số được vẽ lại (biển tên chủ nhà) hoặc nhân bản.
 - Hình 3D trong cảnh còn ~235 MB bản CPU; mới nhả được cho hình đã gộp và phần nhà biệt phủ. Hình GLB không nhả được vì còn được dùng làm nguồn gộp.
 - Rác sinh ra mỗi lần dịch chuyển (~100 MB) chưa giảm.
+
+**Deploy lần 2:** 2026-11-22, Worker phiên bản `de401488-34a4-435c-b148-0e955dfa579b`, build từ `e73fee7a` trong worktree sạch.
+- Trước khi deploy: bản dựng từ chính commit này, giả lập iPhone, 8 lần dịch chuyển — vào game 1.091 MB, không lỗi trang, không mất ngữ cảnh (`output/ios-mem/probe-commit.txt`).
+- Bản thật `battu.god8.shop` phục vụ đúng `game-D9olF4mK.js` của build; giả lập iPhone vào game không lỗi (`output/ios-mem/live2.png`).
+- Chưa thử trên iPhone thật. Chưa push.
