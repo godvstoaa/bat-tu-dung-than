@@ -66,13 +66,14 @@ setInterval(() => {
   if (Date.now() >= hot && (++beat % 5 !== 0 || !stats)) return;
   let st = ''; try { st = stats ? stats() : ''; } catch (e) { st = 'stats lỗi'; }
   const c = [...counts].map(([k, n]) => `${k} ×${n}`).join(', '); counts.clear();
-  crumb(`nhịp: ${frames} khung, khung dài nhất ${Math.round(worst)} ms · ${st}${c ? ' · ' + c : ''}`); save();
+  crumb(`nhịp: ${frames} khung, khung dài nhất ${Math.round(worst)} ms · ${st}${c ? ' · ' + c : ''}${posS ? ' · @' + posS : ''}`); save();
   frames = 0; worst = 0;
 }, 1000);
 /** gọi khi bắt đầu dịch chuyển: mở cửa sổ ghi dày 40 s */
 // mọi đường dịch chuyển (xe ngựa, đi miễn phí, trạm, cửa, hồi sinh…) đều đi qua đây: vị trí nhảy > 150 m giữa hai khung
-let px0 = null, pz0 = null;
+let px0 = null, pz0 = null, posS = '';
 export function posTick(x, z) {
+  posS = `${Math.round(x)},${Math.round(z)}`;
   if (px0 !== null && Math.hypot(x - px0, z - pz0) > 150 && Date.now() >= hot) travelStart(`nhảy vị trí ${Math.round(px0)},${Math.round(pz0)} → ${Math.round(x)},${Math.round(z)}`);
   px0 = x; pz0 = z;
 }

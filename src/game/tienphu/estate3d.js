@@ -18,6 +18,7 @@ import { plantFlora, hasModel, treeProxy } from './flora.js';
 import { plantBigTrees, isBig, bigProxy } from './bigtrees.js';
 import { FLORA } from './flora-spec.js';
 import { PropSet } from './props.js';
+import { IOS } from '../lean.js';
 import { optCol } from './custom.js';
 import { hallFurniture } from './themes.js';
 import { buildArch, STYLES as ARCH_STYLES } from './arch/index.js';
@@ -174,11 +175,17 @@ export function* buildTienJob(m, opts, empty = null) {
     });
     solid.add(acc.build(M, { name: 'hallFurniture' })); }
   // bản GỘP mọi vỏ sảnh (đứng ngoài sảnh) — vào trong sảnh nào thì hiện vỏ riêng từng sảnh để làm mờ (mansion3d)
-  const hallsWhole = new THREE.Group(); hallsWhole.name = 'hallsWhole'; hallsWhole.userData.noCollide = true;
-  for (const hl of halls) { const c = hl.g.clone(); c.traverse((o) => { if (o.isMesh) o.material = o.userData.baseMat || o.material; }); hallsWhole.add(c); hl.g.visible = false; }
-  mergeAll(hallsWhole, { dedupe: true });
-  for (const o of hallsWhole.children) if (o.material?.transparent) { o.material = o.material.clone(); o.material.transparent = false; o.material.opacity = 1; o.material.depthWrite = true; }
-  solid.add(hallsWhole);
+  // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §17): KHÔNG dựng bản gộp — các vỏ sảnh rời luôn hiện (vật liệu riêng ở độ mờ 1 = y hệt bản gộp).
+  // Bản gộp là BẢN SAO thứ hai (~21 MB lưới phủ 285) và lần đầu vào một sảnh cả 8 vỏ rời mới lên GPU trong cùng một khung (+60 MB GPU,
+  // đo scripts/tien-walk.mjs) — trên iPhone GPU tính chung trần tab Safari. Đổi lại thêm lệnh vẽ (vỏ sảnh rời vẫn cắt theo tầm nhìn).
+  const hallsWhole = IOS ? null : new THREE.Group();
+  if (hallsWhole) {
+    hallsWhole.name = 'hallsWhole'; hallsWhole.userData.noCollide = true;
+    for (const hl of halls) { const c = hl.g.clone(); c.traverse((o) => { if (o.isMesh) o.material = o.userData.baseMat || o.material; }); hallsWhole.add(c); hl.g.visible = false; }
+    mergeAll(hallsWhole, { dedupe: true });
+    for (const o of hallsWhole.children) if (o.material?.transparent) { o.material = o.material.clone(); o.material.transparent = false; o.material.opacity = 1; o.material.depthWrite = true; }
+    solid.add(hallsWhole);
+  }
   yield;
   // ---------------- đình
   { const pavs = new THREE.Group(); pavs.name = 'pavs'; for (const pv of P.pavs) { const { base, shell } = pv.arch ? archParts(pv.arch) : AS.styledPavilion(S, pv); const pg = new THREE.Group(); pg.add(base, shell); pg.position.set(pv.x, pv.y || 0, pv.z); pavs.add(pg); } solid.add(mergeAll(pavs)); }

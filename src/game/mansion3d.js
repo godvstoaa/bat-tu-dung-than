@@ -95,7 +95,7 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
   // đồ GLB một sảnh / tầng: dựng lần đầu nhóm được bật hiện (update / towerView đặt visible) — iOS
   function lazyProps(ps) {
     let v = false;
-    Object.defineProperty(ps.group, 'visible', { configurable: true, get: () => v, set: (x) => { v = x; if (x && !ps.lazyBuilt) { ps.lazyBuilt = true; ps.build(grp); } } });
+    Object.defineProperty(ps.group, 'visible', { configurable: true, get: () => v, set: (x) => { v = x; if (x && !ps.lazyBuilt) { ps.lazyBuilt = true; crumb(`nạp đồ ${ps.group.name}: ${ps.size} món`, true); ps.build(grp); } } });
   }
   // chia nhóm gốc va chạm thành n lượt (con của từng gốc, cân theo số tam giác) — iOS §14
   function voxBatches(roots, n) {
@@ -348,6 +348,7 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
           for (const mt of h.mats) { mt.opacity = h.op; mt.depthWrite = h.op > 0.95; mt.transparent = h.op < 0.99; } // chỉ trong suốt khi đang mờ (lượt trong suốt không sớm-z → vẽ chồng tốn)
         }
         if (rec.hallsWhole) { const inside = !!hz; rec.hallsWhole.visible = !inside; for (const h of rec.halls) h.g.visible = inside; } // tiên phủ: ngoài sảnh vẽ bản gộp
+        if ((hz || null) !== (rec.hzLog ?? null)) { rec.hzLog = hz || null; crumb(`tiên phủ ${rec.m.h}: ${hz ? 'vào sảnh ' + rec.halls.findIndex((h) => h.zone === hz) : 'ra khỏi sảnh'}`, true); } // §17: lần sập im lặng khi đi trong phủ
         if (hz) inHall = { m: rec.m, zone: hz };
       }
       return inHall;
@@ -414,6 +415,7 @@ function towerFloorAt(m, x, z, y) {
 function towerView(rec, px, pz, py, dt) {
   const f = py == null ? null : towerFloorAt(rec.m, px, pz, py);
   const k = f && !f.outside ? f.k : -1;
+  if (k !== rec.floorK) crumb(`tiên phủ ${rec.m.h}: ${k < 0 ? 'ra khỏi lầu' : 'lầu tầng ' + (k + 1)}`, true);
   rec.tower.whole.visible = k < 0; // ngoài lầu: bản gộp
   rec.tower.floors.forEach((fl, i) => {
     fl.g.visible = k >= 0 && i <= k;

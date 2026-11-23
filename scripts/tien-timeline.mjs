@@ -32,5 +32,7 @@ for (let i = 0; i < Number(process.env.SECS || 30) * 2; i++) {
   const c = await crumbs(); const fresh = c.slice(seen).filter((l) => !/^\S+ nhịp/.test(l)); seen = c.length;
   console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  trang ${String(r).padStart(5)} MB  heap ${String(h).padStart(5)}  ${fresh.join(' | ').slice(0, 200)}`);
 }
-console.log('đỉnh', peak, 'MB');
+console.log('đỉnh', peak, 'MB', 'nhả GPU', JSON.stringify(await page.evaluate(() => globalThis.__gpuFree ? { MB: Math.round(globalThis.__gpuFree.bytes / 1e6), docLai: globalThis.__gpuFree.readback } : null)));
+if (process.env.RB) for (const [k, n] of await page.evaluate(() => [...(globalThis.__rb || new Map())].sort((a, b) => b[1] - a[1]).slice(0, 14))) console.log(String(n).padStart(6), k.slice(0, 230));
+if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 await browser.close();
