@@ -78,6 +78,16 @@ export function posTick(x, z) {
 }
 export function travelStart(label) { hot = Date.now() + 40000; frames = 0; worst = 0; crumb(`DỊCH CHUYỂN → ${label}`, true); }
 
+// ---- TỰ GỬI VỀ MÁY CHỦ (người chơi 2026-11-23: «tự gửi log về server, copy mệt») — POST /api/crashlog → worker/crashlog.js (KV)
+let sent = null, panel = null; // sent: null đang gửi · true · chuỗi lỗi
+const isCrash = (p) => { const vis = p.crumbs.filter((c) => /ẩn\/hiện/.test(c)).pop(); return !(vis && /hidden/.test(vis) && !p.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c))); };
+function showSent() { const el = panel?.querySelector('[data-sent]'); if (el) el.textContent = sent === true ? '✓ Đã tự gửi về máy chủ — không cần sao chép' : sent ? `✗ Chưa gửi được (${sent}) — hãy bấm Sao chép` : 'Đang gửi về máy chủ…'; }
+if (prev && isCrash(prev)) {
+  const bundle = ([...document.scripts].map((x) => x.src).find((u) => /\/game-[^/]+\.js/.test(u)) || '').split('/').pop() || '?';
+  fetch('/api/crashlog', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prev: { t0: prev.t0, ua: prev.ua, crumbs: prev.crumbs.slice(-150) }, cur: { t0: S.t0, bundle, saveOk: !!saveOk } }) })
+    .then((r) => { sent = r.ok ? true : `lỗi ${r.status}`; }, () => { sent = 'lỗi mạng'; })
+    .then(() => { crumb(`gửi nhật ký lần sập trước: ${sent === true ? 'được' : sent}`, true); showSent(); });
+}
 // ---- bảng nhật ký lần trước
 export function showPrevious() {
   if (!prev) return;
@@ -91,7 +101,8 @@ export function showPrevious() {
   d.style.cssText = 'position:fixed;inset:8px;z-index:99999;background:#14111ce8;color:#eee;border:1px solid #c9a24a;border-radius:10px;padding:10px;font:12px/1.35 ui-monospace,monospace;display:flex;flex-direction:column;gap:6px';
   const bundle = ([...document.scripts].map((x) => x.src).find((u) => /\/game-[^/]+\.js/.test(u)) || '').split('/').pop() || '?';
   const text = `Nhật ký lần sập trước\nNguyên nhân: ${why}\nMáy: ${prev.ua}\nMở lúc: ${new Date(prev.t0).toLocaleString('vi-VN')}\n— phiên hiện tại: mở ${new Date(S.t0).toLocaleString('vi-VN')}, bản ${bundle}, ghi nhật ký ${saveOk ? 'ĐƯỢC' : 'KHÔNG ĐƯỢC (' + saveErr + ')'}, bộ lưu trang ${storeKB()} KB\n\n${prev.crumbs.slice(-45).join('\n')}`;
-  d.innerHTML = '<b style="font:600 14px system-ui;color:#f0c86a">Nhật ký lần sập trước — chụp màn hình bảng này gửi cho nhà phát triển</b>';
+  d.innerHTML = '<b style="font:600 14px system-ui;color:#f0c86a">Nhật ký lần sập trước</b><span data-sent style="font:600 13px system-ui;color:#9fd29f"></span>';
+  panel = d; showSent();
   const pre = document.createElement('pre'); pre.style.cssText = 'flex:1;overflow:auto;margin:0;white-space:pre-wrap'; pre.textContent = text; d.appendChild(pre);
   const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
   const btn = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'flex:1;padding:10px;border-radius:8px;border:1px solid #c9a24a;background:#2a2233;color:#f0c86a;font:600 14px system-ui'; b.onclick = f; row.appendChild(b); return b; };

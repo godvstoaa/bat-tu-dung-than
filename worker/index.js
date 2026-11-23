@@ -12,6 +12,7 @@ export { Guild } from './guild.js';
 export { Economy } from './economy.js';
 import { handleAuth } from './auth.js';
 import { handleNpcChat } from './npc-chat.js';
+import { handleCrashlog } from './crashlog.js'; // nhật ký sập từ máy người chơi (docs/IOS-DICH-CHUYEN-MANIFEST.md §15)
 
 const PROXIES = [
   ['/zai', 'https://api.z.ai'],
@@ -162,6 +163,7 @@ export default {
     // tài khoản người chơi (đăng nhập không mật khẩu) + bản lưu đám mây — worker/auth.js
     if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/save') return handleAuth(request, env, url);
     // NPC hội thoại bằng LLM (P6) — cần đăng nhập, hạn mức / ngày, giới hạn 30 lượt / phút / IP như các route AI khác
+    if (url.pathname === '/api/crashlog') return handleCrashlog(request, env, ip);
     if (url.pathname === '/api/npc/chat') {
       if (env.ADMIN_KV) { const k = 'npcrl:' + ip + ':' + Math.floor(Date.now() / 60000), n = parseInt((await env.ADMIN_KV.get(k)) || '0', 10); if (n >= 30) return new Response(JSON.stringify({ ok: false, err: 'rate' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); await env.ADMIN_KV.put(k, String(n + 1), { expirationTtl: 120 }); }
       return handleNpcChat(request, env);

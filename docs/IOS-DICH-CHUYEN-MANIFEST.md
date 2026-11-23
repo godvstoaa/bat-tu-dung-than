@@ -385,3 +385,12 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Bộ lưu trang chỉ 6 KB, nên giả thuyết «bộ lưu đầy» cho nhật ký 10:58 bị kẹt là **sai**. Nhiều khả năng trước đó người chơi dán lại nội dung cũ, hoặc phiên giữa chưa kịp ghi. Bảng mới có dòng «phiên hiện tại», nên từ giờ phân biệt được.
 - Chưa thử trên iPhone thật.
 - Deploy §14: Worker 406f990b-ff1d-4b88-a778-a0883b6b9028 (game-CgVYMnl5.js), build từ 0bcfb400. Giả lập iPhone vào game mức mid không lỗi. Chưa push.
+
+
+## 15. Nhật ký tự gửi về máy chủ (2026-11-23)
+
+Người chơi: «tự gửi log về server, copy mệt». Lần mở đầu tiên sau một lần sập (trừ khi tab bị đóng lúc đang ở nền), `src/game/crashlog.js` POST nhật ký lần trước lên `/api/crashlog`. Worker (`worker/crashlog.js`) kiểm dạng, ≤ 24 KB, 20 lần / giờ / IP, cùng nguồn; lưu `ADMIN_KV` khoá `crash:<ISO>:<ngẫu nhiên>`, hạn 30 ngày, không lưu IP. Bảng hiện «✓ Đã tự gửi về máy chủ — không cần sao chép».
+
+Đọc: `npx wrangler kv key list --binding ADMIN_KV --prefix crash: --remote`, rồi `npx wrangler kv key get --binding ADMIN_KV "<khoá>" --remote`.
+
+Kiểm: hàm worker (hợp lệ 200, sai dạng 400, quá cỡ 413, GET 405, khác nguồn 403, lần 21 / giờ 429); game (Playwright chặn lời gọi: gửi đúng nhật ký, bảng báo đã gửi, mở lại không gửi trùng).
