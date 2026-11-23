@@ -356,3 +356,5 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Có thể khựng nhẹ khi vật ở xa lần đầu vào vùng bóng (biên dịch shader bóng lúc đó).
 - Chưa thử trên iPhone thật.
 - Deploy §13: Worker 424c3886-4873-4fda-8025-699e2b0852e0, build từ 3b6e68e4. Bản thật chạy, giả lập iPhone vào game mức mid không lỗi. Chưa push.
+
+**Sửa bộ ghi (2026-11-23):** người chơi gửi lại đúng nhật ký 10:58 hai lần sau khi đã tải bản mới. Nghi bộ lưu của trang đầy: bản cũ lưu thêm bản sao `prev`, ghi lỗi thì nuốt im lặng, nên nhật ký cũ kẹt lại mãi. Giờ bỏ bản sao; ghi lỗi thì dọn rồi ghi lại; bảng hiện «phiên hiện tại: mở …, bản game-….js, ghi nhật ký ĐƯỢC / KHÔNG ĐƯỢC, bộ lưu trang … KB». Thử với bộ lưu bị nhồi đầy 10 MB: phiên mới vẫn ghi đè được.

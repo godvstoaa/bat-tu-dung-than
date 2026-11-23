@@ -12,7 +12,21 @@ const KEY = 'huyenquan:crashlog', PREV = 'huyenquan:crashlog:prev';
 const S = { t0: Date.now(), ua: navigator.userAgent.slice(0, 140), crumbs: [], end: null };
 let dirty = false;
 const now = () => ((Date.now() - S.t0) / 1000).toFixed(1);
-function save() { dirty = false; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* đầy / riêng tư */ } }
+// GHI KHÔNG ĐƯỢC THÌ PHẢI BIẾT (2026-11-23): người chơi gửi lại đúng nhật ký cũ hai lần — nghi bộ lưu của trang (~5 MB, chung với bản lưu
+// game) đầy nên phiên mới không ghi đè được, lỗi bị nuốt im lặng. Giờ: lỗi → bỏ bản sao cũ (PREV), cắt bớt dòng, ghi lại; bảng hiện kết quả.
+let saveErr = null, saveOk = 0;
+function save() {
+  dirty = false;
+  for (let tries = 0; tries < 3; tries++) {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); saveOk++; saveErr = null; return; }
+    catch (e) {
+      saveErr = `${e?.name || 'lỗi'}`;
+      try { localStorage.removeItem(PREV); } catch (e2) { /* */ }
+      if (tries === 1) S.crumbs.splice(0, Math.max(0, S.crumbs.length - 30));
+    }
+  }
+}
+const storeKB = () => { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch (e) { /* */ } return Math.round(n / 1024); };
 /** ghi một bước; quan trọng (dịch chuyển, mất ngữ cảnh, lỗi) thì lưu ngay, còn lại gộp theo nhịp */
 export function crumb(s, important = false) {
   S.crumbs.push(`${now()}s ${s}`);
@@ -30,7 +44,8 @@ export const hotCount = (k) => { if (Date.now() < hot) counts.set(k, (counts.get
 let prev = null;
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) { const p = JSON.parse(raw); if (p && !p.end) { prev = p; localStorage.setItem(PREV, raw); } }
+  if (raw) { const p = JSON.parse(raw); if (p && !p.end) prev = p; }
+  localStorage.removeItem(PREV); // bản sao cũ (bản trước lưu thêm) — chiếm chỗ vô ích
 } catch (e) { /* */ }
 save();
 // tải lại DO mất ngữ cảnh (render3d tự location.reload) vẫn tính là sập → không đánh dấu kết thúc bình thường
@@ -74,7 +89,8 @@ export function showPrevious() {
     : 'Trang bị đóng giữa chừng (hệ điều hành đóng tab, không có báo trước)';
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;inset:8px;z-index:99999;background:#14111ce8;color:#eee;border:1px solid #c9a24a;border-radius:10px;padding:10px;font:12px/1.35 ui-monospace,monospace;display:flex;flex-direction:column;gap:6px';
-  const text = `Nhật ký lần sập trước\nNguyên nhân: ${why}\nMáy: ${prev.ua}\nMở lúc: ${new Date(prev.t0).toLocaleString('vi-VN')}\n\n${prev.crumbs.slice(-45).join('\n')}`;
+  const bundle = ([...document.scripts].map((x) => x.src).find((u) => /\/game-[^/]+\.js/.test(u)) || '').split('/').pop() || '?';
+  const text = `Nhật ký lần sập trước\nNguyên nhân: ${why}\nMáy: ${prev.ua}\nMở lúc: ${new Date(prev.t0).toLocaleString('vi-VN')}\n— phiên hiện tại: mở ${new Date(S.t0).toLocaleString('vi-VN')}, bản ${bundle}, ghi nhật ký ${saveOk ? 'ĐƯỢC' : 'KHÔNG ĐƯỢC (' + saveErr + ')'}, bộ lưu trang ${storeKB()} KB\n\n${prev.crumbs.slice(-45).join('\n')}`;
   d.innerHTML = '<b style="font:600 14px system-ui;color:#f0c86a">Nhật ký lần sập trước — chụp màn hình bảng này gửi cho nhà phát triển</b>';
   const pre = document.createElement('pre'); pre.style.cssText = 'flex:1;overflow:auto;margin:0;white-space:pre-wrap'; pre.textContent = text; d.appendChild(pre);
   const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
