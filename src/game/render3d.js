@@ -1656,13 +1656,15 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     for (const m of Object.values(mats)) if (m?.isMaterial) { const o = new THREE.Mesh(boxG, m); o.castShadow = o.receiveShadow = true; spare.add(o); }
     await compileLike(spare, scene);
     boxG.dispose();
-    await uploadTextures(scene, 10);
+    // iOS (§13): nhật ký iPhone mức mid — tab chết ngay ở màn nạp: bước này đẩy MỌI texture trong cảnh (cả bậc LOD đang ẩn) lên GPU
+    if (!IOS) await uploadTextures(scene, 10);
     // vẽ nháp: bản đồ bóng, PMREM, bộ đệm hậu kỳ khởi tạo xong khi màn còn che
     // khung bóng phủ cả thế giới trong lúc vẽ nháp → shader bóng (depth) của MỌI vật thể đổ bóng
     // (cây instanced, nhân vật skinned, mô hình có alpha…) biên dịch luôn, không đợi tới lúc chúng
     // lọt vào vùng bóng quanh người chơi giữa lúc chơi
     const sc = sun.shadow.camera, keep = { l: sc.left, r: sc.right, t: sc.top, b: sc.bottom, f: sc.far };
-    Object.assign(sc, { left: -T.HALF, right: T.HALF, top: T.HALF, bottom: -T.HALF, far: T.WORLD * 1.5 }); sc.updateProjectionMatrix();
+    // iOS (§13): khung bóng phủ cả thế giới = mọi vật đổ bóng toàn bản đồ lên GPU một lượt (mid: 2.138 hình lúc nạp, low không bóng: ~660)
+    if (!IOS) { Object.assign(sc, { left: -T.HALF, right: T.HALF, top: T.HALF, bottom: -T.HALF, far: T.WORLD * 1.5 }); sc.updateProjectionMatrix(); }
     const sp = sun.position.clone(); sun.position.copy(sun.target.position).addScaledVector(lightDir.lengthSq() ? lightDir : new THREE.Vector3(0.4, 0.8, 0.3), 1400);
     // vật thể chưa từng vào vùng bóng (cây instanced đang 0 bản sao, chunk núi chưa đổ bóng…) vẫn
     // phải có mặt trong lượt nháp này thì shader bóng của chúng mới được biên dịch sẵn

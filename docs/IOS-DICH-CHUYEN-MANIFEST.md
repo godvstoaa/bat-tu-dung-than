@@ -325,3 +325,33 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Bước dựng khung tiên phủ (+175 MB) nằm trong mã `tienphu`.
 - Chưa thử trên iPhone thật.
 - Deploy §12: Worker b61c4e0f-5faa-455b-8f15-41ebd253a9ce, build từ fedc5225. Bản thật chạy, giả lập iPhone vào game không lỗi. Chưa push.
+
+
+## 13. Nhật ký thứ năm (2026-11-23) — mức mid chết ngay ở màn nạp
+
+```
+17.2s vào 3D: mức mid, tỉ lệ điểm ảnh 1, iOS            (§12 đã xoá mức low tự lưu → về mid)
+23.5s nạp: Đang chuẩn bị ánh sáng…
+26.7s nhịp: 70 khung … hình 2138 · texture 363 · shader 240 · lệnh vẽ 1   ← vẫn ở màn nạp (vẽ nháp)
+(tab bị iOS đóng, chưa dịch chuyển)
+```
+
+**Nguyên nhân:** cuối màn nạp, `ready()` làm hai việc.
+- `uploadTextures(scene)` đẩy mọi texture trong cảnh lên GPU, kể cả bậc LOD đang ẩn.
+- Vẽ nháp với **khung bóng phủ cả thế giới** (±T.HALF): mọi vật đổ bóng toàn bản đồ được đưa lên GPU trong một lượt.
+- Mức low không có bóng nên không có cú này. Mức mid thì có: 2.108 hình trên GPU lúc nạp, trong khi low khoảng 840.
+
+**Sửa (iOS):** bỏ `uploadTextures(scene)` (texture lên GPU khi được vẽ); vẽ nháp giữ khung bóng bình thường quanh người chơi. Shader bóng của vật ở xa sẽ biên dịch khi chúng vào vùng bóng.
+
+**Đo màn nạp** (`scripts/load-probe.mjs`, giả lập iPhone):
+
+| | Hình GPU | Texture GPU | Trang lúc xong |
+|---|---|---|---|
+| Bản cũ, low (máy thật nạp qua được) | 844 | 280 | 1.105 MB |
+| Bản cũ, mid (máy thật chết ở màn nạp) | 2.113 | 289 | 987 MB |
+| Bản mới, mid | 1.067 | 243 | 1.101 MB |
+
+**Chưa đạt:**
+- Texture 1024 (người chơi yêu cầu) nặng hơn bản low 512 đã nạp qua được.
+- Có thể khựng nhẹ khi vật ở xa lần đầu vào vùng bóng (biên dịch shader bóng lúc đó).
+- Chưa thử trên iPhone thật.
