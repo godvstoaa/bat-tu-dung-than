@@ -358,3 +358,29 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Deploy §13: Worker 424c3886-4873-4fda-8025-699e2b0852e0, build từ 3b6e68e4. Bản thật chạy, giả lập iPhone vào game mức mid không lỗi. Chưa push.
 
 **Sửa bộ ghi (2026-11-23):** người chơi gửi lại đúng nhật ký 10:58 hai lần sau khi đã tải bản mới. Nghi bộ lưu của trang đầy: bản cũ lưu thêm bản sao `prev`, ghi lỗi thì nuốt im lặng, nên nhật ký cũ kẹt lại mãi. Giờ bỏ bản sao; ghi lỗi thì dọn rồi ghi lại; bảng hiện «phiên hiện tại: mở …, bản game-….js, ghi nhật ký ĐƯỢC / KHÔNG ĐƯỢC, bộ lưu trang … KB». Thử với bộ lưu bị nhồi đầy 10 MB: phiên mới vẫn ghi đè được.
+
+
+## 14. Nhật ký thứ sáu (2026-11-23, bộ ghi đã sửa) — màn nạp mid qua được; chết giữa lúc dựng khối va chạm
+
+```
+— phiên hiện tại: … bản game-HK0KNc02.js, ghi nhật ký ĐƯỢC, bộ lưu trang 6 KB      (bộ lưu KHÔNG đầy — nhật ký cũ kẹt vì lý do khác)
+11.4s nhịp: … hình 891 · texture 232                     (màn nạp mid — trước: 2.138 hình, chết ở đây) → §13 có tác dụng
+19.6s DỊCH CHUYỂN → 6162,1750 · 21.9s tiên phủ 284: khung xong
+25.8s nhịp … (rồi tab bị đóng; chưa có dòng «khối va chạm xong» — khối va chạm bắt đầu ở 24,9 s)
+```
+
+**Nguyên nhân:**
+- `tienphu/voxel.js` rải mọi tam giác của cả phủ vào lưới 0,5 m (`raw`), rồi dựng `cells3` trong khi `raw` vẫn sống.
+- iPhone chậm nên bước này kéo dài, đúng lúc tổng bộ nhớ đã sát trần. Không sửa `tienphu`.
+
+**Sửa (`mansion3d`, iOS):**
+- Chia các con của nhóm `solid` thành 6 lượt, cân theo số tam giác. Mỗi lượt là một lớp voxel riêng (`vox:h:i`), nghỉ 0,5 s giữa lượt. `dispose` gỡ đủ các lớp.
+
+**Đo** (giả lập iPhone, nhảy tới 6162,1750):
+- Suốt 6 lượt, bộ nhớ trang đi phẳng quanh 1.230 MB.
+- Va chạm: 42.333 / 68.121 ô chặn (iPhone, chia lượt) so với 42.374 (máy bàn, một lượt, có thêm phủ 283 gần đó).
+
+**Chưa đạt:**
+- Đỉnh lúc dựng khung tiên phủ (+175–190 MB, mã `tienphu`) vẫn còn.
+- Bộ lưu trang chỉ 6 KB, nên giả thuyết «bộ lưu đầy» cho nhật ký 10:58 bị kẹt là **sai**. Nhiều khả năng trước đó người chơi dán lại nội dung cũ, hoặc phiên giữa chưa kịp ghi. Bảng mới có dòng «phiên hiện tại», nên từ giờ phân biệt được.
+- Chưa thử trên iPhone thật.

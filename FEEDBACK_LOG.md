@@ -71,7 +71,7 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Lần thứ**: 4
 - **Chẩn đoán**: nhật ký — chết ngay sau «khối va chạm xong» (setVoxelLayer chép va chạm cả phủ, dữ liệu nằm 3 lần cùng lúc). Tôi đã tự hạ đồ hoạ (tự xuống mức thấp sau khi sập, texture 512) — ngược yêu cầu.
 - **Đổi phương pháp**: không hạ hình nữa; cắt bộ nhớ TRÙNG LẶP — va chạm theo tham chiếu, nhả bản CPU của mọi hình và đọc ngược từ GPU khi cần (§12). Trả mức đồ hoạ + texture 1024.
-- **Kết quả**: nhật ký thứ năm — về mid thì chết ngay ở màn nạp (vẽ nháp bóng phủ cả thế giới + đẩy dồn mọi texture). Sửa §13 (iOS bỏ hai bước đó). Chờ người chơi thử.
+- **Kết quả**: nhật ký thứ năm — về mid thì chết ngay ở màn nạp (vẽ nháp bóng phủ cả thế giới + đẩy dồn mọi texture). Sửa §13 (iOS bỏ hai bước đó) → nhật ký thứ sáu: màn nạp mid qua được; chết giữa lúc dựng khối va chạm tiên phủ → §14 dựng theo 6 lượt. Chờ người chơi thử.
 
 ### 2026-11-23 — Hiệu năng: iOS vẫn sập khi dịch chuyển (lần 3)
 - **Nguyên văn**: "Vẫn còn sập"

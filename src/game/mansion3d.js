@@ -97,6 +97,14 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     let v = false;
     Object.defineProperty(ps.group, 'visible', { configurable: true, get: () => v, set: (x) => { v = x; if (x && !ps.lazyBuilt) { ps.lazyBuilt = true; ps.build(grp); } } });
   }
+  // chia nhóm gốc va chạm thành n lượt (con của từng gốc, cân theo số tam giác) — iOS §14
+  function voxBatches(roots, n) {
+    const parts = []; for (const r of roots) { r.updateWorldMatrix(true, false); for (const c of r.children) { let t = 0; c.traverse((o) => { if (o.geometry) t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position?.count || 0) * (o.isInstancedMesh ? o.count : 1); }); parts.push([c, t]); } }
+    parts.sort((a, b) => b[1] - a[1]);
+    const bins = Array.from({ length: Math.min(n, parts.length) || 1 }, () => ({ list: [], t: 0 }));
+    for (const [c, t] of parts) { const b = bins.reduce((x, y) => (y.t < x.t ? y : x)); b.list.push(c); b.t += t; }
+    return bins.map((b) => b.list).filter((l) => l.length);
+  }
   function stepTien(rec, budgetMs) {
     const t0 = performance.now();
     while (rec.job && performance.now() - t0 < budgetMs) {
@@ -118,11 +126,20 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
         // vật cản từ lưới hình: lầu (nhiều tầng — không thêm đặc 2D trong thềm lầu) + mọi thứ đặc khác
         const sp = m.tp.tower.spec, tx = m.tp.tower.x, tz = m.tp.tower.z;
         rec.vox = { out: {}, job: null, at: performance.now() + (IOS ? 3000 : 0) };
-        rec.vox.job = voxelJob(out.solidRoots, rec.vox.out, { skip2D: (x, z) => { const l = toLocal(m, x, z); return Math.abs(l.x - tx) < sp.podium.a + 1 && Math.abs(l.z - tz) < sp.podium.a + sp.podium.run + 1; } });
+        // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §14): nhật ký iPhone — tab chết GIỮA lúc dựng khối va chạm (raw + cells3 cả phủ 520 m cùng
+        // sống, máy chậm nên kéo dài). Chia nhóm con của solid thành 6 lượt cân theo tam giác, mỗi lượt một lớp voxel, nghỉ 0,5 s giữa lượt.
+        rec.vox.opts = { skip2D: (x, z) => { const l = toLocal(m, x, z); return Math.abs(l.x - tx) < sp.podium.a + 1 && Math.abs(l.z - tz) < sp.podium.a + sp.podium.run + 1; } };
+        rec.vox.batches = IOS ? voxBatches(out.solidRoots, 6) : [out.solidRoots]; rec.vox.bi = 0; rec.vox.keys = [];
+        rec.vox.job = voxelJob(rec.vox.batches[0], rec.vox.out, rec.vox.opts);
       }
     }
     while (!rec.job && rec.vox?.job && performance.now() >= rec.vox.at && performance.now() - t0 < budgetMs) {
       const r = rec.vox.job.next();
+      if (r.done && rec.vox.bi < rec.vox.batches.length - 1) { // lượt giữa: cất lớp, nghỉ rồi dựng lượt kế
+        const key = `vox:${rec.m.h}:${rec.vox.bi}`; rec.vox.keys.push(key); setVoxelLayer(key, rec.vox.out.cells3, rec.vox.out.cells2);
+        hotCrumb(`tiên phủ ${rec.m.h}: khối va chạm lượt ${rec.vox.bi + 1}/${rec.vox.batches.length}`);
+        rec.vox.bi++; rec.vox.out = {}; rec.vox.job = voxelJob(rec.vox.batches[rec.vox.bi], rec.vox.out, rec.vox.opts); rec.vox.at = performance.now() + 500; break;
+      }
       if (r.done) { hotCrumb(`tiên phủ ${rec.m.h}: khối va chạm xong`); rec.vox.job = null; rec.vox.stats = setVoxelLayer(`vox:${rec.m.h}`, rec.vox.out.cells3, rec.vox.out.cells2); rec.vox.dbg = globalThis.__voxDebug ? rec.vox.out : null; rec.vox.out = null; } // __voxDebug: script kiểm giữ lại bản ô
     }
   }
@@ -229,7 +246,7 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
   function dispose(h) {
     const rec = built.get(h); if (!rec) return;
     setHidden(rec.m, false);
-    if (rec.tien) { setVoxelLayer(`vox:${h}`, new Map(), new Set()); if (!rec.g) { built.delete(h); return; } }
+    if (rec.tien) { setVoxelLayer(`vox:${h}`, new Map(), new Set()); for (const k of rec.vox?.keys || []) setVoxelLayer(k, new Map(), new Set()); if (!rec.g) { built.delete(h); return; } }
     unfurnish(rec);
     if (rec.props) for (const ps of [rec.props.outdoor, ...rec.props.halls, ...rec.props.floors]) if (ps) { dropInstances(ps.group); grp.remove(ps.group); }
     grp.remove(rec.g);
