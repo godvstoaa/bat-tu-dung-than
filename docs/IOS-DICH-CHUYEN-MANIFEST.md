@@ -355,3 +355,4 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Texture 1024 (người chơi yêu cầu) nặng hơn bản low 512 đã nạp qua được.
 - Có thể khựng nhẹ khi vật ở xa lần đầu vào vùng bóng (biên dịch shader bóng lúc đó).
 - Chưa thử trên iPhone thật.
+- Deploy §13: Worker 424c3886-4873-4fda-8025-699e2b0852e0, build từ 3b6e68e4. Bản thật chạy, giả lập iPhone vào game mức mid không lỗi. Chưa push.
