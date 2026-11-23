@@ -453,3 +453,41 @@ không khác bằng mắt, không lỗi trên Safari. Bước kế: kiểm kho G
 nhất, nạp KTX2Loader trong `assets.js`, đo.
 
 - Deploy §17: Worker 5e673b46-f2be-4cf6-b089-18f8a9c6dbfd (game-O_rnkaFz.js), build từ 0b1637c1. Kiểm khói giả lập iPhone: 0 lỗi trang. Chưa push.
+
+## 18. Nhật ký thứ chín (2026-11-23 19:34, bản game-O_rnkaFz, vòng kiểm tự động) — qua phủ 285, chết ở phủ thứ hai; texture GPU rò qua bộ nhớ đệm tienphu
+
+- Bản §17 có tác dụng: phủ 285 dựng trọn, chạy 60 khung/giây 11 s (29–40 s), không chết trong phủ.
+- 41,4 s nhảy sang 4918,1142 (phủ 287 `thien_u`): dựng, làm nóng, vào cảnh, rồi tab chết ở «khối va chạm lượt 3/6» (48 s).
+- Dấu hiệu trong nhật ký: **số texture không giảm khi rời phủ 285** (266 trước phủ → 310 trong phủ → 314 lúc rời → 345 ở phủ 287),
+  trong khi số hình giảm (1.425 → 1.175). Phủ cũ để lại texture trên GPU, phủ mới chồng thêm → vượt trần.
+
+**Đo** (`scripts/tmp/two-phu.mjs`: giả lập iPhone, 285 → 287 → về Sơn Môn, so texture GPU `renderer.info` với texture cảnh còn dùng; theo dõi
+sự kiện `dispose` của từng texture/hình thấy trong phủ 285):
+- Về Sơn Môn: GPU còn 345 texture, cảnh chỉ dùng 275 → ~70 texture mồ côi.
+- Mồ côi đều thuộc `est:285`: texture canvas của vỏ sảnh / lầu / đình / cổng / nền (`tienphu/mats.js`, bộ nhớ đệm theo phong cách),
+  và `bigtrees` (`tienphu/bigtrees.js` TPL: 4 ảnh 1024², 3 impostor 1536×512, 9 hình).
+- Nguyên nhân: `mansion3d.dispose` chỉ gỡ hình riêng của phủ; texture nằm trong bộ nhớ đệm mô-đun nên không ai gọi `texture.dispose()`.
+  Mỗi phủ có phong cách khác cộng thêm một bộ.
+
+**Sửa** (ccd53357, `mansion3d.js`, iOS): `freeTienGpu` — gỡ tiên phủ thì quét cảnh còn lại, `dispose()` mọi texture / hình của phủ mà cảnh
+không dùng. Bộ nhớ đệm vẫn giữ đối tượng → quay lại phủ, three tự đẩy lên GPU lại: không đổi hình, không giảm cỡ texture. Ghi nhật ký
+«gỡ phủ: giải phóng n texture, m hình».
+
+| Giả lập iPhone (cùng script) | Trước (c825a41c) | Sau (ccd53357) |
+|---|---|---|
+| Texture GPU ở phủ 287 | 319 | **279** |
+| Texture GPU về Sơn Môn (cảnh dùng 275) | 345 | **274** |
+| Tiến trình GPU ở phủ 287 | 1.592 MB | **1.523 MB** (−69) |
+| Tiến trình GPU về Sơn Môn | 1.798 MB | **1.636 MB** (−162) |
+
+- Deploy §18: Worker dc652f54-b5e8-4d4a-bb04-3c59a47f1848 (game-DIGF6H1a.js), build từ ccd53357. Kiểm khói giả lập iPhone: 0 lỗi trang. Chưa push.
+
+**Chưa đạt:**
+- Chưa thử trên iPhone thật.
+- Bộ nhớ đệm CPU (canvas, `ImageBitmap` 1024², GLTF thô trong `bigtrees.js` RAW) vẫn giữ — trên iPhone cũng tính vào trần tab. Chưa
+  đuổi khỏi bộ nhớ đệm vì phải sửa `tienphu` sâu hơn.
+- Lượt khối va chạm vẫn có khung dài 0,5–1,2 s (lượt 2–3) — nhịp chết lần này rơi đúng chỗ đó.
+- Goal §17 (texture nén KTX2) vẫn mở.
+
+**Goal tiếp theo:** (1) đuổi bộ nhớ đệm `mats.js` / `bigtrees.js` theo phủ khi gỡ (tiêu chí: heap JS về Sơn Môn sau 2 phủ ≤ mức lúc vào
+game + 50 MB); (2) chia nhỏ lượt khối va chạm để không khung nào > 300 ms; (3) KTX2 như §17.
