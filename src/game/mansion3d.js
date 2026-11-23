@@ -255,7 +255,22 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     rec.g.traverse((o) => { if (!o.isMesh || o.userData.ek) return; for (let p = o.parent; p; p = p.parent) if (p.userData.shared) return; if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose?.(); }); // hình estatekit / cây mẫu dùng chung
     for (const hl of rec.halls) for (const mt of hl.mats || []) mt.dispose();
     for (const L of rec.lights) { const i = LIGHTS.indexOf(L); if (i >= 0) LIGHTS.splice(i, 1); }
+    if (IOS && rec.tien) freeTienGpu(rec.g);
     built.delete(h);
+  }
+  // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §18): nhật ký 2026-11-23 19:34 — phủ 285 → phủ 287 thì chết; texture GPU 242 → 285 → 319 → 345 không
+  // bao giờ giảm vì vật liệu canvas (tienphu/mats.js) và khuôn cây cổ thụ (tienphu/bigtrees.js: 1024² + impostor 1536×512) nằm trong bộ nhớ đệm
+  // mô-đun → rời phủ không ai gọi texture.dispose(). Gỡ phủ: giải phóng GPU mọi texture / hình của phủ mà cảnh còn lại không dùng. Bộ nhớ đệm
+  // vẫn giữ đối tượng → quay lại phủ, three tự đẩy lên GPU lại (không đổi hình, chỉ tốn một lần nạp).
+  function freeTienGpu(g) {
+    let root = grp; while (root.parent) root = root.parent;
+    const live = new Set();
+    root.traverse((o) => { if (o.geometry) live.add(o.geometry); for (const m of [].concat(o.material || [])) { live.add(m); for (const k in m) { const t = m[k]; if (t && t.isTexture) live.add(t); } } });
+    const tex = new Set(), geo = new Set();
+    g.traverse((o) => { if (o.geometry && !live.has(o.geometry)) geo.add(o.geometry); for (const m of [].concat(o.material || [])) if (!live.has(m)) for (const k in m) { const t = m[k]; if (t && t.isTexture && !live.has(t)) tex.add(t); } });
+    for (const t of tex) t.dispose();
+    for (const ge of geo) ge.dispose();
+    crumb(`gỡ phủ: giải phóng ${tex.size} texture, ${geo.size} hình`, true);
   }
   function unfurnish(rec) {
     const f = rec.furn; if (!f) return;
