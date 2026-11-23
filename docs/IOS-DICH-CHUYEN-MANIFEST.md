@@ -410,3 +410,4 @@ Kiểm: hàm worker (hợp lệ 200, sai dạng 400, quá cỡ 413, GET 405, kh�
 **Giả lập** (tới 5526,1200): các bước tách rời nhau; heap cao nhất 760 MB (trước 840); đỉnh trang khoảng 1.386 MB.
 
 **Chưa đạt:** phần nặng thật là job dựng trong `src/game/tienphu/` (phiên khác) — chưa tối ưu.
+- Deploy §16: Worker ec43d57e-e414-45c7-ab7a-df7fc5bcc597 (game-DyC3r3hA.js), build từ 8291cbde. Giả lập iPhone vào game không lỗi. Chưa push.
