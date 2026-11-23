@@ -394,3 +394,4 @@ Người chơi: «tự gửi log về server, copy mệt». Lần mở đầu ti
 Đọc: `npx wrangler kv key list --binding ADMIN_KV --prefix crash: --remote`, rồi `npx wrangler kv key get --binding ADMIN_KV "<khoá>" --remote`.
 
 Kiểm: hàm worker (hợp lệ 200, sai dạng 400, quá cỡ 413, GET 405, khác nguồn 403, lần 21 / giờ 429); game (Playwright chặn lời gọi: gửi đúng nhật ký, bảng báo đã gửi, mở lại không gửi trùng).
+- Deploy §15: Worker a53fd3c6-1952-4651-8494-68d3b08ffa5e, build từ c4d85d9d. Gửi thử lên bản thật → đọc lại từ KV được, đã xoá bản thử. Đọc: `node scripts/crash-logs.mjs`. Chưa push.
