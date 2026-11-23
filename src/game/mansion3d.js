@@ -27,7 +27,7 @@ import { setOpenSpots } from './rooms.js';
 import { makeZoneCtx, furnishZone } from './interior-build.js';
 import { estatePiece, NEAR_LOD, releasePieces } from './archcity/estatekit.js';
 import { IOS } from './lean.js';
-import { hotCrumb } from './crashlog.js';
+import { hotCrumb, crumb } from './crashlog.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { estateFence, estateTrees, hedgeRow, pondRim, rockery as ekRockery, prefetchTrees } from './archcity/estate-dress.js';
 
@@ -105,12 +105,13 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     for (const [c, t] of parts) { const b = bins.reduce((x, y) => (y.t < x.t ? y : x)); b.list.push(c); b.t += t; }
     return bins.map((b) => b.list).filter((l) => l.length);
   }
+  let tienTick = 0;
   function stepTien(rec, budgetMs) {
     const t0 = performance.now();
     while (rec.job && performance.now() - t0 < budgetMs) {
       const r = rec.job.next();
       if (r.done) {
-        rec.job = null; const out = r.value; hotCrumb(`tiên phủ ${rec.m.h}: khung xong`);
+        rec.job = null; const out = r.value; crumb(`tiên phủ ${rec.m.h}: khung xong`, true);
         rec.g = out.g; rec.halls = out.halls; rec.tower = out.tower; rec.hallsWhole = out.hallsWhole;
         // đồ GLB (docs/TIEN-PHU-DOHOA-MANIFEST.md): ngoài trời luôn hiện · sảnh hiện khi trong 40 m · tầng lầu hiện khi đứng tầng đó / tầng trên
         rec.flora = out.flora; rec.props = out.props;
@@ -118,11 +119,11 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
         // đồ GLB của MỌI sảnh + tầng lầu, gắn cảnh không làm nóng shader → khung 1,5 s, rồi khối va chạm). iOS: đồ sảnh / tầng dựng lần
         // đầu nó được bật hiện (lazyProps), vỏ phủ làm nóng shader rồi mới vào cảnh, khối va chạm chạy sau 3 s.
         if (rec.props) { rec.props.outdoor.build(grp); for (const ps of rec.props.halls) { ps.group.visible = false; if (IOS) lazyProps(ps); else ps.build(grp); } rec.props.floors.forEach((ps) => { if (!ps) return; ps.group.visible = false; if (IOS) lazyProps(ps); else ps.build(grp); }); }
-        if (IOS) { const show = () => { if (built.get(rec.m.h) !== rec) return; setHidden(rec.m, true); grp.add(rec.g); }; warmObject(rec.g).then(show, show); } else { setHidden(rec.m, true); grp.add(rec.g); }
+        if (IOS) { const show = () => { if (built.get(rec.m.h) !== rec) return; setHidden(rec.m, true); grp.add(rec.g); crumb(`tiên phủ ${rec.m.h}: vào cảnh`, true); }; setTimeout(() => { if (built.get(rec.m.h) !== rec) return; crumb(`tiên phủ ${rec.m.h}: làm nóng`, true); warmObject(rec.g).then(show, show); }, 1500); } else { setHidden(rec.m, true); grp.add(rec.g); }
         const m = rec.m, main = m.layout.buildings[0];
         for (const [x, y, z] of [[-6, 5, m.D / 2 + 3], [6, 5, m.D / 2 + 3], [main.x + Math.sin(main.ry || 0) * (main.d / 2 + 6), 4, main.z + Math.cos(main.ry || 0) * (main.d / 2 + 6)], [m.tp.tower.x, m.tp.tower.spec.podium.y + 4, m.tp.tower.z + m.tp.tower.spec.podium.a + 2]]) { const p = m.toWorld(x, z); rec.lights.push(addLight(p.x, y, p.z, { color: '#ffb35c', power: 1 })); }
         const sign = signMesh(m.name, false); sign.position.set(0, 8.5, m.D / 2 + 1.2); rec.g.add(sign);
-        hotCrumb(`tiên phủ ${rec.m.h}: đồ GLB + gắn cảnh`); furnish(rec); hotCrumb(`tiên phủ ${rec.m.h}: bày nội thất xong`);
+        crumb(`tiên phủ ${rec.m.h}: đồ GLB + gắn cảnh`, true); furnish(rec); crumb(`tiên phủ ${rec.m.h}: bày nội thất xong`, true);
         // vật cản từ lưới hình: lầu (nhiều tầng — không thêm đặc 2D trong thềm lầu) + mọi thứ đặc khác
         const sp = m.tp.tower.spec, tx = m.tp.tower.x, tz = m.tp.tower.z;
         rec.vox = { out: {}, job: null, at: performance.now() + (IOS ? 3000 : 0) };
@@ -137,17 +138,17 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
       const r = rec.vox.job.next();
       if (r.done && rec.vox.bi < rec.vox.batches.length - 1) { // lượt giữa: cất lớp, nghỉ rồi dựng lượt kế
         const key = `vox:${rec.m.h}:${rec.vox.bi}`; rec.vox.keys.push(key); setVoxelLayer(key, rec.vox.out.cells3, rec.vox.out.cells2);
-        hotCrumb(`tiên phủ ${rec.m.h}: khối va chạm lượt ${rec.vox.bi + 1}/${rec.vox.batches.length}`);
+        crumb(`tiên phủ ${rec.m.h}: khối va chạm lượt ${rec.vox.bi + 1}/${rec.vox.batches.length}`, true);
         rec.vox.bi++; rec.vox.out = {}; rec.vox.job = voxelJob(rec.vox.batches[rec.vox.bi], rec.vox.out, rec.vox.opts); rec.vox.at = performance.now() + 500; break;
       }
-      if (r.done) { hotCrumb(`tiên phủ ${rec.m.h}: khối va chạm xong`); rec.vox.job = null; rec.vox.stats = setVoxelLayer(`vox:${rec.m.h}`, rec.vox.out.cells3, rec.vox.out.cells2); rec.vox.dbg = globalThis.__voxDebug ? rec.vox.out : null; rec.vox.out = null; } // __voxDebug: script kiểm giữ lại bản ô
+      if (r.done) { crumb(`tiên phủ ${rec.m.h}: khối va chạm xong`, true); rec.vox.job = null; rec.vox.stats = setVoxelLayer(`vox:${rec.m.h}`, rec.vox.out.cells3, rec.vox.out.cells2); rec.vox.dbg = globalThis.__voxDebug ? rec.vox.out : null; rec.vox.out = null; } // __voxDebug: script kiểm giữ lại bản ô
     }
   }
   // (2026-11-20, docs/TRE-DICH-CHUYEN-MANIFEST.md §6) DỰNG CHIA KHUNG: build() chỉ tạo bản ghi + job (generator); update()
   // chạy job ≤ 6 ms mỗi khung, nhả sau mỗi phần (nhà / đình / tháp / rào / cổng / nước / cây / đồ bài trí) — trước đây dựng
   // một mạch 0,3–0,7 s trên luồng chính (khựng sau dịch chuyển). Xong job → làm nóng shader → vào cảnh.
   function build(m) {
-    hotCrumb(`dựng ${m.kind} ${m.h} (${m.style})`);
+    crumb(`dựng ${m.kind} ${m.h} (${m.style})`, true);
     if (m.heaven) return buildTien(m);
     const g = new THREE.Group(); g.name = `est:${m.h}`;
     const rec = { m, g, halls: [], lights: [], furn: null, lods: [], trees: null, lodNear: null, job: null, pieces: [] };
@@ -299,7 +300,9 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     /** mỗi khung: dựng / nhả theo khoảng cách; vỏ nhà mờ khi người chơi ở trong. Trả nhà đang đứng. */
     update(px, pz, dt = 0.016, py = null) {
       // tiên phủ đang dựng dần / đang lấy vật cản: mỗi khung một ít (≤ 6 ms)
-      for (const rec of built.values()) if (rec.tien && (rec.job || rec.vox?.job)) { stepTien(rec, 6); break; }
+      // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §16): nhật ký máy chủ — tab chết trong giây «khung xong» (job tienphu sinh ~200 MB rác trong
+      // ~1 s). iOS: 3 ms, cách một khung → job kéo dài vài giây, bộ dọn rác của Safari kịp chạy giữa chừng.
+      for (const rec of built.values()) if (rec.tien && (rec.job || rec.vox?.job)) { if (!IOS || (tienTick ^= 1)) stepTien(rec, IOS ? 3 : 6); break; }
       for (const rec of built.values()) if (!rec.tien && rec.job) { stepJob(rec, 6); break; } // biệt phủ / biệt thự dựng chia khung
       // lầu 10 tầng: ở trong lầu thì ẩn các tầng trên, vách tầng đang đứng mờ đi (nhìn như nhà búp bê)
       for (const rec of built.values()) if (rec.tower) towerView(rec, px, pz, py, dt);

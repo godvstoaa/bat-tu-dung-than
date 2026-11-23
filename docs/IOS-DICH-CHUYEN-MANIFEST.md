@@ -395,3 +395,18 @@ Người chơi: «tự gửi log về server, copy mệt». Lần mở đầu ti
 
 Kiểm: hàm worker (hợp lệ 200, sai dạng 400, quá cỡ 413, GET 405, khác nguồn 403, lần 21 / giờ 429); game (Playwright chặn lời gọi: gửi đúng nhật ký, bảng báo đã gửi, mở lại không gửi trùng).
 - Deploy §15: Worker a53fd3c6-1952-4651-8494-68d3b08ffa5e, build từ c4d85d9d. Gửi thử lên bản thật → đọc lại từ KV được, đã xoá bản thử. Đọc: `node scripts/crash-logs.mjs`. Chưa push.
+
+## 16. Nhật ký đầu tiên tự gửi về máy chủ (2026-11-23, `node scripts/crash-logs.mjs`)
+
+- Dịch chuyển (26,6 s) **không chết**; sau đó 25 s chạy đều 60 khung/giây (1.773 hình).
+- Tới gần tiên phủ 286 `thien_huyen` (5526, 850): dựng phủ ở 51,6 s, «khung xong» ở 52,9 s, rồi tab bị đóng **ngay trong giây đó**.
+- Giả lập: job `tienphu` sinh khoảng 200 MB rác trong khoảng 1 s.
+
+**Sửa (iOS, `mansion3d`):**
+- Job dựng tiên phủ chạy 3 ms, cách một khung, để bộ dọn rác của Safari kịp chạy giữa chừng.
+- Nghỉ 1,5 s sau khi xong khung rồi mới làm nóng và gắn cảnh.
+- Nhật ký tiên phủ ghi luôn luôn (trước chỉ trong 40 s sau dịch chuyển), thêm dòng «làm nóng» / «vào cảnh».
+
+**Giả lập** (tới 5526,1200): các bước tách rời nhau; heap cao nhất 760 MB (trước 840); đỉnh trang khoảng 1.386 MB.
+
+**Chưa đạt:** phần nặng thật là job dựng trong `src/game/tienphu/` (phiên khác) — chưa tối ưu.
