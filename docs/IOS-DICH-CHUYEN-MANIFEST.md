@@ -384,3 +384,4 @@ Người chơi: bản 2a1b083c vẫn sập mỗi lần dịch chuyển. Lần 1 
 - Đỉnh lúc dựng khung tiên phủ (+175–190 MB, mã `tienphu`) vẫn còn.
 - Bộ lưu trang chỉ 6 KB, nên giả thuyết «bộ lưu đầy» cho nhật ký 10:58 bị kẹt là **sai**. Nhiều khả năng trước đó người chơi dán lại nội dung cũ, hoặc phiên giữa chưa kịp ghi. Bảng mới có dòng «phiên hiện tại», nên từ giờ phân biệt được.
 - Chưa thử trên iPhone thật.
+- Deploy §14: Worker 406f990b-ff1d-4b88-a778-a0883b6b9028 (game-CgVYMnl5.js), build từ 0bcfb400. Giả lập iPhone vào game mức mid không lỗi. Chưa push.
