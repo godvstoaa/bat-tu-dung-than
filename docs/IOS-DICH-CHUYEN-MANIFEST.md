@@ -411,3 +411,45 @@ Kiểm: hàm worker (hợp lệ 200, sai dạng 400, quá cỡ 413, GET 405, kh�
 
 **Chưa đạt:** phần nặng thật là job dựng trong `src/game/tienphu/` (phiên khác) — chưa tối ưu.
 - Deploy §16: Worker ec43d57e-e414-45c7-ab7a-df7fc5bcc597 (game-DyC3r3hA.js), build từ 8291cbde. Giả lập iPhone vào game không lỗi. Chưa push.
+
+## 17. Nhật ký thứ tám (2026-11-23 14:39, bản game-DyC3r3hA) — phủ dựng trọn rồi chết «im lặng»; bỏ bản gộp vỏ sảnh
+
+- Dịch chuyển tới 6134,1142 → tiên phủ 285 `thien_bien` dựng **trọn**: khung xong, làm nóng, vào cảnh, cả 6 lượt khối va chạm (29,4 s).
+- Sau đó 60 khung/giây đều tới 38,6 s rồi tab chết trước nhịp 39,6 s — **không một dòng nhật ký**: người chơi đang đi trong phủ,
+  mà vào sảnh / lên lầu / nạp đồ sảnh đều chưa ghi. Bản sửa §16 (dựng chậm) đã qua được bước dựng.
+
+**Đo** (`scripts/tien-walk.mjs`: giả lập iPhone, vào phủ rồi vào từng sảnh, đo tiến trình trang + tiến trình GPU; `scripts/leak-probe.mjs`):
+- Cảnh trong phủ chiếm sẵn ~420 MB texture + ~326 MB lưới trên GPU, heap JS 650–750 MB → sát trần ~1,5 GB của tab Safari; vài chục MB
+  thêm là đủ chết. Không có một cú vọt đơn lẻ lớn.
+- Vào sảnh lần đầu: +17 texture (~+28 MB, đồ nội thất GLB nạp lười, có bonsai 1024²) + ~8 MB lưới. Sảnh sau gần như không tăng.
+- Tiến trình trang Chrome tăng ~3 MB/s khi đứng yên dù heap JS đứng yên; vá đếm cấp phát (mảng ≥ 64 KB, canvas, ImageBitmap) không thấy
+  gì → nhiều khả năng bộ đệm lệnh của Chrome, không phải mã game. Không kết luận là rò rỉ.
+- Kiến trúc «hai bản» của tiên phủ: `hallsWhole` = bản sao GỘP của mọi vỏ sảnh (21,3 MB / 31 lưới phủ 285) song song với 8 vỏ sảnh rời
+  (21 MB / 123 lưới). Gộp 21 MB nằm ngay trong job dựng (góp vào cú vọt rác «khung xong»), và lần đầu vào sảnh cả 8 vỏ rời mới lên GPU.
+
+**Sửa** (0b1637c1, được người dùng cho phép sửa `src/game/tienphu/`):
+- `tienphu/estate3d.js`: iOS không dựng `hallsWhole`; vỏ sảnh rời luôn hiện (vật liệu riêng ở độ mờ 1 = `transparent false`,
+  `depthWrite true`, y hệt bản gộp) — không đổi hình. Đổi lại: lệnh vẽ toàn phủ ~271 (vỏ rời vẫn cắt theo tầm nhìn).
+- `mansion3d.js`: nhật ký (luôn ghi) vào / ra sảnh, đổi tầng lầu, «nạp đồ tpHallN: n món». `crashlog.js`: mỗi nhịp kèm `@x,z`.
+- Vòng kiểm tự động: tác vụ định kỳ `ios-crash-loop` mỗi 15 phút chạy `node scripts/crash-logs.mjs --new` (chỉ bản chưa đọc,
+  nhớ ở `scripts/tmp/crash-seen.json`); có nhật ký mới thì chẩn đoán → sửa → đo → deploy → ghi mục mới ở đây.
+
+| Phủ 285, giả lập iPhone | Trước | Sau |
+|---|---|---|
+| Heap JS đỉnh lúc dựng | 750 MB | **654 MB** |
+| Lưới trên GPU (đếm theo count) | 339 MB | **318 MB** |
+| Đỉnh trang + GPU (Chrome) | 2.967 MB | **2.879 MB** |
+| Ảnh ngoài cổng phủ | — | trùng khớp (`h-truoc` / `h-sau`) |
+
+**Chưa đạt:**
+- Chưa thử trên iPhone thật. Nền bộ nhớ trong phủ vẫn sát trần.
+- Ảnh trong sảnh hai bản đều tối (camera sát vách bình phong) — chưa có ảnh so trong sảnh rõ ràng.
+- Đồ nội thất nạp lười vẫn +~28 MB khi vào sảnh đầu.
+
+**Goal tiếp theo — đổi phương pháp (lần chê thứ 5+ cùng vấn đề):** hạ NỀN bộ nhớ GPU mà không giảm hình bằng **texture nén GPU**
+(KTX2 / Basis UASTC → ASTC trên iPhone, three `KTX2Loader`): RGBA8 32 bit/điểm → ASTC 4×4 8 bit/điểm = ~4× ít bộ nhớ texture
+(~420 MB → ~110 MB trong phủ), chất lượng gần như không đổi. Tiêu chí: texture trong phủ 285 ≤ 150 MB (gpu-estimate), ảnh trước/sau
+không khác bằng mắt, không lỗi trên Safari. Bước kế: kiểm kho GLB (số texture / cỡ), thử `gltf-transform uastc` trên 3 model nặng
+nhất, nạp KTX2Loader trong `assets.js`, đo.
+
+- Deploy §17: Worker 5e673b46-f2be-4cf6-b089-18f8a9c6dbfd (game-O_rnkaFz.js), build từ 0b1637c1. Kiểm khói giả lập iPhone: 0 lỗi trang. Chưa push.
