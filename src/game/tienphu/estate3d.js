@@ -340,5 +340,8 @@ export function* buildTienJob(m, opts, empty = null) {
     solid.add(tg);
   }
   yield;
+  // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §23): mọi công trình arch/ đã bị mergeAll gộp ở trên → bản gốc trong ARCH_CACHE không nằm trong cảnh mà vẫn
+  // chiếm ~75 MB hình học CPU suốt lúc ở trong phủ (đo phủ 291). Bỏ ngay khi dựng xong; dựng lại phủ thì dựng lại từ cùng đặc tả — hình y hệt.
+  if (IOS) evictArchCache(new Set());
   return { g, solidRoots: [solid], tower: tw, halls, hallsWhole, M, S, flora, props: { outdoor, halls: hallProps, floors: floorProps } };
 }
