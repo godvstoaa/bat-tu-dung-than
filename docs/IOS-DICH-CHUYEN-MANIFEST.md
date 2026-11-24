@@ -694,3 +694,48 @@ trạm/phố, đóng gói `.k2` nốt.
 
 **Goal tiếp theo:** nhật ký sập kế tiếp từ `game-DlewRpHv` trở về sau — nếu vẫn chết im lặng khi đứng yên sau ẩn/hiện, thêm vào crashlog
 một dòng ước lượng byte texture GPU (đếm theo móc như `tien-seq.mjs`) ở mỗi nhịp, và quét `.k2` quanh (0,-8).
+
+## 23. Nhật ký thứ mười ba (2026-11-24 07:56, bản game-DlewRpHv, vòng kiểm tự động) — qua 285 → 287, chết ở phủ 291 lần thứ hai
+
+- iPhone OS 18.7 (Safari 27.0.1). Bản đang chạy (integrator 155b542d, đã có `.k2` §21). Nhật ký giữ từ 359 s: phủ 285 dựng trọn → 375 s DỊCH CHUYỂN
+  phủ 287 `thien_u` (gỡ phủ: 42 texture, 401 hình, đuổi 15 công trình, 10 khuôn cây) → 423 s phủ 291 `thien_duong` (gỡ phủ: 33 texture,
+  324 hình, đuổi 14 công trình, 3 khuôn cây) → dựng trọn, 6 lượt khối va chạm, 60 khung/giây; 447 s đứng yên tụt ~38 khung/giây (hình 1624,
+  texture 331 không đổi), 479 s nhật ký dừng, không dòng lỗi. Phủ 291 là nơi chết lần hai (§20 cũng chết ở 291).
+- Hai lần sập đều ở 291 → kiểm «291 tự nặng» hay «tích luỹ qua phủ».
+
+**Đo** (bản dev dựng từ cây làm việc — giống bản đang chạy — ra thư mục tạm; giả lập iPhone; `scripts/tien-seq.mjs` GL=1;
+`scripts/tmp/phu-attr.mjs` mới: mảng BufferAttribute còn sống, tách trong cảnh / ngoài cảnh, «cũ» (có từ Sơn Môn) / «mới»):
+- Đi đúng hành trình 285 → 287 → 291: heap 747 / 658 / **801 MB**, tiến trình trang 1.288 / 1.216 / **1.355 MB**.
+- Vào THẲNG 291 từ Sơn Môn: heap 808–846 MB, trang 1.311–1.402 MB → không phải tích luỹ, phủ 291 tự nặng.
+- Ở 291: mảng hình CPU 391 MB = 224 trong cảnh + 167 ngoài cảnh; ngoài cảnh có **75 MB «mới»** (515 mảng vị trí/pháp tuyến + uv) —
+  là `ARCH_CACHE` (`tienphu/estate3d.js`): mọi `archParts` đều bị `mergeAll` gộp, nên bản gốc công trình không bao giờ nằm trong cảnh mà vẫn
+  giữ suốt lúc ở trong phủ (§20 chỉ đuổi lúc RỜI phủ).
+- Canvas còn sống tăng 175 → 211 → 233 → 258 qua 3 phủ (+21 MB điểm ảnh, `mats.js`) — đã ghi ở §20, chưa xử lý.
+
+**Sửa** (7f13968b, chỉ `tienphu/estate3d.js`, 3 dòng): iOS: cuối `buildTienJob` gọi `evictArchCache(new Set())` — bỏ bản gốc ngay khi phủ dựng
+xong. Không đổi hình: hình trong cảnh là bản đã gộp (mảng trong cảnh 224 MB trước và sau). Dựng lại phủ thì dựng công trình lại từ cùng đặc tả.
+
+| Giả lập iPhone | trước | sau |
+|---|---|---|
+| Phủ 291 vào thẳng: mảng hình CPU tổng / ngoài cảnh «mới» | 391 / 75 MB | **319 / 3 MB** (2 lần) |
+| Phủ 291 vào thẳng: heap | 740–846 MB | 668–688 MB |
+| Hành trình 285 / 287 / 291: heap | 747 / 658 / 801 MB | **708 / 644 / 727 MB** |
+| Hành trình 285 / 287 / 291: tiến trình trang | 1.288 / 1.216 / 1.355 MB | **1.246 / 1.205 / 1.290 MB** |
+| Texture / đệm GPU (WebGL) ở 291 | 243 / 169 MB | 240 / 175 MB (không đổi — sửa nhắm CPU) |
+
+Kiểm hình (`scripts/tmp/revisit-291.mjs`): phủ 291 lần 1 → 287 → 291 lần 2 (dựng lại sau khi đuổi), cùng góc: trùng khớp, chỉ khác tư thế
+nhân vật; 0 lỗi trang (`scripts/tmp/rv23/`). Hộp «máy đang chậm» xuất hiện ở ảnh hai — do giả lập không GPU, đã gặp ở §21.
+
+- **Không deploy** (lệch bước 6, cùng lý do §21): bản đang chạy dựng từ cây làm việc có thay đổi chưa commit của phiên khác (chỗ ngồi, saga…);
+  deploy từ worktree sạch tại 7f13968b sẽ gỡ chúng. Sửa đã nằm trong `src/game/tienphu/estate3d.js` của cây chính → lần deploy kế của integrator
+  tự có. Chưa push.
+
+**Chưa đạt / chưa làm:**
+- Chưa lên bản chính, chưa thử trên iPhone thật.
+- Phủ 291 vẫn nặng hơn phủ khác (heap 727 vs 644–708 MB); 91 MB mảng ngoài cảnh «cũ» (thế giới tách ra lúc ở trong phủ) chưa tách nguồn.
+- Canvas `mats.js` vẫn tích luỹ theo phong cách (+21 MB qua 3 phủ).
+- Nhật ký chỉ giữ từ 359 s — không biết hành trình trước phủ 285.
+
+**Goal tiếp theo:** sau lần deploy kế của integrator, nhật ký iPhone ở phủ 291 sống > 3 phút. Tiêu chí giả lập: heap ở 291 ≤ phủ nhẹ nhất + 50 MB;
+canvas về Sơn Môn ≤ lúc vào + 10. Bước kế: tách 91 MB «cũ» ngoài cảnh khi ở trong phủ (thế giới giữ để quay về — xem có nhả được LOD xa không),
+và đuổi canvas `mats.js` theo phong cách lúc gỡ phủ.
