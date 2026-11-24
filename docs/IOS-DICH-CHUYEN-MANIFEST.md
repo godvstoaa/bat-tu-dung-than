@@ -625,3 +625,51 @@ không dựa vào bộ nhớ tiến trình GPU của Chrome (bộ cấp phát gi
 → Không còn tích luỹ theo số phủ (đạt tiêu chí goal §20 «phủ thứ N ≤ phủ thứ nhất + 30 MB» trên heap). Bản trước c9fecee9 cùng hành trình 3 phủ:
 mảng BufferAttribute về Sơn Môn 297 → 476 MB, heap 560 → 902 MB. Còn mở: về Sơn Môn GPU +44 MB đệm / +25 MB texture, heap +57 MB so với lúc vào
 game (có thể là LOD quanh Sơn Môn nạp thêm — chưa tách); 274 canvas còn sống (+129, +29 MB điểm ảnh) do `mats.js` giữ theo phong cách.
+
+## 21. Nhật ký thứ mười một (2026-11-24 06:26, bản game-8l2Nz7l8, vòng kiểm tự động) — không dịch chuyển, chết khi đi bộ ở Sơn Môn
+
+- iPhone OS 18.7 (Safari 26.6.1), mức mid, tỉ lệ điểm ảnh 1. Bản đang chạy là Worker f2cea908 (06:15, phiên khác deploy từ cây làm việc
+  có nhiều thay đổi chưa commit; đã gồm sửa §18–§20 — chuỗi «đuổi … công trình» có trong chunk render3d). Điểm xuất phát mới @3,43.
+- Không dịch chuyển, không vào phủ. Đi bộ 3 phút quanh Sơn Môn (30–60 khung/5 s nhịp ~30–60 khung/giây), chết lúc 225 s khi tới @31,36:
+  hình 1123 → 1180, texture 311 → 331 trong 5 s cuối, không dòng lỗi → lại là tràn bộ nhớ, lần này do NẠP THÊM khi đi, không phải phủ.
+- Hai nhật ký cũ hơn (03:43 game-DIGF6H1a, 04:53 game-BXWLHR0A) là bản cũ — đã xử lý ở §18 / §20, chỉ ghi nhận.
+
+**Đo** (`scripts/sonmon-walk.mjs`: bản dev dựng từ cây làm việc hiện tại — giống bản đang chạy hơn HEAD — ra thư mục tạm, giả lập iPhone,
+`walkTo` đúng chuỗi điểm trong nhật ký, đếm byte GPU thật bằng móc WebGL2 như `tien-seq.mjs`): đoạn (11,16) → (31,36) → (45,50) texture GPU
+333 → 375 → 382 MB, tiến trình GPU +120 MB; đi tiếp (60,70) 425 MB. So cảnh (`scripts/tmp/sonmon-diff.mjs`): nạp thêm bq_library_pagoda,
+lib_blossom, bq_inn.bk, nhà phố mid… — đều **chưa có bản `.k2`** (§19 chỉ đóng gói đồ Sơn Môn lúc vào + phủ 285). Quét yêu cầu mạng cả
+vùng quanh Sơn Môn: 111 GLB chưa `.k2`, 30 có texture (~280 MB RGBA ước lượng trước trần).
+
+**Sửa** (d89a2c54): `scripts/ktx2-pack.mjs` cho 30 GLB đó (UASTC mức 2, cùng trần iPhone đang hiện: màu ≤ 1024, phụ ≤ 512 — không hạ điểm ảnh).
+**Lệch quy tắc §19 (sửa quy tắc, có lý do):** §19 ghi «bản .hd không chuyển», nhưng giả lập mid trên iPhone CÓ tải `master.hd`, `npc_merchant.hd`,
+`npc_villager.hd`, `hero_m.hd` → chuyển luôn (UASTC ≈ không mất, cùng cỡ). Commit chỉ gồm 18 `.k2` có GLB gốc đã commit; 12 `.k2` còn lại
+(`estate-fixtures`, `estate-furnishings`, `street-aaa`, `cq_prep`, `cq_kitchen`, `lib_lib_tree_*`) có GLB gốc là tệp CHƯA commit của phiên khác
+→ để chưa theo dõi trong `public/models/` (bản dựng từ cây làm việc vẫn nhặt được).
+
+| Giả lập iPhone, cùng đường (WebGL2 thật) | trước | sau |
+|---|---|---|
+| Texture GPU lúc vào game | 312 MB | **246 MB** |
+| Texture GPU ở (11,16) → (45,50) | 333 → 382 MB | **245 → 263 MB** |
+| Texture GPU ở (60,70) | 425 MB | **296 MB** |
+| Đỉnh GL (đệm + texture) | 611 MB | **488 MB** |
+| Tiến trình GPU ở (45,50) | 1.564 MB | **1.431 MB** |
+| Heap JS sau dọn rác (đi bộ) | 550–586 MB | 580–630 MB (+30: dữ liệu nén giữ để nạp lại) |
+| Khung/giây giả lập ở (45,50), 2 lần | 10 / 11,7 | 15,9 / 14,2 |
+| Tệp tải 30 GLB | 19,4 MB | 41,4 MB |
+
+Ảnh so (`scripts/tmp/sm-{truoc,sau}-{1,2,3}.png`, «trước» = trả GLB gốc cho các URL `.k2`): cây hoa đào, nhà, lầu trùng khớp; 0 lỗi KTX2
+(chỉ lỗi 500 / WebSocket do bản xem thử không có máy chủ, có ở cả hai). Hộp «máy đang chậm» hiện ngẫu nhiên ở cả hai bản (giả lập không GPU thật).
+
+- **Không deploy** (lệch bước 6 của vòng kiểm, có chủ đích): bản đang chạy f2cea908 dựng từ cây làm việc của phiên khác (hàng nghìn dòng chưa
+  commit: điểm xuất phát mới, saga…). Deploy từ worktree sạch tại d89a2c54 sẽ GỠ các tính năng đó khỏi bản chính. Các tệp `.k2` đã nằm trong
+  `public/models/` của cây chính → lần deploy kế tiếp của integrator (dựng từ cây chính) tự có. Chưa push.
+
+**Chưa đạt / chưa làm:**
+- Chưa thử trên iPhone thật; chưa deploy (chờ integrator).
+- Còn 81 GLB đã tải ở Sơn Môn chưa `.k2` nhưng không có texture (vc / far / lod) — không cần. Vùng khác (thành phố, trạm) chưa quét.
+- Đi xa hơn (60,70) texture vẫn tăng (+33 MB / 15 m) — LOD nạp thêm khi đi mà không nhả phía sau; chưa đo phần nhả.
+- Heap +30 MB do giữ dữ liệu nén để nạp lại sau `freeTienGpu`.
+
+**Goal tiếp theo:** đi bộ liên tục 10 phút ở Sơn Môn + phố không chết trên iPhone; tiêu chí giả lập: texture GPU (WebGL2) ≤ 300 MB và không
+tăng quá +30 MB khi quay lại điểm cũ. Bước kế: chạy `sonmon-walk.mjs` vòng dài (đi xa rồi quay về), xem LOD có nhả không; quét yêu cầu mạng các
+trạm/phố, đóng gói `.k2` nốt.
