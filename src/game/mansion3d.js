@@ -28,6 +28,7 @@ import { setOpenSpots } from './rooms.js';
 import { makeZoneCtx, furnishZone } from './interior-build.js';
 import { estatePiece, NEAR_LOD, releasePieces } from './archcity/estatekit.js';
 import { IOS } from './lean.js';
+import { startTexIdle, texIdleTick } from './tex-idle.js';
 import { hotCrumb, crumb } from './crashlog.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { estateFence, estateTrees, hedgeRow, pondRim, rockery as ekRockery, prefetchTrees } from './archcity/estate-dress.js';
@@ -323,6 +324,8 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     far,
     /** mỗi khung: dựng / nhả theo khoảng cách; vỏ nhà mờ khi người chơi ở trong. Trả nhà đang đứng. */
     update(px, pz, dt = 0.016, py = null) {
+      // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §25): nhả khỏi GPU texture của vật liệu không được vẽ ≥ 30 s (Sơn Môn lúc đang ở phủ xa) — vẽ lại thì three tự đẩy lên
+      if (IOS) { let r = grp; while (r.parent) r = r.parent; if (r.isScene) startTexIdle(r); texIdleTick(); }
       // tiên phủ đang dựng dần / đang lấy vật cản: mỗi khung một ít (≤ 6 ms)
       // iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §16): nhật ký máy chủ — tab chết trong giây «khung xong» (job tienphu sinh ~200 MB rác trong
       // ~1 s). iOS: 3 ms, cách một khung → job kéo dài vài giây, bộ dọn rác của Safari kịp chạy giữa chừng.
