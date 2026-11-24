@@ -739,3 +739,51 @@ nhân vật; 0 lỗi trang (`scripts/tmp/rv23/`). Hộp «máy đang chậm» xu
 **Goal tiếp theo:** sau lần deploy kế của integrator, nhật ký iPhone ở phủ 291 sống > 3 phút. Tiêu chí giả lập: heap ở 291 ≤ phủ nhẹ nhất + 50 MB;
 canvas về Sơn Môn ≤ lúc vào + 10. Bước kế: tách 91 MB «cũ» ngoài cảnh khi ở trong phủ (thế giới giữ để quay về — xem có nhả được LOD xa không),
 và đuổi canvas `mats.js` theo phong cách lúc gỡ phủ.
+
+## 24. Nhật ký thứ mười bốn (2026-11-24 08:35, bản game-DlewRpHv, vòng kiểm tự động) — Anh Hoa Lý → 30 phút nền → nhảy về Sơn Môn, chết sau 2 s
+
+- iPhone OS 18.7 (Safari 27.0.1). Bản đang chạy (chưa có sửa §23). Mở 07:56:55 — ngay sau lần sập §23.
+- Hành trình: phố Mughal (phủ 14 @1363,1383) đi bộ ~90 s → 215 s xe ngựa tới Anh Hoa Lý (@−1679,−81; dựng villa 98/99 nhatban, nạp 6 vùng,
+  texture 328 → 351 đối tượng) → đi quanh ~60 khung/giây, 236 s tụt ~25 khung/giây → 280 s ẩn trang, 545 s hiện chớp nhoáng, ẩn tiếp
+  **~30 phút** → 2.323 s hiện lại (texture 365, hình 1.877) → 2.328 s **nhảy vị trí** −1664,−75 → 37,40 (Sơn Môn; đường `teleportTo` /
+  `placeAt`, không qua `travelTo` nên không có nhãn) → nạp, biên dịch ×11 shader, texture 383 → nhật ký dừng ở 2.330 s, không dòng lỗi.
+- Nhận định: lại là tràn bộ nhớ lúc nạp vùng mới khi vùng cũ chưa nhả.
+
+**Đo** (bản dev dựng từ HEAD 093ffcca ra worktree tạm, giả lập iPhone 13 Pro, mức mid; `scripts/tmp/jump-probe.mjs` mới: byte GPU thật bằng
+móc WebGL2 như `tien-seq.mjs` GL=1, `api.travel` Anh Hoa Lý ↔ Sơn Môn 3 lượt, mỗi chặng 30 s):
+- Đối chứng đứng ở Sơn Môn (dịch chuyển tại chỗ ×3): GL ổn định **382 MB**.
+- Sau một chuyến Anh Hoa Lý về: Sơn Môn **438–457 MB** (hai lần đo bản gốc), tức +56–75 MB không nhả dù đã qua mốc `trimModelCache` 25 s.
+- `scripts/tmp/jump-orphan.mjs`: texture GL ngoài cảnh chỉ 26 MB và có từ đầu (bóng, hậu kỳ, DataTexture địa hình) → phần dư nằm ở thứ
+  đã rời cảnh mà không ai dispose. `mansion3d.dispose()` chỉ gọi `freeTienGpu` cho tiên phủ; biệt thự / phủ phố (canvas `archcity/est-*`,
+  KTX2) giữ texture trên GPU sau khi gỡ.
+
+**Sửa** (fb6556a5, chỉ `mansion3d.js`, phần iOS, 10 dòng): `dispose()` iOS gọi `freeTienGpu(rec.g, rec.tien)` cho MỌI khuôn viên. Với phủ phố
+chỉ dispose texture **nạp lại được** (còn `image` hoặc `mipmaps` — canvas, KTX2); bỏ qua texture GLB đã nhả ảnh CPU (`assets.freeCpu` →
+dựng lại sẽ đen) và KHÔNG dispose hình học (`lean.js` đọc ngược từ bộ đệm GPU — bộ đệm đã xoá thì đọc ra 0). Bản thử đầu có dispose cả hình
+học «không sống» cho cùng số đo → bỏ, vì phá kit `ek` / `shared` dùng lại. Không đổi đồ hoạ: cùng texture, cùng cỡ; quay lại thì three đẩy lên lại.
+
+| Giả lập iPhone, Anh Hoa Lý ↔ Sơn Môn ×3 (GL đệm + texture) | trước (2 lần) | sau |
+|---|---|---|
+| Sơn Môn sau lượt 1 / 2 / 3 | 445·438 / 456·456 / 457·457 MB | **424 / 422 / 422 MB** |
+| Đỉnh 10 s đầu khi tới Sơn Môn, lượt 1 / 2 / 3 | 445·438 / 461·459 / 457·457 MB | **437 / 447 / 445 MB** |
+| Anh Hoa Lý lượt 2 / 3 (cuối chặng) | 453·454 / 454·455 MB | **439 / 443 MB** |
+| Số đối tượng texture ở Sơn Môn lượt 3 | 309 | 275 |
+
+Kiểm hình (`scripts/tmp/villa-shot.mjs`, ảnh `scripts/tmp/rv24/ahl-{1,2}.png`): phố Anh Hoa Lý lần ghé 1 và lần 2 (sau khi gỡ + dọn) cùng
+góc — trùng khớp, mái / tường / biển đủ texture, chỉ khác tư thế nhân vật; 0 lỗi trang.
+
+- **Không deploy** (cùng lý do §21 / §23): bản đang chạy dựng từ cây làm việc có hàng trăm dòng chưa commit của phiên khác (riêng
+  `mansion3d.js` +460 dòng); deploy từ worktree sạch tại fb6556a5 sẽ gỡ chúng khỏi bản chính. Cây làm việc chính đã nhận cùng bản vá →
+  lần deploy kế của integrator tự có (cùng §23 7f13968b). Chưa push.
+
+**Chưa đạt / chưa làm:**
+- Còn dư ~40 MB ở Sơn Môn sau chuyến đi (422 so với 382), một lần, không tăng theo số chuyến: ô `citydress` tầng near quanh Sơn Môn
+  (dress:16_16 / 16_17, ~13 MB), khuôn cây cổ thụ `bigtrees` của `archcity/trees.js` (~10 MB), một texture nén landmarks (~8 MB). Chưa tách.
+- Ẩn trang 30 phút rồi hiện lại: giả lập không tái hiện việc iOS thu / dựng lại bộ nhớ GPU khi nền — chưa đo được phần này.
+- Bước «nhảy vị trí» không qua `travelTo` nên nhật ký không ghi nguồn (trạm / về nhà / ra tù…): nên cho `teleportTo` / `placeAt` gọi
+  `CL.travelStart(nhãn)`.
+- Chưa thử trên iPhone thật; chưa deploy.
+
+**Goal tiếp theo:** sau lần deploy kế của integrator (có §23 + §24), nhật ký iPhone sống qua ≥ 3 chuyến xe ngựa xa liên tiếp. Tiêu chí giả lập:
+GL ở Sơn Môn sau chuyến đi ≤ đối chứng + 15 MB (hiện +40). Bước kế: cho ô `citydress` near và `bigtrees` thành phố nhả texture khi ra xa
+(cùng điều kiện «nạp lại được»), đo lại bằng `jump-probe.mjs`; thêm nhãn nguồn cho mọi cú nhảy vị trí trong crashlog.
