@@ -548,6 +548,10 @@ trong nhánh iOS · `public/basis/` (bộ giải mã three r170). RDO thử λ 0
 Ảnh so sánh (cổng phủ, cạnh cây liễu, cách 120 m thấy ảnh xa): trùng khớp — không khối nén, không sai màu, ảnh xa đúng chiều.
 Console: 0 lỗi KTX2 (2 lỗi 500/WebSocket có ở cả hai bản — bản xem thử không có máy chủ).
 
+- Deploy §19: Worker e655c911-3186-4bff-864c-5d33fe1bf82d (game-BXWLHR0A.js), build từ 1a709fce (gồm cả bdcd4073 của vòng kiểm). Kiểm khói
+  giả lập iPhone trên bản chính: tải 38 `.k2.glb` + 8 `.imp.ktx2` + bộ giải mã, 0 lỗi trang, 0 cảnh báo KTX2 (còn cảnh báo «DataTexture 2560×2560»
+  có từ trước — `terrain-mesh.js` ROAD_RES vượt trần 1024 của iOS). Chưa push.
+
 **Chưa đạt:** tiêu chí «texture GLB trong phủ ≤ 35 MB» (61 MB — còn 17 MB GLB chưa chuyển; cây giữ phụ 1024) và «tổng ≤ 170 MB» (188 MB —
 canvas lúc chạy 113–116 MB không nén được bằng đóng gói). Tiến trình trang giả lập cao hơn ~150 MB ở lần đo `tien-walk` (worker giải mã +
 lệch thời điểm lấy mẫu; đo lặp bằng `tex-inventory` heap chỉ +28 MB) — chưa tách được phần worker. Chưa thử trên iPhone thật.
