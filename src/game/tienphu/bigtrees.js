@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { modelUrl } from '../assets.js';
+import { modelUrl, useKtx2 } from '../assets.js';
 import { plantOldTrees, SPECIES as PROC } from './oldtree.js';
 
 import { BIG, bigHeight, bigProxy } from './flora-spec.js';
@@ -21,7 +21,7 @@ export const isBig = (kind) => !!BIG[kind];
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const RAW = new Map();
 function loadRaw(id) { // không qua assets.loadModel: danh sách file của máy dev đóng băng lúc khởi động (virtual:model-files)
-  if (!RAW.has(id)) RAW.set(id, fetch(modelUrl(id)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? new Promise((res, rej) => loader.parse(b, '', res, rej)) : null)).catch(() => null));
+  if (!RAW.has(id)) RAW.set(id, fetch(modelUrl(id)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? new Promise((res, rej) => { useKtx2(loader); loader.parse(b, '', res, rej); }) : null)).catch(() => null));
   return RAW.get(id);
 }
 /** gộp mọi lưới của GLB thành { geo, mat } (một vật liệu — Meshy xuất 1 vật liệu; nhiều thì lấy cái đầu, giữ màu đỉnh nếu có) */
@@ -85,7 +85,15 @@ function windify(m, key) {
 /** ẢNH XA (impostor) — 2 tấm chéo, mỗi tấm một hướng chụp sẵn từ bản near (scripts/bake-tree-impostors.mjs): 4 tam giác / cây,
  *  không vỡ hình như bản giản lược 1,6k (đã thấy dẻ ngựa thành mảnh vụn, đoạn mất thân). S = cạnh ô theo cao cây = 1. */
 function impostor(id, S) {
-  const tex = new THREE.TextureLoader().load(new URL(`models/${id}.imp.png`, document.baseURI).href); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const png = () => { const t = new THREE.TextureLoader().load(new URL(`models/${id}.imp.png`, document.baseURI).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  // iPhone (docs/IOS-DICH-CHUYEN-MANIFEST.md §19): <id>.imp.ktx2 (UASTC → ASTC, ¼ bộ nhớ, đã lật dọc lúc đóng gói vì texture nén không lật
+  // được khi nạp). Trong lúc chờ: điểm ảnh trong suốt (alphaTest → tấm ẩn); lỗi / thiếu tệp → PNG như cũ.
+  const k2 = useKtx2(loader); let tex;
+  if (k2) {
+    tex = new THREE.DataTexture(new Uint8Array(4), 1, 1); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+    const put = (t) => { mat.map = mat.emissiveMap = t; tex.dispose(); };
+    k2.load(new URL(`models/${id}.imp.ktx2`, document.baseURI).href, (t) => { t.anisotropy = 4; put(t); }, undefined, () => put(png()));
+  } else tex = png();
   const h = S / 2, n0 = new THREE.Vector3(0, 0.9, 0.44).normalize(), n1 = new THREE.Vector3(0.44, 0.9, 0).normalize(); // hướng lên trời: tấm không đen khi nắng sau lưng
   const yt = 0.72, pos = [-h, 0, 0, h, 0, 0, h, S, 0, -h, S, 0, 0, 0, h, 0, 0, -h, 0, S, -h, 0, S, h, -h, yt, h, h, yt, h, h, yt, -h, -h, yt, -h]; // tấm 3 nằm ngang trong tán: ảnh nhìn từ trên
   const t = 1 / 3, uv = [0, 0, t, 0, t, 1, 0, 1, t, 0, 2 * t, 0, 2 * t, 1, t, 1, 2 * t, 0, 1, 0, 1, 1, 2 * t, 1];

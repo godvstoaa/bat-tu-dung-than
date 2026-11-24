@@ -9,6 +9,7 @@ import { span } from './perf.js';
 import { hotCrumb } from './crashlog.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import modelFiles from 'virtual:model-files';
@@ -19,6 +20,16 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 const MODEL_FILES = new Set(modelFiles); // file GLB có thật (vite.config › modelFiles)
+// TEXTURE NÉN GPU (docs/IOS-DICH-CHUYEN-MANIFEST.md §19): iPhone nạp <id>.k2.glb (texture KTX2/UASTC, scripts/ktx2-pack.mjs) khi có —
+// KTX2Loader đổi sang ASTC 4×4 trên GPU Apple = ¼ bộ nhớ RGBA8, CÙNG độ phân giải iPhone đang hiện. Máy khác giữ tệp gốc.
+// Một worker giải mã (mỗi worker giữ riêng một bản wasm basis). Thiếu .k2 → tệp gốc như cũ.
+let ktx2 = null;
+export function enableKtx2(renderer) {
+  if (ktx2) return;
+  try { ktx2 = new KTX2Loader().setTranscoderPath(new URL('basis/', document.baseURI).href).setWorkerLimit(1).detectSupport(renderer); loader.setKTX2Loader(ktx2); } catch (e) { ktx2 = null; }
+}
+/** gắn bộ nạp KTX2 cho GLTFLoader riêng (tienphu/bigtrees) — gọi ngay trước parse một tệp lấy từ modelUrl */
+export const useKtx2 = (l) => { if (ktx2) l.setKTX2Loader(ktx2); return ktx2; };
 
 // Công trình «trùm» (Meshy 4K): 3 bản — <id>.hd.glb (texture 2048, máy mạnh), <id>.glb (1024), <id>.lod.glb (giản lược, xa)
 export const HD_IDS = new Set(['palace_grand', 'tower_nine', 'sect_gate_grand', 'cliff_palace', 'city_gate', 'sky_palace']);
@@ -45,7 +56,7 @@ export async function modelAvailable(id) {
   if (MODEL_FILES.size) return MODEL_FILES.has(id) || (hasLod(id) && (MODEL_FILES.has(`${id}.vc`) || MODEL_FILES.has(`${id}.far`) || MODEL_FILES.has(`${id}.lod`)));
   return !!(await loadModel(hasLod(id) ? `${id}.lod` : id));
 }
-export function modelUrl(id) { return new URL(`models/${id}.glb`, document.baseURI).href; }
+export function modelUrl(id) { return new URL(`models/${ktx2 && MODEL_FILES.has(id + '.k2') ? id + '.k2' : id}.glb`, document.baseURI).href; }
 
 /** Bản RIÊNG (không chung bộ đệm loadModel): hình học / vật liệu không bị nơi khác sửa — nhà phố nhân bản (cityblocks3d)
  *  từng hiện hình nát vì dùng chung lưới với mô hình đặt trong Sơn Môn. Tệp vẫn lấy từ bộ đệm HTTP của trình duyệt. */
@@ -69,6 +80,7 @@ const TEX_CAP = { color: 0, aux: 0, charColor: 0, charAux: 0 };
 export function setTextureCap(color, aux, charColor = color, charAux = aux) { Object.assign(TEX_CAP, { color, aux, charColor, charAux }); }
 const AUX_SLOTS = new Set(['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'displacementMap']);
 function shrink(t, cap) {
+  if (t.isCompressedTexture) return; // KTX2 (.k2): đã đúng cỡ lúc đóng gói
   const im = t.image, w = im?.width || 0, h = im?.height || 0;
   if (!cap || !w || Math.max(w, h) <= cap || im?.data) return;
   const k = cap / Math.max(w, h), c = document.createElement('canvas');
@@ -83,7 +95,8 @@ function shrink(t, cap) {
 //    tải lên). Không chỗ nào đọc lại ảnh texture GLB; lỡ phải tải lên lại thì three chỉ báo «no image data» (texture đen), không lỗi.
 let LEAN = false;
 export function setLeanMemory(on) { LEAN = !!on; }
-function freeCpu(t) { const im = t.image; if (!im) return; t.userData.w = im.width; t.userData.h = im.height; // cỡ đã lên GPU (đo bộ nhớ)
+function freeCpu(t) { const im = t.image; if (!im || t.isCompressedTexture) return; // KTX2: giữ dữ liệu nén (¼ ảnh cũ) — nạp lại sau dispose vẫn đúng
+  t.userData.w = im.width; t.userData.h = im.height; // cỡ đã lên GPU (đo bộ nhớ)
   try { im.close?.(); } catch (e) { /* */ } t.image = null; t.userData.cpuFreed = true; }
 function leanGltf(g) {
   if (!g) return g;

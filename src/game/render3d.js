@@ -28,7 +28,7 @@ import { createLandmarks } from './landmarks.js';
 import { cityTrees } from './archcity/trees.js';
 import { LEAN, capBitmaps, installGpuReadback, GPUFREE } from './lean.js';
 import * as CL from './crashlog.js'; // nhật ký sập (docs/IOS-DICH-CHUYEN-MANIFEST.md §9)
-import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel, trimModelCache, setTextureCap, setLeanMemory } from './assets.js';
+import { setModelQuality, setWarmup, settleLods, loadModel as loadGlb, placeModel, instanceModel, trimModelCache, setTextureCap, setLeanMemory, enableKtx2 } from './assets.js';
 import { createCharacter, setViewer, NPC_TINT } from './characters.js';
 import { poseOf } from './flight-poses.js';
 import { createCitizens, setCitizenCap } from './citizens.js';
@@ -242,7 +242,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   document.documentElement.dataset.hqQuality = quality; /* để kiểm / hỗ trợ: xem mức đồ hoạ đang dùng */
   // iOS / mức thấp: texture GLB màu ≤ 1024, pháp tuyến / nhám ≤ 512; mọi texture khác ≤ 1024 (three tự thu nhỏ khi đẩy lên GPU)
   if (IOS || globalThis.__lean) { setLeanMemory(true); LEAN.on = true; } // nhả bản sao CPU (ảnh texture GLB, mảng phụ hình đã gộp) sau khi lên GPU — lean.js
-  if (IOS || globalThis.__iosTex) { installGpuReadback(renderer.getContext()); capBitmaps(1024); setTextureCap(1024, 512, 1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
+  if (IOS || globalThis.__iosTex) { installGpuReadback(renderer.getContext()); enableKtx2(renderer); capBitmaps(1024); setTextureCap(1024, 512, 1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
   else if (quality === 'low' || globalThis.__texCap) { setTextureCap(1024, 512); renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, 1024); }
   // ô đo fps cho người chơi tự kiểm (docs/DOHOA-MANIFEST.md): mở game.html?fps — fps · mức đồ hoạ · tỉ lệ điểm ảnh, cập nhật mỗi giây
   if (new URLSearchParams(location.search).has('fps')) {

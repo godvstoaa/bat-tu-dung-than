@@ -509,6 +509,8 @@ JPEG/PNG trên CPU, lên GPU thẳng (nhanh hơn, không có bản ảnh giải 
 - Bản riêng cho iPhone `<id>.k2.glb` cạnh bản gốc; máy khác giữ nguyên tệp cũ (không đổi gì trên máy bàn / Android).
 - Độ phân giải = ĐÚNG mức iPhone đang hiện: màu (baseColor, emissive) ≤ 1024, phụ (pháp tuyến, nhám/kim loại, AO) ≤ 512 — cạnh bội 4.
   Không hạ thêm điểm ảnh nào so với bản đang chạy trên iPhone.
+  **Sửa khi làm:** cây cổ thụ `lib_tp_*` giữ phụ ≤ 1024 — bộ nạp riêng `bigtrees.js` chỉ chịu trần 1024 (`capBitmaps`), hạ 512 là giảm hình.
+  Ảnh xa cây `*.imp.png` 1536×512 giữ nguyên cỡ (ImageLoader không bị trần) → `*.imp.ktx2`, lật dọc lúc đóng gói.
 - UASTC mức 2, zstd 18, mipmap lanczos4; sRGB cho màu, tuyến tính cho phụ (gltf-transform tự gán).
 - Chỉ chuyển GLB có texture mà iPhone thật sự tải ở Sơn Môn + phủ (danh sách lấy từ yêu cầu mạng của lần đo); bản `.hd` không chuyển.
 - Thiếu `.k2` → nạp bản gốc như cũ (an toàn). Bộ giải mã `basis_transcoder` (three) đặt ở `public/basis/`.
@@ -521,3 +523,38 @@ JPEG/PNG trên CPU, lên GPU thẳng (nhanh hơn, không có bản ảnh giải 
 
 **Kiểm bằng mắt:** ảnh cùng góc ở cổng phủ 285 và cạnh cây cổ thụ, bản trước / bản sau — không thấy khối nén, không sai màu (sRGB),
 pháp tuyến không đảo; 0 lỗi trang, 0 cảnh báo `KTX2Loader`.
+
+> Ghi chú: commit 46bcf3e6 (vòng kiểm tự động, «§19 job khối va chạm») gom nhầm đoạn §19 KTX2 đang viết dở ở trên; phần khối va chạm
+> của vòng kiểm (bản sửa bdcd4073, deploy d22bd5f2: khung dài nhất giả lập 1.300 → 117 ms) chưa có mục riêng trong tệp này.
+
+**Đã làm (§19):** `scripts/ktx2-pack.mjs` (sharp giải mã WebP/PNG/JPEG → thu theo trần → toktx UASTC mức 2 + zstd 18 + mip lanczos4,
+giữ nén meshopt; `--imp` cho ảnh xa) · `assets.js`: `enableKtx2(renderer)` (một worker), `modelUrl` trả `<id>.k2.glb` khi bật và có tệp,
+`shrink`/`freeCpu` bỏ qua texture nén (giữ dữ liệu nén để nạp lại đúng sau `freeTienGpu` dispose — ảnh thường bị nhả thì nạp lại ra đen)
+· `bigtrees.js`: gắn KTX2Loader trước parse, ảnh xa nạp `.imp.ktx2` (điểm ảnh trong suốt lúc chờ, lỗi → PNG) · `render3d.js`: 1 lời gọi
+trong nhánh iOS · `public/basis/` (bộ giải mã three r170). RDO thử λ 0,5/1/2: tệp chỉ nhỏ 2–8 % mà PSNR tụt → không dùng.
+Đóng gói 67 GLB (danh sách yêu cầu mạng Sơn Môn + phủ 285 + 8 sảnh, cộng 22 bản `near` cây) + 21 ảnh xa.
+
+| Đo (giả lập iPhone, cùng máy) | trước (HEAD a18764f3) | sau |
+|---|---|---|
+| Texture GPU ước lượng — Sơn Môn | 282 MB | **189 MB** |
+| — trong phủ 285 | 255 MB | **188 MB** |
+| — cây cổ thụ trong phủ / đồ phủ `est:285` | 52 / 60 MB | **13 / 21 MB** |
+| — texture GLB trong phủ (bitmap + img + nén) | 125 MB | **61 MB** (nén 44 + GLB chưa chuyển 17) |
+| Ảnh texture giữ trên CPU (bitmap/img + dữ liệu nén) | 105 MB | **67 MB** |
+| Tiến trình GPU lúc vào game / trong phủ (`tien-walk`) | 1.470 / ~1.590 MB | **1.250 / ~1.340 MB** |
+| Đỉnh trang + GPU (`tien-walk`, 3 sảnh) | 2.948 MB | **2.833 MB** |
+| Tệp tải: 67 GLB / 21 ảnh xa | 36,3 / 10,7 MB | 100,5 / 5,9 MB |
+
+Ảnh so sánh (cổng phủ, cạnh cây liễu, cách 120 m thấy ảnh xa): trùng khớp — không khối nén, không sai màu, ảnh xa đúng chiều.
+Console: 0 lỗi KTX2 (2 lỗi 500/WebSocket có ở cả hai bản — bản xem thử không có máy chủ).
+
+**Chưa đạt:** tiêu chí «texture GLB trong phủ ≤ 35 MB» (61 MB — còn 17 MB GLB chưa chuyển; cây giữ phụ 1024) và «tổng ≤ 170 MB» (188 MB —
+canvas lúc chạy 113–116 MB không nén được bằng đóng gói). Tiến trình trang giả lập cao hơn ~150 MB ở lần đo `tien-walk` (worker giải mã +
+lệch thời điểm lấy mẫu; đo lặp bằng `tex-inventory` heap chỉ +28 MB) — chưa tách được phần worker. Chưa thử trên iPhone thật.
+Tệp tải về lớn gấp ~2,8 lần cho GLB đã chuyển.
+
+**Goal tiếp theo:** (1) chuyển nốt GLB iPhone tải ở các vùng khác (danh sách từ nhật ký máy thật / vòng giả lập đi các trạm) — tiêu chí:
+0 texture `bitmap` GLB trong cảnh ở Sơn Môn + phủ; (2) canvas thủ tục lớn (1024² ở `landmarks`, nhóm không tên ~42 MB): vẽ một lần lúc
+build → `.ktx2` khi không phụ thuộc tuỳ biến người chơi — tiêu chí tổng texture phủ ≤ 150 MB; (3) đo heap riêng worker KTX2, đóng worker khi
+rảnh 30 s nếu > 20 MB.
+
