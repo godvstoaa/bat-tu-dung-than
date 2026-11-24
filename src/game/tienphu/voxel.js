@@ -81,12 +81,17 @@ function rasterTri(map, a, b, c) {
 
 /**
  * Generator: lấy mẫu mọi mesh trong roots (bỏ userData.noCollide, mesh trong suốt mờ của tia sáng).
- * opts.skip2D(x, z) → true: không thêm đặc 2D ở đây (trong lầu nhiều tầng). Mỗi lần yield ≈ budget tam giác.
+ * opts.skip2D(x, z) → true: không thêm đặc 2D ở đây (trong lầu nhiều tầng). Mỗi lần yield ≈ sliceMs mili giây việc thật.
  * Kết quả trong out: { cells3: Map, cells2: Set }
+ *
+ * iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §19): trước đây nhả theo SỐ ĐẾM (12.000 tam giác / 20.000 ô). Pha lọc chỉ nhả sau mỗi 20.000 ô,
+ * mà một lượt iOS thường ít hơn → cả pha (mỗi ô tới 9 lần platformTop) chạy một mạch: khung 1,1–1,4 s trên iPhone, tab chết giữa lượt 4/6.
+ * Giờ nhả theo ĐỒNG HỒ: xem giờ mỗi 64 đơn vị việc, quá sliceMs thì yield — không phụ thuộc máy nhanh / chậm, kết quả ô không đổi.
  */
-export function* voxelJob(roots, out, { budget = 12000, skip2D = () => false } = {}) {
+export function* voxelJob(roots, out, { sliceMs = 20, skip2D = () => false } = {}) {
   const raw = new Map();
-  let work = 0;
+  let work = 0, tY = performance.now();
+  const over = () => { if ((++work & 63) !== 0) return false; if (performance.now() - tY < sliceMs) return false; return true; };
   for (const root of roots) {
     // updateWorldMatrix(cha = true): tính cả nhóm phủ / cảnh phía trên. updateMatrixWorld(true) cũ dùng matrixWorld của cha
     // CÒN CŨ (nhóm phủ vừa thêm, chưa qua lượt vẽ nào = đơn vị) → loạt lưới đầu (tường, lầu cổng, cổng phụ) bị raster ở toạ độ
@@ -105,15 +110,15 @@ export function* voxelJob(roots, out, { budget = 12000, skip2D = () => false } =
           const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
           V0.fromBufferAttribute(pos, i0).applyMatrix4(W); V1.fromBufferAttribute(pos, i1).applyMatrix4(W); V2.fromBufferAttribute(pos, i2).applyMatrix4(W);
           rasterTri(raw, V0, V1, V2);
-          if (++work >= budget) { work = 0; yield; }
+          if (over()) { yield; tY = performance.now(); }
         }
       }
     }
   }
   // lọc thân nền đi được + tách lớp 2D
   const cells3 = new Map(), cells2 = new Set();
-  let n = 0;
   for (const [k, ranges] of raw) {
+    if (over()) { yield; tY = performance.now(); }
     const ii = Math.floor(k / 80000) - 40000, jj = (k % 80000) - 40000, cx = (ii + 0.5) * CELL, cz = (jj + 0.5) * CELL;
     const keep = [];
     for (let q = 0; q < ranges.length; q += 2) {
@@ -139,7 +144,6 @@ export function* voxelJob(roots, out, { budget = 12000, skip2D = () => false } =
       const f = platformTop(cx, cz) ?? 0;
       for (let q = 0; q < keep.length; q += 2) if (keep[q] < f + 1.75 && keep[q + 1] > f + 0.3) { cells2.add(k); break; }
     }
-    if (++n % 20000 === 0) yield;
   }
   out.cells3 = cells3; out.cells2 = cells2;
 }
