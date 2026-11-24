@@ -562,3 +562,51 @@ Tệp tải về lớn gấp ~2,8 lần cho GLB đã chuyển.
 build → `.ktx2` khi không phụ thuộc tuỳ biến người chơi — tiêu chí tổng texture phủ ≤ 150 MB; (3) đo heap riêng worker KTX2, đóng worker khi
 rảnh 30 s nếu > 20 MB.
 
+
+## 20. Nhật ký thứ mười (2026-11-24 04:53, bản game-BXWLHR0A, vòng kiểm tự động) — qua 2 phủ, chết ở phủ thứ ba; bộ nhớ đệm CPU theo phong cách
+
+- iPhone OS 18.7, mức mid, tỉ lệ điểm ảnh 1. Bản KTX2 §19 đang chạy. Dịch chuyển → phủ 290 `thien_viem` (dựng trọn, 6 lượt khối va chạm,
+  60 khung/giây) → phủ 287 `thien_u` (dựng trọn) → phủ 291 `thien_duong`: chết ngay sau «tiên phủ 291: vào cảnh» (80,5 s), không dòng lỗi.
+- Bản §18 có tác dụng: texture GPU về ~280 sau mỗi lần gỡ phủ («giải phóng 48 / 31 texture»), không còn chồng. Lần chết thứ ba rơi vào
+  bộ nhớ CPU (goal §18-1 còn mở): mỗi phủ khác phong cách để lại một bộ bộ nhớ đệm mô-đun.
+
+**Đo** (`scripts/tmp/three-phu.mjs`: giả lập iPhone, đúng hành trình nhật ký, ép GC trước mỗi lần đo; `scripts/tmp/heap-snap2.mjs` +
+`heap-own3.py`: ảnh heap lúc vào game và sau 3 phủ + về Sơn Môn, quy ArrayBuffer về biến bao đóng):
+- Heap JS 585 → 746 (290) → 760 (287) → **966 MB (291)**; về Sơn Môn vẫn **844 MB**. Tiến trình trang ở phủ 291: 1.573 MB.
+- ArrayBuffer giữ thêm sau 3 phủ (411 → 669 MB): `ARCH_CACHE` (`tienphu/estate3d.js`, công trình kiến trúc dựng một lần mỗi phiên) **127 MB**;
+  `parser.cache` của GLTFLoader **+105 MB**, do `RAW` trong `tienphu/bigtrees.js` giữ trọn GLTF thô (thân GLB + bufferView) của mọi model cây
+  (`assets.js` đã bỏ `parser`, bộ nạp riêng của cây thì không); `TPL` khuôn cây **31 MB**.
+- `archParts` thường bị `mergeAll` gộp → hình học trong `ARCH_CACHE` không nằm trong cảnh; `flatten` đã nhân bản hình học cây → GLTF thô hết
+  việc ngay khi khuôn dựng xong.
+
+**Sửa** (c9fecee9; được phép sửa `tienphu/*`):
+- `tienphu/estate3d.js`: `evictArchCache(live)`: bỏ công trình mà cảnh không dùng.
+- `tienphu/bigtrees.js`: iOS: dựng khuôn xong thì xoá GLTF thô khỏi `RAW`; `evictBigTrees(live)`: bỏ khuôn cây (hình, texture không dùng) mà
+  cảnh không dùng (kể cả cây biệt phủ thành phố `estate-dress.js`: kiểm theo tập «đang dùng»).
+- `mansion3d.js` `freeTienGpu` (chỉ iOS): gọi hai hàm trên; nhật ký «gỡ phủ: … đuổi n công trình, m khuôn cây».
+- Không đổi hình, không giảm cỡ texture: quay lại phủ thì dựng lại từ cùng đặc tả / model (tốn CPU một lần, nạp lại từ bộ đệm HTTP).
+
+| Giả lập iPhone, Sơn Môn → 290 → 287 → 291 → Sơn Môn | trước (14b8ae3d) | sau (c9fecee9) |
+|---|---|---|
+| Heap JS: vào game / 290 / 287 / **291** / về Sơn Môn | 585 / 746 / 760 / **966** / 844 MB | 521 / 767 / 646 / **761** / 514 MB |
+| Tiến trình trang ở phủ 291 | 1.573 MB | **1.329 MB** (−244) |
+| Tiến trình trang về Sơn Môn | 1.477 MB | **1.110 MB** |
+| Tiến trình GPU (dao động ±60 MB giữa các lần) | 1.263–1.403 MB | 1.302–1.463 MB |
+| Texture GPU ở phủ 291 | 284 | 279 |
+
+Kiểm hình (`scripts/tmp/revisit-phu.mjs`): phủ 290 lần đầu và lần hai (sau khi bị đuổi 16 công trình + 12 khuôn cây rồi dựng lại) cùng góc:
+trùng khớp, chỉ khác tư thế nhân vật; 0 lỗi trang.
+
+- Deploy §20: Worker 64ef372d-6eef-4c67-8c20-07e5926e3ff1 (game-UQHtPH28.js), build từ c9fecee9 trong worktree sạch. Kiểm khói giả lập iPhone
+  trên bản chính (`scripts/tmp/smoke-ios.mjs`): 0 lỗi trang. Chưa push.
+
+**Chưa đạt / chưa làm:**
+- Chưa thử trên iPhone thật — chờ nhật ký kế tiếp.
+- Tiến trình GPU giả lập không giảm (bản sửa nhắm CPU); số GPU dao động lớn giữa các lần chạy, chưa đo lặp đủ để kết luận.
+- Bộ nhớ đệm khác chưa đuổi: `tienphu/mats.js` (canvas theo phong cách), `oldtree.js` TPL/MATS, `flora.js` GEO, `plan.js` CACHE — trong ảnh heap
+  không thấy tăng lớn (< 15 MB mỗi mục), để sau.
+- Ảnh so trong phủ chụp sát vách cổng, sương nhạt — đủ để thấy trùng khớp, chưa phải ảnh đẹp có công trình chính trong khung.
+
+**Goal tiếp theo:** đi liên tiếp 5 phủ khác phong cách không chết trên iPhone thật; tiêu chí giả lập: heap ở phủ thứ N ≤ heap phủ thứ nhất + 30 MB với
+N = 2…5, heap về Sơn Môn ≤ lúc vào game + 30 MB. Bước kế: mở rộng `three-phu.mjs` thành 5 phủ (thêm 285, 289), đo; mục nào còn tăng thì đuổi
+tương tự.
