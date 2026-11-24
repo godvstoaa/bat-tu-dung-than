@@ -673,3 +673,24 @@ vùng quanh Sơn Môn: 111 GLB chưa `.k2`, 30 có texture (~280 MB RGBA ước 
 **Goal tiếp theo:** đi bộ liên tục 10 phút ở Sơn Môn + phố không chết trên iPhone; tiêu chí giả lập: texture GPU (WebGL2) ≤ 300 MB và không
 tăng quá +30 MB khi quay lại điểm cũ. Bước kế: chạy `sonmon-walk.mjs` vòng dài (đi xa rồi quay về), xem LOD có nhả không; quét yêu cầu mạng các
 trạm/phố, đóng gói `.k2` nốt.
+
+## 22. Nhật ký thứ mười hai (2026-11-24 07:24, bản game-8l2Nz7l8, vòng kiểm tự động) — chỉ ghi nhận, bản cũ
+
+- iPhone OS 18.7 (Safari 27.0.1), mức mid, tỉ lệ điểm ảnh 1. Bản `game-8l2Nz7l8` = Worker 06:15 — **chưa có** các `.k2` của §21.
+  Bản đang chạy lúc vòng kiểm này đọc là `game-DlewRpHv` (integrator deploy 155b542d lúc 07:31 từ cây chính), đã phục vụ
+  `bq_library_pagoda.k2.glb` / `bq_inn.bk.k2.glb` (HTTP 200) → sửa §21 đã lên bản chính. Không sửa lại.
+- Hành trình: vào @14,-397 → 14 s DỊCH CHUYỂN tới 0,-8 (nạp vùng 12/56/86/51/13/14, biên dịch ×32 shader, khung dài nhất 601 ms) →
+  đứng/đi quanh (0,-8) → (-5,13) → (0,-1), hình 1031 → 1186, texture (số đối tượng) 302 ổn định; 34 s nhịp tụt ~44 → ~20 khung/giây
+  (texture 302 → 286, «dọn mô hình: 7 GLB» lúc 38 s). 86 s ẩn trang (chuyển app), 185 s hiện lại (khung treo 99 s — chỉ là thời gian ẩn),
+  chạy tiếp ~20 khung/giây đứng yên @0,-1, nhật ký dừng ở 224 s không có `pagehide`, không MẤT NGỮ CẢNH, không lỗi kịch bản.
+- Nhận định: chết im lặng khi đứng yên sau khi quay lại từ nền, số texture không tăng → khớp kiểu bị iOS đuổi trang vì tổng bộ nhớ
+  (Safari thu bộ nhớ khi ẩn rồi trang dựng lại đệm GPU khi hiện). Cùng gốc «texture RGBA không nén» đã giảm ở §19/§21
+  (texture GPU lúc vào 312 → 246 MB trên giả lập). Không đo lại vì bản cũ; đo trên bản mới là việc của nhật ký kế tiếp.
+
+**Chưa đạt / chưa làm:**
+- Chưa có nhật ký nào từ bản `game-DlewRpHv` (có `.k2`) để xác nhận §21 trên iPhone thật.
+- Kịch bản «ẩn trang → hiện lại» chưa có script đo riêng (giả lập không tái hiện được việc iOS thu bộ nhớ khi ẩn).
+- Điểm dịch chuyển (0,-8) chưa quét `.k2` riêng (§21 chỉ quét quanh Sơn Môn @3,43).
+
+**Goal tiếp theo:** nhật ký sập kế tiếp từ `game-DlewRpHv` trở về sau — nếu vẫn chết im lặng khi đứng yên sau ẩn/hiện, thêm vào crashlog
+một dòng ước lượng byte texture GPU (đếm theo móc như `tien-seq.mjs`) ở mỗi nhịp, và quét `.k2` quanh (0,-8).
