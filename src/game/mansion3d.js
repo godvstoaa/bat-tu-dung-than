@@ -16,7 +16,8 @@ import * as AS from './archkit-style.js';
 import { estates, mansionSolids, toLocal, hallAtLocal, mansionNpcs, waterParts, mansionAt } from './mansions.js';
 import { addSolidOBB, addPlatform, setRoomSolids, clearRoomSolids, addTall, setRoomSolids3, clearRoomSolids3, setVoxelLayer } from './obstacles.js';
 import { registerTien } from './tienphu/register.js';
-import { buildTienJob } from './tienphu/estate3d.js';
+import { buildTienJob, evictArchCache } from './tienphu/estate3d.js';
+import { evictBigTrees } from './tienphu/bigtrees.js';
 import { voxelJob } from './tienphu/voxel.js';
 import { FH, LEVELS } from './tienphu/tower.js';
 import { FLOOR_THEMES } from './tienphu/styles.js';
@@ -270,7 +271,9 @@ if (texture2D(uHide, vec2((aEst + 0.5) / uN, 0.5)).r > 0.5) gl_Position = vec4(0
     g.traverse((o) => { if (o.geometry && !live.has(o.geometry)) geo.add(o.geometry); for (const m of [].concat(o.material || [])) if (!live.has(m)) for (const k in m) { const t = m[k]; if (t && t.isTexture && !live.has(t)) tex.add(t); } });
     for (const t of tex) t.dispose();
     for (const ge of geo) ge.dispose();
-    crumb(`gỡ phủ: giải phóng ${tex.size} texture, ${geo.size} hình`, true);
+    // §20: bộ nhớ đệm CPU theo phong cách (công trình kiến trúc, khuôn cây cổ thụ) — 3 phủ khác phong cách giữ thêm ~160 MB heap mãi
+    const na = evictArchCache(live), nb = evictBigTrees(live);
+    crumb(`gỡ phủ: giải phóng ${tex.size} texture, ${geo.size} hình, đuổi ${na} công trình, ${nb} khuôn cây`, true);
   }
   function unfurnish(rec) {
     const f = rec.furn; if (!f) return;

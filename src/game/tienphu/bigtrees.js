@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { modelUrl, useKtx2 } from '../assets.js';
+import { IOS } from '../lean.js';
 import { plantOldTrees, SPECIES as PROC } from './oldtree.js';
 
 import { BIG, bigHeight, bigProxy } from './flora-spec.js';
@@ -124,9 +125,25 @@ export function bigTemplate(kind) {
     if (imp) out.far = impostor(id, imp);
     out.near = out.near || out.mid; out.mid = out.mid || out.near; out.far = out.far || out.mid;
     { const g = out.near.geo; g.computeBoundingBox(); const bb = g.boundingBox; out.ww = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z); } // tỉ lệ rộng tán / cao của model
+    // iOS (manifest §20): flatten đã nhân bản hình học → GLTF thô (thân GLB + parser.cache của GLTFLoader, đo +105 MB sau 3 phủ) hết việc; bỏ.
+    // Loài khác cùng model cần lại thì nạp lại từ bộ đệm HTTP.
+    if (IOS) for (const s of ['near', 'vc', 'vc2']) RAW.delete(`${id}.${s}`);
+    READY.set(kind, out);
     return out;
   })();
   TPL.set(kind, pr); return pr;
+}
+const READY = new Map(); // loài → khuôn đã dựng xong (để đuổi)
+/** iOS (manifest §20): gỡ tiên phủ thì bỏ khuôn cây mà cảnh không còn dùng (đo: 31 MB sau 3 phủ). Dùng lại thì dựng lại — cùng model, hình y hệt. */
+export function evictBigTrees(live) {
+  let n = 0;
+  for (const [kind, out] of READY) {
+    const lv = [out.near, out.mid, out.far];
+    if (lv.some((l) => live.has(l.geo) || live.has(l.mat))) continue;
+    for (const l of lv) { l.geo.dispose(); for (const k in l.mat) { const t = l.mat[k]; if (t && t.isTexture && !live.has(t)) t.dispose(); } }
+    READY.delete(kind); TPL.delete(kind); n++;
+  }
+  return n;
 }
 
 export const NEAR = 45, MID = 110, FAR = 330, CELL = 130; // ô 130 m: ít bộ nhân bản → ít lệnh vẽ (đo: 90 m → +117 lệnh vẽ ở phủ Trung Hoa)

@@ -34,6 +34,17 @@ function archParts(key) {
   for (const o of [...base.children, ...shell.children]) o.castShadow = o.receiveShadow = true;
   return { base, shell };
 }
+/** iOS (docs/IOS-DICH-CHUYEN-MANIFEST.md §20): gỡ tiên phủ thì bỏ công trình đã dựng mà cảnh không còn dùng (mỗi phong cách ~40 MB hình học CPU,
+ *  đo: 3 phủ khác phong cách → 127 MB giữ mãi). Quay lại phủ thì dựng lại — cùng đặc tả, hình y hệt. Trả số mục đã bỏ. */
+export function evictArchCache(live) {
+  let n = 0;
+  for (const [k, g] of ARCH_CACHE) {
+    if (g.children.some((m) => live.has(m.geometry))) continue;
+    for (const m of g.children) m.geometry.dispose();
+    ARCH_CACHE.delete(k); n++;
+  }
+  return n;
+}
 
 // đồ mặc định từng sảnh theo công năng (chủ đề tầng lầu dùng chung — themes.js); vùng nào chủ phủ đã bày đồ thì bỏ
 const HALL_THEME = { main: 0, eastfront: 1, eastback: 4, westfront: 2, westback: 5, guardw: 3, guarde: 3, theater: 8, backw: 7, backe: 6 };
