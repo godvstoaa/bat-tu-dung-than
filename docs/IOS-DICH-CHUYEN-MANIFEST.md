@@ -491,3 +491,33 @@ không dùng. Bộ nhớ đệm vẫn giữ đối tượng → quay lại phủ
 
 **Goal tiếp theo:** (1) đuổi bộ nhớ đệm `mats.js` / `bigtrees.js` theo phủ khi gỡ (tiêu chí: heap JS về Sơn Môn sau 2 phủ ≤ mức lúc vào
 game + 50 MB); (2) chia nhỏ lượt khối va chạm để không khung nào > 300 ms; (3) KTX2 như §17.
+
+## 19. Texture nén GPU (KTX2 / Basis UASTC → ASTC trên iPhone) — goal §17
+
+**Kiểm kê (2026-11-24, `scripts/tex-inventory.mjs`, giả lập iPhone, bản a18764f3, phủ 285):** 296 texture vật liệu đang dùng, ~255 MB
+GPU (RGBA8 + mip 1,33): canvas thủ tục 116 MB · `ImageBitmap` GLB 100 MB · ảnh `img` (khối ảnh nhái impostor cây 1536×512) 25 MB ·
+DataTexture 13 MB. Sơn Môn lúc vào game: 272 texture, ~282 MB (citydress 119 MB). Nặng nhất: cây cổ thụ `lib_tp_*.near` (mỗi loài
+màu + pháp tuyến + nhám 1024², bộ nạp riêng `bigtrees.js` KHÔNG qua trần phụ 512 của `assets.js`) — 52 MB trong phủ.
+Canvas rải ở hàng chục hàm (`render3d`, mỗi hàm 1–17 MB), sinh lúc chạy theo tuỳ biến người chơi → không nén trước được bằng công cụ.
+
+**Học từ nguồn:** three.js `KTX2Loader` (r170) chọn định dạng đích theo GPU: iPhone (Apple GPU) → ASTC 4×4 = 8 bit/điểm ảnh (¼ RGBA8),
+máy bàn ANGLE/D3D → BC7 (cũng 8 bit). UASTC chuyển sang ASTC gần như không mất (KTX-Software: mức 2 ≈ 47,5 dB PSNR — mắt không phân
+biệt); ETC1S nhỏ file hơn nhưng có khối/dải màu ở pháp tuyến → KHÔNG dùng (người chơi đòi đồ hoạ tối đa). Texture nén không cần giải mã
+JPEG/PNG trên CPU, lên GPU thẳng (nhanh hơn, không có bản ảnh giải mã trên CPU).
+
+**Quy tắc (số đo):**
+- Bản riêng cho iPhone `<id>.k2.glb` cạnh bản gốc; máy khác giữ nguyên tệp cũ (không đổi gì trên máy bàn / Android).
+- Độ phân giải = ĐÚNG mức iPhone đang hiện: màu (baseColor, emissive) ≤ 1024, phụ (pháp tuyến, nhám/kim loại, AO) ≤ 512 — cạnh bội 4.
+  Không hạ thêm điểm ảnh nào so với bản đang chạy trên iPhone.
+- UASTC mức 2, zstd 18, mipmap lanczos4; sRGB cho màu, tuyến tính cho phụ (gltf-transform tự gán).
+- Chỉ chuyển GLB có texture mà iPhone thật sự tải ở Sơn Môn + phủ (danh sách lấy từ yêu cầu mạng của lần đo); bản `.hd` không chuyển.
+- Thiếu `.k2` → nạp bản gốc như cũ (an toàn). Bộ giải mã `basis_transcoder` (three) đặt ở `public/basis/`.
+
+**Ngân sách / tiêu chí đo được:**
+- Texture GLB trong phủ 285 (bitmap + img): 125 MB → ≤ 35 MB (ước lượng theo khối nén 8 bit/điểm ảnh + mip).
+- Tổng texture trong phủ 285: 255 → ≤ 170 MB (goal §17 ≤ 150 MB không đạt được chỉ bằng KTX2 vì 116 MB là canvas lúc chạy — xem goal).
+- Bộ nhớ tiến trình GPU giả lập trong phủ giảm ≥ 60 MB so với a18764f3 (`scripts/tien-walk.mjs`).
+- Tải mạng: ghi tổng MB tệp `.k2` so với tệp gốc (UASTC lớn hơn JPEG — chấp nhận, đổi lấy bộ nhớ).
+
+**Kiểm bằng mắt:** ảnh cùng góc ở cổng phủ 285 và cạnh cây cổ thụ, bản trước / bản sau — không thấy khối nén, không sai màu (sRGB),
+pháp tuyến không đảo; 0 lỗi trang, 0 cảnh báo `KTX2Loader`.
