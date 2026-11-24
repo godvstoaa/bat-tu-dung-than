@@ -610,3 +610,18 @@ trùng khớp, chỉ khác tư thế nhân vật; 0 lỗi trang.
 **Goal tiếp theo:** đi liên tiếp 5 phủ khác phong cách không chết trên iPhone thật; tiêu chí giả lập: heap ở phủ thứ N ≤ heap phủ thứ nhất + 30 MB với
 N = 2…5, heap về Sơn Môn ≤ lúc vào game + 30 MB. Bước kế: mở rộng `three-phu.mjs` thành 5 phủ (thêm 285, 289), đo; mục nào còn tăng thì đuổi
 tương tự.
+
+**Kiểm độc lập §20 (phiên «iOS Safari sập», `scripts/tien-seq.mjs`, bản dev không nén tên từ 0cade0af):** giả lập iPhone đi liền 5 phủ khác phong
+cách (290 → 287 → 291 → 285 → 284) rồi về Sơn Môn, ép GC mỗi chặng; đếm byte GPU THẬT bằng móc WebGL2 (bufferData / texStorage / delete),
+không dựa vào bộ nhớ tiến trình GPU của Chrome (bộ cấp phát giữ vùng đã giải phóng — tiến trình GPU +200 MB trong khi WebGL không giữ thêm).
+
+| | vào game | phủ 1 → 5 | về Sơn Môn |
+|---|---|---|---|
+| Heap JS | 522 | 756 / 605 / 749 / 649 / 675 | 579 MB |
+| Bộ đệm hình GPU (WebGL) | 124 | 137 / 146 / 149 / 147 / 144 | 168 MB |
+| Texture GPU (WebGL) | 233 | 236 / 240 / 231 / 224 / 228 | 258 MB |
+| Mảng BufferAttribute trên CPU (queryObjects) | 293 | 424 / 320 / 441 / 360 / 391 | 293 MB |
+
+→ Không còn tích luỹ theo số phủ (đạt tiêu chí goal §20 «phủ thứ N ≤ phủ thứ nhất + 30 MB» trên heap). Bản trước c9fecee9 cùng hành trình 3 phủ:
+mảng BufferAttribute về Sơn Môn 297 → 476 MB, heap 560 → 902 MB. Còn mở: về Sơn Môn GPU +44 MB đệm / +25 MB texture, heap +57 MB so với lúc vào
+game (có thể là LOD quanh Sơn Môn nạp thêm — chưa tách); 274 canvas còn sống (+129, +29 MB điểm ảnh) do `mats.js` giữ theo phong cách.
