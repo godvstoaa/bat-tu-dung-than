@@ -787,3 +787,51 @@ góc — trùng khớp, mái / tường / biển đủ texture, chỉ khác tư 
 **Goal tiếp theo:** sau lần deploy kế của integrator (có §23 + §24), nhật ký iPhone sống qua ≥ 3 chuyến xe ngựa xa liên tiếp. Tiêu chí giả lập:
 GL ở Sơn Môn sau chuyến đi ≤ đối chứng + 15 MB (hiện +40). Bước kế: cho ô `citydress` near và `bigtrees` thành phố nhả texture khi ra xa
 (cùng điều kiện «nạp lại được»), đo lại bằng `jump-probe.mjs`; thêm nhãn nguồn cho mọi cú nhảy vị trí trong crashlog.
+
+## 25. Nhật ký thứ mười lăm (2026-11-24 11:29, bản game-HtswqTsN, vòng kiểm tự động) — Sơn Môn → thẳng phủ 286, dựng trọn rồi chết im lặng
+
+- iPhone OS 18.7 (Safari 27.0.1), mức mid. Bản đang chạy = deploy `9336a390` (08:56 UTC, phiên «Khoá zoom»): đã có sửa §23 (7f13968b nằm
+  trong cây làm việc từ 16:46 +08), CHƯA có §24 (fb6556a5, 17:31 +08) — §24 nhắm biệt thự phố, không dính chuyến này.
+- Hành trình: vào Sơn Môn, đi ~20 s (texture 276 → 309 đối tượng) → 27,3 s DỊCH CHUYỂN 0,47 → 5526,1115 → dựng phu 286 `thien_huyen`
+  (khung 453 ms lúc biên dịch) → 31,6 s «vào cảnh» (texture 389, hình 1.499) → 6 lượt khối va chạm xong 42,5 s → 44 s 61 khung/giây,
+  texture 389, hình 1.563 → nhật ký dừng, không dòng lỗi. Không ẩn trang, không phủ thứ hai: chỉ Sơn Môn + một phủ.
+
+**Đo** (bản dev dựng từ HEAD de46adf3 ra worktree tạm; giả lập iPhone 13 Pro, `scripts/tien-seq.mjs` GL=1 PTS="5526,1115"):
+- Sơn Môn: GL đệm 123 MB + texture 219 MB, heap 532 MB. Phủ 286: đệm 166 + **texture 294 MB**, heap 643, canvas sống 139 → 207.
+- `scripts/tmp/tex-idle.mjs` mới: đóng dấu vật liệu mỗi lần three vẽ, cộng byte GL texture của vật liệu trong cảnh KHÔNG được vẽ ≥ 10 s.
+  Ở Sơn Môn: 42 MB. Ở phủ 286 sau 40 s: **111 MB / 294 MB** (canvas 69, KTX2 31, DataTexture 10) — phần lớn là Sơn Môn cách 5.500 m,
+  vẫn trong cảnh (bị cắt theo khung nhìn / sương) nên không ai dispose; 100 % còn dữ liệu CPU để nạp lại.
+- Giả thuyết mới (chưa có ở §8–§24): các lần sửa trước chỉ nhả texture lúc GỠ phủ / biệt thự; vùng xuất phát vẫn chiếm GPU suốt lúc ở xa.
+
+**Sửa** (6a492cb4): `src/game/tex-idle.js` mới + 3 dòng phần iOS trong `mansion3d.js` (`update` gọi `startTexIdle(scene)` / `texIdleTick()`).
+`Material.prototype.onBeforeRender` (three để rỗng) ghi «kỳ» lên vật liệu; mỗi 5 s tăng kỳ nếu trang đã vẽ ≥ 30 lượt (trang ẩn thì không
+tính → hiện lại không nhả hàng loạt). Texture chỉ thuộc vật liệu không vẽ ≥ 6 kỳ (30 s), không phải render target / video / depth, chưa
+`cpuFreed`, còn `image` hoặc `mipmaps` → `texture.dispose()` (chỉ bản GPU). Vẽ lại → three đẩy lên lại, cùng ảnh cùng cỡ. Texture bị
+đẩy lên lại (`onUpdate`) trong 30 s mà vật liệu vẫn không thấy vẽ (dùng qua uniform / onBeforeCompile) → ghim, không nhả nữa.
+Không đổi đồ hoạ, không giảm cỡ texture.
+
+| Giả lập iPhone, Sơn Môn → phủ 286 | trước (bản gốc) | sau |
+|---|---|---|
+| Texture GPU (GL) trong phủ, 60–100 s | 294 MB (312 đối tượng) | **183 MB** (147) |
+| Tiến trình GPU Chrome trong phủ | 1.526 MB | **1.380 MB** |
+| Heap JS / trang | 643 / 1.174 MB | 647 / 1.186 MB (không đổi — sửa nhắm GPU) |
+| Số texture nhả 70 s → 100 s (kiểm nạp đi nạp lại) | — | 216 → 216 (đứng yên) |
+| Về Sơn Môn 15 s: texture GL | 242 MB | 202 MB (phần ngoài khung nhìn chưa đẩy lên lại) |
+
+Kiểm hình (`scripts/tmp/rv25.mjs`, ảnh `scripts/tmp/rv25/`): Sơn Môn trước chuyến (A) và sau khi về (B) cùng góc — trùng khớp, đủ
+texture; trong phủ 286 (P1) bản sửa và bản gốc giống hệt (sàn trắng là do giả lập không GPU, có cả ở bản gốc). 0 lỗi trang.
+
+- **Không deploy** (cùng lý do §21 / §23 / §24): bản chính dựng từ cây làm việc có hàng trăm dòng chưa commit của phiên khác; deploy từ
+  worktree sạch tại 6a492cb4 sẽ gỡ chúng. Cây làm việc chính đã nhận cùng bản vá (`mansion3d.js` + `tex-idle.js`) → lần deploy kế của
+  integrator tự có §24 + §25. Chưa push.
+
+**Chưa đạt / chưa làm:**
+- Chưa lên bản chính, chưa thử iPhone thật. Ba bản vá iOS (§24, §25 và §23 nếu integrator chưa lấy) đang chờ integrator.
+- Giả lập không đo được bộ nhớ GPU thật của Safari; giả định: texture GPU nằm chung bộ nhớ hợp nhất của iPhone nên −111 MB có ích.
+- Nhả sau 30 s: đi lại sảnh đã rời > 30 s trong phủ sẽ đẩy texture lên lại — chưa đo khung giật lúc đó trên máy thật.
+- Canvas `mats.js` vẫn 139 → 207 đối tượng / 81 → 135 MB điểm ảnh CPU ở phủ 286 (§20 / §23 đã ghi) — chưa xử lý.
+- Heap 643 MB ở phủ 286 không đổi; 91 MB mảng «cũ» ngoài cảnh (§23) chưa tách.
+
+**Goal tiếp theo:** sau deploy kế, nhật ký iPhone vào thẳng một tiên phủ từ Sơn Môn sống > 3 phút. Tiêu chí giả lập: texture GL trong phủ
+≤ texture riêng của phủ + 40 MB (hiện 183 − ~75 phủ = ~108 MB Sơn Môn còn vẽ được hoặc vừa nhả). Bước kế: đo khung giật khi quay lại sảnh
+cũ trong phủ (`tien-walk.mjs`), rồi áp cùng nguyên tắc «không vẽ thì nhả» cho canvas CPU của `mats.js` (giữ đặc tả để vẽ lại).
