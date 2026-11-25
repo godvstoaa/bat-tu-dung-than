@@ -62,6 +62,7 @@ export function frameTick() { const t = performance.now(); if (lastF) worst = Ma
 let beat = 0;
 setInterval(() => {
   if (dirty) save();
+  if (document.hidden) return; // ở nền rAF dừng: nhịp «0 khung» mỗi 5 s đẩy dòng «ẩn/hiện: hidden» ra khỏi vùng đệm 120 dòng → tab bị dọn ở nền bị báo nhầm là sập (nhật ký 2026-11-25 15:08, Android)
   // ngoài cửa sổ nóng: vẫn ghi nhịp mỗi 5 s (lần 3: iPhone chết mà nhật ký chỉ có «vào 3D» — không biết chết lúc nào, làm gì)
   if (Date.now() >= hot && (++beat % 5 !== 0 || !stats)) return;
   let st = ''; try { st = stats ? stats() : ''; } catch (e) { st = 'stats lỗi'; }
