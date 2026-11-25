@@ -835,3 +835,23 @@ texture; trong phủ 286 (P1) bản sửa và bản gốc giống hệt (sàn tr
 **Goal tiếp theo:** sau deploy kế, nhật ký iPhone vào thẳng một tiên phủ từ Sơn Môn sống > 3 phút. Tiêu chí giả lập: texture GL trong phủ
 ≤ texture riêng của phủ + 40 MB (hiện 183 − ~75 phủ = ~108 MB Sơn Môn còn vẽ được hoặc vừa nhả). Bước kế: đo khung giật khi quay lại sảnh
 cũ trong phủ (`tien-walk.mjs`), rồi áp cùng nguyên tắc «không vẽ thì nhả» cho canvas CPU của `mats.js` (giữ đặc tả để vẽ lại).
+
+## 26. Nhật ký thứ mười sáu (2026-11-25 15:08, bản game-C6it0CW_ — đang chạy, vòng kiểm tự động) — KHÔNG phải sập: tab Android bị dọn ở nền
+
+- Máy: Android 10 Chrome 156 (PH), không phải iPhone. Mở 05:42, gửi lúc 15:08 (cách 9,5 giờ).
+- Cả 120 dòng trong vùng đệm (1271 s → 1866 s) đều là `nhịp: 0 khung … hình 1668 · texture 401 · shader 212 · lệnh vẽ 160 · @6197,1746`:
+  10 phút không vẽ khung nào, số đo đứng yên → tab ở nền (rAF dừng), rồi hệ điều hành dọn tab.
+- **Lỗi của bộ ghi nhật ký, không phải của game:** từ §21 nhịp được ghi mỗi 5 s ngoài cửa sổ nóng, kể cả khi trang ẩn. Sau khoảng 10 phút ở nền,
+  120 dòng nhịp đẩy dòng `ẩn/hiện: hidden` ra khỏi vùng đệm. Khi đó `isCrash()` không còn thấy trang đã ẩn, nên báo sập và tự gửi lên máy chủ.
+  Các nhật ký «chết im lặng sau khi ẩn lâu» trước đây (§22, §24) có thể đã bị ảnh hưởng một phần.
+- **Sửa (7b27e277):** `crashlog.js`: `if (document.hidden) return;` trong vòng nhịp, sau `save()`. Ở nền không ghi nhịp, nên dòng ẩn/hiện
+  được giữ lại; khi hiện lại nhịp chạy tiếp như cũ. Không đụng đồ hoạ.
+- Số đo: không có số đo hiệu năng nào cho thay đổi này. Lợi ích ghi nhận là đếm dòng: một tab ẩn 10 phút trước đây sinh 120 dòng nhịp, nay 0 dòng.
+- **Không deploy** (cùng lý do §21–§25: bản chính dựng từ cây làm việc có thay đổi chưa commit của phiên khác). Cây làm việc chính đã nhận cùng sửa.
+
+**Chưa đạt / chưa làm:**
+- Chưa lên bản chính. Sửa §24/§25/§26 đang chờ integrator.
+- Nhịp «0 khung» khi trang vẫn hiện (treo thật) vẫn có thể làm tràn vùng đệm. Đề xuất: gộp các dòng nhịp giống hệt nhau thành «×N».
+- Chưa có nhật ký iPhone mới từ sau §25.
+
+**Goal tiếp theo:** giữ goal của §25. Thêm: sau deploy kế, không còn nhật ký «sập» mà toàn bộ là nhịp 0 khung.
