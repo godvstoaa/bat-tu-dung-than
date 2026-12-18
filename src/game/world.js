@@ -9,7 +9,7 @@ import { MASTERS } from './fortune-npc.js';
 import * as LAYOUT from './citylayout.js';
 import { hasStation, TEXT } from './features.js';
 import { walkable, SCALE, ROOM_X0, heightAt, SKY_Y } from './terrain.js';
-import { blockedByBuilding, platformTop, reserveClear } from './obstacles.js';
+import { blocked2D, blocked3D, platformTop, reserveClear, tallTopAt } from './obstacles.js';
 import { COURT_STATIONS, START_M, toTile } from './court.js';
 import { enterables, doorNear, houseAt, doorOfRoom } from './homes.js';
 import { roomByKey, roomAtDyn, insideOf, exitOf, spotNear, roomSpots, openSpotNear, setOpenSpots } from './rooms.js';
@@ -70,7 +70,7 @@ for (const h of HALLS) {
 // ---------------------------------------------------------------------------
 export const PLACES = [
   { id: 'amvancoc', name: 'Am Vân Cốc', world: { x: -56, z: -163 } }, // sườn Hậu Sơn, cạnh quần thể điện (0,-116)
-  { id: 'laotung', name: 'Lão Tùng', world: { x: 6, z: 72 } }, // gác cổng Sơn Môn (0, z1+1.2 › court.js › COURT) — trong tầm bark 16 m của render3d › GATE_SM
+  { id: 'laotung', name: 'Lão Tùng', world: { x: 10.5, z: 72.2 } }, // gác cổng Sơn Môn (trước trụ phải ngoài, tránh hẳn hành lang vòm phải x ∈ [5,0..8,2]; cách GATE_SM 11,6 m < 16 m)
 ];
 
 // ---------------------------------------------------------------------------
@@ -210,33 +210,62 @@ const U = 1.6;
 export const tileToWorld = (x, y) => ({ x: (x - 10) * U, z: (y - 7) * U });
 export const worldToTile = (X, Z) => ({ x: X / U + 10, y: Z / U + 7 });
 
-// from (tuỳ chọn, toạ độ ô) để xét độ dốc khi đi trên địa hình.
+const elevOf = (from) => (from && Number.isFinite(from.phys?.y3) ? from.phys.y3 : (from && Number.isFinite(from.y3) ? from.y3 : null));
+
+function baseGroundAt(x, z) {
+  const h = heightAt(x, z);
+  const p0 = platformTop(x, z, h);
+  const b0 = p0 != null ? Math.max(h, p0) : h;
+  const p1 = platformTop(x, z, b0);
+  return p1 != null ? Math.max(b0, p1) : b0;
+}
+
+// from (tuỳ chọn, toạ độ ô) để xét độ dốc khi đi trên địa hình và cao độ 3D.
 export function blockedAt(x, y, from = null) {
   const w = tileToWorld(x, y);
-  if (blockedByBuilding(w.x, w.z, from?.phys?.y3 ?? null)) return true; // from = người chơi: xét thêm vật cản theo tầng
-  if (platformTop(w.x, w.z) != null) return false; // trên nền bậc cấp: đi thoải mái
+  const elev = elevOf(from);
+  if (blocked3D(w.x, w.z, elev)) return true; // luôn xét vật cản 3D đúng cao độ (tầng nhà, đảo bay, cầu, NPC) trước mọi nền
+  if (blocked2D(w.x, w.z, elev)) {
+    if (elev == null) return true;
+    const top2 = tallTopAt(w.x, w.z) ?? (baseGroundAt(w.x, w.z) + 3.5);
+    if (top2 > elev + 0.65) return true; // vật cản 2D mặt đất chỉ chặn khi đỉnh thật vượt cao độ đứng + tầm bước 0,65 m
+  }
+  const pt = platformTop(w.x, w.z, elev);
+  if (pt != null) {
+    if (elev != null && pt > elev + 0.65) return true; // thềm / vách bậc cao quá tầm bước 0,65 m
+    return false;
+  }
+  if (elev != null && elev > heightAt(w.x, w.z) + 3.0) return true; // khoảng không trên đảo bay / mép vực cao > 3 m
   const f = from ? tileToWorld(from.x, from.y) : null;
   return !walkable(w.x, w.z, f?.x, f?.z);
 }
 
-// đi thẳng được từ a tới b? (lấy mẫu mỗi 0,2 ô)
-function clearLine(a, b) {
+// đi thẳng được từ a tới b? (lấy mẫu mỗi 0,2 ô, giữ cao độ người qua từng bước)
+function clearLine(a, b, elev = null) {
   const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / 0.2));
-  let prev = a;
+  let curY = elev != null ? elev : elevOf(a);
+  let prev = curY != null ? { x: a.x, y: a.y, y3: curY } : a;
   for (let k = 1; k <= n; k++) {
-    const p = { x: a.x + (b.x - a.x) * (k / n), y: a.y + (b.y - a.y) * (k / n) };
-    if (blockedAt(p.x, p.y, prev)) return false;
-    prev = p;
+    const px = a.x + (b.x - a.x) * (k / n), py = a.y + (b.y - a.y) * (k / n);
+    if (blockedAt(px, py, prev)) return false;
+    if (curY != null) {
+      const w = tileToWorld(px, py);
+      const pt = platformTop(w.x, w.z, curY);
+      if (pt != null) curY = pt;
+      else { const h = heightAt(w.x, w.z); if (Math.abs(h - curY) <= 3.0) curY = h; }
+    }
+    prev = curY != null ? { x: px, y: py, y3: curY } : { x: px, y: py };
   }
   return true;
 }
 
 // điểm trống gần nhất quanh (x, y) — bấm vào công trình thì đi tới chân nó
-function nearestFreePoint(x, y) {
-  if (!blockedAt(x, y)) return { x, y };
+function nearestFreePoint(x, y, elev = null) {
+  const ref = elev != null ? { x, y, y3: elev } : null;
+  if (!blockedAt(x, y, ref)) return { x, y };
   for (let r = 0.5; r <= 10; r += 0.5) for (let k = 0; k < 24; k++) {
     const a = (k / 24) * Math.PI * 2, p = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
-    if (!blockedAt(p.x, p.y)) return p;
+    if (!blockedAt(p.x, p.y, elev != null ? { x: p.x, y: p.y, y3: elev } : null)) return p;
   }
   return null;
 }
@@ -249,9 +278,10 @@ const MAX_NODES = 60000;
  * A* 8 hướng (không cắt góc) trong khung bao hai điểm + lề 40 ô.
  */
 export function findPath(from, to) {
-  const goal = nearestFreePoint(to.x, to.y);
+  const elev = elevOf(from);
+  const goal = nearestFreePoint(to.x, to.y, elev);
   if (!goal) return [];
-  if (clearLine(from, goal)) return [{ x: goal.x, y: goal.y }];
+  if (clearLine(from, goal, elev)) return [{ x: goal.x, y: goal.y }];
   // đích rất xa (sảnh nghề ngoài thế giới): đi thẳng, gặp núi / nước thì dừng — đi xa dùng trạm đi nhanh
   if (Math.hypot(goal.x - from.x, goal.y - from.y) > 150) return [{ x: goal.x, y: goal.y }];
   const pad = 40;
@@ -265,7 +295,10 @@ export function findPath(from, to) {
   const free = (i, j) => {
     if (i < 0 || j < 0 || i >= W || j >= H) return false;
     const k = j * W + i;
-    if (!state[k]) state[k] = blockedAt(px(i), py(j)) ? 2 : 1;
+    if (!state[k]) {
+      const tx = px(i), ty = py(j);
+      state[k] = blockedAt(tx, ty, elev != null ? { x: tx, y: ty, y3: elev } : null) ? 2 : 1;
+    }
     return state[k] !== 2;
   };
   const heap = [];
@@ -304,14 +337,14 @@ export function findPath(from, to) {
   const out = []; let cur = from, idx = 0;
   while (idx < pts.length) {
     let best = idx;
-    for (let k = pts.length - 1; k > idx; k--) if (clearLine(cur, pts[k])) { best = k; break; }
+    for (let k = pts.length - 1; k > idx; k--) if (clearLine(cur, pts[k], elev)) { best = k; break; }
     out.push(pts[best]); cur = pts[best]; idx = best + 1;
   }
   return out;
 }
 
 // Gian nằm tại điểm click (theo vùng chặn hoặc chỗ đứng).
-export function stationAt(x, y) {
+export function stationAt(x, y, worldY = null) {
   for (const st of STATIONS) {
     for (const b of st.block) if (x >= b.c && x < b.c + b.w && y >= b.r - 0.6 && y < b.r + b.h) return st;
     if (Math.hypot(x - st.spot.x, y - st.spot.y) < 0.6) return st;
@@ -319,7 +352,7 @@ export function stationAt(x, y) {
   const w = tileW({ x, y });
   // trong phòng lưới: bấm sát một món / quầy → đi tới điểm tương tác đó
   if (roomAtDyn(w.x, w.z)) { const s = spotNear(w.x, w.z, 1.0); const r = roomAtDyn(w.x, w.z); return s ? spotStation(r.key, s) : null; }
-  { const os = openSpotNear(w.x, w.z, 1.0); if (os) return spotStation(os.key, os.s); }
+  { const os = openSpotNear(w.x, w.z, 1.0, (s) => floorMatch(s, s.x, s.z, worldY)); if (os) return spotStation(os.key, os.s); }
   // bấm vào một ngôi nhà (hoặc ngay cửa) → đi tới cửa nhà đó
   const e = houseAt(w.x, w.z) || doorNear(w.x, w.z, 1.2);
   return e ? doorStation(e) : null;
@@ -334,13 +367,14 @@ export function stationAt(x, y) {
 const ST_FLOORS = new Map();
 function stationFloorOf(ref, x, z) {
   if (ref.floorY != null) return ref.floorY;
-  const key = `${ref.id ?? '?'}@${Math.round(x)},${Math.round(z)}`; // kèm toạ độ: id 'up'/'down' trùng giữa heaven và sky
-  let f = ST_FLOORS.get(key);
-  if (f == null) { const h = heightAt(x, z); f = platformTop(x, z, h + 1) ?? h; ST_FLOORS.set(key, f); }
-  return f;
+  // Chỉ cache cao độ địa hình tĩnh; luôn tra platformTop động để không giữ nhầm heightAt khi nền đăng ký sau.
+  const key = `${Math.round(x)},${Math.round(z)}`;
+  let h = ST_FLOORS.get(key);
+  if (h == null) { h = heightAt(x, z); ST_FLOORS.set(key, h); }
+  return platformTop(x, z, h + 1) ?? h;
 }
-/** worldY: cao độ người (mét, null = không lọc — hành vi cũ 2D). */
-const floorMatch = (ref, x, z, worldY) => worldY == null || Math.abs(worldY - stationFloorOf(ref, x, z)) < 30;
+/** worldY: cao độ người (mét, null = không lọc — hành vi cũ 2D). floorTol cho phép lọc từng tầng biệt phủ/tháp (~1,55 m). */
+const floorMatch = (ref, x, z, worldY) => worldY == null || Math.abs(worldY - stationFloorOf(ref, x, z)) < (ref.floorTol ?? 30);
 
 export function nearestStation(pos, maxDist = 1.5, worldY = null) {
   let best = null, bd = maxDist;
@@ -352,8 +386,8 @@ export function nearestStation(pos, maxDist = 1.5, worldY = null) {
   const w = tileW(pos);
   const inRoom = roomStationNear(w.x, w.z);
   if (inRoom !== undefined) return inRoom;
-  // biệt phủ: cổng phủ, đồ đạc trong gian / sân vườn (ngoài trời)
-  { const os = openSpotNear(w.x, w.z); if (os && floorMatch(os.s, os.s.x, os.s.z, worldY)) return spotStation(os.key, os.s); }
+  // biệt phủ / biệt thự / tháp nhiều tầng: lọc theo cao độ trước khi chọn điểm gần nhất
+  { const os = openSpotNear(w.x, w.z, 1.6, (s) => floorMatch(s, s.x, s.z, worldY)); if (os) return spotStation(os.key, os.s); }
   // cửa nhà gần nhất (≤ 2,1 m)
   const e = doorNear(w.x, w.z, 2.1);
   return e ? doorStation(e) : null;

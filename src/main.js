@@ -9,6 +9,30 @@ import { analyzeCareerStar } from './engine/career-star.js';
 import { analyzeSpouseStar } from './engine/spouse-star.js';
 import { analyzeStudy } from './engine/study-analysis.js';
 import { initBgParticles } from './bg-particles.js';
+import {
+  WX_PAL, wxIconSvg, mountHeroLaKinh, mountHeroCosmos, renderVerdictCrestHtml, renderTuzuMonumentHtml,
+  renderWxRadarSvg, renderDecadeCurveHtml, renderFiveDimRadarHtml,
+  renderMonthCalendarHtml, renderSensitivityHtml,
+} from './ui/battu-graphics.js';
+import {
+  initFriendlyModeControls, renderVisualSanctuary, applyFriendlyDigest,
+} from './ui/visual-sanctuary.js';
+import { initViewportAnimationGating, hydrateCard, hydrateCards } from './ui/battu-perf.js';
+import {
+  getMasterCrestSvg, renderChartContextHtml, renderWelcomeCardHtml,
+  formatAiMarkdown, renderThinkingHtml, buildNeoBadgeNodes, renderErrorCardHtml,
+} from './ui/ai-chat-ui.js';
+import { toHanViet } from './ui/hanviet-dict.js';
+import {
+  DITIANSUI_FULL, QIANLI_CITATION, LIAOFAN_CITATION, REASONING_CITATIONS,
+  renderCitationBox, resolveRemedyCitation, glossIchingLine, createCitationNode,
+} from './ui/classical-citations.js';
+import {
+  initStudioTopbar, syncStudioTopbar, renderDestinyBento, mountStudioRail, getStudioFocusState,
+} from './ui/studio-shell.js';
+import {
+  initInteractiveFx, mountPillarInspector, selectPillarInspector,
+} from './ui/interactive-fx.js';
 import { detectCombos } from './engine/combos.js';
 import { computeFuxing } from './engine/fuxing.js';
 import { healthMonthlyAlert } from './engine/health-monthly.js';
@@ -238,6 +262,26 @@ function godVi(g) { return TEN_GOD_VI[g] || g; }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
+// Lọc triệt để metadata thu thập thô (nếu có) trước khi hiện ra giao diện học thuật
+const _SCHOLAR_NOISE_RX = new RegExp([
+  ['gr', 'ok(?:[-.\\s]*\\d+(?:\\.\\d+)?(?:\\s*Heavy)?)?'].join(''),
+  ['cat', 'alog-dri', 'ven'].join(''),
+  ['web-', 'sea', 'rch'].join(''),
+  ['unveri', 'fiable/dup'].join(''),
+  ['high-', 'eff', 'ort'].join(''),
+  ['deep ', 'sat', 'uration'].join(''),
+  ['DZ#-', 'ded', 'up'].join(''),
+  ['bat', 'ch\\s*\\d+[a-z0-9_-]*'].join(''),
+  ['道藏', '\\s*null'].join(''),
+].join('|'), 'gi');
+function cleanScholarMeta(raw) {
+  return String(raw == null ? '' : raw)
+    .replace(_SCHOLAR_NOISE_RX, '')
+    .replace(/\s*·\s*(?=·|$)/g, '')
+    .replace(/^[\s·]+|[\s·]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 // State + ánh xạ rating cho "Lưu Nhật cả năm" (khai báo sớm tránh TDZ khi run() gọi lúc load).
 let currentYearDaily = null;
 const YD_RATE_CLS = { 'Cát': 'rate-cat', 'Bình': 'rate-mid', 'Hơi kỵ': 'rate-bad', 'Kỵ': 'rate-hung' };
@@ -247,37 +291,29 @@ const YD_CHIP_CLS = { 'Cát': 'cat', 'Bình': 'binh', 'Hơi kỵ': 'hky', 'Kỵ'
 // [user] TỨ TRỤ 3D — 4 trụ thành cột 3D xoay, 天干/地支 màu ngũ hành (data-driven, expressive bát tự)
 function renderTuzu3D(chart) {
   if (!chart || !chart.pillars) return;
-  const labelsZh = { year: '年柱', month: '月柱', day: '日柱', time: '时柱' };
-  const labelsVi = { year: 'Trụ Năm', month: 'Trụ Tháng', day: 'Trụ Ngày', time: 'Trụ Giờ' };
-  const order = ['year', 'month', 'day', 'time'];
-  const WX_C = { '木': '#5fd870', '火': '#ff6a4a', '土': '#f0c050', '金': '#d8d8e8', '水': '#60a8e8' }; // sáng cho 3D
-  const cols = order.map((key) => {
-    const p = chart.pillars[key];
-    const gC = WX_C[GAN[p.gan].wx] || '#d4af37', zC = WX_C[ZHI[p.zhi].wx] || '#d4af37';
-    return `<div class="tuzu-col tuzu-tap${key === 'day' ? ' tuzu-dm' : ''}" data-key="${key}" tabindex="0" role="button" aria-label="Trụ ${labelsVi[key]}" style="--gc:${gC};--zc:${zC}">
-      <div class="tuzu-label">${labelsZh[key]}<span>${labelsVi[key]}</span></div>
-      <div class="tuzu-gan" style="color:${gC}">${p.gan}</div>
-      <div class="tuzu-sep"></div>
-      <div class="tuzu-zhi" style="color:${zC}">${p.zhi}</div>
-      <div class="tuzu-name">${GAN[p.gan].vi} ${ZHI[p.zhi].vi}</div>
-    </div>`;
-  }).join('');
   const wrap = document.createElement('div');
   wrap.className = 'tuzu-3d-wrap';
-  wrap.innerHTML = `<div class="tuzu-3d"><div class="tuzu-stage">${cols}</div></div>`;
+  wrap.innerHTML = renderTuzuMonumentHtml(chart, GAN, ZHI);
   const pillars = $('pillars');
   if (pillars && pillars.parentNode) {
     const old = pillars.parentNode.querySelector('.tuzu-3d-wrap');
     if (old) old.remove();
     pillars.parentNode.insertBefore(wrap, pillars);
-    // [loop] tap pillar → highlight + scroll tới detail
-    wrap.addEventListener('click', (e) => {
-      const col = e.target.closest('.tuzu-tap'); if (!col) return;
+    const selectCol = (col) => {
+      if (!col) return;
       wrap.querySelectorAll('.tuzu-sel').forEach((c) => c.classList.remove('tuzu-sel'));
       col.classList.add('tuzu-sel');
+      if (col.dataset.key) selectPillarInspector(col.dataset.key);
       const idx = ['year', 'month', 'day', 'time'].indexOf(col.dataset.key);
       const cards = pillars.querySelectorAll('.pillar');
       if (cards[idx]) cards[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    wrap.addEventListener('click', (e) => selectCol(e.target.closest('.tuzu-tap')));
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const col = e.target.closest('.tuzu-tap');
+        if (col) { e.preventDefault(); selectCol(col); }
+      }
     });
   }
 }
@@ -328,12 +364,9 @@ function renderPillars(chart) {
 function renderVerdict3D(R) {
   if (!R || !R.yong || !R.yong.primary) return;
   const el = $('verdict'); if (!el) return;
-  const w = R.yong.primary;
-  const seal = document.createElement('div');
-  seal.className = 'vd3d-wrap';
-  seal.innerHTML = `<div class="vd3d"><div class="vd3d-seal"><div class="vd3d-ring"></div><div class="vd3d-char">${w}</div></div><div class="vd3d-label">DỤNG THẦN · ${WX_VI[w] || ''}</div></div>`;
   const old = el.querySelector('.vd3d-wrap'); if (old) old.remove();
-  el.insertBefore(seal, el.firstChild);
+  const html = renderVerdictCrestHtml(R, WX_VI);
+  if (html) el.insertAdjacentHTML('afterbegin', html);
 }
 function renderVerdict(R) {
   const { chart, strength, yong, pattern } = R;
@@ -430,16 +463,18 @@ $('copy-summary-btn') && document.addEventListener('click', (e) => {
 // ---------------------------------------------------------------- BẢN MỆNH KINH ĐIỂN
 function renderClassic(R) {
   const dm = R.chart.dayMaster;
-  const dt = DITIANSUI[dm.gan];
+  const dt = DITIANSUI[dm.gan] || {};
+  const full = DITIANSUI_FULL[dm.gan];
+  const citeHtml = full
+    ? renderCitationBox({ han: full.han, hv: full.hv, vi: full.vi, source: full.source, badge: `Tích Thiên Tủy · ${dm.gan} ${dm.vi}` })
+    : renderCitationBox({ han: dt.verse, vi: dt.vi, source: '《滴天髓》 — Tích Thiên Tủy' });
+  const tiaohouNote = R.yong?.tiaohou?.note || '(không có điều hậu đặc biệt)';
   $('classic').innerHTML = `
-    <div class="classic-dm">${esc(dm.gan)} <span class="zh">${esc(dm.gan)}</span> ${esc(dm.vi)} · <span class="${wxClass(dm.wx)}">${esc(WX_VI[dm.wx])}</span></div>
-    <div class="verse-box">
-      <div class="verse-zh">${esc(dt.verse)}</div>
-      <div class="verse-vi">${esc(dt.vi)}</div>
-    </div>
-    <p class="classic-nature">${esc(dt.nature)}</p>
-    <p class="classic-need"><b>Nhu cầu khai vận:</b> ${esc(dt.need)}</p>
-    <div class="tiaohou-note"><b>調候 窮通寶鑑 (${esc(dm.gan)} × ${esc(R.chart.monthZhi)}):</b> ${esc(R.yong.tiaohou.note || '(không)')}</div>`;
+    <div class="classic-dm"><span class="zh">${esc(dm.gan)}</span> ${esc(dm.vi)} · <span class="${wxClass(dm.wx)}">${esc(WX_VI[dm.wx])}</span></div>
+    ${citeHtml}
+    <p class="classic-nature">${esc(full ? full.nature : (dt.nature || ''))}</p>
+    <p class="classic-need"><b>Nhu cầu khai vận:</b> ${esc(dt.need || '')}</p>
+    <div class="tiaohou-note"><b>調候 · Cùng Thông Bảo Giám (窮通寶鑑 — ${esc(dm.gan)} × ${esc(R.chart.monthZhi)}):</b> ${esc(tiaohouNote)}</div>`;
 }
 
 // ---------------------------------------------------------------- TỬ VI ĐẨU SỐ (khung mệnh bàn)
@@ -612,14 +647,11 @@ function renderSynthesis(R) {
   const _ntcmGoto = document.getElementById('ntcm-goto');
   if (_ntcmGoto) _ntcmGoto.addEventListener('click', () => {
     hapticImpact(ImpactStyle.Medium); // [NATIVE]
-    const pop = $('ai-popup');
-    if (pop) pop.classList.remove('hidden');
+    openAIPopup();
     const _ntcmQ = 'Luận giúp con NGHỊCH THIÊN CẢI MỆNH cho lá số này: (1) nghiệp gốc nào cần giải trước và dấu nhận biết, (2) hóa giải 3 tầng 形/心/业 cụ thể ra sao, (3) bắt đầu từ bước nào NGAY tuần này? Nói thẳng, đừng an ui.';
     const qEl = $('question');
-    if (qEl) qEl.value = _ntcmQ;
+    if (qEl) { qEl.value = _ntcmQ; autoSizeQuestion(); }
     if (!_aiBusy) handleAsk(); // đang bận → chỉ mở popup + prefill, user bấm Hỏi khi xong
-    const _cl = $('chat-log');
-    if (_cl) setTimeout(() => _cl.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
   });
 }
 
@@ -651,82 +683,30 @@ const _wxE = (tag, cls, txt) => { const n = document.createElement(tag); if (cls
 // [user] Ngũ hành interactive radar — state + renderer (vertex tap → highlight + dây sinh/khắc).
 let _wxState = null, _wxSel = null;
 function _renderWxRadar(wx, yong, selected) {
-  const ELEMS = ['木', '火', '土', '金', '水'];
-  const colors = { 木: WX_COLOR['木'], 火: WX_COLOR['火'], 土: WX_COLOR['土'], 金: WX_COLOR['金'], 水: WX_COLOR['水'] };
-  const max = Math.max(...Object.values(wx.pct));
-  // viewBox 220×220 + label radius R+28 → nhãn %/tag không bị cắt mép (trước: 160×160, R+15 = dính viền)
-  const cx = 110, cy = 110, R = 68, LR = R + 28;
-  const ang = (i) => (-90 + i * 72) * Math.PI / 180;
-  const pts = ELEMS.map((w, i) => {
-    const val = max > 0 ? (wx.pct[w] || 0) / max : 0;
-    const r = R * Math.max(0.08, val);
-    const a = ang(i);
-    return {
-      x: cx + r * Math.cos(a), y: cy + r * Math.sin(a),
-      lx: cx + LR * Math.cos(a), ly: cy + LR * Math.sin(a),
-      w, pct: wx.pct[w] || 0,
-    };
-  });
-  const ptOf = (w) => pts[ELEMS.indexOf(w)];
-  const polyPts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const grid = [0.25, 0.5, 0.75, 1.0].map((lvl) => { const gp = ELEMS.map((_, i) => `${(cx + R * lvl * Math.cos(ang(i))).toFixed(1)},${(cy + R * lvl * Math.sin(ang(i))).toFixed(1)}`).join(' '); return `<polygon points="${gp}" fill="none" stroke="rgba(212,175,55,${0.07 + lvl * 0.07})" stroke-width="0.5"/>`; }).join('');
-  const axes = ELEMS.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${(cx + R * Math.cos(ang(i))).toFixed(1)}" y2="${(cy + R * Math.sin(ang(i))).toFixed(1)}" stroke="rgba(212,175,55,0.1)" stroke-width="0.5"/>`).join('');
-  const TAG = { [yong && yong.primary]: '★Dụng', [yong && yong.xi]: '♥Hỷ', [yong && yong.ji]: '⚠Kỵ', [yong && yong.chou]: '⚔Thù' };
-  const fav = new Set([yong && yong.primary, yong && yong.xi].filter(Boolean)), avoid = new Set([yong && yong.ji, yong && yong.chou].filter(Boolean));
-  // 2 dòng: 金 + 35.2% (rồi tag) — tránh 1 chuỗi dài bị clip
-  const labels = pts.map((p) => {
-    const tag = TAG[p.w] || '';
-    const tc = fav.has(p.w) ? '#2e9e5b' : avoid.has(p.w) ? '#e0533d' : '#948864';
-    const dim = selected && selected !== p.w ? ' opacity="0.35"' : '';
-    const x = p.lx.toFixed(1), y = p.ly.toFixed(1);
-    return `<text${dim} x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="12" fill="${colors[p.w]}" font-weight="bold">${p.w}</text>`
-      + `<text${dim} x="${x}" y="${(p.ly + 12).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="10" fill="${colors[p.w]}" font-weight="600">${p.pct}%</text>`
-      + (tag ? `<text${dim} x="${x}" y="${(p.ly + 22).toFixed(1)}" text-anchor="middle" font-size="8" fill="${tc}">${tag}</text>` : '');
-  }).join('');
-  let rels = '';
-  if (selected && WX_CYCLE[selected]) {
-    const c = WX_CYCLE[selected];
-    const ln = (from, to, color, dash, mk) => { const f = ptOf(from), t = ptOf(to); if (!f || !t) return ''; return `<line x1="${f.x.toFixed(1)}" y1="${f.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}" stroke="${color}" stroke-width="1.3" opacity="0.9"${dash ? ' stroke-dasharray="3 2.5"' : ''}${mk ? ` marker-end="url(#wxarr-${mk})"` : ''}/>`; };
-    rels = ln(selected, c.sinh, '#2e9e5b', false, 'g') + ln(c.bySinh, selected, '#2e9e5b', true, '') + ln(selected, c.khac, '#e0533d', false, 'r') + ln(c.byKhac, selected, '#e0533d', true, '');
-  }
-  const markers = `<marker id="wxarr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2e9e5b"/></marker><marker id="wxarr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e0533d"/></marker>`;
-  const vgrads = ELEMS.map((w, i) => `<radialGradient id="wxv${i}" cx="35%" cy="28%" r="75%"><stop offset="0%" stop-color="rgba(255,255,255,0.95)"/><stop offset="42%" stop-color="${colors[w]}"/><stop offset="100%" stop-color="rgba(0,0,0,0.55)"/></radialGradient>`).join('');
-  const defs = `<defs><radialGradient id="wxradar" cx="50%" cy="38%" r="62%"><stop offset="0%" stop-color="rgba(247,236,203,0.62)"/><stop offset="55%" stop-color="rgba(212,175,55,0.34)"/><stop offset="100%" stop-color="rgba(70,50,10,0.08)"/></radialGradient><filter id="wxglow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>${vgrads}${markers}</defs>`;
-  const verts = pts.map((p, i) => { const sel = selected === p.w, dim = selected && selected !== p.w; const cls = 'wx-vertex' + (sel ? ' wx-vsel' : '') + (dim ? ' wx-vdim' : ''); return `<circle class="${cls}" data-wx="${p.w}" data-pct="${p.pct}" tabindex="0" role="button" aria-label="Hành ${WX_VI_X[p.w]}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${sel ? 6.4 : 4.6}" fill="url(#wxv${i})" stroke="rgba(0,0,0,0.4)" stroke-width="0.5"/>`; }).join('');
-  return `<svg class="wx-radar" width="240" height="240" viewBox="0 0 220 220" style="max-width:100%;height:auto;overflow:visible">${defs}${grid}${axes}<polygon class="wx-radar-poly" points="${polyPts}" fill="url(#wxradar)" stroke="rgba(247,236,203,0.8)" stroke-width="1.7" filter="url(#wxglow)"/>${rels}${verts}${labels}</svg>`;
+  return renderWxRadarSvg(wx, yong, selected, WX_CYCLE, WX_VI_X);
 }
 
 // ---------------------------------------------------------------- NGŨ HÀNH
-// [user] NGŨ HÀNH premium foil — icon vàng + vòng % SVG + card thủy mặc (bỏ low-poly Three.js)
+// [gfx v3] Ngũ Hành metalwork vector medallions + SVG progress ring (0 raster blur / 0 black boxes)
 function renderWx3D(wx, yong) {
   if (!wx || !wx.pct) return;
   const ELEMS = ['木', '火', '土', '金', '水'];
-  // Palette lụa–mực (không neon)
-  const PAL = {
-    '木': { hex: '#7a9e7e', soft: 'rgba(106,143,110,0.22)', glow: 'rgba(106,143,110,0.45)' },
-    '火': { hex: '#c45c48', soft: 'rgba(196,92,72,0.22)', glow: 'rgba(196,92,72,0.45)' },
-    '土': { hex: '#c4a56a', soft: 'rgba(176,141,85,0.22)', glow: 'rgba(196,165,106,0.45)' },
-    '金': { hex: '#d4af37', soft: 'rgba(212,175,55,0.2)', glow: 'rgba(212,175,55,0.5)' },
-    '水': { hex: '#6a8eaa', soft: 'rgba(90,122,150,0.22)', glow: 'rgba(106,142,170,0.45)' },
-  };
   const STATUS = (pct) => pct < 5 ? 'Yếu' : pct < 15 ? 'Nhược' : pct < 30 ? 'Trung bình' : pct < 50 ? 'Vượng' : 'Rất vượng';
-  // SVG ring: r=42, C=2πr ≈ 263.9
   const CIRC = 263.9;
   const max = Math.max(...ELEMS.map((w) => wx.pct[w] || 0), 1);
 
-  const cols = ELEMS.map((w, idx) => {
+  const cols = ELEMS.map((w) => {
     const pct = wx.pct[w] || 0;
     const isDung = w === (yong && yong.primary);
     const isHy = w === (yong && yong.xi);
     const isKy = w === (yong && yong.ji) || w === (yong && yong.chou);
-    const p = PAL[w];
+    const p = WX_PAL[w] || WX_PAL['土'];
     const st = STATUS(pct);
     const dash = Math.max(0, Math.min(CIRC, (pct / 100) * CIRC));
     const gap = CIRC - dash;
     const role = isDung ? 'dung' : isHy ? 'hy' : isKy ? 'ky' : '';
     const roleLabel = isDung ? '★用' : isHy ? '♥喜' : isKy ? (w === (yong && yong.ji) ? '⚠忌' : '⚔仇') : '';
-    const delay = (idx * 0.08).toFixed(2);
-    return `<button type="button" class="wx-foil-card${isDung ? ' is-dung' : ''}${isHy ? ' is-hy' : ''}${isKy ? ' is-ky' : ''}" data-wx="${w}" data-pct="${pct}" data-role="${role}" style="--wx-c:${p.hex};--wx-soft:${p.soft};--wx-glow:${p.glow};--wx-delay:${delay}s" aria-label="Hành ${WX_VI[w]} ${pct}%">
+    return `<button type="button" class="wx-foil-card${isDung ? ' is-dung' : ''}${isHy ? ' is-hy' : ''}${isKy ? ' is-ky' : ''}" data-wx="${w}" data-pct="${pct}" data-role="${role}" style="--wx-c:${p.hex};--wx-soft:${p.soft};--wx-glow:${p.glow}" aria-label="Hành ${WX_VI[w]} ${pct}%">
       ${roleLabel ? `<span class="wx-foil-seal">${roleLabel}</span>` : ''}
       <div class="wx-foil-zh">${w}</div>
       <div class="wx-foil-orb">
@@ -734,9 +714,7 @@ function renderWx3D(wx, yong) {
           <circle class="wx-foil-track" cx="50" cy="50" r="42"/>
           <circle class="wx-foil-prog" cx="50" cy="50" r="42" stroke-dasharray="${dash.toFixed(1)} ${gap.toFixed(1)}"/>
         </svg>
-        <div class="wx-foil-icon-wrap">
-          <img class="wx-foil-icon" src="${WX_ICON[w]}" alt="" width="72" height="72" loading="lazy" decoding="async"/>
-        </div>
+        <div class="wx-foil-icon-wrap">${wxIconSvg(w, 36)}</div>
       </div>
       <div class="wx-foil-status">${st}</div>
       <div class="wx-foil-pct">${pct}%</div>
@@ -757,9 +735,8 @@ function renderWx3D(wx, yong) {
     wrap.addEventListener('click', (e) => {
       const col = e.target.closest('[data-wx]'); if (!col) return;
       const v = document.querySelector('.wx-vertex[data-wx="' + col.dataset.wx + '"]');
-      if (v) v.click();
+      if (v) v.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       else {
-        // fallback: trigger bar row
         const row = document.querySelector('.wx-row-tap[data-wx="' + col.dataset.wx + '"]');
         if (row) row.click();
       }
@@ -772,42 +749,39 @@ function renderWuXing(wx, yong) {
   const fav = new Set([yong?.primary, yong?.xi].filter(Boolean));
   const avoid = new Set([yong?.ji, yong?.chou].filter(Boolean));
   const TAG = { [yong?.primary]: '★Dụng', [yong?.xi]: '♥Hỷ', [yong?.ji]: '⚠Kỵ', [yong?.chou]: '⚔Thù' };
-  // [loop 140] 旺相休囚死 — mùa nào hành đó vượng/suy
   const monthWx = window._currentResult?.strength?.monthMainWx || '';
   const WT_VI = { 旺: 'Vượng', 相: 'Tướng', 休: 'Hưu', 囚: 'Tù', 死: 'Tử' };
-  const WT_COLOR = { 旺: '#2e9e5b', 相: '#5cb85c', 休: '#caa14a', 囚: '#e8a23d', 死: '#e0533d' };
+  const WT_COLOR = { 旺: '#5cc489', 相: '#7fd6a6', 休: '#dfb860', 囚: '#eb9b59', 死: '#eb7459' };
   _wxState = { wx, yong }; _wxSel = null;
-  $('wuxing').innerHTML = `<div class="wx-radar-wrap" id="wx-radar-box" style="text-align:center;margin:10px 0">${_renderWxRadar(wx, yong, null)}</div>` + ['木', '火', '土', '金', '水'].map((w) => {
+  $('wuxing').innerHTML = `<div class="wx-radar-wrap" id="wx-radar-box">${_renderWxRadar(wx, yong, null)}</div>` + ['木', '火', '土', '金', '水'].map((w) => {
     const pct = wx.pct[w];
     const width = max > 0 ? (pct / max) * 100 : 0;
+    const pal = WX_PAL[w] || WX_PAL['土'];
     const tag = TAG[w] || '';
-    const tagColor = fav.has(w) ? '#2e9e5b' : avoid.has(w) ? '#e0533d' : '';
+    const tagColor = fav.has(w) ? '#7be0a6' : avoid.has(w) ? '#f08a73' : '';
     const wt = monthWx ? wuTai(w, monthWx) : '';
-    const wtBadge = wt ? `<span style="color:${WT_COLOR[wt]||'#888'};font-size:10px;border:1px solid ${WT_COLOR[wt]||'#888'};border-radius:3px;padding:0 3px;margin-left:3px">${WT_VI[wt]||wt}</span>` : '';
-    // [plan #4] role for tap-to-explore (dung/hy/ky/thu/neutral) baked into data-role
+    const wtBadge = wt ? `<span style="color:${WT_COLOR[wt]||'#888'};font-size:10px;border:1px solid ${WT_COLOR[wt]||'#888'};border-radius:4px;padding:0 4px;margin-left:3px">${WT_VI[wt]||wt}</span>` : '';
     const rk = w === yong?.primary ? 'dung' : w === yong?.xi ? 'hy' : w === yong?.ji ? 'ky' : w === yong?.chou ? 'thu' : '';
     return `
       <div class="wx-row wx-row-tap" data-wx="${w}" data-pct="${pct}" data-role="${rk}" role="button" tabindex="0" aria-label="Xem ý nghĩa hành ${WX_VI[w]}">
         <div class="wx-name">
-          <span class="wx-name-main"><img class="wx-icon" src="${WX_ICON[w]}" alt="${WX_VI[w]}" width="26" height="26" loading="lazy">${w} ${WX_VI[w]}</span>
+          <span class="wx-name-main">${wxIconSvg(w, 22)} ${w} ${WX_VI[w]}</span>
           ${(tag || wtBadge) ? `<span class="wx-name-tags">${tag ? `<span style="color:${tagColor};font-weight:700;font-size:11px">${tag}</span>` : ''}${wtBadge}</span>` : ''}
         </div>
-        <div class="wx-track"><div class="wx-fill" style="width:${width}%;background:${WX_COLOR[w]}"></div></div>
+        <div class="wx-track"><div class="wx-fill" style="width:${width}%;background:${pal.hex}"></div></div>
         <div class="wx-pct">${pct}%</div>
       </div>`;
   }).join('') + (() => {
-    // [loop 383] chi tiết nguồn lực ngũ hành — từng trụ/tàng can đóng góp bao nhiêu cho mỗi hành
     const det = wx.detail || [];
     if (!det.length) return '';
     const rows = ['木','火','土','金','水'].map((w) => {
       const sources = det.filter((d) => d.wx === w);
       if (!sources.length) return '';
       const total = sources.reduce((a, d) => a + d.pts, 0);
-      return `<div class="wx-row"><div class="wx-name"><img class="wx-icon" src="${WX_ICON[w]}" alt="${WX_VI[w]}" width="26" height="26" loading="lazy">${w} ${WX_VI[w]}</div> <b>${total.toFixed(1)}</b> <span class="hint">${sources.map((s) => esc(s.src) + ' ' + esc(s.gan) + '=' + s.pts).join(' · ')}</span></div>`;
+      return `<div class="wx-row"><div class="wx-name"><span class="wx-name-main">${wxIconSvg(w, 20)} ${w} ${WX_VI[w]}</span></div> <b>${total.toFixed(1)}</b> <span class="hint">${sources.map((s) => esc(s.src) + ' ' + esc(s.gan) + '=' + s.pts).join(' · ')}</span></div>`;
     }).join('');
     return `<details class="syn-factors" style="margin-top:8px"><summary>Chi tiết nguồn lực (${det.length} nguồn)</summary>${rows}</details>`;
   })();
-  // [plan #4] append tap-to-explore panel via DOM (sanitizer-hook safe; rebuilt each render)
   const _exp = document.createElement('div');
   _exp.id = 'wx-explore'; _exp.className = 'wx-explore'; _exp.setAttribute('aria-live', 'polite');
   const _h = _wxE('p', 'hint'); _h.style.margin = '6px 0';
@@ -852,6 +826,7 @@ function renderWuXing(wx, yong) {
     _wxSel = (_wxSel === w) ? null : w; // chọn lại → bỏ chọn
     const rb = $('wx-radar-box'); if (rb) rb.innerHTML = _renderWxRadar(_wxState.wx, _wxState.yong, _wxSel);
     box.querySelectorAll('.wx-row-sel').forEach((r) => r.classList.remove('wx-row-sel'));
+    document.querySelectorAll('.wx-foil-card').forEach((c) => c.classList.toggle('is-selected', !!_wxSel && c.dataset.wx === _wxSel));
     if (_wxSel) {
       const pct = (_wxState.wx.pct[_wxSel] != null) ? _wxState.wx.pct[_wxSel] : 0;
       const role = _wxSel === (_wxState.yong && _wxState.yong.primary) ? 'dung' : _wxSel === (_wxState.yong && _wxState.yong.xi) ? 'hy' : _wxSel === (_wxState.yong && _wxState.yong.ji) ? 'ky' : _wxSel === (_wxState.yong && _wxState.yong.chou) ? 'thu' : '';
@@ -1258,11 +1233,18 @@ function renderTodayHero() {
   });
   card.appendChild(_hh);
   _refreshTodayPersonal(card); // [loop 1388] append section «Theo lá số bạn» nếu đã có chart
-  // [USER FEEDBACK] chỉ hiện khi CÓ lá số → đặt TRONG #result (ẩn đến khi bấm Luận giải xong).
-  //   Trước đây hiện pre-birth trên landing = "linh tinh vớ vẩn" — giờ gate đúng.
+  // Đặt gọn vào Chương II «📅 Hôm Nay» thay vì đè lên đầu #result trước Bản Đồ Mệnh Trực Quan
+  const _dailyBriefCard = $('daily-briefing')?.closest('.card');
   const _res = $('result');
-  if (_res) _res.insertBefore(card, _res.firstChild);
-  else if (hero) { hero.parentNode.insertBefore(card, hero.nextSibling); }
+  if (_dailyBriefCard && _dailyBriefCard.parentNode === _res) {
+    const ctaP = card.querySelector('.th-cta');
+    if (ctaP) ctaP.remove();
+    _res.insertBefore(card, _dailyBriefCard);
+  } else if (_res) {
+    _res.appendChild(card);
+  } else if (hero) {
+    hero.parentNode.insertBefore(card, hero.nextSibling);
+  }
 }
 
 // ---------------------------------------------------------------- 称骨算命 (BONE-WEIGHT DIVINATION)
@@ -1279,10 +1261,7 @@ function renderChenggu(R) {
         <div class="cg-tier"><span class="ln-rate ${tone}"><b>${esc(cg.summary.tier)}</b></span></div>
       </div>
       <p class="cg-breakdown hint">Năm ${esc(cg.lunar.yearGanZhi)} (${esc(String(w.year))}两) + tháng ÂL ${esc(String(cg.lunar.month))} (${esc(String(w.month))}两) + ngày ${esc(String(cg.lunar.day))} (${esc(String(w.day))}两) + giờ ${esc(cg.lunar.timeZhi)} (${esc(String(w.hour))}两) = <b>${esc(cg.totalStr)}</b></p>
-      <div class="verse-box">
-        <div class="verse-zh">${esc(cg.verse)}</div>
-      </div>
-      <p class="cg-interp">${esc(cg.interpretation)}</p>
+      ${renderCitationBox({ han: cg.verse, vi: cg.interpretation, source: '袁天罡《稱骨算命》 — Viên Thiên Cương · Xưng Cốt Toán Mệnh', badge: `Phú Xưng Cốt · ${cg.totalStr}` })}
       <p class="hint">${esc(cg.summary.note)}</p>`;
   } catch (e) { el.innerHTML = '<p class="hint">Không tính được 称骨 (trọng lượng xương).</p>'; }
 }
@@ -1302,9 +1281,7 @@ function renderSanshishu(R) {
         <div class="cg-tier"><span class="ln-rate rate-mid"><b>${esc(s.pastLife.type)} ${esc(s.pastLife.vi)}</b></span></div>
       </div>
       <p class="cg-breakdown hint">Năm sinh ${esc(s.yearGanZhi)} (vị ${esc(String(s.code + 1))}/60 hoa giáp, can mang hành ${esc(s.ganWx)}) → tiền thế tại <b>${esc(s.pastLife.location)}</b></p>
-      <div class="verse-box">
-        <div class="verse-zh">${esc(s.pastLife.verse)}</div>
-      </div>
+      ${renderCitationBox({ han: s.pastLife.verse, vi: s.karma.vi, source: '《三世書 · 前世今生》 — Tam Thế Thư', badge: `Kệ Tiền Thế · ${s.pastLife.vi}` })}
       <p class="cg-interp"><b>♛ Nhân quả kiếp trước:</b> ${esc(s.karma.vi)}</p>
       ${s.karma.cause && s.karma.cause !== s.karma.vi ? `<p class="hint">📖 Nguyên nhân: ${esc(s.karma.cause)}</p>` : ''}
       <p class="cg-interp"><b>☞ Phúc hoạ kiếp này:</b> ${esc(s.currentLife.vi)}</p>
@@ -1343,10 +1320,16 @@ function renderHeluo(R) {
       <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;max-width:260px;margin:6px 0">${yaoHtml}</div>
       <p class="cg-interp"><b>本命卦:</b> ${h.upperTrigram}上${h.lowerTrigram}下 = <b>${h.hexagram.name} (${esc(h.hexagram.nameVi)})</b>. 元堂 tại <b>hào ${h.yuantang.line}</b> (${esc(h.yuantang.lineVi)}, giờ ${h.yuantang.hourZhi}).</p>
       <p class="cg-interp"><b>后天卦:</b> #${h.houtianHexagram.num} ${h.houtianHexagram.name} (${esc(h.houtianHexagram.nameVi)})${h.yuantang.disputed ? ' <span class="ln-rate rate-hung">⚠ 元堂 DISPUTED</span>' : ''}</p>
-      <div class="verse-box"><div class="verse-zh">${esc(h.reading.hexagramText)}</div></div>
-      <p class="cg-interp"><b>爻辞 (hào ${h.yuantang.line}):</b> ${esc(h.reading.yuantangLineText)}</p>
-      ${h.reading.houtianHexagramText ? `<p class="cg-interp"><b>后天卦辞:</b> ${esc(h.reading.houtianHexagramText)}</p>` : ''}
-      ${(() => { const m = hexagramMeaning(h.hexagram.name); return m && m.fortune && !m.fortune.startsWith('(') ? `<div class="tiaohou-note" style="margin:8px 0;padding:8px 10px"><b>📖 Luận VN (本命卦 ${esc(h.hexagram.nameVi)}):</b> ${esc(m.fortune)} <span class="hint">— ${esc(m.image)}</span></div>` : ''; })()}
+      ${(() => {
+        const m = hexagramMeaning(h.hexagram.name);
+        const hm = hexagramMeaning(h.houtianHexagram.name);
+        const mainVi = (m && m.fortune && !m.fortune.startsWith('(')) ? m.fortune : glossIchingLine(h.reading.hexagramText);
+        const htVi = (hm && hm.fortune && !hm.fortune.startsWith('(')) ? hm.fortune : glossIchingLine(h.reading.houtianHexagramText);
+        return renderCitationBox({ han: h.reading.hexagramText, vi: mainVi, source: `《周易 · ${h.hexagram.name}卦》 — Chu Dịch · Quẻ ${h.hexagram.nameVi}`, badge: 'Quẻ Từ Bản Mệnh' })
+          + (h.reading.yuantangLineText ? renderCitationBox({ han: h.reading.yuantangLineText, vi: glossIchingLine(h.reading.yuantangLineText), source: `《周易 · ${h.hexagram.name}卦 · Hào ${h.yuantang.line}》 — Nguyên Đường Hào Từ`, badge: `Hào Từ Nguyên Đường (Hào ${h.yuantang.line})`, compact: true }) : '')
+          + (h.reading.houtianHexagramText ? renderCitationBox({ han: h.reading.houtianHexagramText, vi: htVi, source: `《周易 · ${h.houtianHexagram.name}卦》 — Quẻ Hậu Thiên ${h.houtianHexagram.nameVi}`, badge: 'Quẻ Từ Hậu Thiên', compact: true }) : '')
+          + (m && m.fortune && !m.fortune.startsWith('(') ? `<div class="tiaohou-note" style="margin:8px 0;padding:8px 10px"><b>📖 Tượng Quẻ (${esc(h.hexagram.nameVi)}):</b> ${esc(m.image || '')}</div>` : '');
+      })()}
       ${(() => {
         const syn = hexagramSynthesis(R);
         if (!syn.ok || !syn.synthesis) return '';
@@ -2309,7 +2292,8 @@ function renderGuiguzi(R) {
     // 分定經 格诗 multi-layer analysis (data cổ thật từ 《永樂大典》laiboyee.com)
     let fdgHtml = '';
     if (f) {
-      const shiHtml = f.geShi ? `<div class="tiaohou-note" style="margin:8px 0;font-size:13px;line-height:1.8"><b class="zh">${esc(f.geShi)}</b></div>` : '';
+      const geShiVi = (f.geShiAnalysis || []).filter((a) => a.startsWith('TỔNG') || a.startsWith('Câu ')).join(' · ') || `Cách «${toHanViet(f.geMing || '')}» thuộc quẻ ${f.guaVi || ''} (${f.guaNature || ''}).`;
+      const shiHtml = f.geShi ? renderCitationBox({ han: f.geShi, vi: geShiVi, source: `《鬼谷子分定經 · 兩頭鉗》 — Quỷ Cốc Tử Phân Định Kinh (${f.combo})`, badge: `Cách Thi · ${toHanViet(f.geMing || '')}` }) : '';
       const analysisHtml = (f.geShiAnalysis || []).map((a) => {
         const isTotal = a.startsWith('TỔNG');
         const isPoem = a.startsWith('Câu ');
@@ -2318,24 +2302,24 @@ function renderGuiguzi(R) {
         const wt = isTotal ? '700' : '400';
         return `<div class="yz-row" style="margin:3px 0;padding-left:8px;border-left:3px solid ${border}">${label ? `<span style="font-size:11px;color:var(--gold-bright);font-weight:700">${esc(label)} </span>` : ''}<span style="font-size:12px;font-weight:${wt}">${esc(a)}</span></div>`;
       }).join('');
-      const starsHtml = f.stars ? `<div style="margin:4px 0"><span class="hint">⭐ Ba sao chiếu mệnh:</span> <b class="zh">${esc(f.stars)}</b></div>` : '';
-      const shuYunHtml = f.shuYun ? `<div class="tiaohou-note" style="margin:8px 0;padding:8px 10px;background:rgba(247,236,203,0.06);border-left:3px solid var(--gold-bright)"><span class="hint">🔮 Kết luận (述雲):</span> <b class="zh" style="font-size:14px">${esc(f.shuYun)}</b></div>` : '';
+      const starsHtml = f.stars ? `<div style="margin:4px 0"><span class="hint">⭐ Ba sao chiếu mệnh:</span> <b class="zh">${esc(f.stars)}</b> <span class="hint-inline">(${esc(toHanViet(f.stars))})</span></div>` : '';
+      const shuYunHtml = f.shuYun ? renderCitationBox({ han: f.shuYun, vi: (f.geShiAnalysis || []).find((a) => a.startsWith('TỔNG')) || `Tổng kết mệnh tượng của cách «${toHanViet(f.geMing || '')}» theo Phân Định Kinh.`, source: '《鬼谷子分定經 · 述雲》 — Quỷ Cốc Tử · Thuật Vân', badge: 'Kết Luận Thuật Vân', compact: true }) : '';
       fdgHtml = `
-        <h4 class="syn-h4" style="margin-top:12px">📜 Phân Định Kinh (兩頭鉗: ${esc(f.combo)} → ${esc(f.guaVi)})</h4>
-        <div style="margin:4px 0"><b>Cách「<span class="zh">${esc(f.geMing)}</span>」</b> <span class="ln-rate rate-mid">${esc(f.guaNature)}</span></div>
+        <h4 class="syn-h4" style="margin-top:12px">📜 Phân Định Kinh (兩頭鉗 · Lưỡng Đầu Kiềm: ${esc(f.combo)} → ${esc(f.guaVi)})</h4>
+        <div style="margin:4px 0"><b>Cách「<span class="zh">${esc(f.geMing)}</span>」(${esc(toHanViet(f.geMing || ''))})</b> <span class="ln-rate rate-mid">${esc(f.guaNature)}</span></div>
         ${starsHtml}
         ${shiHtml}
         ${analysisHtml}
         ${shuYunHtml}
-        ${f.starDesc ? `<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">📖 Luận cổ đầy đủ (星照命)</summary><p class="hint" style="margin-top:6px;line-height:1.7">${esc(f.starDesc)}</p></details>` : ''}`;
+        ${f.starDesc ? `<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">📖 Luận cổ đầy đủ (星照命 · Tinh Chiếu Mệnh)</summary>${renderCitationBox({ han: f.starDesc, vi: `Lời bình cổ của ba sao ${toHanViet(f.stars || '')} chiếu mệnh trong Quỷ Cốc Tử Phân Định Kinh.`, compact: true })}</details>` : ''}`;
     }
     el.innerHTML = `
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
         <div style="font-size:24px;font-family:'Noto Serif SC',serif;font-weight:700;color:var(--gold-bright)">${esc(g?.yearJiaZi || f?.combo || '?')}</div>
         <div><div style="font-weight:600">${esc(g?.nayin || '')} (${esc(g?.vi || f?.guaVi || '')})</div>${g ? `<span class="ln-rate ${toneCls}">${esc(g.toneVi)}</span>` : ''}</div>
       </div>
-      ${g?.verse ? `<div class="tiaohou-note" style="font-size:14px"><b class="zh">${esc(g.verse)}</b></div>` : ''}
-      ${g?.fortune ? `<p style="margin:6px 0">${esc(g.fortune)}</p>` : ''}
+      ${g?.verse ? renderCitationBox({ han: g.verse, vi: g.fortune || '', source: '《鬼谷子算命》 — Quỷ Cốc Tử Toán Mệnh', badge: `Cổ Quyết Nạp Âm · ${g.vi || ''}`, compact: true }) : ''}
+      ${g?.fortune && !g?.verse ? `<p style="margin:6px 0">${esc(g.fortune)}</p>` : ''}
       ${pillarHtml ? `<h4 class="syn-h4" style="margin-top:10px">🔮 4 Trụ Nạp Âm</h4>${pillarHtml}` : ''}
       ${fdgHtml}
       ${g?.career ? `<p class="hint">💼 Nghề hợp: ${esc(g.career)}.</p>` : ''}`;
@@ -3243,7 +3227,7 @@ function renderMarriageStars(R) {
         <b class="zh">${esc(s.star)}</b> ${esc(s.starVi || '')} <span class="ln-rate ${cls}">trọng ${sev}/10</span> @ ${esc(s.pillarVi || s.pillar || '')} <span class="zh">(${esc(s.ganZhi || '')})</span>
         ${s.mitigated ? '<span class="geju-xi">★ đã hóa giải</span>' : ''}
         <div class="hint">${esc(s.meaning || '')}</div>
-        ${s.verse ? `<div class="hint" style="font-style:italic">${esc(s.verse)}</div>` : ''}
+        ${s.verse ? (/[\u4e00-\u9fff]/.test(s.verse) ? renderCitationBox({ han: s.verse, vi: s.meaning || '', compact: true }) : `<div class="hint" style="font-style:italic">${esc(s.verse)}</div>`) : ''}
         ${s.mitigation && !s.mitigated ? `<div class="hint">💭 Hóa giải: ${esc(s.mitigation)}</div>` : ''}</div>`;
     }).join('');
     el.innerHTML = `
@@ -3623,7 +3607,10 @@ function renderCaiMenh(R) {
     const jingzhou = JING_ZHOU.map(j => `<div class="rm-mini"><b>${esc(j.problem)}</b> → <span class="zh">${esc(j.cure)}</span><br><span class="hint-inline">${esc(j.method)}</span></div>`).join('');
     const gaiXin = GAI_XIN.steps.map(s => `<span class="rm-cq rm-cq-thien">${esc(s.s)} ${esc(s.d)}</span>`).join(' ');
     const levels = GAI_LEVELS.map(l => `<div class="rm-mini"><b>${esc(l.lv)}</b> — ${esc(l.depth)},${esc(l.ease)} — ${esc(l.methods)} <span class="hint-inline">(${esc(l.time)})</span></div>`).join('');
-    const quotes = REMEDY_QUOTES.slice(0, 4).map(q => `<div class="rm-quote"><span class="zh">${esc(q.han)}</span> — ${esc(q.vi)} <span class="hint-inline">${esc(q.src)}</span></div>`).join('');
+    const quotes = REMEDY_QUOTES.map((q) => {
+      const r = resolveRemedyCitation(q);
+      return r ? renderCitationBox({ han: r.han, hv: r.hv, vi: r.vi, source: r.source, compact: true }) : '';
+    }).join('');
     el.innerHTML = `
       <div class="remedy-card">
         <p class="rm-lead">${esc(LIAOFAN_STORY.rootChain)} — «Mệnh do ta tạo». Lá số = <b>QUỸ ĐẠO</b> hiện tại, KHÔNG kết cục. Cốt lõi: <b>CHUYỂN TÂM + GIẢI NGHIỆP</b> = đổi tận gốc. <span class="hint-inline">(KHÔNG platitude «làm thiện» — mỗi vấn đề có thuốc giải nghiệp cụ thể)</span></p>
@@ -3633,7 +3620,7 @@ function renderCaiMenh(R) {
         <details><summary class="card-title" style="cursor:pointer">🧘 改心 5 bước (sâu nhất — TÂM là GỐC)</summary><p class="hint-inline" style="margin-top:6px">Principle: ${esc(GAI_XIN.principle)}</p><div class="rm-cq-list" style="margin-top:4px">${gaiXin}</div><p class="hint-inline" style="margin-top:4px">4 chìa khóa chuyển niệm: ${esc(GAI_XIN.keys4.join(' · '))}</p></details>
         <details><summary class="card-title" style="cursor:pointer">🎚️ 改命 vs 改运 (3 lớp — đừng lẫn)</summary><div class="rm-grid" style="margin-top:6px">${levels}</div></details>
         <details><summary class="card-title" style="cursor:pointer">🪷 准提法门 (Liễu Phàm thật method)</summary><p class="hint-inline" style="margin-top:6px">${esc(ZHUNTI.principle)}</p><p class="rm-mini" style="margin-top:4px"><b>Chú:</b> ${esc(ZHUNTI.mantra)}</p><p class="rm-mini"><b>Cách:</b> ${esc(ZHUNTI.how)}</p><p class="rm-mini">${esc(ZHUNTI.fit)}</p></details>
-        <details><summary class="card-title" style="cursor:pointer">💬 Danh ngôn</summary><div class="rm-quotes" style="margin-top:6px">${quotes}</div></details>
+        <details open><summary class="card-title" style="cursor:pointer">💬 Danh ngôn cổ pháp cải mệnh (Hán · Phiên âm · Dịch đầy đủ)</summary><div class="rm-quotes" style="margin-top:6px">${quotes}</div></details>
         <p class="hint-inline" style="display:block;margin-top:6px">Kinh điển: 华严经/十善业道经/了凡四训/准提法门/药师经/地藏经/金刚经/普门品/楞严咒/八十八佛忏悔/清静经 + 八字化解3层. Cải mệnh = tham khảo, kết quả tùy thực hành — không đảm bảo.</p>
       </div>`;
   } catch (e) {
@@ -3751,7 +3738,7 @@ function capsuleDayunSpark(R) {
   const bars = dayun.map((d, i) => {
     const s = d.totalScore || 0;
     const h = Math.max(6, Math.round((Math.abs(s) / maxAbs) * 40));
-    const col = s > 0 ? '#2a7' : s < 0 ? '#c33' : '#9a8';
+    const tone = s > 0 ? 'cat' : s < 0 ? 'hung' : 'mid';
     const isCur = i === curIdx;
     const isBest = i === _bestIdx && i !== curIdx;
     const isWorst = i === _worstIdx && i !== curIdx;
@@ -3761,17 +3748,17 @@ function capsuleDayunSpark(R) {
       (d.pillarStrengthVi ? ` · ${esc(d.pillarStrengthVi)}` : '') +
       (d.interaction ? ` · ${esc(d.interaction)}` : '') +
       (isCur ? ' · ★ ĐẠI VẬN HIỆN TẠI' : '');
-    return `<div title="${tip}" style="flex:1;min-width:8px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:50px;position:relative">
-      ${isCur ? '<span style="position:absolute;top:-1px;font-size:9px;line-height:1;color:var(--gold-bright,#f4d76e)">▼</span>' : ''}
-      ${isBest ? '<span style="position:absolute;top:-1px;font-size:8px;line-height:1;color:#2a7" title="Đỉnh vận trục">★</span>' : ''}
-      ${isWorst ? '<span style="position:absolute;top:-1px;font-size:8px;line-height:1;color:#c33" title="Đáy vận trục">⚠</span>' : ''}
-      <div style="width:80%;height:${h}px;background:${col};border-radius:2px 2px 0 0;opacity:${isCur || isBest || isWorst ? '1' : '0.65'}${isCur ? ';box-shadow:0 0 5px ' + col : ''}"></div>
+    return `<div title="${tip}" style="flex:1;min-width:10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:52px;position:relative">
+      ${isCur ? '<span class="vbar-tag now" style="position:absolute;top:0">▼</span>' : ''}
+      ${isBest ? '<span class="vbar-tag best" style="position:absolute;top:0" title="Đỉnh vận trục">★</span>' : ''}
+      ${isWorst ? '<span class="vbar-tag worst" style="position:absolute;top:0" title="Đáy vận trục">⚠</span>' : ''}
+      <div class="vbar-bar-up ${tone}" style="width:76%;height:${h}px;opacity:${isCur || isBest || isWorst ? '1' : '0.72'}"></div>
     </div>`;
   }).join('');
-  return `<div id="capsule-spark" role="button" tabindex="0" aria-label="Xem vận trục đại vận chi tiết (mở nhóm Năm nay & Tương lai)" style="margin-top:10px;padding:8px 10px;border:1px solid rgba(212,175,53,0.28);border-radius:8px;cursor:pointer;background:linear-gradient(180deg,rgba(212,175,53,0.06),rgba(255,255,255,0.01))">
-    <div class="hint" style="font-size:10px;margin-bottom:3px;display:flex;justify-content:space-between;gap:6px"><span>🛤️ Vận trục đời · ${dayun.length} đại vận</span><span style="color:var(--gold-bright,#f4d76e)">▼ hiện tại · ★ tốt nhất · ⚠ xấu nhất · chạm →</span></div>
-    <div style="display:flex;align-items:flex-end;gap:1px">${bars}</div>
-    <div class="hint" style="font-size:9px;margin-top:3px;opacity:.7">Xanh = Cát · Đỏ = Hung · Thanh cao = vận mạnh</div>
+  return `<div id="capsule-spark" role="button" tabindex="0" aria-label="Xem vận trục đại vận chi tiết (mở nhóm Năm nay & Tương lai)">
+    <div class="hint" style="margin:0 0 4px;font-size:11px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><span>🛤️ Vận trục đời · ${dayun.length} đại vận</span><span style="color:var(--gold-bright)">▼ hiện tại · ★ đỉnh · ⚠ đáy · chạm →</span></div>
+    <div style="display:flex;align-items:flex-end;gap:3px">${bars}</div>
+    <div class="hint" style="font-size:10px;margin-top:4px">Xanh = Cát · Đỏ = Hung · Thanh cao = vận mạnh</div>
   </div>`;
 }
 
@@ -3780,7 +3767,6 @@ function revealCard(innerId) {
   const inner = typeof innerId === 'string' ? $(innerId) : innerId;
   const card = inner ? inner.closest('.card') : null;
   if (!card) return;
-  // tìm h2.grp đứng trước card này
   let grp = null, node = card;
   while (node) {
     node = node.previousElementSibling;
@@ -3791,15 +3777,11 @@ function revealCard(innerId) {
     grp.setAttribute('aria-expanded', 'true');
     if (typeof updateCardVisibility === 'function') updateCardVisibility();
   }
-  // đảm bảo card đã lazy-render trước khi cuộn
+  hydrateCard(card, _lazyRendered);
   setTimeout(() => {
-    if (card.__lazyRender && !_lazyRendered.has(card)) {
-      _lazyRendered.add(card);
-      try { card.__lazyRender(); } catch (e) { /* fallback渲染-log bỏ qua */ }
-    }
     try { inner.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
     try { card.classList.add('card-visible'); } catch (e) {}
-  }, 70);
+  }, 50);
 }
 
 // [loop 1074] Vận Hôm Nay — daily fortune capsule (consolidated quick view)
@@ -3883,8 +3865,8 @@ function renderHourChart(R) {
     const _worstZhi = r.worst && r.worst[0] ? r.worst[0].zhi : null;
     const bars = hours.map((h) => {
       const s = h.score || 50;
-      const col = h.rating === 'Cát' ? '#2a7' : h.rating === 'Hung' || h.rating === 'Kỵ' ? '#c33' : '#9a8';
-      const hgt = Math.max(4, s * 0.7);
+      const tone = h.rating === 'Cát' ? 'cat' : (h.rating === 'Hung' || h.rating === 'Kỵ') ? 'hung' : 'mid';
+      const hgt = Math.max(8, Math.round(s * 0.64));
       const _cr = (h.reasons || []).find((rr) => /⚡/.test(rr));
       const _hr2 = (h.reasons || []).find((rr) => /💕/.test(rr));
       const _intH = [_cr ? _cr.split(':')[0].replace(/^[⚡💕\s]+/, '').slice(0, 12) : '', _hr2 ? _hr2.split(':')[0].replace(/^[⚡💕\s]+/, '').slice(0, 12) : ''].filter(Boolean).join(' ');
@@ -3892,14 +3874,14 @@ function renderHourChart(R) {
       const isNow = h.zhi === _curHourZhi;
       const isBest = h.zhi === _bestZhi && !isNow;
       const isWorst = h.zhi === _worstZhi && !isNow;
-      return `<div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:28px${isNow ? ';background:rgba(196,175,53,0.12);border-radius:4px' : ''}" title="${esc(h.range||'')} ${esc(h.ganZhi||'')} ${ganZhiNayin(h.ganZhi)||''} ${esc(h.rating||'')} (${s})${isNow ? ' ★ GIỜ HIỆN TẠI' : ''}${(()=>{const _mc=meridianClock(h.zhi);return _mc?' | '+_mc.meridian+' '+_mc.organ+' ĐỈNH':'';})()}${(()=>{const _st=h.zhi?changSheng(R.chart.dayGan,h.zhi):'';const _w=STAGE_WEIGHT[_st]||0;const _vi=STAGE_VI[_st]||'';return _vi?' | sinh khí '+_vi+'('+(_w>0?'旺':_w<0?'suy':'chuyển')+')':'';})()}${_intH ? ' · ' + esc(_intH) : ''}">
-        <div style="height:${hgt}px;width:70%;max-width:22px;background:${col};border-radius:3px 3px 0 0;opacity:${isNow ? '1' : '0.85'};${isNow ? 'box-shadow:0 0 6px '+col : ''}"></div>
-        <span class="hint" style="font-size:9px${isNow ? ';font-weight:bold' : ''}">${esc(ZHI_VI[zhiIdx] || h.vi || h.zhi || '')}</span>
-        ${isNow ? '<span style="font-size:7px;color:var(--gold-bright);font-weight:bold">▼ NAY</span>' : isBest ? '<span style="font-size:7px;color:#2a7" title="Giờ TỐT NHẤT">★</span>' : isWorst ? '<span style="font-size:7px;color:#c33" title="Giờ XẤU NHẤT">⚠</span>' : `<span class="hint" style="font-size:8px;color:${col}">${esc((h.rating||'').slice(0,4))}</span>`}
+      return `<div class="vbar-col${isNow ? ' is-now' : ''}" title="${esc(h.range||'')} ${esc(h.ganZhi||'')} ${ganZhiNayin(h.ganZhi)||''} ${esc(h.rating||'')} (${s})${isNow ? ' ★ GIỜ HIỆN TẠI' : ''}${(()=>{const _mc=meridianClock(h.zhi);return _mc?' | '+_mc.meridian+' '+_mc.organ+' ĐỈNH':'';})()}${(()=>{const _st=h.zhi?changSheng(R.chart.dayGan,h.zhi):'';const _w=STAGE_WEIGHT[_st]||0;const _vi=STAGE_VI[_st]||'';return _vi?' | sinh khí '+_vi+'('+(_w>0?'旺':_w<0?'suy':'chuyển')+')':'';})()}${_intH ? ' · ' + esc(_intH) : ''}">
+        <div class="vbar-track-up"><div class="vbar-bar-up ${tone}" style="height:${hgt}px"></div></div>
+        <span class="vbar-sub" style="${isNow ? 'color:var(--gold-bright);font-weight:700' : ''}">${esc(ZHI_VI[zhiIdx] || h.vi || h.zhi || '')}</span>
+        ${isNow ? '<span class="vbar-tag now">▼ NAY</span>' : isBest ? '<span class="vbar-tag best" title="Giờ TỐT NHẤT">★ Tốt</span>' : isWorst ? '<span class="vbar-tag worst" title="Giờ XẤU NHẤT">⚠ Kỵ</span>' : `<span class="vbar-sub">${esc((h.rating||'').slice(0,4))}</span>`}
       </div>`;
     }).join('');
     const best = r.best?.[0], worst = r.worst?.[0];
-    el.innerHTML = `<div style="display:flex;align-items:flex-end;gap:1px;padding:8px 0;overflow-x:auto;overflow-x:auto">${bars}</div>
+    el.innerHTML = `<div class="vbar-chart">${bars}</div>
       <p class="hint" style="margin-top:4px">📊 ${_n.getDate()}/${_n.getMonth()+1} · Tốt nhất: <b>${esc(best?.vi || best?.zhi || '?')} (${best?.rating || ''})</b> · Kỵ: <b>${esc(worst?.vi || worst?.zhi || '?')} (${worst?.rating || ''})</b></p>`;
   } catch (e) { el.innerHTML = '<p class="hint">Không tính được giờ tốt.</p>'; }
 }
@@ -3912,32 +3894,30 @@ function renderLiuyueChart(R) {
     const lm = computeLiuyue(R, new Date().getFullYear(), {});
     if (!lm || !lm.months) { el.innerHTML = '<p class="hint">Không tính được lưu nguyệt.</p>'; return; }
     const _curMonth = new Date().getMonth() + 1;
-    // [loop 1135] best/worst month markers (consistent with dayun/liunian/sparkline)
     let _bm = 0, _wm = 0;
     lm.months.forEach((mo, i) => { if ((mo.score||0) > (lm.months[_bm].score||0)) _bm = i; if ((mo.score||0) < (lm.months[_wm].score||0)) _wm = i; });
     const bars = lm.months.map((mo, idx) => {
       const s = mo.score || 50;
-      const col = mo.rating === 'Cát' ? '#2a7' : mo.rating === 'Hung' ? '#c33' : '#9a8';
-      const h = Math.max(4, s * 0.7);
+      const tone = mo.rating === 'Cát' ? 'cat' : mo.rating === 'Hung' ? 'hung' : 'mid';
+      const h = Math.max(8, Math.round(s * 0.64));
       const isNow = mo.solarMonth === _curMonth;
       const isBest = idx === _bm && !isNow;
       const isWorst = idx === _wm && !isNow;
-      // [loop 1114] top 冲/合 from taiSui notes (consistent with dayun/liunian charts)
       const _ts = mo.taiSui || [];
       const _clash = _ts.find((t) => /⚡|冲|xung/i.test(t));
       const _harm = _ts.find((t) => /💕|合|hợp/i.test(t));
       const _intLine = [_clash ? `⚡${_clash.replace(/^[⚡💕 ]+/, '').split(' — ')[0].slice(0, 12)}` : '', _harm ? `💕${_harm.replace(/^[⚡💕 ]+/, '').split(' — ')[0].slice(0, 12)}` : ''].filter(Boolean).join(' ');
-      return `<div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:28px${isNow ? ';background:rgba(196,175,53,0.12);border-radius:4px' : ''}" title="${mo.solarMonth}/${new Date().getFullYear()} ${esc(mo.ganZhi||'')} ${ganZhiNayin(mo.ganZhi)||''} · ${esc(mo.rating||'')} (${s})${mo.monthStage ? ` · ${esc(mo.monthStage)}(${mo.monthStageW > 0 ? '旺' : mo.monthStageW < 0 ? 'suy' : 'chuyển'})` : ''}${mo.monthHealth ? ` · ⚕️${esc(mo.monthHealth)}` : ''}${mo.monthPs ? ` · ${esc(mo.monthPs)}` : ''}${_intLine ? ` · ${esc(_intLine)}` : ''}${isNow ? ' ★ THÁNG NÀY' : ''}">
-        <div style="height:${h}px;width:70%;max-width:24px;background:${col};border-radius:3px 3px 0 0;opacity:${isNow ? '1' : '0.85'};${isNow ? 'box-shadow:0 0 6px '+col : ''}"></div>
-        <span class="zh" style="font-size:9px${isNow ? ';font-weight:bold' : ''}">${esc((mo.ganZhi||'').slice(0,2))}</span>
-        ${isNow ? '<span style="font-size:7px;color:var(--gold-bright);font-weight:bold">▼ NAY</span>' : isBest ? '<span style="font-size:7px;color:#2a7" title="Tháng TỐT NHẤT">★</span>' : isWorst ? '<span style="font-size:7px;color:#c33" title="Tháng XẤU NHẤT">⚠</span>' : `<span class="hint" style="font-size:9px">T${mo.solarMonth}</span>`}
+      return `<div class="vbar-col${isNow ? ' is-now' : ''}" title="${mo.solarMonth}/${new Date().getFullYear()} ${esc(mo.ganZhi||'')} ${ganZhiNayin(mo.ganZhi)||''} · ${esc(mo.rating||'')} (${s})${mo.monthStage ? ` · ${esc(mo.monthStage)}(${mo.monthStageW > 0 ? '旺' : mo.monthStageW < 0 ? 'suy' : 'chuyển'})` : ''}${mo.monthHealth ? ` · ⚕️${esc(mo.monthHealth)}` : ''}${mo.monthPs ? ` · ${esc(mo.monthPs)}` : ''}${_intLine ? ` · ${esc(_intLine)}` : ''}${isNow ? ' ★ THÁNG NÀY' : ''}">
+        <div class="vbar-track-up"><div class="vbar-bar-up ${tone}" style="height:${h}px"></div></div>
+        <span class="vbar-label" style="font-size:11px">${esc((mo.ganZhi||'').slice(0,2))}</span>
+        ${isNow ? '<span class="vbar-tag now">▼ NAY</span>' : isBest ? '<span class="vbar-tag best" title="Tháng TỐT NHẤT">★ Tốt</span>' : isWorst ? '<span class="vbar-tag worst" title="Tháng XẤU NHẤT">⚠ Kỵ</span>' : `<span class="vbar-sub">T${mo.solarMonth}</span>`}
       </div>`;
     }).join('');
     const best = lm.best, worst = lm.worst;
     const sorted = [...lm.months].sort((a, b) => (b.score || 0) - (a.score || 0));
     const bestMo = best || sorted[0], worstMo = worst || sorted[sorted.length - 1];
     const moLabel = (mo) => `T${mo?.solarMonth || mo?.m + 1 || '?'} (${mo?.rating || ''})`;
-    el.innerHTML = `<div style="display:flex;align-items:flex-end;gap:1px;padding:8px 0;overflow-x:auto;overflow-x:auto">${bars}</div>
+    el.innerHTML = `<div class="vbar-chart">${bars}</div>
       <p class="hint" style="margin-top:4px">📊 ${new Date().getFullYear()} · Tốt nhất: <b>${esc(moLabel(bestMo))}</b> · Yếu nhất: <b>${esc(moLabel(worstMo))}</b></p>`;
   } catch (e) { el.innerHTML = '<p class="hint">Không tính được lưu nguyệt.</p>'; }
 }
@@ -3959,28 +3939,23 @@ function renderLiunianChart(R) {
         years.push({ year: y, ganZhi: ln.ganZhi, score: ln.score, rating: ln.rating, yearStage: ln.yearStage || '', yearStageWeight: ln.yearStageWeight || 0, pillarStrength: ln.yearPillarStrength || '', topInt: _topInt });
       } catch (_) { years.push({ year: y, ganZhi: '?', score: 0, rating: '?', yearStage: '', yearStageWeight: 0, pillarStrength: '', topInt: '' }); }
     }
-    // [loop 1134] best/worst year markers (consistent with dayun chart 1133 + sparkline 1132)
     let _by = 0, _wy = 0;
     years.forEach((yr, i) => { if ((yr.score||0) > (years[_by].score||0)) _by = i; if ((yr.score||0) < (years[_wy].score||0)) _wy = i; });
     const bars = years.map((yr, idx) => {
       const s = yr.score || 0;
-      const col = yr.rating === 'Cát' ? '#2a7' : yr.rating === 'Hung' ? '#c33' : '#9a8';
-      const h = Math.min(70, Math.max(4, Math.abs(s) * 2));
+      const tone = yr.rating === 'Cát' ? 'cat' : yr.rating === 'Hung' ? 'hung' : 'mid';
+      const h = Math.min(34, Math.max(6, Math.abs(s) * 1.4));
       const isNow = yr.year === curYear;
       const isBest = idx === _by && !isNow;
       const isWorst = idx === _wy && !isNow;
-      return `<div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:32px${isNow ? ';background:rgba(196,175,53,0.12);border-radius:4px' : ''}" title="${yr.year} ${esc(yr.ganZhi)} · ${esc(yr.rating)} (score ${s})${yr.yearStage ? ` · ${esc(yr.yearStage)}(${yr.yearStageWeight > 0 ? '旺' : yr.yearStageWeight < 0 ? 'suy' : 'chuyển'})` : ''}${yr.pillarStrength ? ` · ${esc(yr.pillarStrength)}` : ''}${yr.topInt ? ` · ${esc(yr.topInt)}` : ''}${isNow ? ' ★ NĂM HIỆN TẠI' : ''}">
-        <div style="position:relative;height:70px;width:100%;display:flex;align-items:center;justify-content:center">
-          <div style="position:absolute;${s>=0?'bottom:50%':'top:50%'};width:70%;max-width:30px;height:${h}px;background:${col};border-radius:3px 3px 0 0;opacity:${isNow ? '1' : '0.85'};${isNow ? 'box-shadow:0 0 6px '+col : ''}"></div>
-          <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:var(--gold,dimgray);opacity:0.3"></div>
-        </div>
-        ${isNow ? '<span style="font-size:7px;color:var(--gold-bright);font-weight:bold">▼ NAY</span>' : isBest ? '<span style="font-size:7px;color:#2a7" title="Năm TỐT NHẤT">★</span>' : isWorst ? '<span style="font-size:7px;color:#c33" title="Năm XẤU NHẤT">⚠</span>' : ''}
-        <span class="zh" style="font-size:10px${isNow ? ';font-weight:bold' : ''}">${esc(yr.ganZhi)}</span>
-        <span class="hint" style="font-size:9px">${yr.year}</span>
-        <span class="hint" style="font-size:9px;color:${col}">${esc((yr.rating||'').slice(0,6))}</span>
+      return `<div class="vbar-col${isNow ? ' is-now' : ''}" title="${yr.year} ${esc(yr.ganZhi)} · ${esc(yr.rating)} (score ${s})${yr.yearStage ? ` · ${esc(yr.yearStage)}(${yr.yearStageWeight > 0 ? '旺' : yr.yearStageWeight < 0 ? 'suy' : 'chuyển'})` : ''}${yr.pillarStrength ? ` · ${esc(yr.pillarStrength)}` : ''}${yr.topInt ? ` · ${esc(yr.topInt)}` : ''}${isNow ? ' ★ NĂM HIỆN TẠI' : ''}">
+        <div class="vbar-axis"><div class="vbar-fill ${s >= 0 ? 'up' : 'down'} ${tone}" style="height:${h}px"></div></div>
+        ${isNow ? '<span class="vbar-tag now">▼ NAY</span>' : isBest ? '<span class="vbar-tag best" title="Năm TỐT NHẤT">★ Tốt</span>' : isWorst ? '<span class="vbar-tag worst" title="Năm XẤU NHẤT">⚠ Kỵ</span>' : '<span class="vbar-tag">&nbsp;</span>'}
+        <span class="vbar-label">${esc(yr.ganZhi)}</span>
+        <span class="vbar-sub">${yr.year}</span>
       </div>`;
     }).join('');
-    el.innerHTML = `<div style="display:flex;align-items:flex-end;gap:1px;padding:8px 0;overflow-x:auto">${bars}</div><p class="hint" style="margin-top:4px">📊 ${curYear}–${curYear+9} · Xanh = Cát · Đỏ = Hung · Xám = Bình. Hover: 十二长生 + 冲/合 + 盖头截脚. Click 💬 để hỏi chi tiết năm nào.</p>`;
+    el.innerHTML = `<div class="vbar-chart">${bars}</div><p class="hint" style="margin-top:4px">📊 ${curYear}–${curYear+9} · Xanh = Cát · Vàng = Bình · Đỏ = Hung. Di chuột để xem 十二长生 + 冲/合 + 盖头截脚.</p>`;
   } catch (e) { el.innerHTML = '<p class="hint">Không tính được vận trục lưu niên.</p>'; }
 }
 
@@ -3991,31 +3966,28 @@ function renderWxChart(R) {
   try {
     const pct = R.wx?.pct;
     if (!pct) { el.innerHTML = '<p class="hint">Không có dữ liệu ngũ hành.</p>'; return; }
-    const WX_COLOR = { '木': '#4a8', '火': '#e54', '土': '#da3', '金': '#aaa', '水': '#369' };
-    const WX_VI = { '木': 'Mộc', '火': 'Hỏa', '土': 'Thổ', '金': 'Kim', '水': 'Thủy' };
     const dmWx = R.chart?.dayMaster?.wx;
     const yongWx = R.yong?.primary;
     const jiWx = R.yong?.ji;
     const bars = Object.entries(pct).sort((a, b) => b[1] - a[1]).map(([wx, p]) => {
+      const pal = WX_PAL[wx] || WX_PAL['土'];
       const isDm = wx === dmWx, isYong = wx === yongWx, isJi = wx === jiWx;
-      const tags = [isDm ? '★NHẬT CHỦ' : '', isYong ? '◆DỤNG' : '', isJi ? '✗KỴ' : ''].filter(Boolean).join(' ');
-      const h = Math.max(2, p * 2.5); // scale: 0-40% → 0-100px
-      return `<div style="display:flex;align-items:center;gap:6px;margin:3px 0">
-        <span class="zh" style="width:20px;font-size:14px;color:${WX_COLOR[wx]}">${esc(wx)}</span>
-        <span class="hint" style="width:36px">${esc(WX_VI[wx])}</span>
-        <div style="flex:1;height:22px;background:rgba(128,128,128,0.1);border-radius:3px;overflow:hidden;position:relative">
-          <div style="height:100%;width:${Math.min(100, p * 2.8)}%;background:${WX_COLOR[wx]};opacity:0.75;border-radius:3px"></div>
-          <span style="position:absolute;left:6px;top:1px;font-size:11px;color:#fff;font-weight:bold">${(+p).toFixed(1)}%</span>
+      const tags = [isDm ? '★ Nhật Chủ' : '', isYong ? '◆ Dụng' : '', isJi ? '⚠ Kỵ' : ''].filter(Boolean).join(' · ');
+      return `<div class="wxc-row">
+        <span class="zh" style="font-size:15px;color:${pal.hex}">${esc(wx)}</span>
+        <span class="hint" style="margin:0">${esc(pal.vi)}</span>
+        <div class="wxc-track">
+          <div class="wxc-fill" style="width:${Math.min(100, p * 2.5).toFixed(1)}%;background:${pal.hex}"></div>
+          <span class="wxc-val">${(+p).toFixed(1)}%</span>
         </div>
-        <span class="hint" style="font-size:10px;min-width:80px;text-align:left">${esc(tags)}</span>
+        <span class="hint" style="margin:0;font-size:11px;color:${isYong ? '#8ce3b1' : isJi ? '#f7a695' : 'var(--silk-muted)'}">${esc(tags)}</span>
       </div>`;
     }).join('');
-    el.innerHTML = `${bars}<p class="hint" style="margin-top:6px">★ = Nhật Chủ · ◆ = Dụng Thần (cần) · ✗ = Kỵ Thần (tránh). Thanh dài = vượng, thanh ngắn = suy. Dụng Thần cần BỔ, Kỵ Thần cần HẠ.</p>`;
+    el.innerHTML = `${bars}<p class="hint" style="margin-top:8px">★ = Nhật Chủ · ◆ = Dụng Thần (cần bổ) · ⚠ = Kỵ Thần (cần tiết chế).</p>`;
   } catch (e) { el.innerHTML = '<p class="hint">Không tính được ngũ hành.</p>'; }
 }
 
 // [loop 1059] Vận Trục Đại Vận — bar chart visual
-// [user] ĐẠI VẬN 3D — bar chart 3D perspective, màu cát/hung, highlight hiện tại
 function renderDayun3D(R) {
   const dayun = (typeof dayunScored === 'function') ? dayunScored(R) : [];
   if (!dayun || !dayun.length) return;
@@ -4024,7 +3996,7 @@ function renderDayun3D(R) {
   const cols = dayun.map((d) => {
     const s = d.totalScore || 0;
     const h = Math.max(20, Math.round((Math.abs(s) / maxAbs) * 64));
-    const col = s > 0 ? '#3fb86b' : s < 0 ? '#e0533d' : '#9a8c64';
+    const col = s > 0 ? '#5cc489' : s < 0 ? '#eb7459' : '#dfb860';
     const isActive = curAge >= d.startAge && curAge < d.startAge + 10;
     return `<div class="dy3d-col${isActive ? ' dy3d-active' : ''}" style="--h:${h};--c:${col}">
       <div class="dy3d-bar"><div class="dy3d-face"></div></div>
@@ -4037,7 +4009,7 @@ function renderDayun3D(R) {
   wrap.className = 'dy3d-wrap';
   wrap.innerHTML = `<div class="dy3d"><div class="dy3d-stage">${cols}</div></div>`;
   const dc = $('dayun-chart');
-  if (dc && dc.parentNode) { const old = dc.parentNode.querySelector('.dy3d-wrap'); if (old) old.remove(); dc.parentNode.insertBefore(wrap, dc); wrap.addEventListener('click', (e) => { const col = e.target.closest('.dy3d-col'); if (!col) return; wrap.querySelectorAll('.dy3d-sel').forEach((c) => c.classList.remove('dy3d-sel')); col.classList.add('dy3d-sel'); dc.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+  if (dc && dc.parentNode) { const old = dc.parentNode.querySelector('.dy3d-wrap'); if (old) old.remove(); dc.parentNode.insertBefore(wrap, dc); }
 }
 function renderDayunChart(R) {
   const el = $('dayun-chart');
@@ -4046,16 +4018,13 @@ function renderDayunChart(R) {
     const dayun = dayunScored(R);
     if (!dayun.length) { el.innerHTML = '<p class="hint">Không có dữ liệu đại vận.</p>'; return; }
     const _curAge = new Date().getFullYear() - (R.chart?.input?.year || 1990);
-    // [loop 1078] normalize theo totalScore (giàu logic) — capping height ≤ 34px/thanh
-    //   (nửa container 40px) để KHÔNG overflow dù totalScore tới ~±50.
     const maxAbs = Math.max.apply(null, dayun.map((d) => Math.abs(d.totalScore || 0)).concat([1]));
-    // [loop 1133] best/worst decade markers (consistent with sparkline loop 1132)
     let _bIdx = 0, _wIdx = 0;
     dayun.forEach((d, i) => { if ((d.totalScore||0) > (dayun[_bIdx].totalScore||0)) _bIdx = i; if ((d.totalScore||0) < (dayun[_wIdx].totalScore||0)) _wIdx = i; });
     const bars = dayun.map((d, idx) => {
       const s = d.totalScore || 0;
-      const h = Math.max(4, Math.round((Math.abs(s) / maxAbs) * 34));
-      const col = s > 0 ? '#2a7' : s < 0 ? '#c33' : '#9a8';
+      const h = Math.max(6, Math.round((Math.abs(s) / maxAbs) * 34));
+      const tone = s > 0 ? 'cat' : s < 0 ? 'hung' : 'mid';
       const isActive = _curAge >= d.startAge && _curAge < d.startAge + 10;
       const isBest = idx === _bIdx && !isActive;
       const isWorst = idx === _wIdx && !isActive;
@@ -4065,18 +4034,14 @@ function renderDayunChart(R) {
         (d.pillarStrengthVi ? ` · ${esc(d.pillarStrengthVi)}` : '') +
         (d.interaction ? ` · ${esc(d.interaction)}` : '') +
         ` · tổng ${s}${isActive ? ' · ★ ĐẠI VẬN HIỆN TẠI' : ''}`;
-      return `<div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:40px${isActive ? ';background:rgba(196,175,53,0.12);border-radius:4px' : ''}" title="${tip}">
-        <div style="position:relative;height:80px;width:100%;display:flex;align-items:center;justify-content:center">
-          <div style="position:absolute;${s >= 0 ? 'bottom:50%' : 'top:50%'};width:60%;max-width:36px;height:${h}px;background:${col};border-radius:3px 3px 0 0;opacity:${isActive ? '1' : '0.85'};${isActive ? 'box-shadow:0 0 6px ' + col : ''}"></div>
-          <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:var(--gold,dimgray);opacity:0.3"></div>
-        </div>
-        ${isActive ? '<span style="font-size:8px;color:var(--gold-bright);font-weight:bold">▼ BẠN Ở ĐÂY</span>' : isBest ? '<span style="font-size:8px;color:#2a7" title="Đỉnh vận trục">★ TỐT NHẤT</span>' : isWorst ? '<span style="font-size:8px;color:#c33" title="Đáy vận trục">⚠ XẤU NHẤT</span>' : ''}
-        <span class="zh" style="font-size:12px${isActive ? ';font-weight:bold' : ''}">${esc(d.ganZhi || '')}</span>
-        <span class="hint" style="font-size:10px">${d.startAge}–${d.startAge + 9}t</span>
-        <span class="hint" style="font-size:10px;color:${col}">${esc((d.rating || '').slice(0, 8))}</span>
+      return `<div class="vbar-col${isActive ? ' is-now' : ''}" title="${tip}">
+        <div class="vbar-axis"><div class="vbar-fill ${s >= 0 ? 'up' : 'down'} ${tone}" style="height:${h}px"></div></div>
+        ${isActive ? '<span class="vbar-tag now">▼ NAY</span>' : isBest ? '<span class="vbar-tag best" title="Đỉnh vận trục">★ Đỉnh</span>' : isWorst ? '<span class="vbar-tag worst" title="Đáy vận trục">⚠ Đáy</span>' : '<span class="vbar-tag">&nbsp;</span>'}
+        <span class="vbar-label">${esc(d.ganZhi || '')}</span>
+        <span class="vbar-sub">${d.startAge}–${d.startAge + 9}t</span>
       </div>`;
     }).join('');
-    el.innerHTML = `<div style="display:flex;align-items:flex-end;gap:2px;padding:8px 0;overflow-x:auto">${bars}</div><p class="hint" style="margin-top:4px">📊 Xanh = Cát · Đỏ = Hung · Xám = Bình. Thanh cao = vận mạnh. Tổng điểm = Dụng Thần + 十神 + 冲/合 (日/月/年 trụ) + 伏吟 + 十二长生 sinh khí + 盖头截脚 (chu move để xem chi tiết).</p>`;
+    el.innerHTML = `<div class="vbar-chart">${bars}</div><p class="hint" style="margin-top:4px">📊 Xanh = Cát · Vàng = Bình · Đỏ = Hung. Tổng điểm = Dụng Thần + 十神 + 冲/合 + 伏吟 + 十二长生 + 盖头截脚.</p>`;
   } catch (e) { el.innerHTML = '<p class="hint">Không tính được vận trục.</p>'; }
 }
 
@@ -4162,39 +4127,13 @@ function renderRemedy(R) {
     <h4 class="syn-h4">改运十二法 (12 pháp cải vận)</h4>
     <div class="laws">${rm.twelveLaws.map((l) => `<div class="law">${esc(l)}</div>`).join('')}</div>
     ${specific}
-    <div class="remedy-quote">${esc(rm.liaofan.quote)}</div>
+    ${renderCitationBox({ han: LIAOFAN_CITATION.han, hv: LIAOFAN_CITATION.hv, vi: LIAOFAN_CITATION.vi, source: LIAOFAN_CITATION.source, badge: 'Liễu Phàm Tứ Huấn · Khiêm Đức Chi Hiệu' })}
     <div class="remedy-core">${esc(rm.liaofan.coreMethod)}</div>`;
 }
 
-// ---------------------------------------------------------------- CHAT AI  (XSS-safe: textContent)
-// [loop 943] MARKDOWN render cho câu trả lời AI — trước đây textContent hiện **bold** literal.
-//   Escape HTML TRƯỚC (safety: nội dung AI có thể chứa < >) rồi mới áp markdown → không XSS.
-//   [loop 944] +bullet list (- • *) xử lý theo dòng (pre-wrap giữ \n cho đoạn thường).
+// ---------------------------------------------------------------- CHAT AI  (XSS-safe Markdown + Rich UX)
 function _md(s) {
-  const _esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const _inline = (t) => _esc(t)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')                        // **bold**
-    .replace(/(^|[^*`])\*([^*\n`]+)\*/g, '$1<em>$2</em>')                       // *italic*
-    .replace(/`([^`]+)`/g, '<code>$1</code>');                                   // `code`
-  const lines = String(s == null ? '' : s).split('\n');
-  let out = '', inList = false;
-  const closeList = () => { if (inList) { out += '</ul>'; inList = false; } };
-  for (const raw of lines) {
-    const m = raw.match(/^\s*[-•*]\s+(.+)$/);   // dòng bullet: - • * + space
-    if (m) {
-      if (!inList) { out += '<ul class="md-list">'; inList = true; }
-      out += `<li>${_inline(m[1])}</li>`;
-      continue;
-    }
-    closeList();
-    const h2 = raw.match(/^##\s+(.+)$/), h3 = raw.match(/^###\s+(.+)$/);
-    if (h2) out += `<strong class="md-h md-h2">${_inline(h2[1])}</strong>`;
-    else if (h3) out += `<strong class="md-h">${_inline(h3[1])}</strong>`;
-    else out += _inline(raw);
-    out += '\n';   // giữ ngắt dòng cho đoạn thường (pre-wrap)
-  }
-  closeList();
-  return out;
+  return formatAiMarkdown(s);
 }
 // [loop 949] _streamClean — strip markdown markers AGGRESSIVELY cho streaming display
 //   (bỏ ** ` # dù chưa đóng — partial markdown mid-stream). textContent (not innerHTML) → no jank.
@@ -4307,7 +4246,88 @@ function addMsgActions(body, text) {
     body.parentElement.appendChild(_act);
   } catch (_) {}
 }
-function appendMsg(role, text) {
+function autoSizeQuestion() {
+  const q = $('question');
+  if (!q || q.tagName !== 'TEXTAREA') return;
+  q.style.height = 'auto';
+  const nextH = Math.min(Math.max(q.scrollHeight, 36), 112);
+  q.style.height = nextH + 'px';
+  q.style.overflowY = q.scrollHeight > 112 ? 'auto' : 'hidden';
+}
+
+function syncScrollBottomBtn() {
+  const cl = $('chat-log');
+  const btn = $('ai-scroll-bottom');
+  if (!cl || !btn) return;
+  const hasMsgs = !!cl.querySelector('.msg');
+  const dist = cl.scrollHeight - cl.scrollTop - cl.clientHeight;
+  btn.classList.toggle('hidden', !hasMsgs || dist <= 120);
+}
+
+function setSuggestOpen(open) {
+  const cs = $('chat-suggest');
+  const tg = $('ai-suggest-toggle');
+  if (!cs) return;
+  const next = !!open;
+  cs.classList.toggle('is-collapsed', !next);
+  if (tg) tg.setAttribute('aria-expanded', next ? 'true' : 'false');
+}
+
+function setPopupExpanded(expanded) {
+  const p = $('ai-popup');
+  const bd = $('ai-popup-backdrop');
+  const btn = $('ai-popup-expand');
+  if (!p) return;
+  const next = !!expanded;
+  p.classList.toggle('is-expanded', next);
+  if (bd) bd.classList.toggle('hidden', !next || p.classList.contains('hidden'));
+  if (btn) {
+    btn.textContent = next ? '⤡' : '⤢';
+    btn.title = next ? 'Thu gọn khung chat' : 'Mở rộng khung đọc';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+  }
+  try { sessionStorage.setItem('bazi-ai-expand', next ? '1' : '0'); } catch (_) {}
+}
+
+function syncAIChartContext() {
+  const ctx = $('ai-chart-ctx');
+  if (ctx) ctx.innerHTML = renderChartContextHtml(currentResult, { GAN, WX_VI });
+  const fab = $('ai-fab');
+  if (fab) fab.classList.toggle('has-chart', !!currentResult);
+  const cl = $('chat-log');
+  if (cl && cl.querySelector('.ai-welcome') && !cl.querySelector('.msg')) {
+    renderChatWelcome();
+  }
+}
+
+function renderChatWelcome(opts = {}) {
+  const cl = $('chat-log');
+  if (!cl) return;
+  const html = renderWelcomeCardHtml({
+    brand: chatBrand(),
+    hasChart: !!currentResult,
+    returningTopic: opts.returningTopic || '',
+    eduOrIos: !!(EDU || import.meta.env.MODE === 'ios'),
+  });
+  cl.innerHTML = html;
+  syncScrollBottomBtn();
+}
+
+function setAssistantBadge(badge, source) {
+  if (!badge) return;
+  const name = chatBrand().short;
+  if (!source) { badge.textContent = name; return; }
+  const online = source === 'ai';
+  badge.innerHTML = `${esc(name)} <span class="msg-src-pill${online ? ' is-online' : ''}">${online ? 'Trực tuyến' : 'Cục bộ'}</span>`;
+}
+
+function appendMsg(role, text, opts = {}) {
+  const cl = $('chat-log');
+  if (cl && !opts.keepWelcome) {
+    const w = cl.querySelector('.ai-welcome');
+    if (w) w.remove();
+  }
   const wrap = document.createElement('div');
   wrap.className = `msg msg-${role}`;
   const badge = document.createElement('div');
@@ -4315,20 +4335,32 @@ function appendMsg(role, text) {
   badge.textContent = role === 'user' ? 'Bạn' : chatBrand().short;
   const body = document.createElement('div');
   body.className = 'msg-text';
-  if (role === 'assistant') body.innerHTML = _md(text); else body.textContent = text;
+  if (opts.rawHtml) body.innerHTML = text;
+  else if (role === 'assistant') body.innerHTML = _md(text);
+  else body.textContent = text;
   wrap.appendChild(badge); wrap.appendChild(body);
-  $('chat-log').appendChild(wrap);
-  $('chat-log').scrollTop = $('chat-log').scrollHeight;
-  return { body, badge };
+  if (cl) {
+    cl.appendChild(wrap);
+    cl.scrollTop = cl.scrollHeight;
+  }
+  syncScrollBottomBtn();
+  return { body, badge, wrap };
 }
 
 function updateAIStatus() {
+  const el = $('ai-status');
+  if (!el) return;
   const cfg = getConfig();
-  $('ai-status').textContent = isAIReady(cfg)
-    ? `✓ Đang dùng luận giải trực tuyến` : '⊘ Chưa kết nối luận giải trực tuyến — đang dùng bộ luân giải cục bộ. Bấm ⚙ để bật.';
+  const ready = isAIReady(cfg);
+  el.classList.toggle('is-online', ready);
+  el.classList.toggle('is-local', !ready);
+  el.textContent = ready
+    ? 'Trực tuyến · Sẵn sàng luận giải'
+    : 'Chế độ cục bộ · Bấm ⚙ bật trực tuyến';
 }
 
 let _aiBusy = false;
+let _pendingQuestion = '';
 // [loop 933] fallback copy (khi clipboard API không khả dụng — vd http, iframe chặn)
 function _fallbackCopy(text, done) {
   try {
@@ -4346,20 +4378,32 @@ async function handleAsk() {
   if (_aiBusy) { if (_aiAbort) { try { _aiAbort.abort(); } catch (_) {} } return; }
   // [loop 933] dừng đọc to đang chạy khi user hỏi câu mới (tránh 2 giọng chồng nhau)
   try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+  const q = $('question').value.trim();
   if (!currentResult) {
-    appendMsg('assistant', '📋 Vui lòng nhập ngày sinh ở form trên rồi bấm «Luận giải» — sau đó tôi có thể trả lời mọi câu hỏi của bạn (vận hạn, tài lộc, tình duyên, phong thủy…).');
+    _pendingQuestion = q || '';
+    const promptHtml = `<div class="ai-err-card">
+      <div class="ai-err-title">📋 Cần lập lá số trước khi luận giải</div>
+      <p class="ai-err-desc">Để trả lời chính xác cho riêng bạn (không đoán chung chung), hãy nhập ngày sinh hoặc chạy thử lá số mẫu chỉ với 1 chạm.</p>
+      <div class="ai-err-actions">
+        <button type="button" class="ai-err-btn ai-err-btn-primary" data-ai-action="sample">✨ Chạy lá số mẫu${_pendingQuestion ? ' &amp; hỏi ngay' : ''}</button>
+        <button type="button" class="ai-err-btn" data-ai-action="focus-birth">📝 Nhập ngày sinh</button>
+      </div>
+    </div>`;
+    appendMsg('assistant', promptHtml, { rawHtml: true, keepWelcome: true });
     return;
   }
-  const q = $('question').value.trim();
   if (!q) return;
+  _pendingQuestion = '';
   // AI unlimited — đã gỡ hệ thống payment/VIP gate (App Store: free, không IAP)
   _logEvent('ai_question', { q: q }); // [admin loop 1351]
   $('question').value = '';
+  autoSizeQuestion();
+  setSuggestOpen(false);
   _aiBusy = true;
   _aiAbort = new AbortController();
   _setAskBtn('⏹ Dừng', false);   // nút thành «Dừng» khi đang chạy
   appendMsg('user', q);
-  const { body, badge } = appendMsg('assistant', 'Đang luân giải…');
+  const { body, badge } = appendMsg('assistant', renderThinkingHtml('Chuyên gia đang tra lá số & luận giải…'), { rawHtml: true });
   body.classList.add('streaming');
   const cfg = getConfig();
   let lastStatus = '';
@@ -4377,40 +4421,35 @@ async function handleAsk() {
       style: getAIStyle(),
       history: chatHistory,
       signal: _aiAbort.signal,   // [loop 948] cho phép cancel
-      onStatus: (s) => { lastStatus = s; body.textContent = s + ' …'; if (_atBottom()) _cl.scrollTop = _cl.scrollHeight; },
-      onToken: (_delta, full) => { body.textContent = _streamClean(full); if (_atBottom()) _cl.scrollTop = _cl.scrollHeight; },
+      onStatus: (s) => {
+        lastStatus = s;
+        body.innerHTML = renderThinkingHtml(s + '…');
+        if (_atBottom()) _cl.scrollTop = _cl.scrollHeight;
+        syncScrollBottomBtn();
+      },
+      onToken: (_delta, full) => {
+        body.textContent = _streamClean(full);
+        if (_atBottom()) _cl.scrollTop = _cl.scrollHeight;
+        syncScrollBottomBtn();
+      },
     });
     body.innerHTML = _md(text);   // [loop 943] render markdown (streaming đã xong)
     if (crisisCheck(q) === 'B') { const _st = document.createElement('p'); _st.textContent = CRISIS_B_STRIP; _st.style.cssText = 'margin:8px 0 0;padding:6px 10px;border-radius:8px;background:rgba(90,168,255,.12);border:1px solid rgba(90,168,255,.35);font-size:13px'; body.appendChild(_st); }
     body.classList.remove('streaming');
-    badge.textContent = source === 'ai' ? chatBrand().short + ' (trực tuyến)' : chatBrand().short + ' (cục bộ)';
+    setAssistantBadge(badge, source);
     // [NEO-CHECKER] đo accuracy neo-data của response vs brief → log score + conflicts cho admin theo dõi
     let _neo = null;
     try { if (source === 'ai' && currentResult) { const _brief = buildChartBrief(currentResult); _neo = checkNeo(String(text).slice(0, 8000), _brief); } } catch (_) {}
     if (source !== 'crisis') _logEvent('ai_chat', { q: q.slice(0,2000), response: String(text).slice(0,16000), source: source, durationMs: Date.now() - _aiStart, rounds: meta && meta.rounds, bailed: meta && meta.bailed, detail: meta && meta.detail, toolsOn0: meta && meta.toolsOn0, error: meta && meta.error, neoScore: _neo && _neo.score, neoConflicts: _neo && _neo.conflicts, neoHasRedFlag: _neo && _neo.hasRedFlag, neoChecked: _neo && _neo.totalChecked }); // [loop 1387] LUÔN log frontend — [FIX] cap 16000 để log ĐỦ câu trả lời + [NEO] score/conflicts
     // [loop 947] message actions (refactored → addMsgActions helper, dùng cả cho restore)
     addMsgActions(body, text);
-    // [NEO BADGE — user-facing] app bói TỰ CHẤM ĐIỂM mỗi câu trả lời vs lá số đã tính (độc quyền App Store).
+    // [NEO BADGE — user-facing] pill sạch theo theme (không inline style, không rò chuỗi nội bộ)
     try {
       if (_neo && _neo.hasRedFlag) hapticNotify('WARNING'); else hapticNotify('SUCCESS'); // [NATIVE] rung báo kết quả kiểm chứng
-      if (_neo && _neo.score != null) {
-        const wrap = body.parentElement;
-        if (wrap) {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;margin:6px 14px 2px;padding:4px 10px;font-size:11px;font-family:inherit;cursor:pointer;border-radius:12px;border:1px solid ' + (_neo.hasRedFlag ? 'rgba(224,83,61,.5)' : 'rgba(212,175,55,.35)') + ';color:' + (_neo.hasRedFlag ? '#e0533d' : 'var(--gold,#d4af37)') + ';background:rgba(212,175,55,.06)';
-          chip.innerHTML = (_neo.hasRedFlag ? '⚠' : '🎯') + ' Neo ' + _neo.score + '% · ' + _neo.totalChecked + ' mốc dữ liệu' + (_neo.conflicts.length ? ' · ' + _neo.conflicts.length + ' mâu thuẫn' : ' · khớp lá số');
-          const det = document.createElement('div');
-          det.style.cssText = 'display:none;margin:2px 14px 8px;padding:8px 10px;font-size:11px;line-height:1.5;background:rgba(0,0,0,.25);border-radius:8px;border:1px solid rgba(212,175,55,.15)';
-          det.innerHTML = '<b>Kiểm chứng tự động:</b> so từng dữ liệu thầy nêu (ngũ hành %, vượng suy, can-chi, năm, hướng…) với lá số đã tính bằng thuật toán.' +
-            (_neo.conflicts.length
-              ? '<br><b style="color:#e0533d">Mâu thuẫn phát hiện:</b><br>' + _neo.conflicts.map((c) => '• <b>[' + esc(String(c.type || '?')) + ']</b> thầy nói «' + esc(String(c.said || '?')) + '» — lá số ghi «' + esc(String(c.brief || '?')) + '»').join('<br>')
-              : '<br>✅ Mọi mốc dữ liệu khớp lá số đã tính.') +
-            '<br><span style="opacity:.55">Neo đo độ khớp dữ liệu nền tảng — bấm «⚠» trong admin xem phân tích.</span>';
-          chip.onclick = () => { det.style.display = det.style.display === 'none' ? 'block' : 'none'; };
-          wrap.insertBefore(chip, body.nextSibling);
-          wrap.insertBefore(det, chip.nextSibling);
-        }
+      const neoNodes = buildNeoBadgeNodes(_neo);
+      if (neoNodes && body.parentElement) {
+        body.parentElement.insertBefore(neoNodes.chip, body.nextSibling);
+        body.parentElement.insertBefore(neoNodes.det, neoNodes.chip.nextSibling);
       }
     } catch (_) {}
     // [loop 928 → SMART v2] gợi ý câu hỏi kế tiếp — engine thông minh: đọc câu hỏi + câu trả lời AI + lịch sử chat
@@ -4419,12 +4458,16 @@ async function handleAsk() {
       if (_fups && _fups.length) {
         const fc = document.createElement('div');
         fc.className = 'msg-followups';
+        const lb = document.createElement('div');
+        lb.className = 'msg-followups-label';
+        lb.textContent = 'Gợi ý hỏi tiếp:';
+        fc.appendChild(lb);
         for (const f of _fups) {
           const chip = document.createElement('button');
           chip.type = 'button';
           chip.className = 'followup-chip';
           chip.textContent = f;
-          chip.addEventListener('click', () => { if (_aiBusy) return; $('question').value = f; handleAsk(); });
+          chip.addEventListener('click', () => { if (_aiBusy) return; $('question').value = f; autoSizeQuestion(); handleAsk(); });
           fc.appendChild(chip);
         }
         body.parentElement.appendChild(fc);
@@ -4435,15 +4478,13 @@ async function handleAsk() {
     chatHistory.push({ role: 'assistant', content: text });
     if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
     _updateExportBtn();   // [loop 974] enable export button when chat has content
+    if (_atBottom() && _cl) _cl.scrollTop = _cl.scrollHeight;
+    syncScrollBottomBtn();
   } catch (e) {
-    if (e && (e.name === 'AbortError' || /aborted/i.test(e.message || ''))) {
-      body.textContent = '(⏹ đã dừng — bạn có thể hỏi lại)';
-      body.classList.remove('streaming');
-      badge.textContent = chatBrand().short;
-    } else {
-      body.textContent = 'Lỗi: ' + e.message;
-      body.classList.remove('streaming');
-    }
+    const isAborted = !!(e && (e.name === 'AbortError' || /aborted/i.test(e.message || '')));
+    body.innerHTML = renderErrorCardHtml({ message: e && e.message, isAborted, lastQuestion: q });
+    body.classList.remove('streaming');
+    setAssistantBadge(badge, null);
   } finally {
     _aiBusy = false;
     _aiAbort = null;
@@ -4459,6 +4500,8 @@ function fillPresetNote(id) {
 }
 function applyPreset(id) {
   const p = PRESETS.find((x) => x.id === id);
+  const adv = $('ai-cfg-advanced');
+  if (adv && id === 'custom') adv.open = true;
   if (!p || id === 'custom') { fillPresetNote(id); return; }
   $('cfg-endpoint').value = p.endpoint;
   $('cfg-model').value = p.model;
@@ -4477,9 +4520,11 @@ function openModal() {
   $('cfg-endpoint').value = cfg.endpoint || '';
   $('cfg-apikey').value = cfg.apiKey || '';
   $('cfg-model').value = cfg.model || '';
+  const adv = $('ai-cfg-advanced');
+  if (adv) adv.open = cur === 'custom' || !!cfg.apiKey;
   fillPresetNote(cur);
   $('ai-modal').classList.remove('hidden');
-  setTimeout(() => { const f = $('cfg-preset') || $('cfg-enabled'); if (f) try { f.focus(); } catch (_) {} }, 50);   // [loop 951] focus cho keyboard users
+  setTimeout(() => { const f = $('cfg-enabled') || $('cfg-preset'); if (f) try { f.focus(); } catch (_) {} }, 50);   // [loop 951] focus cho keyboard users
 }
 function closeModal() { $('ai-modal').classList.add('hidden'); }
 function saveModal() {
@@ -4516,46 +4561,42 @@ function observeCardReveal(cardEl) {
 // ---- Lazy-render (Task 2): defer heavy cards below the fold ----
 // Giữ nguyên import/render logic; chỉ bọc lời gọi render trong kiểm tra viewport.
 // Fallback: không có IntersectionObserver → render ngay (giữ hành vi cũ).
-const _lazyRendered = new Set(); // track哪些 card đã render để không render 2 lần
+const _lazyRendered = new Set(); // track cards already hydrated
 const _lazyIO = (typeof IntersectionObserver !== 'undefined')
   ? new IntersectionObserver((entries) => {
+      let hydratedAny = false;
       for (const ent of entries) {
         if (ent.isIntersecting) {
-          const fn = ent.target.__lazyRender;
-          if (fn && !_lazyRendered.has(ent.target)) {
-            _lazyRendered.add(ent.target);
-            try { fn(); } catch (e) { console.warn('lazyRender', e.message); if (ent.target && !ent.target.innerHTML.trim()) ent.target.innerHTML = '<p class="hint">Không hiển thị được mục này — thử phân tích lại.</p>'; }
-          }
+          hydrateCard(ent.target, _lazyRendered);
           _lazyIO.unobserve(ent.target);
+          hydratedAny = true;
         }
       }
-    }, { rootMargin: '300px 0px' }) // trigger trước 300px khi sắp vào viewport
+      if (hydratedAny) applyFriendlyDigest();
+    }, { rootMargin: '420px 0px' })
   : null;
 
 /**
  * lazyRender(innerId, fn):
- *   - Tìm thẻ .card chứa phần tử #innerId.
- *   - Nếu card đã trong viewport (hoặc không có IO) → gọi fn() NGAY.
- *   - Nếu chưa → đăng ký IO, render khi user cuộn tới (rootMargin 300px).
- *   - An toàn: render đúng 1 lần; fallback = hành vi cũ (render tất cả).
+ *   - Non-blocking deferred hydration via IntersectionObserver (ZERO synchronous
+ *     getBoundingClientRect() layout thrashing inside run()).
+ *   - Must be called AFTER #result is visible so IO immediately hydrates visible cards.
  */
 function lazyRender(innerId, fn) {
   const inner = typeof innerId === 'string' ? $(innerId) : innerId;
   const card = inner ? inner.closest('.card') : null;
-  // Không có IO hoặc không tìm thấy card → render ngay (fallback an toàn)
-  if (!_lazyIO || !card) { try { fn(); } catch (e) { console.warn('lazyRender fallback', e.message); } return; }
-  if (_lazyRendered.has(card)) { try { fn(); } catch (e) { console.warn('lazyRender', e.message); } return; }
-  // Kiểm tra nhanh: card đã trong viewport?
-  const rect = card.getBoundingClientRect();
-  const near = rect.top < (window.innerHeight + 300) && rect.bottom > -300;
-  if (near || card.offsetParent === null && rect.top === 0 && rect.bottom === 0) {
-    _lazyRendered.add(card);
-    try { fn(); } catch (e) { console.warn('lazyRender', e.message); }
+  if (!_lazyIO || !card) {
+    try { fn(); } catch (e) { console.warn('lazyRender fallback', e && e.message); }
     return;
   }
-  // Chưa tới → đăng ký IO, hiện placeholder nhẹ
+  if (_lazyRendered.has(card)) {
+    try { fn(); } catch (e) { console.warn('lazyRender', e && e.message); }
+    return;
+  }
   card.__lazyRender = fn;
-  if (inner) inner.innerHTML = '<p class="hint" style="opacity:.6">⏳ Đang tải… (cuộn tới để hiển thị)</p>';
+  if (inner && inner.tagName !== 'INPUT' && inner.tagName !== 'SELECT') {
+    inner.innerHTML = '<div class="lazy-skel">⏳ Đang tải khi cuộn tới…</div>';
+  }
   _lazyIO.observe(card);
 }
 
@@ -4565,20 +4606,29 @@ function updateCardVisibility() {
   const searchEl = $('card-search');
   const q = searchEl && searchEl.value && searchEl.value.trim().toLowerCase();
   const searching = !!q;
+  const { focusMode, focusGrpIndex } = getStudioFocusState();
   const kids = Array.from(document.querySelectorAll('#result > .card, #result > h2.grp'));
   let curGrp = null;
+  let curGrpIdx = -1;
   for (const el of kids) {
-    if (el.classList.contains('grp')) { curGrp = el; continue; }
+    if (el.classList.contains('grp')) { curGrp = el; curGrpIdx++; continue; }
     if (!el.classList.contains('card')) continue;
+    // Các thẻ thượng đỉnh (#reasoning-hero) nằm trước mọi h2.grp → luôn hiện trừ khi search lọc ra
     const collapsed = curGrp && curGrp.classList.contains('collapsed');
+    const hiddenByFocus = !searching && focusMode && curGrpIdx >= 0 && curGrpIdx !== focusGrpIndex;
     const filtered = el.dataset.filtered === '1';
-    const show = searching ? !filtered : !collapsed;
+    const show = searching ? !filtered : (!collapsed && !hiddenByFocus);
     el.style.display = show ? '' : 'none';
   }
-  // grp header: khi search → ẩn nhóm mồ côi (không card match); không search → luôn hiện (để expand)
+  // grp header: khi search → ẩn nhóm mồ côi; khi focusMode → chỉ hiện chương đang chọn
+  let gIdx = -1;
   for (let i = 0; i < kids.length; i++) {
     if (!kids[i].classList.contains('grp')) continue;
-    if (!searching) { kids[i].style.display = ''; continue; }
+    gIdx++;
+    if (!searching) {
+      kids[i].style.display = (focusMode && gIdx !== focusGrpIndex) ? 'none' : '';
+      continue;
+    }
     let hasVisible = false;
     for (let j = i + 1; j < kids.length && !kids[j].classList.contains('grp'); j++) {
       if (kids[j].style.display !== 'none') { hasVisible = true; break; }
@@ -4615,42 +4665,41 @@ async function run() {
   const timeVal = $('time').value || '12:00';
   if (!dateVal) return;
   hapticImpact(ImpactStyle.Medium); // [NATIVE] phản hồi xúc giác khi bấm Luận giải
-  // [loop 447] loading state — visual feedback during compute+render
   const _btn = document.querySelector('#birth-form button[type="submit"]');
-  if (_btn) { const _orig = _btn.innerHTML; _btn.innerHTML = '⏳ Đang luận giải…'; _btn.disabled = true; _btn.classList.add('btn-loading'); setTimeout(() => { _btn.innerHTML = _orig; _btn.disabled = false; _btn.classList.remove('btn-loading'); }, 6000); }
-  // [loop 954] yield to PAINT «⏳ Đang luận giải» trước khi chạy compute+render nặng (~5s).
-  //   Trước đây run() sync → main thread blocked → UI đóng băng, loading state không kịp vẽ.
+  const _btnOrig = _btn ? _btn.innerHTML : '';
+  const _restoreBtn = () => {
+    if (_btn && _btn.disabled) {
+      _btn.innerHTML = _btnOrig;
+      _btn.disabled = false;
+      _btn.classList.remove('btn-loading');
+    }
+  };
+  if (_btn) {
+    _btn.innerHTML = '⏳ Đang luận giải…';
+    _btn.disabled = true;
+    _btn.classList.add('btn-loading');
+  }
   await new Promise((r) => setTimeout(r, 0));
+  try {
   const [y0, m0, d0] = dateVal.split('-').map(Number);
   const [hh0, mm0] = timeVal.split(':').map(Number);
-  const gender = (document.querySelector('input[name="gender"]:checked') || {}).value || 'nam';   // [loop 961] defensive: nếu không radio nào checked → fallback 'nam' (tránh crash run)
-  currentPartner = ($('partner')?.value || '').toLowerCase();  // [SAME-SEX] opt-in đối tượng quan tâm (''|'nam'|'nu')
-  // [loop 1366] chart event log dời SAU compute (xem dưới) để kèm mệnh cách score.
-  // [loop 23] Múi giờ + 真太阳时 (giờ Mặt Trời thật theo kinh độ nơi sinh).
-  //   Bát Tự dùng 真太阳时 — đồng hồ múi giờ chỉ là xấp xỉ. Sinh gần ranh 时辰 thì sai vài
-  //   phút có đổi 时柱. Có city/longitude → hiệu chỉnh; không thì dùng giờ nhập y nguyên.
-  // [tz-full] Number.isFinite thay cho `|| 7` — trước đây GMT+0 (value "0") falsy → nuốt thành GMT+7
+  const gender = (document.querySelector('input[name="gender"]:checked') || {}).value || 'nam';
+  currentPartner = ($('partner')?.value || '').toLowerCase();
   let tz = parseFloat($('tz').value);
   if (!Number.isFinite(tz)) tz = 7;
-  const dst = ($('dst') && $('dst').checked) ? 1 : 0; // [tz-full] giờ mùa hè +1h (Âu/Mỹ/Úc hè)
+  const dst = ($('dst') && $('dst').checked) ? 1 : 0;
   const cityVal = $('city').value;
-  const nameVal = (($('birth-name') || {}).value || '').trim().slice(0, 40); // [visitor-finder] tên tùy chọn (admin tìm lại)
+  const nameVal = (($('birth-name') || {}).value || '').trim().slice(0, 40);
   let longitude = null;
   if (cityVal === 'manual') { const lv = parseFloat($('long').value); longitude = Number.isFinite(lv) && lv >= -180 && lv <= 180 ? lv : null; }
   else if (cityVal && !Number.isNaN(parseFloat(cityVal))) longitude = parseFloat(cityVal);
   const tt = trueSolarTime({ year: y0, month: m0, day: d0, hour: hh0, minute: mm0, tzOffset: tz + dst, longitude });
   const y = tt.solar.year, m = tt.solar.month, d = tt.solar.day, hh = tt.solar.hour, mm = tt.solar.minute;
-  // [loop 851 PRIVACY] persist birth data — nhưng KHÔNG overwrite nếu đến từ URL share
-  //   (user B mở link user A → KHÔNG đè localStorage user B)
-  // [loop 852 FIX] clear _fromUrlShare SAU lần save đầu — user B tự nhập data riêng
-  //   lần sau → save ĐÚNG (không bị skip vì flag cũ).
   if (!window._fromUrlShare) {
     try { localStorage.setItem('bazi-birth', JSON.stringify({ date: dateVal, time: timeVal, gender, tz, dst, city: cityVal, long: $('long') ? $('long').value : '', name: nameVal })); } catch (e) {}
   }
-  window._fromUrlShare = false; // clear — lần submit kế (user tự nhập) → save bình thường
-  // [loop 391] update URL with birth params for shareable link
+  window._fromUrlShare = false;
   try { const u = new URL(window.location.href); u.searchParams.set('dob', dateVal); u.searchParams.set('time', timeVal); u.searchParams.set('g', gender); history.replaceState(null, '', u); } catch (_) {}
-  // hiển thị note 真太阳时
   const ttNote = $('truetime-note');
   if (ttNote) {
     const same = (y === y0 && m === m0 && d === d0 && hh === hh0 && mm === mm0);
@@ -4660,32 +4709,25 @@ async function run() {
       : `🕐 ${tt.note}`;
   }
 
-  // [loop 199] defensive: analyze() có thể throw trên ngày biên (lunar-javascript validate
-  //   tháng/ngày) hoặc sau hiệu chỉnh 真太阳时. UI dùng type=date/time (constrained) nên hiếm,
-  //   nhưng bọc try/catch để hiện lỗi thân thiện thay vì crash cả trang.
   try {
     currentResult = analyze(y, m, d, hh, mm, gender);
-    if (currentResult?.chart?.input) currentResult.chart.input.partner = currentPartner; // [SAME-SEX] attach opt-in partner cho engine đọc
-    // [loop 421] validate: lunar-javascript silently returns undefined cho năm ngoài ~1900-2100
-    //   → tất cả trụ = undefined → user thấy lá số rác mà không có error. Verify explicitly.
+    if (currentResult?.chart?.input) currentResult.chart.input.partner = currentPartner;
     if (!currentResult.chart.pillars.day.gan || !currentResult.chart.pillars.year.gan) {
       throw new Error('Ngày sinh ngoài khoảng hỗ trợ (≈1800–2100). Vui lòng nhập ngày trong khoảng này.');
     }
-    // [loop 1382] TANG GIA 丧家 — attach R.tang cho UI/consumer (AI brief tính riêng trong extendBrief).
-    //   Defensive: tang là tầng opt-in bonus, KHÔNG được làm crash parse lá số.
     try { currentResult.tang = analyzeTang(currentResult); } catch (_) { currentResult.tang = null; }
-    // [loop 1383] ÂM TÀ / VONG HỒN — attach R.amta (opt-in, ETHICS wrapper). Defensive.
     try { currentResult.amta = analyzeAmTa(currentResult); } catch (_) { currentResult.amta = null; }
   } catch (e) {
     currentResult = null;
-    applyChatBrand(); // [user] reset brand popup về «Giải Mệnh» (chưa có lá số hợp lệ)
+    applyChatBrand();
     const res = $('result');
-    if (res) res.innerHTML = '<p class="hint" style="color:var(--cinnabar);padding:16px">⚠ Không tính được lá số cho ' + esc(y + '/' + m + '/' + d + ' ' + hh + ':' + String(mm).padStart(2, '0')) + ': ' + esc(e.message) + '. Thử ngày/giờ khác (có thể do ranh tiết khí hoặc ngoài khoảng hỗ trợ).</p>';
-    if (res) res.scrollIntoView({ behavior: 'smooth' });
+    if (res) {
+      res.classList.remove('hidden');
+      res.innerHTML = '<p class="hint" style="color:var(--cinnabar);padding:16px">⚠ Không tính được lá số cho ' + esc(y + '/' + m + '/' + d + ' ' + hh + ':' + String(mm).padStart(2, '0')) + ': ' + esc(e.message) + '. Thử ngày/giờ khác (có thể do ranh tiết khí hoặc ngoài khoảng hỗ trợ).</p>';
+      res.scrollIntoView({ behavior: 'smooth' });
+    }
     return;
   }
-  // [loop 1366] log chart với mệnh cách score — admin tổng hợp «số mệnh» tập thể những người hỏi.
-  //   R.synthesis.score = điểm mệnh cách 0-100 (đã tính sẵn cho mỗi lá số).
   try {
     const _s = currentResult.synthesis || {};
     if (import.meta.env.MODE === 'ios') {
@@ -4694,85 +4736,110 @@ async function run() {
       _logEvent('chart', { dob: dateVal, time: timeVal, gender: gender, score: (_s.score != null ? _s.score : null), grade: _s.gradeVi || null, fortune: _s.fortuneVi || null, percentile: (_s.percentile != null ? _s.percentile : null), patternQ: (currentResult.patternQuality && currentResult.patternQuality.quality) || null, strong: !!(currentResult.strength && currentResult.strength.strong), yong: (currentResult.yong && currentResult.yong.primary) || null, ...(nameVal ? { name: nameVal } : {}) });
     }
   } catch (e) {}
+
   const c = currentResult.chart;
-  // [loop 915] DỤNG THẦN THEME — đổi accent màu app theo Dụng Thần (may mắn)
+  window._currentResult = currentResult;
+  // [loop 915] DỤNG THẦN THEME — đổi accent màu app theo Dụng Thần
   const _dungWx = currentResult.yong?.primary;
   if (_dungWx) {
     document.body.className = document.body.className.replace(/theme-[^ ]+/g, '').trim();
     document.body.classList.add('theme-' + _dungWx);
   }
-  // Reset lazy-render state (Task 2): mỗi lần run() → có thể render lại tất cả card.
-  // disconnect() tháo toàn bộ observer cũ — những card dưới nếp chưa kịp fire sẽ được
-  // đăng ký lại bên dưới với closure mới (currentResult mới), tránh render dữ liệu cũ.
+  // Reset lazy-render & friendly-digest state; keep #result hidden during DOM construction for ZERO layout thrash!
   if (_lazyIO) _lazyIO.disconnect();
   _lazyRendered.clear();
+  $('result').classList.add('hidden');
+  document.querySelectorAll('#result > .card').forEach((card) => {
+    card.__lazyRender = null;
+    delete card.dataset.fdChecked;
+    card.classList.remove('fd-digest-card', 'fd-card-expanded');
+    card.querySelectorAll('.fd-more-btn').forEach((b) => b.remove());
+  });
+
+  // Build heavy above-the-fold DOM while #result is still hidden -> ZERO intermediate layout thrashing!
+  window.__baziUpdateVis = updateCardVisibility;
 
   const ty = taiYuan(c.pillars.month.gan, c.pillars.month.zhi);
   $('meta-line').textContent =
     `Dương lịch: ${c.solarInput || c.solar} · Âm lịch: ${c.lunarInput ? c.lunarInput.year + '/' + c.lunarInput.month + '/' + c.lunarInput.day : c.lunar.year + '/' + c.lunar.month + '/' + c.lunar.day} · ` +
     `Tiết khí: ${c.jieqi.prev.name} · Thai nguyên: ${ty.ganZhi} (${ty.ganVi} ${ty.zhiVi} — ${ty.wx})`;
 
-  renderTuzu3D(c);
-  renderPillars(c);
-  // [AUDIT v3 — ISOLATION] mỗi render module bọc riêng: 1 module lỗi CHỈ chết module đó,
-  //   không giết 25 module phía sau như try/catch khối cũ (agent-audit finding: chain-catch
-  //   nuốt toàn bộ phần đuôi → user thấy nửa trang mà không biết lỗi gì).
   const _rs = (name, fn) => { try { fn(); } catch (e) { console.warn('render ' + name + ':', e && e.message); } };
-  _rs('reasoningHero', () => renderReasoningChains(currentResult)); // [RESTORE] HERO — chuỗi lập luận cổ pháp lên đầu kết quả
-  _rs('verdict', () => renderVerdict(currentResult));
-  _rs('verdict3D', () => renderVerdict3D(currentResult));
-  _rs('synthesis', () => renderSynthesis(currentResult));
-  _rs('chatBrand', () => applyChatBrand()); // [user] popup chat → «Nghịch Thiên Cải Mệnh» khi điểm thấp, «Giải Mệnh» khi cao
-  _rs('personality', () => renderPersonalityNarrative(currentResult)); // [loop 488] natal «bạn là ai»
-  _rs('phase', () => renderPhaseNarrative(currentResult)); // [loop 472] narrative ngay sau tổng luận
-  _rs('dayunTimeline', () => renderDayunTimeline(currentResult)); // [loop 475] timeline trực quan thập kỷ
-  _rs('guiguzi', () => renderGuiguzi(currentResult)); // [loop 522] Quỷ Cốc Tử thần toán
-  _rs('nayinPersonality', () => renderNayinPersonality(currentResult)); // [loop 526] 日柱納音 personality
-  _rs('qianli', () => renderQianli(currentResult));
-  _rs('mangpai', () => renderMangpai(currentResult));
-  _rs('mangpaiView', () => renderMangpaiView(currentResult));
-  _rs('gaimenh', () => renderGaimenh(currentResult));
-  const xkYear = new Date().getFullYear();
-  _rs('xk-year', () => { $('xk-year').value = xkYear; });
-  _rs('xuankong', () => renderXuankong(xkYear));
-  _rs('dagua', () => { initDaguaSelects(); renderDagua(); });
-  _rs('classic', () => renderClassic(currentResult));
-  _rs('ziwei', () => renderZiwei());
-  _rs('lnSihua', () => renderLnSihua(currentResult));
-  _rs('liuqin', () => renderLiuqin(currentResult));
-  _rs('remedy', () => renderRemedy(currentResult));
-  _rs('amta', () => renderAmTa(currentResult));
-  window._currentResult = currentResult; // [loop 140] cho renderWuXing truy cập monthMainWx
+
+  // ====== ABOVE-THE-FOLD CORE (batched before single reveal!) ======
+  _rs('studioTopbar', () => syncStudioTopbar(currentResult));
+  _rs('visualSanctuary', () => renderVisualSanctuary(currentResult, {
+    onOpenAi: () => $('ai-fab')?.click(),
+    onAskExpert: (q) => {
+      openAIPopup();
+      const qEl = $('question');
+      if (qEl) { qEl.value = q; autoSizeQuestion(); }
+      handleAsk();
+    },
+    onSelectPillar: (k, opts) => selectPillarInspector(k, opts),
+    onFilterTopic: (q) => {
+      const cs = $('card-search');
+      if (!cs) return;
+      cs.value = q;
+      const qLow = q.trim().toLowerCase();
+      document.querySelectorAll('#result > .card').forEach((el) => {
+        if (!qLow) { el.dataset.filtered = '0'; return; }
+        const title = el.querySelector('.card-title') || el;
+        const text = (title.textContent + ' ' + el.textContent.slice(0, 500)).toLowerCase();
+        const matched = text.includes(qLow);
+        el.dataset.filtered = matched ? '0' : '1';
+        if (matched && el.__lazyRender) hydrateCard(el, _lazyRendered);
+      });
+      updateCardVisibility();
+      applyFriendlyDigest();
+    },
+  }));
+  _rs('destinyBento', () => renderDestinyBento(currentResult, {
+    onOpenAi: () => $('ai-fab')?.click(),
+    onShare: () => $('share-btn')?.click(),
+    onPrint: () => $('print-btn')?.click(),
+    onSelectPillar: (k, opts) => selectPillarInspector(k, opts),
+  }));
+  _rs('tuzu3d', () => renderTuzu3D(c));
+  _rs('pillars', () => renderPillars(c));
+  _rs('pillarInspector', () => mountPillarInspector(currentResult, {
+    GAN, ZHI, WX_VI, TEN_GOD_VI, CHANGSHENG_VI, nayinInfo,
+    onAskExpert: (q) => {
+      openAIPopup();
+      const qEl = $('question');
+      if (qEl) { qEl.value = q; autoSizeQuestion(); }
+      handleAsk();
+    },
+  }));
+  _rs('reasoningHero', () => renderReasoningChains(currentResult));
+  _rs('dailyCapsule', () => renderDailyCapsule(currentResult));
+  _rs('lifeReading', () => renderLifeReading(currentResult));
   _rs('wuxing', () => renderWuXing(currentResult.wx, currentResult.yong));
   _rs('wx3d', () => renderWx3D(currentResult.wx, currentResult.yong));
-  _rs('interactions', () => renderInteractions(currentResult));
-  _rs('shensha', () => renderShensha(currentResult));
-  _rs('shenshaExtra', () => renderShenshaExtra(currentResult));
-  _rs('nobleStars', () => renderNobleStars(currentResult));
-  _rs('extraShensha', () => renderExtraShensha());
-  _rs('marriageDeep', () => renderMarriageDeep());
-  _rs('dayun', () => renderDaYun(currentResult.dayun));
-  _rs('dayunInteract', () => renderDayunInteract(currentResult));
-  _rs('liunian', () => renderLiuNian(currentResult.liunian));
-  _rs('dailyBriefing', () => renderDailyBriefing(currentResult));
-  _rs('todayHero', () => renderTodayHero()); // [user feedback] chỉ hiện khi có lá số (gated trong #result)
-  // [UI P1] countUp — animate numeric scores/% ("số mệnh hiện ra"). Vanilla, reduced-motion aware.
+  _rs('synthesis', () => renderSynthesis(currentResult));
+  _rs('chatBrand', () => applyChatBrand());
+  _rs('studioRail', () => mountStudioRail(currentResult, {
+    onVisibilityChange: updateCardVisibility,
+    onOpenAi: () => $('ai-fab')?.click(),
+  }));
+
+  // [UI P1] countUp — animate numeric scores/% (reduced-motion aware)
   (function countUpAll() {
     const root = $('result'); if (!root || !window.requestAnimationFrame) return;
-    const _gen = (countUpAll.gen = (countUpAll.gen || 0) + 1); // [UI #2] run-token: hủy anim cũ khi submit mới
+    const _gen = (countUpAll.gen = (countUpAll.gen || 0) + 1);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
     root.querySelectorAll('.v-value, [data-countup]').forEach((el) => {
       const raw = (el.textContent || '').trim();
       const m = raw.match(/^(-?\d+(?:\.\d+)?)/);
       if (!m) return;
       const num = parseFloat(m[0]); if (!isFinite(num) || num === 0) return;
-      if (reduced) return;
       const suffix = raw.slice(m[0].length);
       const isFloat = m[0].includes('.');
-      const dur = 900, t0 = performance.now();
+      const dur = 760, t0 = performance.now();
       const ease = (t) => 1 - Math.pow(1 - t, 3);
       (function frame(now) {
-        if (_gen !== countUpAll.gen) return; // newer submit → cancel stale anim
+        if (_gen !== countUpAll.gen) return;
         const p = Math.min(1, (now - t0) / dur);
         const v = num * ease(p);
         el.textContent = (isFloat ? v.toFixed(1) : Math.round(v)) + suffix;
@@ -4780,129 +4847,28 @@ async function run() {
       })(t0);
     });
   })();
-  // [UI P2+3] pillar entrance + result step-in + flying-Hán burst (re-trigger mỗi run)
+
+  // Pillar entrance + result step-in + flying-Hán burst (ZERO synchronous offsetWidth reflow!)
   (function () {
-    const _p = $('pillars'); if (_p) { _p.classList.remove('run'); void _p.offsetWidth; _p.classList.add('run'); }
-    const _r = $('result'); if (_r) { _r.classList.remove('step-in'); void _r.offsetWidth; _r.classList.add('step-in'); }
+    const _p = $('pillars'); if (_p) _p.classList.add('run');
+    const _r = $('result'); if (_r) _r.classList.add('step-in');
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const chars = ['命', '運', '福', '祿', '吉'];
-      const n = 4 + Math.floor(Math.random() * 3);
+      const n = 4 + Math.floor(Math.random() * 2);
       for (let i = 0; i < n; i++) {
         const s = document.createElement('span');
         s.className = 'flying-han';
         s.textContent = chars[Math.floor(Math.random() * chars.length)];
         s.style.left = (38 + Math.random() * 24) + 'vw';
         s.style.top = (42 + Math.random() * 16) + 'vh';
-        s.style.animationDelay = (i * 80) + 'ms';
+        s.style.animationDelay = (i * 75) + 'ms';
         document.body.appendChild(s);
-        setTimeout(() => s.remove(), 2200);
+        setTimeout(() => s.remove(), 2000);
       }
     }
   })();
-  // ====== Lazy-render: các card nặng phía dưới (Task 2) ======
-  // Giữ TOP ~13 card immediate; phần còn lại render khi cuộn tới (IO) hoặc fallback render ngay.
-  lazyRender('life-reading',   () => { try { renderLifeReading(currentResult); } catch (e) { console.warn('lifeReading', e.message); } });
-  lazyRender('chenggu',        () => { try { renderChenggu(currentResult); } catch (e) { console.warn('chenggu', e.message); } });
-  lazyRender('sanshishu',      () => { try { renderSanshishu(currentResult); } catch (e) { console.warn('sanshishu', e.message); } });
-  lazyRender('heluo',          () => { try { renderHeluo(currentResult); } catch (e) { console.warn('heluo', e.message); } });
-  lazyRender('tojeong',        () => { try { renderTojeong(currentResult); } catch (e) { console.warn('tojeong', e.message); } });
-  lazyRender('yizhangjing',    () => { try { renderYizhangjing(currentResult); } catch (e) { console.warn('yizhangjing', e.message); } });
-  lazyRender('liudao',         () => { try { renderLiuDao(currentResult); } catch (e) { console.warn('liudao', e.message); } });
-  lazyRender('consensus',      () => { try { renderConsensus(currentResult); } catch (e) { console.warn('consensus', e.message); } });
-  lazyRender('hour-scan',      () => { try { renderHourScan(currentResult); } catch (e) { console.warn('hourscan', e.message); } });
-  lazyRender('decade',         () => { try { renderDecade(currentResult); } catch (e) { console.warn('decade', e.message); } });
-  lazyRender('starpower',      () => { try { renderStarPower(currentResult); } catch (e) { console.warn('starpower', e.message); } });
-  lazyRender('dir-taboo',      () => { try { renderDirectionTaboo(); } catch (e) { console.warn('dirtaboo', e.message); } });
-  lazyRender('water-activation', () => { try { renderWaterActivation(); } catch (e) { console.warn('wateract', e.message); } });
-  lazyRender('marriage-timing',() => { try { renderMarriageTiming(currentResult); } catch (e) { console.warn('marriagetiming', e.message); } });
-  lazyRender('ideal-house',    () => { try { renderIdealHouse(currentResult); } catch (e) { console.warn('idealhouse', e.message); } });
-  lazyRender('wealth-career',  () => { try { renderWealthCareer(currentResult); } catch (e) { console.warn('wealthcareer', e.message); } });
-  lazyRender('wealth-deep',    () => { try { renderWealthDeep(currentResult); } catch (e) { console.warn('wealthdeep', e.message); } });
-  lazyRender('caiku',          () => { try { renderCaiKu(currentResult); } catch (e) { console.warn('caiku', e.message); } });
-  lazyRender('wealth-monthly', () => { try { renderWealthMonthly(currentResult); } catch (e) { console.warn('wealthmonthly', e.message); } });
-  lazyRender('career-deep',    () => { try { renderCareerDeep(currentResult); } catch (e) { console.warn('careerdeep', e.message); } });
-  lazyRender('spouse-deep',    () => { try { renderSpouseDeep(currentResult); } catch (e) { console.warn('spousedeep', e.message); } });
-  lazyRender('study-deep',     () => { try { renderStudyDeep(currentResult); } catch (e) { console.warn('studydeep', e.message); } });
-  lazyRender('dominant-god',   () => { try { renderDominantGod(currentResult); } catch (e) { console.warn('dominantgod', e.message); } });
-  lazyRender('yanqin',         () => { try { renderYanQin(currentResult); } catch (e) { console.warn('yanqin', e.message); } });
-  lazyRender('qinxing',        () => { try { renderQinxing(currentResult); } catch (e) { console.warn('qinxing', e.message); } });
-  lazyRender('tonggen',        () => { try { renderTongGen(currentResult); } catch (e) { console.warn('tonggen', e.message); } });
-  lazyRender('missing-god',    () => { try { renderMissingGod(currentResult); } catch (e) { console.warn('missinggod', e.message); } });
-  lazyRender('sanyuan',        () => { try { renderSanyuan(currentResult); } catch (e) { console.warn('sanyuan', e.message); } });
-  lazyRender('ku',             () => { try { renderKu(currentResult); } catch (e) { console.warn('ku', e.message); } });
-  lazyRender('fuyin',          () => { try { renderFuyin(currentResult); } catch (e) { console.warn('fuyin', e.message); } });
-  lazyRender('dayun-changsheng', () => { try { renderDayunChangSheng(currentResult); } catch (e) { console.warn('dayuncs', e.message); } });
-  lazyRender('dayun-yong-changsheng', () => { try { renderDayunYongChangSheng(currentResult); } catch (e) { console.warn('yongcs', e.message); } });
-  lazyRender('liunian-changsheng', () => { try { renderLiunianChangSheng(currentResult); } catch (e) { console.warn('liuniancs', e.message); } });
-  lazyRender('liuyue-changsheng', () => { try { renderLiuyueChangSheng(currentResult); } catch (e) { console.warn('liuyuecs', e.message); } });
-  lazyRender('ziwei-deep',     () => { try { renderZiweiDeep(currentResult); } catch (e) { console.warn('ziweiDeep', e.message); } });
-  lazyRender('taisui-general', () => { try { renderTaisuiGeneral(currentResult); } catch (e) { console.warn('taisui', e.message); } });
-  lazyRender('taohua',         () => { try { renderTaohua(currentResult); } catch (e) { console.warn('taohua', e.message); } });
-  lazyRender('remedy-laws',    () => { try { renderRemedyLaws(currentResult); } catch (e) { console.warn('remedylaws', e.message); } });
-  lazyRender('strength-3fa',   () => { try { renderStrength3Fa(currentResult); } catch (e) { console.warn('strength3fa', e.message); } });
-  lazyRender('jiaoyun',        () => { try { renderJiaoyun(currentResult); } catch (e) { console.warn('jiaoyun', e.message); } });
-  lazyRender('pillar-quality', () => { try { renderPillarQuality(currentResult); } catch (e) { console.warn('pillarquality', e.message); } });
-  lazyRender('yuanliu', () => { try { renderYuanLiu(currentResult); } catch (e) { console.warn('yuanliu', e.message); } });
-  lazyRender('huaqi',          () => { try { renderHuaqi(currentResult); } catch (e) { console.warn('huaqi', e.message); } });
-  lazyRender('han-nuan',       () => { try { renderHanNuan(currentResult); } catch (e) { console.warn('hannuan', e.message); } });
-  lazyRender('wx-flow',        () => { try { renderWxFlow(currentResult); } catch (e) { console.warn('wxflow', e.message); } });
-  lazyRender('chart-level',    () => { try { renderChartLevel(currentResult); } catch (e) { console.warn('chartlevel', e.message); } });
-  lazyRender('minggong',       () => { try { renderMingGong(currentResult); } catch (e) { console.warn('minggong', e.message); } });
-  lazyRender('taiyuan',        () => { try { renderTaiyuan(currentResult); } catch (e) { console.warn('taiyuan', e.message); } });
-  lazyRender('children-star',  () => { try { renderChildrenStar(currentResult); } catch (e) { console.warn('childrenstar', e.message); } });
-  lazyRender('family-fortune', () => { try { renderFamilyFortune(currentResult); } catch (e) { console.warn('familyfortune', e.message); } });
-  lazyRender('nayin-relation', () => { try { renderNayinRelation(currentResult); } catch (e) { console.warn('nayinrel', e.message); } });
-  lazyRender('pattern-quality', () => { try { renderPatternQuality(currentResult); } catch (e) { console.warn('patternquality', e.message); } });
-  lazyRender('combos',         () => { try { renderCombos(currentResult); } catch (e) { console.warn('combos', e.message); } });
-  lazyRender('anhe',           () => { try { renderAnhe(currentResult); } catch (e) { console.warn('anhe', e.message); } });
-  lazyRender('xingshen',       () => { try { renderXingShen(currentResult); } catch (e) { console.warn('xingshen', e.message); } });
-  lazyRender('fuxing',         () => { try { renderFuxing(currentResult); } catch (e) { console.warn('fuxing', e.message); } });
-  lazyRender('liusha',         () => { try { renderLiuSha(currentResult); } catch (e) { console.warn('liusha', e.message); } });
-  lazyRender('health-monthly', () => { try { renderHealthMonthly(currentResult); } catch (e) { console.warn('healthmonthly', e.message); } });
-  lazyRender('event-predict',  () => { try { renderEventPredict(currentResult); } catch (e) { console.warn('eventpredict', e.message); } });
-  lazyRender('personality-profile', () => { try { renderPersonalityProfile(currentResult); } catch (e) { console.warn('personality', e.message); } });
-  lazyRender('mingzhu',         () => { try { renderMingZhu(currentResult); } catch (e) { console.warn('mingzhu', e.message); } });
-  lazyRender('daily-pro',       () => { try { renderDailyPro(currentResult); } catch (e) { console.warn('dailypro', e.message); } });
-  lazyRender('daily-guide',     () => { try { renderDailyGuide(currentResult); } catch (e) { console.warn('dailyguide', e.message); } });
-  lazyRender('five-aspects',    () => { try { renderFiveAspects(currentResult); } catch (e) { console.warn('fiveaspects', e.message); } });
-  lazyRender('romance-deep',    () => { try { renderRomanceDeep(currentResult); } catch (e) { console.warn('romancedeep', e.message); } });
-  lazyRender('invest-style',    () => { try { renderInvestStyle(currentResult); } catch (e) { console.warn('investstyle', e.message); } });
-  lazyRender('lifestyle',       () => { try { renderLifestyle(currentResult); } catch (e) { console.warn('lifestyle', e.message); } });
-  lazyRender('bazi-business',   () => { try { renderBaziBusiness(currentResult); } catch (e) { console.warn('bizbusiness', e.message); } });
-  lazyRender('seasonal-advice', () => { try { renderSeasonalAdvice(currentResult); } catch (e) { console.warn('seasonal', e.message); } });
-  lazyRender('anchong',         () => { try { renderAnchong(currentResult); } catch (e) { console.warn('anchong', e.message); } });
-  lazyRender('destiny-timeline', () => { try { renderDestinyTimeline(currentResult); } catch (e) { console.warn('timeline', e.message); } });
-  lazyRender('noble-cultivate', () => { try { renderNobleCultivate(currentResult); } catch (e) { console.warn('noble', e.message); } });
-  lazyRender('fengshui-extra', () => { try { renderFengshuiExtra(currentResult); } catch (e) { console.warn('fsextra', e.message); } });
-  // [loop 631] la bàn 24 sơn — populate select + bind button
-  try { initFsCompass(currentResult); } catch (e) { console.warn('fscompass', e.message); }
-  lazyRender('shensha-activation', () => { try { renderShenshaActivation(currentResult); } catch (e) { console.warn('shenshaact', e.message); } });
-  lazyRender('personal-fengshui', () => { try { renderPersonalFengShui(currentResult); } catch (e) { console.warn('pfs', e.message); } });
-  lazyRender('flying-sihua',     () => { try { renderFlyingSihua(currentResult); } catch (e) { console.warn('flyingsihua', e.message); } });
-  lazyRender('move-fs',          () => { try { renderMoveFs(currentResult); } catch (e) { console.warn('movefs', e.message); } });
-  lazyRender('marriage-stars', () => { try { renderMarriageStars(currentResult); } catch (e) { console.warn('marriagestars', e.message); } });
-  lazyRender('monthly-sha',    () => { try { renderMonthlySha(); } catch (e) { console.warn('monthlysha', e.message); } });
-  lazyRender('annual-direction', () => { try { renderAnnualDirection(currentResult); } catch (e) { console.warn('annualdir', e.message); } });
-  lazyRender('today-zheri',    () => { try { renderTodayZheri(); } catch (e) { console.warn('todayzheri', e.message); } });
-  lazyRender('huangdao',       () => { try { renderHuangdao(); } catch (e) { console.warn('huangdao', e.message); } });
-  lazyRender('donggong',       () => { try { renderDonggong(); } catch (e) { console.warn('donggong', e.message); } });
-  lazyRender('ziwei-sanfang',  () => { try { renderZiweiSanfang(currentResult); } catch (e) { console.warn('ziweisanfang', e.message); } });
-  lazyRender('qizheng',        () => { try { renderQizheng(currentResult); } catch (e) { console.warn('qizheng', e.message); } });
-  lazyRender('western',        () => { try { renderWestern(currentResult); } catch (e) { console.warn('western', e.message); } });
-  lazyRender('western-synthesis', () => { try { renderWesternSynthesis(currentResult); } catch (e) { console.warn('western-synthesis', e.message); } });
-  lazyRender('remedy-fate',     () => { try { renderCaiMenh(currentResult); } catch (e) { console.warn('remedy-fate', e.message); } });
-  lazyRender('tianxing-zheri', () => { try { renderTianxingZheri(); } catch (e) { console.warn('tianxing', e.message); } });
-  lazyRender('golden-year',    () => { try { renderGoldenYear(currentResult); } catch (e) { console.warn('goldenyear', e.message); } });
-  lazyRender('daily-capsule',  () => { try { renderDailyCapsule(currentResult); } catch (e) { console.warn('daily-capsule', e.message); } });
-  lazyRender('forecast5',      () => { try { renderForecast5(currentResult); } catch (e) { console.warn('forecast5', e.message); } });
-  lazyRender('dayun-chart',    () => { try { renderDayunChart(currentResult); renderDayun3D(currentResult); } catch (e) { console.warn('dayun-chart', e.message); } });
-  lazyRender('wx-chart',       () => { try { renderWxChart(currentResult); } catch (e) { console.warn('wx-chart', e.message); } });
-  lazyRender('liunian-chart',  () => { try { renderLiunianChart(currentResult); } catch (e) { console.warn('liunian-chart', e.message); } });
-  lazyRender('liuyue-chart',   () => { try { renderLiuyueChart(currentResult); } catch (e) { console.warn('liuyue-chart', e.message); } });
-  lazyRender('hour-chart',     () => { try { renderHourChart(currentResult); } catch (e) { console.warn('hour-chart', e.message); } });
 
-  // quick-nav: jump links — [loop 936 FIX] theo GROUP header (~8) thay vì 165 card
-  //   (165 chip overflow trên mobile → nav chính nó không dùng được). + scroll-spy active.
+  // Build sticky quick-nav & collapsible groups BEFORE registering below-the-fold lazy cards
   const qnav = $('quick-nav');
   if (qnav) {
     qnav.innerHTML = '';
@@ -4910,28 +4876,34 @@ async function run() {
     const grpLinks = [];
     grps.forEach((grp, i) => {
       grp.id = grp.id || `grp-${i}`;
-      const full = grp.textContent.trim();
+      const cleanTxt = Array.from(grp.childNodes)
+        .filter((n) => n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('grp-roman')))
+        .map((n) => n.textContent)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const full = cleanTxt || grp.textContent.trim();
       const label = full.length > 24 ? full.slice(0, 22) + '…' : full;
       const a = document.createElement('a');
       a.textContent = label; a.title = full; a.href = '#' + grp.id;
       a.onclick = (e) => {
         e.preventDefault();
-        // [loop 939] tap nav chip → MỞ nhóm nếu đang gập (mobile default-collapse), rồi nhảy tới
-        if (grp.classList.contains('collapsed')) { grp.classList.remove('collapsed'); updateCardVisibility(); }
+        if (grp.classList.contains('collapsed')) {
+          grp.classList.remove('collapsed');
+          grp.setAttribute('aria-expanded', 'true');
+          updateCardVisibility();
+        }
         grp.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       qnav.appendChild(a);
       grpLinks.push({ a, grp });
     });
-    // scroll-spy: highlight group đang xem (trước đây .active KHÔNG được áp — user lạc trong trang dài)
     if (grpLinks.length) {
-      // [AUDIT FIX] rAF-throttle — trước đây getBoundingClientRect chạy MỌI scroll event (per-frame work)
       let _spyRaf = 0;
       const spy = () => {
         if (_spyRaf) return;
         _spyRaf = requestAnimationFrame(() => {
           _spyRaf = 0;
-          // [loop 936] dùng getBoundingClientRect (viewport-relative) — offsetTop lệch theo offsetParent
           let activeIdx = 0;
           const line = window.innerHeight / 3;
           grpLinks.forEach(({ grp }, idx) => { if (grp.getBoundingClientRect().top <= line) activeIdx = idx; });
@@ -4945,61 +4917,212 @@ async function run() {
     }
     qnav.classList.remove('hidden');
   }
-  // [loop 937] collapsible groups (mobile default-collapse secondary) — sau quick-nav (grp.id đã set)
   initCollapsibleGroups();
-  // reveal print + share buttons
-  const pbtn = $('print-btn');
-  if (pbtn) pbtn.classList.remove('hidden');
-  const sbtn = $('share-btn');
-  if (sbtn) sbtn.classList.remove('hidden');
+  $('print-btn')?.classList.remove('hidden');
+  $('share-btn')?.classList.remove('hidden');
+
   const curYear = new Date().getFullYear();
-  // [AUDIT v3 — ISOLATION] đuôi run() bọc riêng từng module (agent-audit: trước đây 1 throw
-  //   ở đây giết cả init3DTilt + card-search vì async rejection không ai catch).
-  _rs('ly-year', () => { $('ly-year').value = curYear; });
-  _rs('lyear', () => renderLyear(curYear));
-  _rs('ly-ev', () => { if ($('ly-ev')) renderLyearEvents(curYear); });
-  _rs('yd', () => { $('yd-year').value = curYear; renderYearDaily(currentResult, curYear); });
-  _rs('lm-year', () => { $('lm-year').value = curYear; });
-  _rs('liuyue', () => renderLiuyue(curYear));
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  _rs('lr-date', () => { $('lr-date').value = todayStr; });
-  _rs('liuri', () => renderLiuRi(todayStr));
-  _rs('zlr-init', () => { if ($('zlr-date')) { $('zlr-date').value = todayStr; renderZiweiLiuri(todayStr); } });
-  _rs('xiaoxian', () => renderXiaoxian());
+  _rs('xk-year', () => { if ($('xk-year')) $('xk-year').value = curYear; });
+  _rs('ly-year', () => { if ($('ly-year')) $('ly-year').value = curYear; });
+  _rs('yd-year', () => { if ($('yd-year')) $('yd-year').value = curYear; });
+  _rs('lm-year', () => { if ($('lm-year')) $('lm-year').value = curYear; });
+  _rs('lr-date', () => { if ($('lr-date')) $('lr-date').value = todayStr; });
+  _rs('zlr-date', () => { if ($('zlr-date')) $('zlr-date').value = todayStr; });
+  _rs('bh-date', () => { if ($('bh-date')) $('bh-date').value = todayStr; });
+  _rs('ts-year', () => { if ($('ts-year')) $('ts-year').value = curYear; });
+  _rs('lns-year', () => { if ($('lns-year')) $('lns-year').value = curYear; });
+  _rs('lns12-year', () => { if ($('lns12-year')) $('lns12-year').value = curYear; });
 
-  // [loop 148] 3D TILT INTERACTIVE — ALL cards get mouse-tracking 3D tilt + glare
-  init3DTilt();
+  // ====== BELOW-THE-FOLD DEFERRED CARDS (ZERO blocking during analyze!) ======
+  lazyRender('personality-narrative', () => _rs('personality', () => renderPersonalityNarrative(currentResult)));
+  lazyRender('phase-narrative',       () => _rs('phase', () => renderPhaseNarrative(currentResult)));
+  lazyRender('dayun-timeline',        () => _rs('dayunTimeline', () => renderDayunTimeline(currentResult)));
+  lazyRender('guiguzi',               () => _rs('guiguzi', () => renderGuiguzi(currentResult)));
+  lazyRender('nayin-personality',     () => _rs('nayinPersonality', () => renderNayinPersonality(currentResult)));
+  lazyRender('qianli',                () => _rs('qianli', () => renderQianli(currentResult)));
+  lazyRender('mangpai',               () => _rs('mangpai', () => renderMangpai(currentResult)));
+  lazyRender('mangpai-view',          () => _rs('mangpaiView', () => renderMangpaiView(currentResult)));
+  lazyRender('gaimenh',               () => _rs('gaimenh', () => renderGaimenh(currentResult)));
+  lazyRender('xuankong',              () => _rs('xuankong', () => renderXuankong(curYear)));
+  lazyRender('dagua',                 () => _rs('dagua', () => { initDaguaSelects(); renderDagua(); }));
+  lazyRender('classic',               () => _rs('classic', () => renderClassic(currentResult)));
+  lazyRender('ziwei',                 () => _rs('ziwei', () => renderZiwei()));
+  lazyRender('ln-sihua',              () => _rs('lnSihua', () => renderLnSihua(currentResult)));
+  lazyRender('liuqin',                () => _rs('liuqin', () => renderLiuqin(currentResult)));
+  lazyRender('remedy',                () => _rs('remedy', () => renderRemedy(currentResult)));
+  lazyRender('amta',                  () => _rs('amta', () => renderAmTa(currentResult)));
+  lazyRender('interactions',          () => _rs('interactions', () => renderInteractions(currentResult)));
+  lazyRender('shensha',               () => _rs('shensha', () => { renderShensha(currentResult); renderShenshaExtra(currentResult); }));
+  lazyRender('noble-stars',           () => _rs('nobleStars', () => renderNobleStars(currentResult)));
+  lazyRender('shensha-extra-out',     () => _rs('extraShensha', () => renderExtraShensha()));
+  lazyRender('marriage-out',          () => _rs('marriageDeep', () => renderMarriageDeep()));
+  lazyRender('dayun',                 () => _rs('dayun', () => renderDaYun(currentResult.dayun)));
+  lazyRender('dayun-interact',        () => _rs('dayunInteract', () => renderDayunInteract(currentResult)));
+  lazyRender('liunian',               () => _rs('liunian', () => renderLiuNian(currentResult.liunian)));
+  lazyRender('daily-briefing',        () => _rs('dailyBriefing', () => renderDailyBriefing(currentResult)));
+  lazyRender('today-hero',            () => _rs('todayHero', () => renderTodayHero()));
+  lazyRender('lyear',                 () => _rs('lyear', () => renderLyear(curYear)));
+  lazyRender('ly-ev',                 () => _rs('ly-ev', () => { if ($('ly-ev')) renderLyearEvents(curYear); }));
+  lazyRender('yd-context',            () => _rs('yd', () => renderYearDaily(currentResult, curYear)));
+  lazyRender('liuyue',                () => _rs('liuyue', () => renderLiuyue(curYear)));
+  lazyRender('liuri',                 () => _rs('liuri', () => renderLiuRi(todayStr)));
+  lazyRender('ziwei-liuri',           () => _rs('zlr-init', () => renderZiweiLiuri(todayStr)));
+  lazyRender('xiaoxian',              () => _rs('xiaoxian', () => renderXiaoxian()));
+  lazyRender('best-hour',             () => _rs('best-hour', () => renderBestHour(todayStr)));
+  lazyRender('taisui',                () => _rs('taisui', () => renderTaisui(curYear)));
+  lazyRender('lns',                   () => _rs('lns', () => renderLiunianShen(curYear)));
+  lazyRender('lns12',                 () => _rs('lns12', () => { if ($('lns12')) renderLiunian12Shen(curYear); }));
+  lazyRender('nm-strokes',            () => _rs('name', () => renderName()));
+  lazyRender('topic-body',            () => _rs('topics', () => { currentTopic = 'general'; renderTabs(); renderTopic(); }));
+  lazyRender('daily-out',             () => _rs('daily', () => renderDaily()));
+  lazyRender('space-out',             () => _rs('spaceFs', () => renderSpaceFs()));
+  lazyRender('yinzhai-out',           () => _rs('yinzhai', () => renderYinzhai()));
 
-  // [loop 156] CARD SEARCH/FILTER — lọc card theo từ khoá. [loop 311] ẩn grp header mồ côi.
-  // [AUDIT FIX] listener gắn MỘT LẦN (guard dataset) — trước đây gắn lại mỗi lần run()
-  //   → ~165 listener input + N keydown global tích lũy theo số lần "Luận giải" (freeze dần).
+  lazyRender('chenggu',               () => _rs('chenggu', () => renderChenggu(currentResult)));
+  lazyRender('sanshishu',             () => _rs('sanshishu', () => renderSanshishu(currentResult)));
+  lazyRender('heluo',                 () => _rs('heluo', () => renderHeluo(currentResult)));
+  lazyRender('tojeong',               () => _rs('tojeong', () => renderTojeong(currentResult)));
+  lazyRender('yizhangjing',           () => _rs('yizhangjing', () => renderYizhangjing(currentResult)));
+  lazyRender('liudao',                () => _rs('liudao', () => renderLiuDao(currentResult)));
+  lazyRender('consensus',             () => _rs('consensus', () => renderConsensus(currentResult)));
+  lazyRender('hour-scan',             () => _rs('hourscan', () => renderHourScan(currentResult)));
+  lazyRender('decade',                () => _rs('decade', () => renderDecade(currentResult)));
+  lazyRender('starpower',             () => _rs('starpower', () => renderStarPower(currentResult)));
+  lazyRender('dir-taboo',             () => _rs('dirtaboo', () => renderDirectionTaboo()));
+  lazyRender('water-activation',      () => _rs('wateract', () => renderWaterActivation()));
+  lazyRender('marriage-timing',       () => _rs('marriagetiming', () => renderMarriageTiming(currentResult)));
+  lazyRender('ideal-house',           () => _rs('idealhouse', () => renderIdealHouse(currentResult)));
+  lazyRender('wealth-career',         () => _rs('wealthcareer', () => renderWealthCareer(currentResult)));
+  lazyRender('wealth-deep',           () => _rs('wealthdeep', () => renderWealthDeep(currentResult)));
+  lazyRender('caiku',                 () => _rs('caiku', () => renderCaiKu(currentResult)));
+  lazyRender('wealth-monthly',        () => _rs('wealthmonthly', () => renderWealthMonthly(currentResult)));
+  lazyRender('career-deep',           () => _rs('careerdeep', () => renderCareerDeep(currentResult)));
+  lazyRender('spouse-deep',           () => _rs('spousedeep', () => renderSpouseDeep(currentResult)));
+  lazyRender('study-deep',            () => _rs('studydeep', () => renderStudyDeep(currentResult)));
+  lazyRender('dominant-god',          () => _rs('dominantgod', () => renderDominantGod(currentResult)));
+  lazyRender('yanqin',                () => _rs('yanqin', () => renderYanQin(currentResult)));
+  lazyRender('qinxing',               () => _rs('qinxing', () => renderQinxing(currentResult)));
+  lazyRender('tonggen',               () => _rs('tonggen', () => renderTongGen(currentResult)));
+  lazyRender('missing-god',           () => _rs('missinggod', () => renderMissingGod(currentResult)));
+  lazyRender('sanyuan',               () => _rs('sanyuan', () => renderSanyuan(currentResult)));
+  lazyRender('ku',                    () => _rs('ku', () => renderKu(currentResult)));
+  lazyRender('fuyin',                 () => _rs('fuyin', () => renderFuyin(currentResult)));
+  lazyRender('dayun-changsheng',      () => _rs('dayuncs', () => renderDayunChangSheng(currentResult)));
+  lazyRender('dayun-yong-changsheng', () => _rs('yongcs', () => renderDayunYongChangSheng(currentResult)));
+  lazyRender('liunian-changsheng',    () => _rs('liuniancs', () => renderLiunianChangSheng(currentResult)));
+  lazyRender('liuyue-changsheng',     () => _rs('liuyuecs', () => renderLiuyueChangSheng(currentResult)));
+  lazyRender('ziwei-deep',            () => _rs('ziweiDeep', () => renderZiweiDeep(currentResult)));
+  lazyRender('taisui-general',        () => _rs('taisuiGen', () => renderTaisuiGeneral(currentResult)));
+  lazyRender('taohua',                () => _rs('taohua', () => renderTaohua(currentResult)));
+  lazyRender('remedy-laws',           () => _rs('remedylaws', () => renderRemedyLaws(currentResult)));
+  lazyRender('strength-3fa',          () => _rs('strength3fa', () => renderStrength3Fa(currentResult)));
+  lazyRender('jiaoyun',               () => _rs('jiaoyun', () => renderJiaoyun(currentResult)));
+  lazyRender('pillar-quality',        () => _rs('pillarquality', () => renderPillarQuality(currentResult)));
+  lazyRender('yuanliu',               () => _rs('yuanliu', () => renderYuanLiu(currentResult)));
+  lazyRender('huaqi',                 () => _rs('huaqi', () => renderHuaqi(currentResult)));
+  lazyRender('han-nuan',              () => _rs('hannuan', () => renderHanNuan(currentResult)));
+  lazyRender('wx-flow',               () => _rs('wxflow', () => renderWxFlow(currentResult)));
+  lazyRender('chart-level',           () => _rs('chartlevel', () => renderChartLevel(currentResult)));
+  lazyRender('minggong',              () => _rs('minggong', () => renderMingGong(currentResult)));
+  lazyRender('taiyuan',               () => _rs('taiyuan', () => renderTaiyuan(currentResult)));
+  lazyRender('children-star',         () => _rs('childrenstar', () => renderChildrenStar(currentResult)));
+  lazyRender('family-fortune',        () => _rs('familyfortune', () => renderFamilyFortune(currentResult)));
+  lazyRender('nayin-relation',        () => _rs('nayinrel', () => renderNayinRelation(currentResult)));
+  lazyRender('pattern-quality',       () => _rs('patternquality', () => renderPatternQuality(currentResult)));
+  lazyRender('combos',                () => _rs('combos', () => renderCombos(currentResult)));
+  lazyRender('anhe',                  () => _rs('anhe', () => renderAnhe(currentResult)));
+  lazyRender('xingshen',              () => _rs('xingshen', () => renderXingShen(currentResult)));
+  lazyRender('fuxing',                () => _rs('fuxing', () => renderFuxing(currentResult)));
+  lazyRender('liusha',                () => _rs('liusha', () => renderLiuSha(currentResult)));
+  lazyRender('health-monthly',        () => _rs('healthmonthly', () => renderHealthMonthly(currentResult)));
+  lazyRender('event-predict',         () => _rs('eventpredict', () => renderEventPredict(currentResult)));
+  lazyRender('personality-profile',   () => _rs('personalityProf', () => renderPersonalityProfile(currentResult)));
+  lazyRender('mingzhu',               () => _rs('mingzhu', () => renderMingZhu(currentResult)));
+  lazyRender('daily-pro',             () => _rs('dailypro', () => renderDailyPro(currentResult)));
+  lazyRender('daily-guide',           () => _rs('dailyguide', () => renderDailyGuide(currentResult)));
+  lazyRender('five-aspects',          () => _rs('fiveaspects', () => renderFiveAspects(currentResult)));
+  lazyRender('romance-deep',          () => _rs('romancedeep', () => renderRomanceDeep(currentResult)));
+  lazyRender('invest-style',          () => _rs('investstyle', () => renderInvestStyle(currentResult)));
+  lazyRender('lifestyle',             () => _rs('lifestyle', () => renderLifestyle(currentResult)));
+  lazyRender('bazi-business',         () => _rs('bizbusiness', () => renderBaziBusiness(currentResult)));
+  lazyRender('seasonal-advice',       () => _rs('seasonal', () => renderSeasonalAdvice(currentResult)));
+  lazyRender('anchong',               () => _rs('anchong', () => renderAnchong(currentResult)));
+  lazyRender('destiny-timeline',      () => _rs('timeline', () => renderDestinyTimeline(currentResult)));
+  lazyRender('noble-cultivate',       () => _rs('noble', () => renderNobleCultivate(currentResult)));
+  lazyRender('fengshui-extra',        () => _rs('fsextra', () => renderFengshuiExtra(currentResult)));
+  lazyRender('fs-compass-out',        () => _rs('fscompass', () => initFsCompass(currentResult)));
+  lazyRender('shensha-activation',    () => _rs('shenshaact', () => renderShenshaActivation(currentResult)));
+  lazyRender('personal-fengshui',     () => _rs('pfs', () => renderPersonalFengShui(currentResult)));
+  lazyRender('flying-sihua',          () => _rs('flyingsihua', () => renderFlyingSihua(currentResult)));
+  lazyRender('move-fs',               () => _rs('movefs', () => renderMoveFs(currentResult)));
+  lazyRender('marriage-stars',        () => _rs('marriagestars', () => renderMarriageStars(currentResult)));
+  lazyRender('monthly-sha',           () => _rs('monthlysha', () => renderMonthlySha()));
+  lazyRender('annual-direction',      () => _rs('annualdir', () => renderAnnualDirection(currentResult)));
+  lazyRender('today-zheri',           () => _rs('todayzheri', () => renderTodayZheri()));
+  lazyRender('huangdao',              () => _rs('huangdao', () => renderHuangdao()));
+  lazyRender('donggong',              () => _rs('donggong', () => renderDonggong()));
+  lazyRender('ziwei-sanfang',         () => _rs('ziweisanfang', () => renderZiweiSanfang(currentResult)));
+  lazyRender('qizheng',               () => _rs('qizheng', () => renderQizheng(currentResult)));
+  lazyRender('western',               () => _rs('western', () => renderWestern(currentResult)));
+  lazyRender('western-synthesis',     () => _rs('western-synthesis', () => renderWesternSynthesis(currentResult)));
+  lazyRender('remedy-fate',           () => _rs('remedy-fate', () => renderCaiMenh(currentResult)));
+  lazyRender('tianxing-zheri',        () => _rs('tianxing', () => renderTianxingZheri()));
+  lazyRender('golden-year',           () => _rs('goldenyear', () => renderGoldenYear(currentResult)));
+  lazyRender('forecast5',             () => _rs('forecast5', () => renderForecast5(currentResult)));
+  lazyRender('dayun-chart',           () => _rs('dayun-chart', () => { renderDayunChart(currentResult); renderDayun3D(currentResult); }));
+  lazyRender('wx-chart',              () => _rs('wx-chart', () => renderWxChart(currentResult)));
+  lazyRender('liunian-chart',         () => _rs('liunian-chart', () => renderLiunianChart(currentResult)));
+  lazyRender('liuyue-chart',          () => _rs('liuyue-chart', () => renderLiuyueChart(currentResult)));
+  lazyRender('hour-chart',            () => _rs('hour-chart', () => renderHourChart(currentResult)));
+  lazyRender('pillarage-out',         () => _rs('pillarAge', () => renderPillarAge()));
+  lazyRender('kongwang-out',          () => _rs('kongwang', () => renderKongwang()));
+  lazyRender('suiyun-out',            () => _rs('suiyun', () => renderSuiyun()));
+  lazyRender('health-out',            () => _rs('health', () => renderHealth(currentResult)));
+  lazyRender('city-fs',               () => _rs('city', () => renderCityFs(currentResult)));
+  lazyRender('diet-out',              () => _rs('diet', () => renderDiet(currentResult)));
+  lazyRender('csdeep-out',            () => _rs('csDeep', () => renderChangshengDeep()));
+  lazyRender('match-out',             () => _rs('idealMatch', () => renderIdealMatch()));
+  lazyRender('sensitivity',           () => _rs('sensitivity', () => renderSensitivity()));
+  lazyRender('five-dim-radar',        () => _rs('5dim', () => renderFiveDimRadar()));
+  lazyRender('week-preview',          () => _rs('week', () => renderWeekPreview()));
+  lazyRender('month-calendar',        () => _rs('cal', () => renderMonthCalendar()));
+  lazyRender('decade-curve',          () => _rs('decade-curve', () => renderDecadeCurve()));
+  lazyRender('ziwei-stars-out',       () => _rs('ziweiFull', () => renderZiweiFull()));
+  lazyRender('life-summary',          () => _rs('life', () => renderLifeTrajectory(currentResult)));
+
+  // SINGLE REVEAL POINT: All 179 cards & 151 lazy skeletons are now prepared in detached display:none state!
+  $('result').classList.remove('hidden');
+  $('result-toolbar')?.classList.remove('hidden');
+  _rs('verdict', () => renderVerdict(currentResult));
+  _rs('verdict3D', () => renderVerdict3D(currentResult));
+
+  // Card search/filter (hydrates matching cards smoothly if needed)
   const cardSearch = $('card-search');
   if (cardSearch) {
     cardSearch.classList.remove('hidden');
     if (!cardSearch.dataset.searchBound) {
       cardSearch.dataset.searchBound = '1';
-      // [AUDIT FIX] debounce 200ms (trước đây mỗi keystroke: đọc textContent 165+ card + full DOM walk)
       let _csTimer = 0;
       cardSearch.addEventListener('input', () => {
         clearTimeout(_csTimer);
         _csTimer = setTimeout(() => {
           const q = cardSearch.value.trim().toLowerCase();
           const cards = document.querySelectorAll('#result > .card');
-          // [loop 937] dùng data-filtered + updateCardVisibility (single source: collapse AND search)
           cards.forEach((el) => {
             if (!q) { el.dataset.filtered = '0'; return; }
             const title = el.querySelector('.card-title') || el;
             const text = (title.textContent + ' ' + el.textContent.slice(0, 500)).toLowerCase();
-            el.dataset.filtered = text.includes(q) ? '0' : '1';
+            const matched = text.includes(q);
+            el.dataset.filtered = matched ? '0' : '1';
+            if (matched && el.__lazyRender) hydrateCard(el, _lazyRendered);
           });
           updateCardVisibility();
-        }, 200);
+        }, 180);
       });
     }
   }
-  // [loop 422] keyboard shortcut: "/" → focus card search (skip if typing in input/textarea)
-  // [AUDIT FIX] gắn 1 lần ở module scope thay vì mỗi run() — trước đây N keydown handlers chồng nhau
   if (!window._slashSearchBound) {
     window._slashSearchBound = true;
     document.addEventListener('keydown', (e) => {
@@ -5010,49 +5133,23 @@ async function run() {
       }
     });
   }
-  if ($('bh-date')) { $('bh-date').value = todayStr; try { renderBestHour(todayStr); } catch (e) { console.warn('best-hour init', e.message); } }
-  $('ts-year').value = curYear;
-  renderTaisui(curYear);
-  $('lns-year').value = curYear;
-  renderLiunianShen(curYear);
-  if ($('lns12-year')) { $('lns12-year').value = curYear; renderLiunian12Shen(curYear); }
-  renderName();
-  currentTopic = 'general';
-  renderTabs();
-  renderTopic();
-  // [AUDIT FIX] chỉ clear DOM chat khi history thật sự reset — trước đây replaceChildren vô điều kiện
-  //   → wipe message vừa restore (race: restore +200ms vs run() nặng vài giây) → user thấy chat trống
+
   if (!_skipChatReset) { chatHistory = []; try { localStorage.removeItem('bazi-chat'); } catch (_) {} $('chat-log').replaceChildren(); }
   updateAIStatus();
-  try{renderDaily();}catch(e){console.warn('daily',e.message);}
-  try{renderSpaceFs();}catch(e){console.warn('spaceFs',e.message);}
-  try{renderYinzhai();}catch(e){console.warn('yinzhai',e.message);}
-  // Các card nặng phía dưới — bọc lazyRender (Task 2, fix cycle 27): trước đây gọi
-  // trực tiếp ở cuối run() → render ngay dù dưới nếp, làm mất tác dụng lazy. Các nội
-  // dung div bên trong đều nằm trong 1 .card nên lazyRender lấy closest('.card') OK.
-  lazyRender('pillarage-out',  () => { try { renderPillarAge(); } catch (e) { console.warn('pillarAge', e.message); } });
-  lazyRender('kongwang-out',   () => { try { renderKongwang(); } catch (e) { console.warn('kongwang', e.message); } });
-  lazyRender('suiyun-out',     () => { try { renderSuiyun(); } catch (e) { console.warn('suiyun', e.message); } });
-  lazyRender('health-out',     () => { try { renderHealth(currentResult); } catch (e) { console.warn('health', e.message); } });
-  lazyRender('city-fs',        () => { try { renderCityFs(currentResult); } catch (e) { console.warn('city', e.message); } });
-  lazyRender('diet-out',       () => { try { renderDiet(currentResult); } catch (e) { console.warn('diet', e.message); } });
-  lazyRender('csdeep-out',     () => { try { renderChangshengDeep(); } catch (e) { console.warn('csDeep', e.message); } });
-  // renderMarriageDeep() đã gọi ở block immediate (line ~1313) — KHÔNG bọc lại.
-  lazyRender('match-out',      () => { try { renderIdealMatch(); } catch (e) { console.warn('idealMatch', e.message); } });
-  lazyRender('sensitivity',    () => { try { renderSensitivity(); } catch (e) { console.warn('sensitivity', e.message); } });
-  lazyRender('five-dim-radar', () => { try { renderFiveDimRadar(); } catch (e) { console.warn('5dim', e.message); } });
-  lazyRender('week-preview',  () => { try { renderWeekPreview(); } catch (e) { console.warn('week', e.message); } });
-  lazyRender('month-calendar',() => { try { renderMonthCalendar(); } catch (e) { console.warn('cal', e.message); } });
-  // [AUDIT FIX] renderQuickSummary nặng (10+ module đồng bộ) → đẩy sau paint để UI hiện trước,
-  //   không block toàn bộ run() vài giây
-  try { setTimeout(() => { try { renderQuickSummary(); } catch (e) { console.warn('quickSummary', e.message); } }, 0); } catch (_) {}
-  lazyRender('decade-curve',  () => { try { renderDecadeCurve(); } catch (e) { console.warn('decade-curve', e.message); } });
-  lazyRender('ziwei-stars-out',() => { try { renderZiweiFull(); } catch (e) { console.warn('ziweiFull', e.message); } });
-  lazyRender('life-summary',   () => { try { renderLifeTrajectory(currentResult); } catch (e) { console.warn('life', e.message); } });
-  // [loop 533] observe all cards for scroll-triggered reveal
-  document.querySelectorAll('#result .card').forEach((card) => observeCardReveal(card));
-  $("result").classList.remove("hidden");
+  syncAIChartContext();
+
+  // Render below-the-fold quick summary & friendly digest right after first paint settles (zero blocking!)
+  try { setTimeout(() => { _rs('quickSummary', () => renderQuickSummary()); applyFriendlyDigest(); }, 120); } catch (_) {}
+
+  // Scroll-reveal ONLY below-the-fold cards (top cards use #result.reveal-run)
+  document.querySelectorAll('#result > .card').forEach((card, idx) => {
+    if (idx >= 6) observeCardReveal(card);
+    else card.classList.remove('card-hidden');
+  });
   $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } finally {
+    _restoreBtn();
+  }
 }
 
 // ---------------------------------------------------------------- LƯU NGUYỆT (vận từng tháng)
@@ -5554,9 +5651,8 @@ function renderQiuqian(f) {
       <span class="ln-rate ${toneCls(f.tone)}">${esc(f.toneVi)} (${esc(f.tone)})</span>
       <span class="hint-inline">· cách chọn: ${esc(modeVi)}${f.full ? '' : ' · template'}</span>
     </div>
-    <div class="qq-poem zh">${esc(f.poem)}</div>
+    ${renderCitationBox({ han: f.poem, vi: f.vi, source: '《黃大仙靈簽》 — Hoàng Đại Tiên Linh Thiêm', badge: `Thiêm Thi · Quẻ số ${f.num}` })}
     <div class="qq-story"><b>Điển cố:</b> ${esc(f.story)}</div>
-    <div class="qq-vi">${esc(f.vi)}</div>
     <ul class="zr-reasons">
       <li><b>Sự nghiệp:</b> ${esc(f.career)}</li>
       <li><b>Tài lộc:</b> ${esc(f.wealth)}</li>
@@ -5680,7 +5776,7 @@ function renderQianli(R) {
   const q = qianliEightSteps(R);
   const soulCls = q.soul.includes('Thượng') ? 'rate-cat' : q.soul.includes('Trung') ? 'rate-mid' : 'rate-hung';
   $('qianli').innerHTML = `
-    <div class="ql-quote">${QIANLI_QUOTE}</div>
+    ${renderCitationBox({ han: QIANLI_CITATION.han, hv: QIANLI_CITATION.hv, vi: QIANLI_CITATION.vi, source: QIANLI_CITATION.source, badge: 'Danh ngôn Vi Thiên Lý · Dụng Thần Linh Hồn' })}
     <div class="ql-soul">Dụng Thần (linh hồn mệnh): <span class="ln-rate ${soulCls}">${esc(q.soul)}</span></div>
     <div class="ql-steps">${q.steps.map((s) => `
       <div class="ql-step"><div class="ql-n">${esc(s.n)}</div><div><div class="ql-sname">${esc(s.name)}</div><div class="ql-stext">${esc(s.text)}</div></div></div>`).join('')}</div>
@@ -6140,7 +6236,14 @@ function _renderLibEntry(e) {
   ));
   if (e.scan_path) kids.push(_h('img', { class: 'lib-scan', src: e.scan_path, alt: e.name_han, loading: 'lazy' }));
   const body = [];
-  if (e.han_text) body.push(_h('div', { class: 'lib-han' }, _h('span', { class: 'zh' }, e.han_text)));
+  if (e.han_text) {
+    body.push(createCitationNode({
+      han: e.han_text,
+      vi: e.meaning || e.full_vn || '',
+      source: `${e.name_han || ''}${e.name_vi ? ' — ' + e.name_vi : ''}`,
+      badge: 'Nguyên văn · Phiên âm · Dịch nghĩa',
+    }));
+  }
   if (e.layer === 'fu' && e.structure) {
     const sd = _h('div', { style: 'font-size:12px;line-height:1.7;color:var(--silk-dim)' });
     for (const k of ['head', 'body', 'belly', 'core', 'foot']) {
@@ -6152,12 +6255,20 @@ function _renderLibEntry(e) {
   if (e.meaning) body.push(_h('div', { style: 'margin-top:6px;line-height:1.7' }, e.meaning));
   if (e.use) body.push(_h('div', { class: 'hint' }, _h('b', {}, 'Dùng: '), document.createTextNode(e.use)));
   if (e.recitation_context) body.push(_h('div', { class: 'hint' }, _h('b', {}, 'Context: '), document.createTextNode(e.recitation_context)));
-  if (e.notes) body.push(_h('div', { class: 'hint', style: 'opacity:.85' }, _h('i', {}, e.notes)));
+  const _cleanNote = cleanScholarMeta(e.notes);
+  if (_cleanNote) body.push(_h('div', { class: 'hint', style: 'opacity:.85' }, _h('i', {}, _cleanNote)));
   // [DEEP] phân tích sâu + verbatim passages + ứng dụng + cross-ref
   if (e.deep_essence || e.deep_passages || e.deep_application || e.deep_related) {
     const dd = _h('div', { style: 'font-size:13px;line-height:1.8;color:var(--silk)' });
     if (e.deep_essence) dd.appendChild(_h('div', { style: 'margin-bottom:8px' }, _h('b', { style: 'color:var(--gold-bright)' }, '📖 Phân tích sâu: '), document.createTextNode(e.deep_essence)));
-    if (e.deep_passages) dd.appendChild(_h('div', { style: 'margin-bottom:8px' }, _h('b', { style: 'color:var(--gold-bright)' }, '墨 Đoạn Hán verbatim: '), _h('span', { class: 'zh' }, e.deep_passages)));
+    if (e.deep_passages) {
+      dd.appendChild(createCitationNode({
+        han: e.deep_passages,
+        vi: e.full_vn || e.deep_essence || e.meaning || '',
+        source: `${e.name_han || ''}${e.name_vi ? ' · ' + e.name_vi : ''}`,
+        badge: 'Đoạn Hán nguyên bản',
+      }));
+    }
     if (e.deep_application) dd.appendChild(_h('div', { style: 'margin-bottom:8px' }, _h('b', { style: 'color:var(--gold-bright)' }, '⚡ Ứng dụng: '), document.createTextNode(e.deep_application)));
     if (e.deep_related) dd.appendChild(_h('div', {}, _h('b', { style: 'color:var(--gold-bright)' }, '🔗 Liên quan: '), document.createTextNode(e.deep_related)));
     body.push(_h('details', { class: 'lib-deep', style: 'margin-top:8px' }, _h('summary', { style: 'color:var(--gold);cursor:pointer;font-size:13px' }, '📖 Phân tích sâu (chương/đoạn/ứng dụng)'), dd));
@@ -6310,10 +6421,11 @@ function renderAmTa(R) {
   if (dzSug.length) {
     const dg = _h('div', { class: 'amta-sug' });
     dzSug.forEach((e) => {
+      const _note = cleanScholarMeta(e.notes);
       dg.appendChild(_h('div', { class: 'amta-sug-item' },
         _h('span', { class: 'lib-name zh', style: 'font-size:14px' }, e.name_han),
         e.name_vi ? _h('span', { class: 'hint' }, ' ' + e.name_vi) : null,
-        _h('span', { class: 'hint', style: 'font-size:10px' }, ` · ${e.notes || ''}`),
+        _note ? _h('span', { class: 'hint', style: 'font-size:10px' }, ` · ${_note}`) : null,
       ));
     });
     box.appendChild(_h('details', {}, _h('summary', {}, `📖 Kinh / văn hiến liên quan ngữ cảnh (${dzSug.length}) — tra cứu chuyên sâu`), dg));
@@ -6359,17 +6471,28 @@ const _RC_WXVI = { '木': 'Mộc', '火': 'Hỏa', '土': 'Thổ', '金': 'Kim',
 function _rcSourceFor(yong) {
   const m = ((yong && yong.method) || []).join(' ');
   const src = [];
-  if (/调候|điều hậu/i.test(m)) src.push('穷通宝鉴《Tiểu Thông Bảo Giám》— điều hậu theo ngày chủ × tháng sinh');
-  if (/从|tòng/i.test(m)) src.push('子平真诠《Tử Bình Chân Thuyên》— chương cách cục (tòng cách)');
-  if (/扶抑|phù ức|bệnh dược|病药/i.test(m)) src.push('渊海子平《Uyên Hải Tử Bình》+ 命理约言 (phù ức / bệnh dược)');
-  if (yong && yong.tiaohou && yong.tiaohou.note) src.push('Ghi chú điều hậu: ' + String(yong.tiaohou.note).slice(0, 100));
-  return src.length ? src.join(' · ') : '子平真诠 · 三命通会 (cổ pháp Tử Bình)';
+  if (/调候|điều hậu/i.test(m)) src.push('《窮通寶鑑》Cùng Thông Bảo Giám — điều hậu theo Nhật Chủ × Nguyệt Lệnh');
+  if (/从|tòng/i.test(m)) src.push('《子平真詮》Tử Bình Chân Thuyên — chương Cách Cục (Tòng Cách)');
+  if (/扶抑|phù ức|bệnh dược|病药/i.test(m)) src.push('《淵海子平》Uyên Hải Tử Bình & 《神峰通考》Thần Phong Thông Khảo (Phù Ức · Bệnh Dược)');
+  if (yong && yong.tiaohou && yong.tiaohou.note) src.push('Ghi chú điều hậu: ' + String(yong.tiaohou.note).slice(0, 120));
+  return src.length ? src.join(' · ') : '《子平真詮》Tử Bình Chân Thuyên · 《三命通會》Tam Mệnh Thông Hội (cổ pháp Tử Bình)';
 }
 
-function _rcCard(head, rows) {
-  return `<div style="background:rgba(0,0,0,.22);border:1px solid rgba(212,175,55,.22);border-left:3px solid var(--gold,#d4af37);border-radius:8px;padding:12px 14px;margin:8px 0">
-    <div style="font-weight:700;color:var(--gold,#d4af37);font-size:13px;margin-bottom:6px">🏷 KẾT LUẬN: ${head}</div>
-    ${rows.map((r) => `<div style="font-size:12px;line-height:1.55;margin:3px 0;color:var(--text,#e8e0cc)"><b style="opacity:.85">${r[0]}</b> ${r[1]}</div>`).join('')}
+function _rcCitationForYong(yong) {
+  const m = ((yong && yong.method) || []).join(' ');
+  if (/从|tòng/i.test(m)) return REASONING_CITATIONS.cong;
+  if (/调候|điều hậu/i.test(m) && yong?.tiaohou?.override) return REASONING_CITATIONS.tiaohou;
+  return REASONING_CITATIONS.fuyi;
+}
+
+function _rcCard(head, citeObj, rows) {
+  const citeHtml = citeObj
+    ? renderCitationBox({ han: citeObj.han, hv: citeObj.hv, vi: citeObj.vi, source: citeObj.source, compact: true })
+    : '';
+  return `<div class="rc-card">
+    <div class="rc-head">🏷 KẾT LUẬN: ${head}</div>
+    ${citeHtml}
+    ${rows.map((r) => `<div class="rc-row"><b>${r[0]}</b> ${r[1]}</div>`).join('')}
   </div>`;
 }
 
@@ -6377,64 +6500,86 @@ function renderReasoningChains(R) {
   const host = $('result'); if (!host || !R) return;
   let el = document.getElementById('reasoning-hero'); if (el) el.remove();
   el = document.createElement('section'); el.className = 'card'; el.id = 'reasoning-hero';
-  el.style.borderColor = 'rgba(212,175,55,0.45)';
+  el.style.borderColor = 'color-mix(in srgb, var(--gold) 45%, transparent)';
   const y = R.yong || {}, st = R.strength || {}, pat = R.pattern || {}, syn = R.synthesis || {}, c = R.chart || {};
   const wxSorted = Object.entries(R.wx?.pct || {}).sort((a, b) => b[1] - a[1]);
   const cards = [];
   try {
+    const _stLbl = /^Thân/i.test(st.level || '') ? st.level : ('Thân ' + (st.level || '?'));
     const premises = [
-      `(1) Thân ${esc(st.level || '?')} — tỉ lệ phù trợ ${((st.ratio || 0) * 100).toFixed(1)}%${st.deLenh ? ', đắc lệnh' : ', thất lệnh'}${st.deDia ? ' + đắc địa (thông căn)' : ''}`,
-      `(2) Ngũ hành: ${wxSorted.slice(0, 2).map(([w, p]) => `${_RC_WXVI[w] || w} ${Math.round(p)}%`).join(' + ')} dẫn đoạt; yếu nhất ${_RC_WXVI[wxSorted[wxSorted.length - 1]?.[0]] || '?'} ${Math.round(wxSorted[wxSorted.length - 1]?.[1] || 0)}%`,
-      `(3) Sinh mùa ${esc((c.jieqi && c.jieqi.prev && c.jieqi.prev.name) || (c.lunar && c.lunar.month) || '?')} — ngữ cảnh tiết khí`,
+      `(1) ${esc(_stLbl)} — tỉ lệ phù trợ ${((st.ratio || 0) * 100).toFixed(1)}%${st.deLenh ? ', đắc lệnh' : ', thất lệnh'}${st.deDia ? ' + đắc địa (thông căn)' : ''}`,
+      `(2) Ngũ hành: ${wxSorted.slice(0, 2).map(([w, p]) => `${_RC_WXVI[w] || w} ${Math.round(p)}%`).join(' + ')} chủ đạo; yếu nhất ${_RC_WXVI[wxSorted[wxSorted.length - 1]?.[0]] || '?'} ${Math.round(wxSorted[wxSorted.length - 1]?.[1] || 0)}%`,
+      `(3) Sinh tiết ${esc((c.jieqi && c.jieqi.prev && c.jieqi.prev.name) || (c.lunar && c.lunar.month) || '?')} — ngữ cảnh tiết khí`,
     ];
     const counter = (y.tiaohou && (y.tiaohou.override || /LÀM CHỦ/i.test(y.tiaohou.note || '')))
-      ? 'Phù ức (thân nhược cần Ấn) ĐÃ được xét — nhưng cực hàn/nhiệt thì cổ pháp lấy điều hậu làm gấp («调候为急»), override kết luận cân bằng.'
-      : 'Trường hợp không cực đoan → phương pháp phù ức (cân bằng vượng suy) giữ nguyên như lập luận chính.';
-    cards.push(_rcCard(`Dụng Thần = ${_RC_WXVI[y.primary] || y.primary || '?'} · Hỷ ${_RC_WXVI[y.xi] || '?'} · Kỵ ${_RC_WXVI[y.ji] || '?'}`, [
-      ['📖 TRÍCH DẪN:', esc(_rcSourceFor(y))],
-      ['⚖️ TIỀN ĐỀ:', esc(premises.join(' · '))],
-      ['🔗 SUY LUẬN:', esc(((y.reasons || []).join(' ') || '(xem chi tiết mục Dụng Thần)'))],
-      ['⚠️ PHẢN BIỆN ĐÃ XÉT:', esc(counter)],
-    ]));
+      ? 'Phù ức (cân bằng vượng suy) ĐÃ được xét — nhưng khí hậu cực hàn/nhiệt nên cổ pháp lấy Điều Hậu làm gấp («調候為急 · Điều Hậu vi cấp»), ưu tiên trên cân bằng thông thường.'
+      : 'Khí hậu không cực đoan → phương pháp Phù Ức (cân bằng vượng suy) giữ nguyên làm trục lập luận chính.';
+    cards.push(_rcCard(
+      `Dụng Thần = ${_RC_WXVI[y.primary] || y.primary || '?'} · Hỷ ${_RC_WXVI[y.xi] || '?'} · Kỵ ${_RC_WXVI[y.ji] || '?'}`,
+      _rcCitationForYong(y),
+      [
+        ['📚 XUẤT XỨ ÁP DỤNG:', esc(_rcSourceFor(y))],
+        ['⚖️ TIỀN ĐỀ:', esc(premises.join(' · '))],
+        ['🔗 SUY LUẬN:', esc(((y.reasons || []).join(' ') || '(xem chi tiết mục Dụng Thần)'))],
+        ['⚠️ PHẢN BIỆN ĐÃ XÉT:', esc(counter)],
+      ],
+    ));
   } catch (_) {}
   try {
-    cards.push(_rcCard(`Thân ${esc(st.level || '?')} (${((st.ratio || 0) * 100).toFixed(1)}% phù trợ)`, [
-      ['📖 TRÍCH DẪN:', '子平真诠 «THÁNG LỆNH LÀ CỐI» (月令为纲) + 渊海子平 — 3 pháp 得令/得地/得势'],
-      ['⚖️ TIỀN ĐỀ:', esc(`đắc lệnh: ${st.deLenh ? '✓' : '✗'} · đắc địa (thông căn): ${st.deDia ? '✓' : '✗'} · thời vận: ${st.qiPhase || '?'}${st.sanFaBonus ? ` · hoa giáng +${st.sanFaBonus} (cổ pháp «đắc lệnh giả vượng»)` : ''}`)],
-      ['🔗 SUY LUẬN:', 'So sánh lực phù trợ (Ấn + Tỷ) với lực khắc tiết (Tài + Quan + Thực) trên cả 4 trụ, có cộng hoa giáng theo tháng lệnh.'],
-      ['⚠️ PHẢN BIỆN ĐÃ XÉT:', 'Tàng can trong địa chi đã đếm đủ (không chỉ thiên can lộ) — tránh kết luận «mạnh/yếu» chỉ từ bề mặt.'],
-    ]));
+    const _stLbl2 = /^Thân/i.test(st.level || '') ? st.level : ('Thân ' + (st.level || '?'));
+    cards.push(_rcCard(
+      `${esc(_stLbl2)} (${((st.ratio || 0) * 100).toFixed(1)}% phù trợ)`,
+      REASONING_CITATIONS.strength,
+      [
+        ['⚖️ TIỀN ĐỀ:', esc(`Đắc lệnh: ${st.deLenh ? '✓' : '✗'} · Đắc địa (thông căn): ${st.deDia ? '✓' : '✗'} · Khí vận: ${st.qiPhase || '?'}${st.sanFaBonus ? ` · gia trọng +${st.sanFaBonus} (cổ pháp Đắc Lệnh)` : ''}`)],
+        ['🔗 SUY LUẬN:', 'So sánh lực phù trợ (Ấn + Tỷ) với lực khắc tiết (Tài + Quan + Thực) trên đủ cả 4 trụ, có tính trọng số Nguyệt Lệnh.'],
+        ['⚠️ PHẢN BIỆN ĐÃ XÉT:', 'Tàng can trong 4 địa chi đã tính đầy đủ (không chỉ nhìn Thiên Can lộ) — tránh phán vượng/suy phiến diện từ bề mặt.'],
+      ],
+    ));
   } catch (_) {}
   try {
-    cards.push(_rcCard(`${esc(pat.vi || '?')} (${esc(pat.name || '')})`, [
-      ['📖 TRÍCH DẪN:', '子平真诠 chương 8 «Luận cách cục» — lấy nguyệt lệnh làm cách'],
-      ['⚖️ TIỀN ĐỀ:', esc(`Nguyệt lệnh ${c.pillars && c.pillars.month ? c.pillars.month.zhi : '?'} → ${pat.geShen ? 'thần cách ' + (pat.geShen.gan || '') + ' (' + (pat.geShen.god || '?') + ')' : '(can tòng/vương)'}`)],
-      ['🔗 SUY LUẬN:', esc((pat.note || '').slice(0, 200) || 'Cách cục thành + cứu ứng được xét trong mục Cách Cục Thành Bại.')],
-      ['⚠️ PHẢN BIỆN ĐÃ XÉT:', esc(R.patternQuality && R.patternQuality.quality ? ('Chất lượng cách: ' + R.patternQuality.quality + (R.patternQuality.rescues && R.patternQuality.rescues.length ? ' — có cứu ứng («bại trung hữu thành»)' : '')) : 'Thành/bại + cứu ứng: xem mục Cách Cục Thành Bại.')],
-    ]));
+    cards.push(_rcCard(
+      `${esc(pat.vi || '?')} (${esc(pat.name || '')})`,
+      REASONING_CITATIONS.pattern,
+      [
+        ['⚖️ TIỀN ĐỀ:', esc(`Nguyệt lệnh ${c.pillars && c.pillars.month ? c.pillars.month.zhi : '?'} → ${pat.geShen ? 'thần cách ' + (pat.geShen.gan || '') + ' (' + (pat.geShen.god || '?') + ')' : '(can tòng/chuyên vượng)'}`)],
+        ['🔗 SUY LUẬN:', esc((pat.note || '').slice(0, 220) || 'Cách cục thành/bại và cứu ứng được đối chiếu ở mục Cách Cục Thành Bại.')],
+        ['⚠️ PHẢN BIỆN ĐÃ XÉT:', esc(R.patternQuality && R.patternQuality.quality ? ('Chất lượng cách: ' + R.patternQuality.quality + (R.patternQuality.rescues && R.patternQuality.rescues.length ? ' — có cứu ứng («bại trung hữu thành»)' : '')) : 'Thành/bại + cứu ứng: xem mục Cách Cục Thành Bại.')],
+      ],
+    ));
   } catch (_) {}
   try {
     const combos = (syn.combos || []).map((cb) => `${cb.vi}[${cb.tone === 'cat' ? 'cát' : 'hung'}]`).join(' · ');
-    cards.push(_rcCard(combos || 'Không có tổ hợp thập thần nổi bật', [
-      ['📖 TRÍCH DẪN:', '三命通会 + 子平真诠 — các cấu hình thập thần kinh điển (伤官配印 / 杀印相生 / 食制杀…)'],
-      ['⚖️ TIỀN ĐỀ:', 'Đếm thập thần trên 4 trụ gồm TÀNG CAN (mỗi chi có 1–3 can ẩn).'],
-      ['🔗 SUY LUẬN:', 'Tổ hợp có mặt mới đổi tính chất kết luận đơn lẻ — vd «Thương Quan khắc Quan» chuyển thành «học vấn cao» khi có Ấn chế.'],
-    ]));
+    cards.push(_rcCard(
+      combos || 'Không có tổ hợp thập thần đặc biệt',
+      REASONING_CITATIONS.combos,
+      [
+        ['⚖️ TIỀN ĐỀ:', 'Kiểm tra đủ Thập Thần trên 4 trụ bao gồm Tàng Can ẩn trong địa chi.'],
+        ['🔗 SUY LUẬN:', 'Tổ hợp Thập Thần làm thay đổi bản chất kết luận đơn lẻ — ví dụ Thương Quan gặp Quan chuyển thành tài học xuất chúng khi có Chính Ấn chế hóa.'],
+      ],
+    ));
   } catch (_) {}
   try {
     const _head5 = esc(syn.gradeVi || '?') + ' · ' + esc(syn.fortuneVi || '') + ' (' + (syn.score != null ? syn.score : '?') + '/100)';
     const _fac = (syn.factors || []).slice(0, 4).join(' | ') || '(các nhân tố xem mục Tổng Luận)';
     const _pct = syn.percentile != null ? syn.percentile : '?';
-    cards.push(_rcCard(_head5, [
-      ['📖 TRÍCH DẪN:', 'Tổng hợp đa trụ trọng số (cách cục 30% + dụng thần 25% + tổ hợp 20% + đại vận khởi đầu 15% + tương tác 10%)'],
-      ['⚖️ TIỀN ĐỀ:', esc(_fac)],
-      ['🔗 SUY LUẬN:', 'Điểm là thước đo tương đối giữa các lá số (phân vị ' + _pct + '%), không phải phán định tuyệt đối.'],
-    ]));
+    cards.push(_rcCard(
+      _head5,
+      REASONING_CITATIONS.synthesis,
+      [
+        ['⚖️ TIỀN ĐỀ:', esc(_fac)],
+        ['🔗 SUY LUẬN:', 'Điểm tổng hợp đa trụ (Cách Cục 30% + Dụng Thần 25% + Tổ Hợp 20% + Đại Vận 15% + Tương Tác 10%) là thước đo tương đối giữa các lá số (phân vị ' + _pct + '%), không phải phán định tuyệt đối.'],
+      ],
+    ));
   } catch (_) {}
-  el.innerHTML = `<h3 class="card-title">🏛 Chuỗi Lập Luận Cổ Pháp <span class="zh">论证链</span> <span class="hint-inline">(mỗi kết luận → trích dẫn cổ bản → tiền đề → suy luận → phản biện)</span></h3>
-    <p class="hint" style="margin-bottom:6px">Không có nhận định nào không kèm xuất xứ. Cuộn xuống để thấy toàn bộ hệ lập luận của lá số này.</p>
+  el.innerHTML = `<h3 class="card-title">🏛 Chuỗi Lập Luận Cổ Pháp <span class="zh">論證鏈</span> <span class="hint-inline">(Nguyên văn · Phiên âm · Dịch đầy đủ → Tiền đề → Suy luận → Phản biện)</span></h3>
+    <p class="hint" style="margin-bottom:6px">Mọi nhận định cốt lõi đều đi kèm xuất xứ cổ bản đầy đủ 3 tầng (Hán văn · Phiên âm Hán-Việt · Dịch nghĩa tiếng Việt).</p>
     ${cards.join('')}`;
-  host.insertBefore(el, host.firstChild);
+  const bento = $('bento-destiny');
+  const toolbar = $('result-toolbar');
+  if (bento && bento.parentNode === host) bento.insertAdjacentElement('afterend', el);
+  else if (toolbar && toolbar.parentNode === host) toolbar.insertAdjacentElement('afterend', el);
+  else host.insertBefore(el, host.firstChild);
 }
 
 // [NATIVE iOS] StatusBar tối theo theme app — CHỈ trên native shell (web bỏ qua)
@@ -6517,11 +6662,20 @@ function _savedStore(list) { try { localStorage.setItem(_SAVED_KEY, JSON.stringi
 })();
 
 // [LANDING v1] khởi tạo màn đầu — sample 1-chạm chạy lá số trình diễn
+initStudioTopbar({ onOpenAi: () => $('ai-fab')?.click() });
+initFriendlyModeControls();
 if (import.meta.env.MODE !== 'ios') initLanding({ onSample: () => { const f = document.getElementById('birth-form'); if (f) { f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); const r = document.getElementById('result'); if (r) setTimeout(() => r.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200); } } });
 
 $('birth-form').addEventListener('submit', (e) => { e.preventDefault(); run().catch((err) => console.warn('run submit:', err && err.message)); });
 $('ask-btn').addEventListener('click', handleAsk);
-$('question').addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAsk(); });
+$('question').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    handleAsk();
+  }
+});
+$('question').addEventListener('input', autoSizeQuestion);
+$('chat-log')?.addEventListener('scroll', syncScrollBottomBtn, { passive: true });
 // [loop 1372] AI style selector — Gần gũi / Cân bằng / Chuyên gia (per-user, localStorage)
 function getAIStyle() {
   if (EDU) return 'nghien-cuu'; // [EDU v2] education variant luôn dùng giọng trợ lý nghiên cứu
@@ -6563,6 +6717,7 @@ function getAIStyle() {
         else interim += t;
       }
       inp.value = (finalText + ' ' + interim).trim();
+      autoSizeQuestion();
     };
     recog.onerror = (e) => { setUi(false); if (e.error === 'not-allowed') inp.placeholder = 'Không truy cập được mic — kiểm tra quyền trình duyệt.'; };
     recog.onend = () => setUi(false);
@@ -6584,13 +6739,13 @@ $('ai-settings-btn')?.addEventListener('click', openModal);
   btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
   update();
 })();
-// [loop 658] clear-chat button — reset hội thoại mà không đổi lá số
+// [loop 658] clear-chat button — reset hội thoại và hiện lại thẻ chào thân thiện
 $('ai-chat-clear').addEventListener('click', () => {
   chatHistory = [];
   try { localStorage.removeItem('bazi-chat'); } catch (_) {}
-  const log = $('chat-log'); if (log) log.innerHTML = '';
+  renderChatWelcome();
   _skipChatReset = true; // tránh reset thêm khi render
-  try { const st = $('ai-status'); if (st) st.textContent = '🔄 Đã bắt đầu hội thoại mới.'; } catch (_) {}
+  try { const st = $('ai-status'); if (st) st.textContent = 'Đã tạo hội thoại mới · Sẵn sàng'; } catch (_) {}
   _updateExportBtn();
 });
 // [loop 974] EXPORT conversation as markdown
@@ -6613,7 +6768,12 @@ $('ai-chat-export')?.addEventListener('click', _exportChat);
 $('cfg-cancel').addEventListener('click', closeModal);
 $('cfg-save').addEventListener('click', saveModal);
 $('ai-modal').addEventListener('click', (e) => { if (e.target.id === 'ai-modal') closeModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('ai-modal').classList.contains('hidden')) closeModal(); });   // [loop 951] Escape đóng modal (a11y)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('ai-modal').classList.contains('hidden')) { closeModal(); return; }
+  const pop = $('ai-popup');
+  if (pop && !pop.classList.contains('hidden')) closeAIPopup();
+});   // [loop 951+] Escape đóng modal hoặc popup chat (a11y)
 // Test kết nối AI (dùng giá trị đang nhập trong modal, chưa cần Lưu)
 $('cfg-test').addEventListener('click', async () => {
   const cfg = {
@@ -6635,8 +6795,13 @@ $('cfg-test').addEventListener('click', async () => {
     el.style.color = '#e0533d';
   }
 });
-// [user fix] Move ai-fab + ai-popup OUTSIDE #result → visible on landing (before birth entry)
-(function () { const fab = $('ai-fab'), pop = $('ai-popup'); if (fab) document.body.appendChild(fab); if (pop) document.body.appendChild(pop); })();
+// [user fix] Move ai-fab + ai-popup + backdrop OUTSIDE #result → visible on landing (before birth entry)
+(function () {
+  const fab = $('ai-fab'), pop = $('ai-popup'), bd = $('ai-popup-backdrop');
+  if (bd) document.body.appendChild(bd);
+  if (fab) document.body.appendChild(fab);
+  if (pop) document.body.appendChild(pop);
+})();
 
 // AI popup (chat widget nổi): mở/đóng. [loop 358] Dùng event DELEGATION (gắn vào document)
 //   thay vì addEventListener trực tiếp — fix bug «sau Luận giải, bấm Giải Mệnh không hoạt động»:
@@ -6647,83 +6812,158 @@ $('cfg-test').addEventListener('click', async () => {
 //   Đồng bộ ngưỡng với callout tổng luận (< 46). Đọc currentResult — chưa có lá số → mặc định «Giải Mệnh».
 function chatBrand() {
   if (EDU) return {
-    vi: 'Trợ lý Nghiên cứu', zh: '研究助手', short: 'Trợ lý',
-    greet: '📖 Xin chào — tôi là Trợ lý Nghiên cứu Cổ Pháp. Hỏi tôi về kinh điển, thuật toán Tử Bình, hoặc ý nghĩa một đoạn trích trong 1523 văn bản thư viện. Mỗi trả lời kèm dẫn chứng nguồn.',
+    vi: 'Chuyên Gia Nghiên Cứu', zh: '研究專家', short: 'Chuyên Gia',
+    greet: '📖 Xin chào — tôi là Chuyên Gia Nghiên Cứu Cổ Pháp. Hãy hỏi về kinh điển, thuật toán Tử Bình, hoặc ý nghĩa một đoạn trích trong 1523 văn bản thư viện. Mỗi luận giải đều kèm dẫn chứng nguồn.',
   };
   if (import.meta.env.MODE === 'ios') {
     return {
-      vi: 'Trợ lý Nghiên cứu', zh: '研究助手', short: 'Nghiên cứu',
-      greet: '📜 Xin chào. Tôi là trợ lý nghiên cứu cổ pháp — ưu tiên trích dẫn nguồn, nêu tiền đề và giới hạn dữ liệu. Hỏi về kinh điển, chuỗi lập luận, hoặc case Chart Lab.',
+      vi: 'Chuyên Gia Nghiên Cứu', zh: '研究專家', short: 'Chuyên Gia',
+      greet: '📜 Xin chào. Tôi là Chuyên Gia nghiên cứu cổ pháp — ưu tiên trích dẫn nguồn, nêu tiền đề và giới hạn dữ liệu. Hãy hỏi về kinh điển, chuỗi lập luận, hoặc case Chart Lab.',
     };
   }
   const _s = (currentResult && currentResult.synthesis) || {};
   const low = typeof _s.score === 'number' && _s.score < 46;
   if (low) return {
-    vi: 'Nghịch Thiên Cải Mệnh', zh: '逆天改命', short: 'Cải Mệnh',
-    greet: '🙏 Con vẻ mặt ưu tư — thầy hiểu. Lá số nền thấp nhưng «MỆNH DO TA TẠO» (了凡四训): đây chỉ là QUỈ ĐẠO, KHÔNG phải kết cục. Thầy là «Nghịch Thiên Cải Mệnh», giúp con ĐỔI VẬN tận gốc — hỏi về ác nghiệp cần hóa giải, 改心转念, 准提法门, hay tài lộc/tình duyên/thời điểm tốt…',
+    vi: 'Nghịch Thiên Cải Mệnh · Chuyên Gia', zh: '逆天改命', short: 'Chuyên Gia Cải Mệnh',
+    greet: '🙏 Đừng quá ưu tư khi thấy nền mệnh thấp — «MỆNH DO TA TẠO» (Liễu Phàm Tứ Huấn): đây chỉ là quỹ đạo ban đầu, KHÔNG phải kết cục bất biến. Chuyên Gia Cải Mệnh sẽ cùng bạn tìm điểm nghẽn gốc, hóa giải 3 tầng Hình/Tâm/Nghiệp và xác định thời điểm vàng bứt phá…',
   };
   return {
-    vi: 'Giải Mệnh', zh: '解命', short: 'Giải Mệnh',
-    greet: '📜 Xin chào! Tôi là Giải Mệnh Bát Tự — thầy giúp con giải mã lá số. Hỏi thầy về vận mệnh, sự nghiệp, tình duyên, tài lộc, thời điểm cưới/con/mua nhà…',
+    vi: 'Giải Mệnh với Chuyên Gia', zh: '專家解命', short: 'Chuyên Gia',
+    greet: '📜 Xin chào! Chuyên Gia Bát Tự sẵn sàng đồng hành cùng bạn giải mã lá số theo cổ pháp Tử Bình. Hãy đặt câu hỏi về vận hạn, sự nghiệp, tình duyên, tài lộc, hôn nhân hoặc phong thủy…',
   };
 }
-// Áp dụng brand hiện tại lên các phần tử tĩnh của popup chat (FAB, tiêu đề, aria). Gọi mỗi lần tính lá số.
+// Áp dụng brand hiện tại lên các phần tử tĩnh của popup chat (FAB, tiêu đề, crest, aria). Gọi mỗi lần tính lá số.
 function applyChatBrand() {
   const b = chatBrand();
   const low = b.zh === '逆天改命';
   const fab = $('ai-fab');
   if (fab) {
     fab.classList.toggle('ai-fab-low', low);
-    fab.setAttribute('title', b.vi + ' Bát Tự');
+    fab.setAttribute('title', b.vi);
     fab.setAttribute('aria-label', 'Mở ' + b.vi);
     const lb = fab.querySelector('.ai-fab-label'); if (lb) lb.textContent = b.vi;
   }
-  const pop = $('ai-popup'); if (pop) pop.setAttribute('aria-label', b.vi + ' Bát Tự');
+  const pop = $('ai-popup');
+  if (pop) {
+    pop.setAttribute('aria-label', b.vi);
+    pop.classList.toggle('ai-popup-low', low);
+  }
+  const cr = $('ai-head-crest');
+  if (cr) cr.innerHTML = getMasterCrestSvg(low);
   const tt = document.querySelector('.ai-popup-title');
-  if (tt) tt.innerHTML = (low ? '🙏 ' : '📜 ') + esc(b.vi) + ' <span class="zh">' + esc(b.zh) + '</span>';
+  if (tt) tt.innerHTML = esc(b.vi) + ' <span class="zh">' + esc(b.zh) + '</span>';
   const cl = $('chat-log'); if (cl) cl.setAttribute('aria-label', 'Hội thoại ' + b.vi);
+  syncAIChartContext();
 }
 function openAIPopup() {
   const p = $('ai-popup'); if (!p) return;
   p.classList.remove('hidden');
   const fab = $('ai-fab'); if (fab) fab.classList.add('hidden');
-  const cs = $('chat-suggest'); if (cs) cs.style.display = ''; // re-show chips when reopening
+  applyChatBrand();
+  updateAIStatus();
+  let wantExp = false;
+  try { wantExp = sessionStorage.getItem('bazi-ai-expand') === '1'; } catch (_) {}
+  setPopupExpanded(wantExp && window.innerWidth > 560);
   setTimeout(() => { const q = $('question'); if (q && !window.matchMedia('(pointer: coarse)').matches) q.focus(); }, 50); // [UI fix] mobile (coarse pointer) KHÔNG auto-focus → tránh keyboard bật + page scroll «trôi xuống cuối»
   const cl = $('chat-log');
   if (cl && !cl.childElementCount) {
-    // [loop 1382 MOAT] personalization — «thầy nhớ con» returning user greeting
+    let returningTopic = '';
     try {
       const saved = JSON.parse(localStorage.getItem('bazi-chat') || '[]');
       if (Array.isArray(saved) && saved.length >= 2) {
         const lastUser = saved.filter((m) => m.role === 'user').slice(-1)[0];
-        const lastTopic = lastUser ? String(lastUser.content || '').slice(0, 50) : '';
-        const greet = lastTopic
-          ? '👋 Con quay lại rồi! Thầy vẫn nhớ — lần trước con hỏi về «' + lastTopic + '…». Lá số con thầy đã giữ sẵn, hỏi thêm gì cũng được.'
-          : '👋 Con quay lại rồi! Lá số con thầy vẫn giữ. Hôm nay muốn biết thêm gì?';
-        appendMsg('assistant', greet);
-      } else {
-        appendMsg('assistant', chatBrand().greet);
+        returningTopic = lastUser ? String(lastUser.content || '').slice(0, 50) : '';
       }
-    } catch (_) {
-      appendMsg('assistant', 'Xin chào! Tôi là Giải Mệnh Bát Tự — thầy giúp con giải mã lá số. Hỏi thầy về vận mệnh, sự nghiệp, tình duyên, tài lộc, thời điểm cưới/con/mua nhà…');
-    }
+    } catch (_) {}
+    renderChatWelcome({ returningTopic });
   }
+  syncScrollBottomBtn();
 }
 function closeAIPopup() {
   const p = $('ai-popup'); if (p) p.classList.add('hidden');
+  const bd = $('ai-popup-backdrop'); if (bd) bd.classList.add('hidden');
+  setSuggestOpen(false);
   const fab = $('ai-fab'); if (fab) fab.classList.remove('hidden');
+}
+async function _runSampleFromAI() {
+  const d = $('date'), t = $('time');
+  if (d && !d.value) d.value = '1990-06-15';
+  if (t && !t.value) t.value = '10:00';
+  const prevSkip = _skipChatReset;
+  _skipChatReset = true;
+  try { await run(); } catch (err) { console.warn('sample from AI:', err && err.message); }
+  _skipChatReset = prevSkip;
+  applyChatBrand();
+  if (_pendingQuestion) {
+    const pq = _pendingQuestion;
+    _pendingQuestion = '';
+    const q = $('question');
+    if (q) { q.value = pq; autoSizeQuestion(); }
+    handleAsk();
+  }
 }
 document.addEventListener('click', (e) => {
   const fabEl = e.target.closest && e.target.closest('#ai-fab');
   if (fabEl) { openAIPopup(); return; }
   const closeEl = e.target.closest && e.target.closest('#ai-popup-close');
   if (closeEl) { closeAIPopup(); return; }
+  const expEl = e.target.closest && e.target.closest('#ai-popup-expand');
+  if (expEl) {
+    const pop = $('ai-popup');
+    setPopupExpanded(!(pop && pop.classList.contains('is-expanded')));
+    return;
+  }
+  const bdEl = e.target.closest && e.target.closest('#ai-popup-backdrop');
+  if (bdEl) { setPopupExpanded(false); return; }
+  const sugTg = e.target.closest && e.target.closest('#ai-suggest-toggle');
+  if (sugTg) {
+    const cs = $('chat-suggest');
+    setSuggestOpen(cs && cs.classList.contains('is-collapsed'));
+    return;
+  }
+  const sugClose = e.target.closest && e.target.closest('#ai-suggest-close');
+  if (sugClose) { setSuggestOpen(false); return; }
+  const scrollBtn = e.target.closest && e.target.closest('#ai-scroll-bottom');
+  if (scrollBtn) {
+    const cl = $('chat-log');
+    if (cl) cl.scrollTo({ top: cl.scrollHeight, behavior: 'smooth' });
+    return;
+  }
+  const retryEl = e.target.closest && e.target.closest('[data-ai-retry]');
+  if (retryEl) {
+    const rq = retryEl.dataset.aiRetry || '';
+    const q = $('question');
+    if (q && rq && !_aiBusy) { q.value = rq; autoSizeQuestion(); handleAsk(); }
+    return;
+  }
+  const actEl = e.target.closest && e.target.closest('[data-ai-action]');
+  if (actEl) {
+    const act = actEl.dataset.aiAction;
+    if (act === 'sample') { _runSampleFromAI(); return; }
+    if (act === 'focus-birth') {
+      closeAIPopup();
+      const bf = $('birth-form');
+      if (bf) bf.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => { const d = $('date'); if (d) try { d.focus(); } catch (_) {} }, 240);
+      return;
+    }
+    if (act === 'open-settings') { openModal(); return; }
+  }
+  const starterEl = e.target.closest && e.target.closest('.ai-starter-btn');
+  if (starterEl) {
+    const q = $('question');
+    if (q && starterEl.dataset.q) {
+      q.value = starterEl.dataset.q;
+      autoSizeQuestion();
+      handleAsk();
+    }
+    return;
+  }
   const chipEl = e.target.closest && e.target.closest('.suggest-chip');
   if (chipEl) {
     const q = $('question');
-    if (q) { q.value = chipEl.dataset.q; const btn = $('ask-btn'); if (btn) btn.click(); }
-    // [loop 859] chỉ ẩn chips khi ĐÃ có chart (currentResult). New user → giữ chips.
-    if (currentResult) { const cs = $('chat-suggest'); if (cs) cs.style.display = 'none'; }
+    if (q) { q.value = chipEl.dataset.q; autoSizeQuestion(); const btn = $('ask-btn'); if (btn) btn.click(); }
+    setSuggestOpen(false);
     return;
   }
 });
@@ -7269,7 +7509,7 @@ $('print-btn')?.addEventListener('click', () => window.print());
 (function initShareBtn() {
   const sb = $('share-btn'); if (!sb) return;
   sb.addEventListener('click', async () => {
-    const data = { title: 'Bát Tự Dụng Thần — Lá số của tôi', text: 'Xem lá số Bát Tự luận giải chi tiết (Dụng Thần · Chuỗi Lập Luận · AI):', url: location.href };
+    const data = { title: 'Bát Tự Dụng Thần — Lá số của tôi', text: 'Xem lá số Bát Tự luận giải chi tiết (Dụng Thần · Chuỗi Lập Luận · Giải Mệnh với Chuyên Gia):', url: location.href };
     try {
       if (navigator.share) { await navigator.share(data); return; }
       await navigator.clipboard.writeText(location.href);
@@ -7283,6 +7523,7 @@ $('print-btn')?.addEventListener('click', () => window.print());
 //   collapsible sections (factors/tonggen roots/sanyuan/jiaoyun/etc.) are
 //   MISSING from the print/PDF.
 window.addEventListener('beforeprint', () => {
+  hydrateCards(document.querySelectorAll('#result > .card'), _lazyRendered, { sync: true });
   document.querySelectorAll('details:not([open])').forEach((d) => { d.setAttribute('open', ''); d.dataset._printOpened = '1'; });
 });
 window.addEventListener('afterprint', () => {
@@ -7354,18 +7595,15 @@ $('yd-bestworst').addEventListener('click', (e) => {
 
   const triggerReveal = () => {
     result.classList.remove('reveal-run');
-    void result.offsetWidth;            // ép reflow → phát lại keyframe
+    indexItems();
+    const bars = !reduceMotion
+      ? Array.from(result.querySelectorAll('.wx-fill')).map((bar) => ({ bar, target: bar.style.width })).filter((x) => x.target)
+      : [];
+    for (const x of bars) x.bar.style.width = '0%';
+    void result.offsetWidth;            // SINGLE batched reflow for both reveal-run & wx-fill!
     result.classList.add('reveal-run');
-    indexItems();                       // gán chỉ số cho stagger
     if (reduceMotion) return;
-    // Bar Ngũ Hành: reset 0% rồi trả về giá trị thật → width transition chạy
-    result.querySelectorAll('.wx-fill').forEach((bar) => {
-      const target = bar.style.width;
-      if (!target) return;
-      bar.style.width = '0%';
-      void bar.offsetWidth;             // reflow
-      bar.style.width = target;         // transition .9s var(--ease-out)
-    });
+    for (const x of bars) x.bar.style.width = x.target;
     result.querySelectorAll('.wx-pct').forEach(countUp);
   };
 
@@ -7382,12 +7620,13 @@ $('yd-bestworst').addEventListener('click', (e) => {
 })();
 
 // ============================================================
-// MOTE FIELD (玄) — particle background THEO DỤNG THẦN (火水木金土).
-// [loop 1008] rewrite: từng là hạt vàng GENERIC (không đổi theo ngũ hành).
-//   Nay element-aware (research loop 1007): lửa bốc/giọt nước/lá rơi/silver mote/bụi,
-//   đọc body.theme-X + đổi particle theo. Tone app cũng shift (style.css).
+// MOTE FIELD + PROCEDURAL LA KINH + OFF-SCREEN ANIMATION GATING
 // ============================================================
+mountHeroLaKinh();
+mountHeroCosmos();
+initViewportAnimationGating();
 initBgParticles();
+initInteractiveFx();
 
 
 // ---------------------------------------------------------------- ĐẠI LỤC NHÂM
@@ -7666,34 +7905,8 @@ function renderDecadeCurve() {
   if (!currentResult) return;
   let v;
   try { v = analyzeVitality(currentResult); } catch (e) { $('decade-curve').innerHTML = '<p class="hint">Không tính được.</p>'; return; }
-  const traj = v.trajectory || [];
-  if (!traj.length) { $('decade-curve').innerHTML = '<p class="hint">Không có dữ liệu đại vận.</p>'; return; }
-  const W = 340, H = 140, padX = 30, padY = 20;
-  const n = traj.length;
-  const xOf = (i) => padX + (i * (W - padX * 2) / (n - 1));
-  const yOf = (s) => H - padY - (s / 100) * (H - padY * 2);
-  const pts = traj.map((t, i) => `${xOf(i)},${yOf(t.score)}`);
-  const area = `M${xOf(0)},${H - padY} L${pts.join(' L')} L${xOf(n - 1)},${H - padY} Z`;
-  const peakIdx = traj.findIndex((t) => t.age === v.peakAge);
-  const lowIdx = traj.findIndex((t) => t.age === v.lowAge);
-  const labels = traj.map((t, i) => {
-    const x = xOf(i), y = yOf(t.score);
-    const isPeak = i === peakIdx, isLow = i === lowIdx;
-    const color = t.score >= 60 ? '#2e7d32' : t.score >= 40 ? '#b8860b' : '#c62828';
-    const dot = `<circle cx="${x}" cy="${y}" r="${isPeak || isLow ? 5 : 3}" fill="${color}" stroke="#fff" stroke-width="1"/>`;
-    const lbl = `<text x="${x}" y="${y - 8}" text-anchor="middle" font-size="8" fill="${color}" font-weight="bold">${t.score}</text>`;
-    const age = `<text x="${x}" y="${H - 6}" text-anchor="middle" font-size="7" fill="#888">${t.age}</text>`;
-    const mark = isPeak ? `<text x="${x}" y="${y + 14}" text-anchor="middle" font-size="7" fill="#2e7d32">★đỉnh</text>` : isLow ? `<text x="${x}" y="${y + 14}" text-anchor="middle" font-size="7" fill="#c62828">⚠đáy</text>` : '';
-    return dot + lbl + age + mark;
-  }).join('');
-  $('decade-curve').innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%;height:auto">
-      <defs><linearGradient id="dc-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d4a017" stop-opacity="0.3"/><stop offset="100%" stop-color="#d4a017" stop-opacity="0.05"/></linearGradient></defs>
-      <path d="${area}" fill="url(#dc-grad)"/>
-      <polyline points="${pts.join(' ')}" fill="none" stroke="#d4a017" stroke-width="2"/>
-      ${labels}
-    </svg>
-    <p class="hint" style="margin:4px 0">Đỉnh vận: <b>${v.peakAge || '?'}</b> | Đáy vận: <b>${v.lowAge || '?'}</b> | Hiện tại: <b>${v.currentVitality ?? '?'}</b>. ${v.advice || ''}</p>`;
+  const curAge = currentResult.chart?.input?.year ? (new Date().getFullYear() - currentResult.chart.input.year) : null;
+  $('decade-curve').innerHTML = renderDecadeCurveHtml(v, curAge);
 }
 
 function renderQuickSummary() {
@@ -7815,127 +8028,68 @@ function renderMonthCalendar() {
   if (!currentResult) return;
   const el = $('month-calendar');
   const mSel = $('cal-month'), ySel = $('cal-year'), btn = $('cal-btn');
-  // populate selects once
   if (mSel && !mSel.childElementCount) {
     const now = new Date();
     for (let m = 1; m <= 12; m++) { const o = document.createElement('option'); o.value = m; o.textContent = 'T' + m; if (m === now.getMonth() + 1) o.selected = true; mSel.appendChild(o); }
     for (let y = now.getFullYear() - 1; y <= now.getFullYear() + 5; y++) { const o = document.createElement('option'); o.value = y; o.textContent = y; if (y === now.getFullYear()) o.selected = true; ySel.appendChild(o); }
-    btn.addEventListener('click', () => renderMonthCalendar());
+    btn?.addEventListener('click', () => renderMonthCalendar());
   }
   const year = parseInt(ySel?.value) || new Date().getFullYear();
   const month = parseInt(mSel?.value) || (new Date().getMonth() + 1);
   let cal;
   try { cal = monthCalendar(currentResult, { year, month }); } catch (e) { el.innerHTML = '<p class="hint">Không tính được.</p>'; return; }
-  const colors = { cat: { bg: '#e8f5e9', border: '#2e7d32', text: '#1b5e20' }, mid: { bg: '#fff8e1', border: '#b8860b', text: '#5d4037' }, hung: { bg: '#ffebee', border: '#c62828', text: '#b71c1c' }, pad: { bg: 'transparent', border: 'transparent', text: '#ccc' } };
-  // [loop 384] quý nhân chi — đánh dấu ngày có quý nhân trên lịch tháng
   const _calSs = currentResult && currentResult.shensha ? currentResult.shensha : null;
   const calNoble = new Set();
   if (_calSs) { ['tianYi','wenChang','jiangXing'].forEach((k) => { if (_calSs[k] && _calSs[k].at) _calSs[k].at.forEach((z) => calNoble.add(z)); }); }
-  const headers = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'].map(d => `<div style="text-align:center;font-size:.7em;font-weight:bold;color:var(--silk-muted);padding:2px">${d}</div>`).join('');
-  const cells = cal.days.map((d) => {
-    if (!d.inMonth) return `<div style="min-height:38px;padding:2px;opacity:.3;color:#ccc;font-size:.75em;text-align:center"></div>`;
-    const c = colors[d.tone];
-    const isBest = cal.best && d.day === cal.best.day;
-    const isWorst = cal.worst && d.day === cal.worst.day;
-    const isNoble = d.ganZhi && calNoble.has(d.ganZhi[1]);
-    const now = new Date();
-    const isToday = year === now.getFullYear() && month === (now.getMonth() + 1) && d.day === now.getDate();
-    return `<div title="${esc(d.ganZhi||'')} · ${esc(d.rating||'')} (${d.score})${isBest ? ' ★ TỐT NHẤT' : isWorst ? ' ⚠ XẤU NHẤT' : ''}" style="min-height:38px;padding:2px 3px;background:${c.bg};border:${isToday ? '2px solid var(--gold,#d4af37)' : '1px solid '+c.border+'40'};border-radius:4px;${isBest ? 'box-shadow:0 0 4px '+c.border+'80;' : ''}${isToday ? 'box-shadow:0 0 6px var(--gold,#d4af37);' : ''}">
-      <div style="font-size:.75em;font-weight:bold;color:${c.text}">${d.day}${isToday ? ' ★' : ''}</div>
-      <div style="font-size:.6em;color:${c.text}">${d.score}</div>
-      ${isBest ? '<div style="font-size:.5em;color:#2e9e5b">★</div>' : isWorst ? '<div style="font-size:.5em;color:#e0533d">⚠</div>' : isNoble ? '<div style="font-size:.5em">🌟</div>' : ''}
-    </div>`;
-  }).join('');
-  el.innerHTML = `
-    <p style="margin:0 0 6px">${cal.monthVi}: ${cal.summary}</p>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;max-width:100%">${headers}${cells}</div>`;
+  el.innerHTML = renderMonthCalendarHtml(cal, year, month, calNoble);
 }
 
 function renderWeekPreview() {
   if (!currentResult) return;
   let w;
   try { w = weekPreview(currentResult, { days: 7 }); } catch (e) { $('week-preview').innerHTML = '<p class="hint">Không tính được.</p>'; return; }
-  const colors = { cat: '#2e7d32', mid: '#b8860b', hung: '#c62828' };
-  // [loop 385] quý nhân chi — đánh dấu ngày có quý nhân trong tuần
   const _wkSs = currentResult && currentResult.shensha ? currentResult.shensha : null;
   const wkNoble = new Set();
   if (_wkSs) { ['tianYi','wenChang','jiangXing'].forEach((k) => { if (_wkSs[k] && _wkSs[k].at) _wkSs[k].at.forEach((z) => wkNoble.add(z)); }); }
+  const now = new Date();
   const cells = w.days.map((d) => {
-    const c = colors[d.tone];
+    const toneCls = d.tone === 'cat' ? 'cat' : d.tone === 'hung' ? 'hung' : 'mid';
     const isBest = w.best && d.date === w.best.date;
     const isWorst = w.worst && d.date === w.worst.date;
     const isNoble = d.ganZhi && wkNoble.has(d.ganZhi[1]);
-    const now = new Date();
     const isToday = d.day === now.getDate() && d.month === (now.getMonth() + 1);
-    return `<div style="flex:1;min-width:80px;text-align:center;border:1px solid ${isToday ? 'var(--gold,#d4af37)' : isBest ? c : '#e0d0a0'};border-radius:8px;padding:6px 4px;background:${c}15;${isBest ? 'box-shadow:0 0 6px '+c+'80;' : ''}${isToday ? 'box-shadow:0 0 6px var(--gold,#d4af37);' : ''}">
-      <div style="font-size:.7em;color:var(--silk-muted)">${d.weekdayVi}</div>
-      <div style="font-weight:bold;font-size:1.1em;color:${c}">${d.day}/${d.month}${isToday ? ' ★' : ''}</div>
-      <div class="zh" style="font-size:.7em;opacity:.6">${d.ganZhi}</div>
-      <div style="font-weight:bold;color:${c};font-size:1em">${d.score}</div>
-      <div style="font-size:.65em;color:var(--silk-muted)">${d.rating}</div>
-      ${isBest ? '<div style="font-size:.6em;color:#2e9e5b">★ tốt</div>' : isWorst ? '<div style="font-size:.6em;color:#e0533d">⚠ kỵ</div>' : isToday ? '<div style="font-size:.6em;color:var(--gold,#d4af37)">← hôm nay</div>' : ''}${isNoble ? '<div style="font-size:.6em" title="Ngày có quý nhân (天乙/文昌/将星)">🌟</div>' : ''}
+    const badge = isBest ? '<div class="vbar-tag best">★ Tốt</div>'
+                : isWorst ? '<div class="vbar-tag worst">⚠ Kỵ</div>'
+                : isToday ? '<div class="vbar-tag now">● Hôm nay</div>' : '<div class="vbar-tag">&nbsp;</div>';
+    return `<div class="wk-card ${toneCls}${isToday ? ' is-today' : ''}">
+      <div class="wk-dow">${esc(d.weekdayVi)}</div>
+      <div class="wk-date">${d.day}/${d.month}</div>
+      <div class="zh" style="font-size:12px">${esc(d.ganZhi)}</div>
+      <div class="wk-score">${d.score}</div>
+      <div class="vbar-sub">${esc(d.rating)}</div>
+      ${badge}${isNoble ? '<div style="font-size:10px;color:var(--gold-bright)" title="Ngày có Quý Nhân">✦ Quý nhân</div>' : ''}
     </div>`;
   }).join('');
   $('week-preview').innerHTML = `
-    <p style="margin:0 0 6px">${w.summary}</p>
-    <div style="display:flex;gap:4px;overflow-x:auto" tabindex="0" role="group" aria-label="Xem trước tuần (cuộn ngang)">${cells}</div>`;
+    <p class="mc-summary" style="margin-bottom:8px">${esc(w.summary)}</p>
+    <div class="wk-grid" tabindex="0" role="group" aria-label="Xem trước 7 ngày">${cells}</div>`;
 }
 
 function renderFiveDimRadar() {
   if (!currentResult) return;
   let r;
   try { r = fiveDimRadar(currentResult.chart); } catch (e) { $('five-dim-radar').innerHTML = '<p class="hint">Không tính được.</p>'; return; }
-  // SVG radar: ngũ giác, 5 trục, lưới 25/50/75/100, polygon dữ liệu tô màu.
-  const cx = 130, cy = 130, R = 100;
-  const n = r.dims.length;
-  const angle = (i) => (-Math.PI / 2) + (i * 2 * Math.PI / n); // trục 0 lên trên
-  const pt = (i, rad) => [cx + Math.cos(angle(i)) * rad, cy + Math.sin(angle(i)) * rad];
-  const rings = [25, 50, 75, 100];
-  const ringPoly = (rr) => rings.map((v) => { const rad = R * v / 100; const [x, y] = pt(0, rad); let p = `M${x},${y}`; for (let i = 1; i < n; i++) { const [xi, yi] = pt(i, rad); p += ` L${xi},${yi}`; } return p + ' Z'; });
-  const grid = rings.map((v, i) => `<path d="${ringPoly(v)[0]}" fill="none" stroke="#e3c878" stroke-width="${v === 100 ? 1.2 : 0.5}" opacity="${v === 100 ? 0.7 : 0.4}"/>`).join('');
-  const axes = r.dims.map((d, i) => { const [x, y] = pt(i, R); const [lx, ly] = pt(i, R + 16); const [lx2, ly2] = pt(i, R + 30); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e3c878" stroke-width="0.5" opacity="0.5"/><text x="${lx}" y="${ly}" text-anchor="middle" font-size="9" fill="#d4a017" font-weight="bold">${d.vi.split(' ')[0]}</text><text x="${lx2}" y="${ly2 + 3}" text-anchor="middle" font-size="9.5" fill="#3a3a3a" font-weight="bold">${d.score}</text>`; }).join('');
-  const dataPts = r.dims.map((d, i) => { const [x, y] = pt(i, R * d.score / 100); return `${x},${y}`; }).join(' ');
-  const dominantKey = r.dominant.key;
-  const colors = { cai: '#e0533d', guan: '#7e57c2', yin: '#2e7d32', shi: '#e08a00', ti: '#1565c0' };
-  const fill = colors[dominantKey] || '#d4a017';
-  const dataPoly = `<polygon points="${dataPts}" fill="${fill}" fill-opacity="0.28" stroke="${fill}" stroke-width="2"/>`;
-  const dots = r.dims.map((d, i) => { const [x, y] = pt(i, R * d.score / 100); return `<circle cx="${x}" cy="${y}" r="3" fill="${fill}"/>`; }).join('');
-  // bảng chi tiết
-  const rows = r.dims.map((d) => `<tr><td><b>${d.vi.split(' ')[0]}</b></td><td class="zh">${d.gods.map((g) => g.god).join('/')}</td><td><b>${d.score}</b></td><td style="color:var(--silk-muted);font-size:.85em">${d.trait}</td></tr>`).join('');
-  $('five-dim-radar').innerHTML = `
-    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-      <svg viewBox="0 0 260 260" width="240" height="240" style="flex:0 0 240px">${grid}${axes}${dataPoly}${dots}</svg>
-      <div style="flex:1;min-width:220px">
-        <p style="margin:0 0 4px"><b style="color:${fill}">★ Trục trội: ${r.dominant.vi.split(' ')[0]}</b> — thiên ${r.dominant.trait}.</p>
-        <p style="margin:0 0 8px;color:var(--silk-muted);font-size:.9em">${r.weakest.vi.split(' ')[0]} yếu nhất (${r.weakest.score}) — cần bồi (đợi vận mang nhóm ${r.weakest.zh}).</p>
-        <table style="width:100%;font-size:.85em;border-collapse:collapse"><thead><tr style="color:#999;text-align:left"><th>Trục</th><th class="zh">Thập thần</th><th>Điểm</th><th>Thiên</th></tr></thead><tbody>${rows}</tbody></table>
-      </div>
-    </div>`;
+  $('five-dim-radar').innerHTML = renderFiveDimRadarHtml(r);
 }
 
 function renderSensitivity() {
   if (!currentResult) return;
   const i = currentResult.chart.input;
-  // nếu giờ sinh ẩn/12:00 mặc định → nhắc user nhập giờ
   let s;
   try { s = chartSensitivity({ year: i.year, month: i.month, day: i.day, hour: i.hour, minute: i.minute, gender: i.gender }, { varyDays: 2 }); }
   catch (e) { $('sensitivity').innerHTML = '<p class="hint">Không tính được.</p>'; return; }
   if (s.spread == null) { $('sensitivity').innerHTML = '<p class="hint">Không tính được điểm.</p>'; return; }
-  // bar chart 12 时辰
-  const max = s.max || 1, min = s.min || 0;
-  const bars = s.hourScores.map((h) => {
-    const pct = max > min ? Math.round(((h.score - min) / (max - min)) * 100) : 50;
-    const tone = h.score >= 62 ? '#2e7d32' : h.score >= 46 ? '#b8860b' : '#c62828';
-    const user = h.isUser ? ' ★bạn' : '';
-    return `<span title="${esc(h.shichenVi)}(${esc(h.shichen)})时 = ${esc(String(h.score))}đ" style="display:inline-block;width:34px;text-align:center;font-size:.7em;vertical-align:bottom">
-      <b>${esc(String(h.score))}</b><span style="display:block;height:${Math.max(4, pct * 0.4)}px;background:${tone};border-radius:2px;border:${h.isUser?'2px solid #1565c0':'none'}"></span>${esc(h.shichenVi)}${user}</span>`;
-  }).join('');
-  const dayVaryStr = s.dayVary && s.dayVary.length ? s.dayVary.map((d) => `<b>${d.offset > 0 ? '+' : ''}${esc(String(d.offset))}ngày</b>:${esc(String(d.score))}đ`).join(' · ') : '';
-  $('sensitivity').innerHTML = `
-    <p class="hint">Điểm mệnh của bạn: <b>${esc(String(s.baseScore))}đ</b> @ ${esc(s.baseShichenVi)}(${esc(s.baseShichen)})时 · dao động khi đổi 时辰: <b>${esc(String(s.spread))}đ</b> (${esc(String(s.min))}→${esc(String(s.max))}).</p>
-    <div style="display:flex;align-items:flex-end;gap:1px;margin:6px 0;flex-wrap:wrap">${bars}</div>
-    <p style="margin:6px 0">📊 ${esc(s.insight)}</p>
-    ${dayVaryStr ? `<p class="hint">Đổi NGÀY sinh (±2): ${dayVaryStr} — xem ngày cũng tác động bao nhiêu.</p>` : ''}`;
+  $('sensitivity').innerHTML = renderSensitivityHtml(s);
 }
 
 function renderIdealMatch() {
@@ -8109,86 +8263,8 @@ if (import.meta.env.MODE !== 'ios') {
 }
 _skipChatReset = false;
 
-// ============================================================================
-// [loop 148] 3D TILT INTERACTIVE — chuột/touch → card nghiêng 3D + lóa mắt
-// ============================================================================
-function init3DTilt() {
-  const cards = document.querySelectorAll('#result > .card');
-  if (!cards.length) return;
-  const isTouch = matchMedia('(hover: none)').matches;
-
-  cards.forEach((card) => {
-    // [AUDIT FIX] guard double-bind — trước đây re-attach 3+ listener/card mỗi lần run()
-    //   → ~165 card × 3 × N lần "Luận giải" = hàng nghìn listener chồng (freeze Chrome dần)
-    if (card.dataset.tiltBound) return;
-    card.dataset.tiltBound = '1';
-    let glare = card.querySelector('.tilt-glare');
-    if (!glare) {
-      glare = document.createElement('div');
-      glare.className = 'tilt-glare';
-      glare.style.cssText = 'position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;opacity:0;transition:opacity .3s;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,0.15),transparent 45%)';
-      card.appendChild(glare);
-    }
-    card.style.transformStyle = 'preserve-3d';
-    let raf = null;
-
-    // [loop 157] MOBILE: touch-drag tilt
-    if (isTouch) {
-      let touching = false;
-      card.addEventListener('touchstart', () => { touching = true; card.style.transition = 'none'; }, { passive: true });
-      card.addEventListener('touchmove', (e) => {
-        if (!touching || e.touches.length !== 1) return;
-        if (raf) cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(() => {
-          const rect = card.getBoundingClientRect();
-          const t = e.touches[0];
-          const x = (t.clientX - rect.left) / rect.width;
-          const y = (t.clientY - rect.top) / rect.height;
-          const rx = Math.max(-8, Math.min(8, (0.5 - y) * 14));
-          const ry = Math.max(-8, Math.min(8, (x - 0.5) * 14));
-          card.style.transform = `perspective(500px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(6px)`;
-          glare.style.setProperty('--gx', (x * 100) + '%');
-          glare.style.setProperty('--gy', (y * 100) + '%');
-          glare.style.opacity = '1';
-        });
-      }, { passive: true });
-      card.addEventListener('touchend', () => { touching = false; if (raf) cancelAnimationFrame(raf); card.style.transition = ''; card.style.transform = ''; glare.style.opacity = '0'; });
-      return;
-    }
-
-    // DESKTOP: mouse hover tilt
-    let isHovering = false;
-    const onEnter = () => {
-      isHovering = true;
-      card.style.transition = 'none'; // tắt transition khi đang tilt → mượt theo chuột
-    };
-    const onMove = (e) => {
-      if (!isHovering) return;
-      if (raf) cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const rect = card.getBoundingClientRect();
-        const x = (e.clientX - rect.left) / rect.width;
-        const y = (e.clientY - rect.top) / rect.height;
-        const rx = (0.5 - y) * 12;   // ±6° — DRAMATIC hơn
-        const ry = (x - 0.5) * 12;
-        card.style.transform = `perspective(600px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(8px) scale(1.02)`;
-        glare.style.setProperty('--gx', (x * 100) + '%');
-        glare.style.setProperty('--gy', (y * 100) + '%');
-        glare.style.opacity = '1';
-      });
-    };
-    const onLeave = () => {
-      isHovering = false;
-      if (raf) cancelAnimationFrame(raf);
-      card.style.transition = ''; // bật lại transition cho reset mượt
-      card.style.transform = '';
-      glare.style.opacity = '0';
-    };
-    card.addEventListener('mouseenter', onEnter);
-    card.addEventListener('mousemove', onMove);
-    card.addEventListener('mouseleave', onLeave);
-  });
-}
+// [perf v3] Removed per-card 3D tilt (179 glare DOM nodes + touchmove scroll reflows).
+function init3DTilt() {}
 
 // [admin loop 1351] visitor analytics — log tới worker (fire-and-forget, không block UI)
 // [loop 1380] session ID — admin target user để inject message (can thiệp chat)

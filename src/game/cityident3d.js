@@ -9,6 +9,7 @@
 //   · kênh nước Khảm dọc ngõ v = +86 (bờ đá, cầu đá ở mỗi vành phố cắt ngang).
 // ============================================================================
 import * as THREE from 'three';
+import { tx, registerCanvasRedraw } from './i18n.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from './terrain.js';
 import * as BQ from './batquai.js';
@@ -21,6 +22,8 @@ import { cityShops } from './shops.js';
 import { listings, TIERS } from './estate.js';
 import { WARDS } from './citylook.js';
 import { stoneMaterial } from './ground-tex.js';
+import { archMats, tiled, boxUV, SPAN } from './archcity/mats.js';
+import { leanGeometry } from './lean.js';
 
 const H = (x, z) => T.heightAt(x, z);
 const corridor = (x, z, ry, hw) => (px, pz) => Math.abs(Math.cos(ry) * (px - x) - Math.sin(ry) * (pz - z)) > hw;
@@ -70,24 +73,150 @@ export function wardPaving(grp) {
 // --- biển hiệu
 function signTex(text, { bg = '#33210f', fg = '#f3df9a', border = '#d9a441' } = {}) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
-  const draw = (t, o = {}) => {
+  let lastText = text, lastOpt = {};
+  const draw = (t, o = {}, lang) => {
+    lastText = t; lastOpt = o;
+    const label = tx(t, lang);
     const c = cv.getContext('2d'), B = o.bg || bg, F = o.fg || fg, R = o.border || border;
     c.fillStyle = B; c.fillRect(0, 0, 512, 160); c.strokeStyle = R; c.lineWidth = 10; c.strokeRect(8, 8, 496, 144);
     c.fillStyle = F; c.textAlign = 'center'; c.textBaseline = 'middle';
-    let s = Math.min(70, Math.floor(3600 / Math.max(1, t.length))); c.font = `bold ${s}px serif`;
-    while (c.measureText(t).width > 470 && s > 20) { s -= 2; c.font = `bold ${s}px serif`; }
-    c.fillText(t, 256, 84);
+    let s = Math.min(70, Math.floor(3600 / Math.max(1, label.length))); c.font = `bold ${s}px serif`;
+    while (c.measureText(label).width > 470 && s > 20) { s -= 2; c.font = `bold ${s}px serif`; }
+    c.fillText(label, 256, 84, 470);
   };
-  draw(text);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  registerCanvasRedraw(tex, (lang) => draw(lastText, lastOpt, lang));
   return { tex, redraw(t, o) { draw(t, o); tex.needsUpdate = true; } };
 }
-function hangSign(grp, x, z, ry, s) {
-  const M = mats(), g = new THREE.Group();
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 8), M.wood); post.position.y = 1.3; post.castShadow = true;
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.69), new THREE.MeshStandardMaterial({ map: s.tex, roughness: 0.6, side: THREE.DoubleSide })); card.position.y = 2.25; card.castShadow = true;
-  g.add(post, card); g.rotation.y = ry; g.position.set(x, H(x, z), z); grp.add(g);
-  addSolidCircle(x, z, 0.3);
+let SIGN_KIT = null;
+/** Khuôn dựng biển hiệu kiến trúc cổ dùng chung (bệ đá granit + hai trụ gỗ sơn son + mái ngói hai dốc + khung đồng + đèn lồng hiên). */
+function signKit() {
+  if (SIGN_KIT) return SIGN_KIT;
+  const AM = archMats();
+  const box = (w, h, d, x = 0, y = 0, z = 0, rx = 0) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (rx) g.rotateX(rx);
+    g.translate(x, y, z);
+    return g;
+  };
+  const cyl = (rt, rb, h, seg, x = 0, y = 0, z = 0) => {
+    const g = new THREE.CylinderGeometry(rt, rb, h, seg);
+    g.translate(x, y, z);
+    return g;
+  };
+  const mergeUV = (geos, span, roof = false) => {
+    const clean = geos.map((g) => {
+      const ni = g.index ? g.toNonIndexed() : g;
+      if (ni !== g) g.dispose();
+      for (const k of Object.keys(ni.attributes)) if (k !== 'position' && k !== 'normal') ni.deleteAttribute(k);
+      if (!ni.attributes.normal) ni.computeVertexNormals();
+      return ni;
+    });
+    const m = mergeGeometries(clean, false);
+    for (const g of clean) g.dispose();
+    return leanGeometry(boxUV(m, { span, roof }));
+  };
+
+  // 1) Bệ đá granit vát cấp + 2 chân tảng trụ
+  const stoneGeo = mergeUV([
+    box(2.26, 0.16, 0.44, 0, 0.08, 0),
+    box(2.14, 0.08, 0.36, 0, 0.20, 0),
+    box(0.28, 0.14, 0.28, -0.98, 0.31, 0),
+    box(0.28, 0.14, 0.28, 0.98, 0.31, 0),
+  ], SPAN.stone);
+
+  // 2) Hai trụ gỗ sơn son + xà ngang + lõi bảng + đấu củng đỡ mái hiên
+  const lacquerGeo = mergeUV([
+    cyl(0.068, 0.082, 2.34, 8, -0.98, 1.55, 0),
+    cyl(0.068, 0.082, 2.34, 8, 0.98, 1.55, 0),
+    box(1.94, 0.08, 0.08, 0, 1.44, 0),
+    box(1.96, 0.66, 0.10, 0, 2.04, 0),
+    box(2.26, 0.11, 0.14, 0, 2.66, 0),
+    box(0.12, 0.12, 0.30, -0.98, 2.68, 0),
+    box(0.12, 0.12, 0.30, 0.98, 2.68, 0),
+    box(2.40, 0.06, 0.62, 0, 2.75, 0),
+  ], SPAN.lacquer);
+
+  // 3) Mái hiên ngói hai dốc + bờ nóc + đầu đao nhỏ hai đầu
+  const tileGeo = mergeUV([
+    box(2.54, 0.06, 0.54, 0, 2.91, 0.23, 0.44),
+    box(2.54, 0.06, 0.54, 0, 2.91, -0.23, -0.44),
+    box(2.58, 0.09, 0.11, 0, 3.05, 0),
+    box(0.14, 0.14, 0.13, -1.26, 3.11, 0),
+    box(0.14, 0.14, 0.13, 1.26, 3.11, 0),
+  ], SPAN.tile, true);
+
+  // 4) Nẹp khung đồng vàng + đai trụ + tay treo đèn hiên phải
+  const goldGeo = mergeUV([
+    cyl(0.088, 0.088, 0.06, 8, -0.98, 0.44, 0),
+    cyl(0.088, 0.088, 0.06, 8, 0.98, 0.44, 0),
+    cyl(0.088, 0.088, 0.06, 8, -0.98, 2.58, 0),
+    cyl(0.088, 0.088, 0.06, 8, 0.98, 2.58, 0),
+    box(2.02, 0.045, 0.125, 0, 1.71, 0),
+    box(2.02, 0.045, 0.125, 0, 2.37, 0),
+    box(0.045, 0.70, 0.125, -0.98, 2.04, 0),
+    box(0.045, 0.70, 0.125, 0.98, 2.04, 0),
+    box(0.36, 0.03, 0.03, 1.18, 2.60, 0),
+    box(0.025, 0.18, 0.025, 1.32, 2.50, 0),
+  ], 1);
+
+  // 5) Mặt biển hai chiều (trước +Z, sau −Z: chữ đọc xuôi cả hai mặt, không bao giờ lật ngược)
+  const faceGeo = new THREE.PlaneGeometry(1.88, 0.5875);
+
+  // 6) Đèn lồng treo hiên (dùng chung cho estateSigns)
+  const lanBodyGeo = new THREE.SphereGeometry(0.17, 10, 6);
+  lanBodyGeo.scale(1, 1.28, 1);
+  const lanCapGeo = mergeUV([
+    cyl(0.09, 0.10, 0.04, 8, 0, 0.22, 0),
+    cyl(0.10, 0.08, 0.04, 8, 0, -0.22, 0),
+    cyl(0.015, 0.035, 0.14, 6, 0, -0.31, 0),
+  ], 1);
+
+  const stoneMat = tiled('stone', '#aba498', { rough: 0.90, bump: 1.15 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#d9a441', roughness: 0.35, metalness: 0.78 });
+  const lanMat = new THREE.MeshStandardMaterial({ color: '#c8341f', emissive: '#ff5a1e', emissiveIntensity: 0.65, roughness: 0.55 });
+  glowAll(new THREE.Mesh(lanBodyGeo, lanMat), { base: 0.5, night: 2.2, color: '#ff7a3c' });
+
+  SIGN_KIT = {
+    stoneGeo, lacquerGeo, tileGeo, goldGeo, faceGeo, lanBodyGeo, lanCapGeo,
+    stoneMat, lacquerMat: AM.col, tileMat: AM.tileGray, goldMat, lanMat,
+  };
+  return SIGN_KIT;
+}
+
+function hangSign(grp, x, z, ry, s, { lantern = false } = {}) {
+  const K = signKit(), g = new THREE.Group();
+  const addM = (geo, mat, cast = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = cast; m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+  addM(K.stoneGeo, K.stoneMat, true);
+  addM(K.lacquerGeo, K.lacquerMat, true);
+  addM(K.tileGeo, K.tileMat, true);
+  addM(K.goldGeo, K.goldMat, false);
+
+  const faceMat = new THREE.MeshStandardMaterial({ map: s.tex, roughness: 0.52 });
+  const front = new THREE.Mesh(K.faceGeo, faceMat);
+  front.position.set(0, 2.04, 0.056);
+  const back = new THREE.Mesh(K.faceGeo, faceMat);
+  back.position.set(0, 2.04, -0.056);
+  back.rotation.y = Math.PI;
+  g.add(front, back);
+
+  if (lantern) {
+    const lan = new THREE.Mesh(K.lanBodyGeo, K.lanMat);
+    lan.position.set(1.32, 2.22, 0);
+    const cap = new THREE.Mesh(K.lanCapGeo, K.goldMat);
+    cap.position.set(1.32, 2.22, 0);
+    g.add(lan, cap);
+  }
+
+  g.rotation.y = ry;
+  g.position.set(x, H(x, z), z);
+  grp.add(g);
+  addSolidOBB(x, z, 1.12, 0.24, ry);
   return g;
 }
 // điểm cạnh cửa: lệch dọc mặt tiền (along) + ra phố (out)
@@ -109,12 +238,9 @@ export function estateSigns(grp) {
     const h = l.house; if (!h?.door || l.mansion != null) continue; // biệt phủ: biển trên cổng phủ (mansion3d.js)
     const p = besideDoor(h, -Math.min(h.f / 2 - 0.6, 3.4), 0.7);
     const s = signTex(`BÁN · ${TIERS[l.tier].name}`, { bg: '#b3231a', fg: '#ffe9a8', border: '#f3d36a' });
-    hangSign(grp, p.x, p.z, h.ry, s);
+    hangSign(grp, p.x, p.z, h.ry, s, { lantern: true });
     ESTATE.set(l.h, { s, tier: l.tier });
     { const o = lookup(l.h); if (o?.name) setEstateOwner(l.h, o.name, !!o.mine); }
-    // đèn lồng đỏ treo cạnh biển rao bán
-    const lan = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 6), new THREE.MeshStandardMaterial({ color: '#c8341f', emissive: '#ff5a1e', emissiveIntensity: 0.6, roughness: 0.6 }));
-    lan.scale.y = 1.25; lan.position.set(p.x, H(p.x, p.z) + 2.95, p.z); grp.add(lan); glowAll(lan, { base: 0.5, night: 2, color: '#ff7a3c' });
   }
 }
 /** máy chủ báo chủ nhà (null = đang rao bán) → đổi chữ biển trước nhà */

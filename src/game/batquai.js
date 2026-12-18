@@ -10,7 +10,7 @@
 //  Khung cục bộ mỗi khu: u = khoảng cách theo trục khu (từ tâm ra cổng), v = lệch ngang (dương =
 //  bên phải khi đứng ở tâm nhìn ra cổng). Vành tường ở u = OCT_A, đường vành ở u = RING_A —
 //  tường và đường vành đều là bát giác đều nên mỗi khu nhận đúng một cạnh, đối xứng hoàn toàn.
-// ============================================================================
+import { getWorldVariety } from './npc-variety.js';
 
 export const OCT_A = 158;            // trung đoạn (apothem) tường bát giác — cổng ở giữa mỗi cạnh
 export const TAN8 = Math.tan(Math.PI / 8); // tan 22,5°
@@ -211,56 +211,59 @@ export const CITIZENS = {
   li: [
     N('li_dan', 'Đan Sư Viêm Hà', 'Luyện đan sư', 'master', [140, 13], ['Lửa văn lửa võ, sai một khắc là thành tro.', 'Cửu Chuyển Đan Lô hôm nay đỏ rực — khí Ly đang vượng.', 'Muốn đan thành, trước hết tâm phải tĩnh.']),
     N('li_tuu', 'Chưởng Quỹ Hồng', 'Chủ tửu lâu', 'npc_merchant', [118, -18], ['Rượu Hỏa Vân ba năm, khách quan thử một chén?', 'Tu tiên cũng phải ăn, phải không?', 'Trên lầu còn bàn nhìn ra Cảnh Môn.']),
-    N('li_ban', 'Tiểu Thương Lý Nhị', 'Bán linh thảo', 'npc_villager', [95, 7], ['Linh thảo mới hái sáng nay!', 'Cỏ Chu Tước, hoa Liệt Diễm — đủ cả.', 'Mua nhiều có bớt nha khách.']),
-    N('li_ve', 'Vệ Binh Cảnh Môn', 'Thủ thành', 'hero_m', [140, -6], ['Cảnh Môn chủ văn thư, lễ nghi — vào thành xin giữ phép.', 'Đêm xuống, đèn lồng Ly phường sáng tới tận cổng.']),
-    N('li_khach', 'Khách Phương Xa', 'Lữ khách', 'hero_f', null, ['Nghe nói thành này xây theo Bát Quái, đi lạc là vòng mãi.', 'Tám cổng, tám cung — lạ thật.'], { path: [[96, -3], [140, -3]] }),
+    N('li_ban', 'Tiểu Thương Lý Nhị', 'Bán linh thảo', 'npc_merchant', [95, 7], ['Linh thảo mới hái sáng nay!', 'Cỏ Chu Tước, hoa Liệt Diễm — đủ cả.', 'Mua nhiều có bớt nha khách.']),
+    N('li_ve', 'Hiệu Úy Chu Liệt', 'Thủ thành', 'hero_m', [140, -6], ['Cảnh Môn chủ văn thư, lễ nghi — vào thành xin giữ phép.', 'Đêm xuống, đèn lồng Ly phường sáng tới tận cổng.']),
+    N('li_khach', 'Lữ Khách Tô Ánh', 'Lữ khách', 'hero_f', null, ['Nghe nói thành này xây theo Bát Quái, đi lạc là vòng mãi.', 'Tám cổng, tám cung — lạ thật.'], { path: [[96, -3], [140, -3]] }),
   ],
   kun: [
     N('kun_nong', 'Lão Nông Thổ Căn', 'Nông gia linh điền', 'npc_lao', [136, 21], ['Đất Khôn dày, nuôi vạn vật.', 'Linh mễ năm nay trổ bông sớm.', 'Tưới bằng nước giếng Khảm, lúa mới thơm.']),
     N('kun_kho', 'Quản Kho Điền Thị', 'Quản kho lương', 'npc_merchant', [124, -13], ['Kho Khôn Nguyên đủ lương cho cả thành ba năm.', 'Tử Môn chủ tĩnh — người ra kẻ vào ít thôi.']),
-    N('kun_be', 'Bé Hòa', 'Con nhà nông', 'hero_f', null, ['Ông ơi chờ cháu với!', 'Cháu bắt được con dế lửa nè!'], { path: [[100, 2], [146, 2]], height: 1.25 }),
-    N('kun_ve', 'Vệ Binh Tử Môn', 'Thủ thành', 'hero_m', [140, -6], ['Tử Môn hướng Tây Nam, cung Khôn — đất mẹ.']),
+    N('kun_be', 'Bé Ngọc Hòa', 'Con nhà nông', 'hero_f', null, ['Ông ơi chờ cháu với!', 'Cháu bắt được con dế lửa nè!'], { path: [[100, 2], [146, 2]], height: 1.25 }),
+    N('kun_ve', 'Thủ Vệ Hoàng Thạch', 'Thủ thành', 'hero_m', [140, -6], ['Tử Môn hướng Tây Nam, cung Khôn — đất mẹ.']),
   ],
   dui: [
     N('dui_tra', 'Trà Nương Thu Thủy', 'Chủ trà lâu', 'hero_f', [124, -13], ['Trà Đoài Duyệt pha bằng sương sớm mặt hồ.', 'Đoài là vui — khách ngồi xuống đã rồi hẵng tu.', 'Nghe tiếng đàn bên thủy tạ chưa?']),
     N('dui_cam', 'Cầm Sư Bạch Vân', 'Cầm sư', 'master', [97, 20], ['Cung thương giốc chủy vũ — ngũ âm hợp ngũ hành.', 'Tiếng đàn trong là tâm trong.']),
     N('dui_ca', 'Ca Kỹ Liên Hoa', 'Ca kỹ', 'npc_nu', [120, 17], ['Đêm nay hát khúc «Trạch Thượng Hữu Phong».', 'Khách muốn nghe bài gì?']),
-    N('dui_ve', 'Vệ Binh Kinh Môn', 'Thủ thành', 'hero_m', [140, 6], ['Kinh Môn chủ kinh hãi, kiện tụng — vào ra cẩn trọng.']),
-    N('dui_dao', 'Đạo Sĩ Dạo Hồ', 'Tán tu', 'npc_villager', null, ['Mặt hồ phẳng như gương — soi được tâm mình.'], { path: [[96, -2], [140, -2]] }),
+    N('dui_ve', 'Tuần Kiểm Bạch Phong', 'Thủ thành', 'hero_m', [140, 6], ['Kinh Môn chủ kinh hãi, kiện tụng — vào ra cẩn trọng.']),
+    N('dui_dao', 'Đạo Sĩ Vân Du', 'Tán tu', 'master', null, ['Mặt hồ phẳng như gương — soi được tâm mình.'], { path: [[96, -2], [140, -2]] }),
   ],
   qian: [
     N('qian_kiem', 'Kiếm Tôn Lăng Tiêu', 'Trưởng lão kiếm các', 'master', [118, -14], ['Càn vi thiên, vi kim — kiếm là ý trời.', 'Một kiếm phá vạn pháp, nhưng phải phá được chính mình trước.']),
     N('qian_de', 'Đệ Tử Mộ Dung', 'Kiếm đệ tử', 'hero_m', [136, 23], ['Một ngàn lần vung kiếm mỗi sáng.', 'Sư phụ bảo kiếm ý của ta còn non.'], { pose: 'hold' }),
     N('qian_nu', 'Nữ Kiếm Tu Tô Nguyệt', 'Kiếm tu', 'hero_f', [142, 30], ['Khai Môn — cửa mở đầu mọi việc lớn.', 'Đấu một trận không? Đùa thôi.']),
-    N('qian_ve', 'Vệ Binh Khai Môn', 'Thủ thành', 'hero_m', [140, -6], ['Khai Môn hướng Tây Bắc, đại cát cho xuất hành.']),
+    N('qian_ve', 'Giáp Sĩ Tần Cương', 'Thủ thành', 'hero_m', [140, -6], ['Khai Môn hướng Tây Bắc, đại cát cho xuất hành.']),
   ],
   kan: [
-    N('kan_tinh', 'Bà Giữ Giếng', 'Giữ linh tuyền', 'npc_ba', { x: -53, z: -74.5 }, ['Giếng Khảm thông mạch nước dưới Hậu Sơn.', 'Nước linh tuyền — uống một ngụm, mát tới đan điền.', 'Khảm là hiểm, nhưng nước luôn tìm được đường.']),
-    N('kan_dong', 'Tiểu Đạo Đồng', 'Đạo đồng Hậu Sơn', 'hero_m', null, ['Sư phụ sai con xuống lấy nước giếng.'], { path: [[-40, -71], [40, -71]], world: true, height: 1.35 }),
+    N('kan_tinh', 'Bà Thẩm Giữ Giếng', 'Giữ linh tuyền', 'npc_ba', { x: -53, z: -74.5 }, ['Giếng Khảm thông mạch nước dưới Hậu Sơn.', 'Nước linh tuyền — uống một ngụm, mát tới đan điền.', 'Khảm là hiểm, nhưng nước luôn tìm được đường.']),
+    N('kan_dong', 'Tiểu Đồng Minh Tâm', 'Đạo đồng Hậu Sơn', 'hero_m', null, ['Sư phụ sai con xuống lấy nước giếng.'], { path: [[-40, -71], [40, -71]], world: true, height: 1.35 }),
   ],
   gen: [
     N('gen_tran', 'Trận Pháp Sư Mặc Thạch', 'Trận pháp sư', 'master', [136, -12], ['Cấn là núi, là dừng — trận pháp cũng vậy, biết dừng mới giữ được.', 'Bát Môn: Hưu, Sinh, Thương, Đỗ, Cảnh, Tử, Kinh, Khai.', 'Sinh Môn ở Đông Bắc — đi cửa này làm ăn thuận.']),
-    N('gen_su', 'Tăng Nhân Giữ Tháp', 'Giữ tháp', 'npc_villager', [118, 6], ['Bảo tháp trấn long mạch phía Đông Bắc.', 'Đếm bậc tháp là một cách tu tâm.']),
-    N('gen_hoc', 'Học Đồ Trận Pháp', 'Học đồ', 'hero_f', null, ['Ba trăm sáu mươi lăm bước một vòng thành…'], { path: [[96, -2], [140, -2]] }),
-    N('gen_ve', 'Vệ Binh Sinh Môn', 'Thủ thành', 'hero_m', [140, -6], ['Sinh Môn cát, chủ sinh sôi, tài lộc.']),
+    N('gen_su', 'Tăng Nhân Tuệ Không', 'Giữ tháp', 'npc_lao', [118, 6], ['Bảo tháp trấn long mạch phía Đông Bắc.', 'Đếm bậc tháp là một cách tu tâm.']),
+    N('gen_hoc', 'Học Đồ Lâm Thư', 'Học đồ', 'hero_f', null, ['Ba trăm sáu mươi lăm bước một vòng thành…'], { path: [[96, -2], [140, -2]] }),
+    N('gen_ve', 'Đội Chính Lương Sơn', 'Thủ thành', 'hero_m', [140, -6], ['Sinh Môn cát, chủ sinh sôi, tài lộc.']),
   ],
   zhen: [
     N('zhen_loi', 'Lôi Tôn Chấn Hoàng', 'Chủ lôi đài', 'master', [80, -11], ['Chấn là sấm — động thì phải động cho ra động!', 'Ai muốn lên lôi đài? Ba chiêu thôi.']),
     N('zhen_vo', 'Võ Sĩ Thiết Ngưu', 'Đấu sĩ', 'hero_m', [93, -22], ['Hôm qua thua một trận, hôm nay đòi lại.'], { pose: 'hold' }),
     N('zhen_co', 'Cổ Sư Lôi Minh', 'Đánh trống', 'npc_lao', [118, 18], ['Mỗi giờ Thìn ba hồi trống — thức cả thành.']),
-    N('zhen_ve', 'Vệ Binh Thương Môn', 'Thủ thành', 'hero_m', [140, 6], ['Thương Môn hướng Đông — chủ thương tổn, săn bắt.']),
-    N('zhen_kh', 'Khán Giả Hóng Chuyện', 'Dân thành', 'npc_merchant', null, ['Trận chiều nay chắc chắn đông người xem!'], { path: [[66, 2], [140, 2]] }),
+    N('zhen_ve', 'Kiêu Kỵ Lôi Chấn', 'Thủ thành', 'hero_m', [140, 6], ['Thương Môn hướng Đông — chủ thương tổn, săn bắt.']),
+    N('zhen_kh', 'Thương Khách Triệu Hưng', 'Dân thành', 'npc_merchant', null, ['Trận chiều nay chắc chắn đông người xem!'], { path: [[66, 2], [140, 2]] }),
   ],
   xun: [
     N('xun_duoc', 'Dược Sư Thanh Phong', 'Dược sư', 'master', [134, 16], ['Tốn là gió, là cây — dược thảo theo gió mà lớn.', 'Bách Thảo Đình có ba trăm loại linh thảo.']),
-    N('xun_thu', 'Thủ Thư Tàng Phong', 'Giữ lầu sách', 'npc_villager', [120, -12], ['Tàng Phong Lâu giữ kinh thư phong thủy cổ.', 'Đọc sách cũng như đón gió — mở cửa sổ lòng.']),
-    N('xun_hai', 'Thiếu Nữ Hái Thuốc', 'Hái thuốc', 'npc_nu', [142, 33], ['Lá này phải hái lúc còn đọng sương.']),
-    N('xun_ve', 'Vệ Binh Đỗ Môn', 'Thủ thành', 'hero_m', [140, -6], ['Đỗ Môn chủ ẩn tàng — người tu muốn lánh đời thường qua đây.']),
+    N('xun_thu', 'Thủ Thư Tàng Phong', 'Giữ lầu sách', 'hero_m', [120, -12], ['Tàng Phong Lâu giữ kinh thư phong thủy cổ.', 'Đọc sách cũng như đón gió — mở cửa sổ lòng.']),
+    N('xun_hai', 'Dược Nữ Diệp Thanh', 'Hái thuốc', 'npc_nu', [142, 33], ['Lá này phải hái lúc còn đọng sương.']),
+    N('xun_ve', 'Hiển Vệ Từ Mặc', 'Thủ thành', 'hero_m', [140, -6], ['Đỗ Môn chủ ẩn tàng — người tu muốn lánh đời thường qua đây.']),
   ],
 };
 
+let CITIZEN_CACHE = null;
 /** Danh sách NPC đã đổi ra toạ độ thế giới: { …, x, z, path: [{x,z}…] | null, gua } */
 export function citizenList() {
+  if (CITIZEN_CACHE) return CITIZEN_CACHE;
+  const dir = getWorldVariety();
   const out = [];
   for (const g of GUA) {
     for (const c of CITIZENS[g.id] || []) {
@@ -268,8 +271,13 @@ export function citizenList() {
       const at = c.at && !Array.isArray(c.at) ? c.at : c.at ? toWorld(g, c.at[0], c.at[1]) : null;
       const path = c.path ? c.path.map(w) : null;
       const p0 = at || path[0];
-      out.push({ ...c, gua: g.id, wx: g.wx, x: p0.x, z: p0.z, path });
+      out.push(dir.enrichNpc({ ...c, gua: g.id, wx: g.wx, x: p0.x, z: p0.z, path }, {
+        seed: c.id,
+        forceLook: true,
+        keepLines: true,
+      }));
     }
   }
-  return out;
+  CITIZEN_CACHE = out;
+  return CITIZEN_CACHE;
 }

@@ -4,7 +4,7 @@
 //  (chuỗi mã gọn — protocol.js đã kiểm hợp lệ trước khi tới đây), lượt khen nhà.
 //  u = mã ổn định máy chủ tự băm từ pid (quan-room.js › stableId) — client không tự khai.
 //  TownShard gọi qua RPC: env.ESTATE.get(env.ESTATE.idFromName('estate')).claim(h, u, name)…
-//  Lưu trữ KV: h:<h> → { u, name, it, c, likes, at } · own:<u> → h · lk:<h>:<u> → 1
+//  Lưu trữ KV: h:<h> → { u, name, it, c, o, k, likes, at } · own:<u> → h · lk:<h>:<u> → 1
 // ============================================================================
 import { DurableObject } from 'cloudflare:workers';
 import { LISTING_COUNT } from '../src/game/estate-core.js';
@@ -23,7 +23,7 @@ export class Estate extends DurableObject {
   async get(h) {
     if (!okH(h)) return { ok: false, err: 'bad' };
     const v = await this.ctx.storage.get(`h:${h}`);
-    return v ? { ok: true, it: v.it || '', c: v.c | 0, o: v.o || '', name: v.name, likes: v.likes | 0 } : { ok: false, err: 'empty' };
+    return v ? { ok: true, it: v.it || '', c: v.c | 0, o: v.o || '', k: v.k || '', name: v.name, likes: v.likes | 0 } : { ok: false, err: 'empty' };
   }
 
   async claim(h, u, name) {
@@ -43,10 +43,10 @@ export class Estate extends DurableObject {
     return { ok: true };
   }
 
-  async save(h, u, it, c, o = '') {
+  async save(h, u, it, c, o = '', k = '') {
     const v = okH(h) ? await this.ctx.storage.get(`h:${h}`) : null;
     if (!v || v.u !== u) return { ok: false, err: 'notowner' };
-    await this.ctx.storage.put(`h:${h}`, { ...v, it: String(it).slice(0, 12000), c: c | 0, o: String(o || '').slice(0, 64), at: Date.now() }); // o: tuỳ biến tiên phủ
+    await this.ctx.storage.put(`h:${h}`, { ...v, it: String(it).slice(0, 12000), c: c | 0, o: String(o || '').slice(0, 64), k: String(k || '').slice(0, 512), at: Date.now() }); // o: tuỳ biến phủ · k: đổi chủng loại đồ chuẩn
     return { ok: true, likes: v.likes | 0 };
   }
 

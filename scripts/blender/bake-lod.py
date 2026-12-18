@@ -35,6 +35,40 @@ tri_hi = sum(len(p.vertices) - 2 for p in hi.data.polygons)
 bb = [hi.matrix_world @ Vector(c) for c in hi.bound_box]
 size = max((max(v[i] for v in bb) - min(v[i] for v in bb)) for i in range(3))
 
+# --- VÁ ALPHA (cánh hoa card alpha-test, vd lib_flower_meadow): nướng GIỮ kênh alpha.
+#    Phát hiện vật liệu alpha-test theo đúng cách exporter 5.2 đọc: texture alpha nối
+#    qua node Math GREATER_THAN vào socket Alpha (hoặc thẳng texture alpha). Không có
+#    alpha → mọi thứ chạy y như cũ (JPEG, không kênh alpha).
+def _alpha_tex(ms):
+    if not ms or not ms.use_nodes: return None
+    b2 = ms.node_tree.nodes.get('Principled BSDF')
+    if b2 is None: return None
+    inp = b2.inputs['Alpha']
+    if not inp.is_linked: return None
+
+    def walk(node, depth):
+        """xuyên ngược chuỗi MATH (clip GREATER_THAN · 1−(α<k)) VÀ node MIX
+        (Mix Alphas vertex color mà importer dựng lại khi GLB có COLOR_0)
+        tới node TEX_IMAGE đầu tiên."""
+        if depth > 8 or node is None: return None
+        if node.type == 'TEX_IMAGE': return node.image
+        if node.type == 'MATH':
+            for s in node.inputs:
+                if s.is_linked:
+                    im = walk(s.links[0].from_node, depth + 1)
+                    if im is not None: return im
+        if node.type == 'MIX':  # importer Blender 5.x: alpha chain qua ShaderNodeMix (vertex color)
+            for nm in ('A', 'B', 'Color1', 'Color2'):
+                s = node.inputs.get(nm)
+                if s is not None and s.is_linked:
+                    im = walk(s.links[0].from_node, depth + 1)
+                    if im is not None: return im
+        return None
+    return walk(inp.links[0].from_node, 0)
+ALPHA_OF = {ms: t for ms in hi.data.materials if (t := _alpha_tex(ms))}   # map TRƯỚC khi cắt link Alpha
+ALPHA_TEXS = list(ALPHA_OF.values())
+HAS_ALPHA = len(ALPHA_TEXS) > 0
+
 # --- bản nhẹ
 lo = hi.copy(); lo.data = hi.data.copy(); lo.name = 'lo'; sc.collection.objects.link(lo)
 for o in sc.objects: o.select_set(False)
@@ -90,13 +124,20 @@ for ms in hi.data.materials:
             inp = n.inputs['Metallic']
             for l in list(inp.links): ms.node_tree.links.remove(l)
             inp.default_value = 0.0
+            # ALPHA-hash làm lượt DIFFUSE trộn ~50% xuyên (tán nướng ra xám-đen):
+            # nướng MÀU với alpha=1 — lỗ vẫn xuyên vì KHÔNG có geometry ở đó,
+            # màu nền card là RGB nền; kênh alpha lấy riêng bằng lượt EMIT dưới.
+            if HAS_ALPHA:
+                ial = n.inputs['Alpha']
+                for l in list(ial.links): ms.node_tree.links.remove(l)
+                ial.default_value = 1.0
 # --- vật liệu nướng
-def img(name, color, noncolor=False):
-    im = bpy.data.images.new(name, TEX, TEX, alpha=False, float_buffer=False)
+def img(name, color, noncolor=False, alpha=False):
+    im = bpy.data.images.new(name, TEX, TEX, alpha=alpha, float_buffer=False)
     im.generated_color = color
     if noncolor: im.colorspace_settings.name = 'Non-Color'
     return im
-I_COL, I_NOR, I_AO = img('col', (0.5, 0.5, 0.5, 1)), img('nor', (0.5, 0.5, 1, 1), True), img('ao', (1, 1, 1, 1), True)
+I_COL, I_NOR, I_AO = img('col', (0.5, 0.5, 0.5, 1), alpha=HAS_ALPHA), img('nor', (0.5, 0.5, 1, 1), True), img('ao', (1, 1, 1, 1), True)
 mat = bpy.data.materials.new('baked'); mat.use_nodes = True
 nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
 tex_nodes = {}
@@ -116,6 +157,34 @@ def bake(kind, node, sel2act=True, **kw):
     bpy.ops.object.bake(type=kind, use_selected_to_active=sel2act, cage_extrusion=ext if sel2act else 0, max_ray_distance=ext * 4 if sel2act else 0, **kw)
 bake('DIFFUSE', tex_nodes['col'], pass_filter={'COLOR'})
 bake('NORMAL', tex_nodes['nor'], normal_space='TANGENT')
+
+# --- VÁ ALPHA (tiếp): pass DIFFUSE chỉ ghi RGB, kênh alpha mặc định = 1 → nướng
+#    riêng bằng EMIT: tạm nối Emission Color = Alpha texture của TỪNG vật liệu
+#    (vật liệu đặc → trắng 1,0). hi bị vứt ngay sau nên không cần phục hồi nối.
+if HAS_ALPHA:
+    I_ALP = img('alp', (0, 0, 0, 1), noncolor=True)
+    node_alp = nt.nodes.new('ShaderNodeTexImage'); node_alp.image = I_ALP
+    for ms in hi.data.materials:
+        if not ms or not ms.use_nodes: continue
+        b2 = ms.node_tree.nodes.get('Principled BSDF')
+        if b2 is None: continue
+        ecol, estr = b2.inputs['Emission Color'], b2.inputs['Emission Strength']
+        for l in list(ecol.links) + list(estr.links): ms.node_tree.links.remove(l)
+        t2 = ALPHA_OF.get(ms)   # đã tính trước — link Alpha vừa bị cắt cho lượt DIFFUSE
+        if t2 is not None:
+            tn = ms.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = t2
+            ms.node_tree.links.new(tn.outputs['Alpha'], ecol)
+        else:
+            ecol.default_value = (1.0, 1.0, 1.0, 1.0)   # vật liệu đặc → alpha 1
+        estr.default_value = 1.0
+    sc.cycles.samples = 32
+    bake('EMIT', node_alp, sel2act=True)
+    ca = np.array(I_COL.pixels[:]).reshape(-1, 4)
+    ca[:, 3] = np.clip(np.array(I_ALP.pixels[:]).reshape(-1, 4)[:, 0], 0.0, 1.0)
+    ca[:, 3] = (ca[:, 3] >= 0.5).astype(np.float32)  # MASK 0,5 → nhị phân hoá cho PNG nén gọn
+    ca[:, :3] *= ca[:, 3][:, None]                   # lỗ (α=0) → RGB đen: PNG nén nhỏ hơn nhiều
+    I_COL.pixels[:] = ca.ravel()
+    print('STEP alpha baked from', len(ALPHA_TEXS), 'texture(s)')
 # AO trên chính bản nhẹ (hi ẩn khỏi render để không che), khoảng tia theo cỡ model
 hi.hide_render = True
 if sc.world is None: sc.world = bpy.data.worlds.new('w')
@@ -128,15 +197,51 @@ hi.hide_render = False
 c = np.array(I_COL.pixels[:]).reshape(-1, 4); a = np.array(I_AO.pixels[:]).reshape(-1, 4)[:, :1]
 c[:, :3] *= (1 - AO_K) + AO_K * a
 I_COL.pixels[:] = c.ravel()
-for im, fmt in ((I_COL, 'JPEG'), (I_NOR, 'JPEG')):
-    im.filepath_raw = f'//{im.name}.{fmt.lower()}'; im.file_format = fmt
+FMT = 'PNG' if HAS_ALPHA else 'JPEG'   # VÁ ALPHA: JPEG giết kênh alpha → PNG
+if not HAS_ALPHA:
+    for im, fmt in ((I_COL, FMT), (I_NOR, 'JPEG')):   # đường cũ giữ nguyên từng byte
+        im.filepath_raw = f'//{im.name}.{fmt.lower()}'; im.file_format = fmt
+else:
+    for im, fmt in ((I_NOR, 'JPEG'),):
+        im.filepath_raw = f'//{im.name}.{fmt.lower()}'; im.file_format = fmt
+    # VÁ ALPHA (bổ túc, asset #2 lib_tree_peach3d): pixel ghi bằng PYTHON (I_COL.pixels[:])
+    # chỉ vào float buffer — PNG encode đọc byte buffer → kênh alpha mất trắng 255
+    # (đã đo: in-memory 0.438 → PNG 1.0). Bake engine ghi được byte buffer; phần
+    # alpha gán tay thì phải tự encode PNG stdlib rồi nạp file thật thay ảnh gốc.
+    import struct, zlib
+    cc = np.array(I_COL.pixels[:]).reshape(-1, 4)
+    lin8 = np.where(cc[:, :3] <= 0.0031308, cc[:, :3] * 12.92,
+                    1.055 * np.clip(cc[:, :3], 0, 1) ** (1 / 2.4) - 0.055)
+    b8 = (np.clip(np.column_stack([lin8, cc[:, 3:4]]), 0, 1) * 255 + 0.5).astype(np.uint8).reshape(TEX, TEX, 4)
+    rawpng = bytearray()
+    for y in range(TEX - 1, -1, -1):          # PNG hàng từ trên, pixels[0] = đáy
+        rawpng.append(0); rawpng.extend(b8[y].tobytes())
+    def _chunk(tag, data):
+        return (struct.pack('>I', len(data)) + tag + data
+                + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff))
+    col_png = OUT + '.col.png'
+    with open(col_png, 'wb') as fh:
+        fh.write(bytes((137, 80, 78, 71, 13, 10, 26, 10))
+                 + _chunk(b'IHDR', struct.pack('>IIBBBBB', TEX, TEX, 8, 6, 0, 0, 0))
+                 + _chunk(b'IDAT', zlib.compress(bytes(rawpng), 6))
+                 + _chunk(b'IEND', b''))
+    I_COL2 = bpy.data.images.load(col_png); I_COL2.name = 'col_alpha'
+    I_COL2.colorspace_settings.name = 'sRGB'
+    tex_nodes['col'].image = I_COL2          # exporter nhúng nguyên byte file PNG
+    I_COL = I_COL2
+EXPORT_FMT = 'AUTO' if HAS_ALPHA else 'JPEG'   # enum exporter 5.2: AUTO giữ PNG
 nt.links.new(tex_nodes['col'].outputs['Color'], bsdf.inputs['Base Color'])
+if HAS_ALPHA:   # VÁ ALPHA: gắn lại alpha-test → glTF alphaMode MASK trên bản nướng
+    clip = nt.nodes.new('ShaderNodeMath'); clip.operation = 'GREATER_THAN'; clip.inputs[1].default_value = 0.5
+    nt.links.new(tex_nodes['col'].outputs['Alpha'], clip.inputs[0])
+    nt.links.new(clip.outputs['Value'], bsdf.inputs['Alpha'])
+    mat.use_backface_culling = False
 nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tex_nodes['nor'].outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 nt.nodes.remove(tex_nodes['ao'])
 bsdf.inputs['Roughness'].default_value = 0.82; bsdf.inputs['Metallic'].default_value = 0.0
 
 bpy.data.objects.remove(hi)
 for o in sc.objects: o.select_set(o == lo)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_image_format='JPEG', export_jpeg_quality=88,
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_image_format=EXPORT_FMT, export_jpeg_quality=88,
                           export_apply=True, export_yup=True, export_texcoords=True, export_normals=True, export_tangents=False)
-print('BAKE ' + json.dumps({'src': SRC, 'out': OUT, 'tri_hi': tri_hi, 'tri_lo': tri_lo, 'size': round(size, 2), 'tex': TEX, 'sec': round(time.time() - t0, 1)}))
+print('BAKE ' + json.dumps({'src': SRC, 'out': OUT, 'tri_hi': tri_hi, 'tri_lo': tri_lo, 'size': round(size, 2), 'tex': TEX, 'alpha': HAS_ALPHA, 'sec': round(time.time() - t0, 1)}))

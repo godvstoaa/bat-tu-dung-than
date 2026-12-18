@@ -15,7 +15,7 @@ import * as T from './terrain.js';
 import * as BQ from './batquai.js';
 import * as CB from './cityblocks.js';
 import { loadModel, instanceModel, warmObject, getModelQuality, makeShadowOnly } from './assets.js';
-import { addSolidOBB, addSolidCircle, addSolidSegment, addTall } from './obstacles.js';
+import { addSolidOBB, addSolidCircle, addSolidSegment, addPlatform, addTall } from './obstacles.js';
 import { addLight, glowAll } from './lights.js';
 import { place, pond, field, yard, arena, nameBoard, mats } from './batquai3d.js';
 import { footprints, addFootprint } from './collide.js'; // outerGates: footprint lầu cổng thủ tục
@@ -27,10 +27,12 @@ import { outerGateTower, watchHouse, cornerLou, instancedLod } from './archcity/
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { waterGateBody } from './archcity/watergate.js';
 import { weathered, spoutGeometry, SPOUT_STEP } from './archcity/weather.js';
-import { waterGates as bridgeWaterGates, waterGateFrame } from './bridges.js';
-import { WATER_LEVEL } from './waterways.js';
+import { waterGates as bridgeWaterGates, waterGateFrame, waterGateBays, localOf as bridgeLocalOf } from './bridges.js';
+import { WATER_LEVEL, isWater, LAKE, QUAY_W } from './waterways.js';
 import { stoneMaterial } from './ground-tex.js';
-import { renderHouses, allHouses } from './city4.js';
+import { renderHouses, allHouses, roads4, inPhuPlot } from './city4.js';
+import { yieldSlice, stagedFlush } from './loading/staged.js'; // nhường luồng khi dựng tiếp sau khi mở màn (tốc độ vào game — đợt 2)
+import * as LAYOUT from './citylayout.js';
 
 const H = (x, z) => T.heightAt(x, z);
 const CLOSE = 0, NEAR = 36, MID = 68, FAR_VC = 220, FAR_MAX = 1200; // FAR_VC: tới đây là .vc2 (~2,5k, màu đỉnh) thay khối hộp — // v4: bậc theo TỪNG NHÀ — < 36 m BẢN GỐC có bóng (.lod1 nhìn gần vỡ mảnh) · < 68 m .lod1 · < 1,2 km khối xa nhân bản (2 lệnh vẽ) · xa hơn ẩn (sương). Bậc sát .mid tắt (nát)
@@ -85,7 +87,9 @@ function frameOf(g, x, y, z) {
 /** hộp có UV theo mét (vân gạch không bị kéo giãn) */
 const boxM = (w, h, d) => { const b = new THREE.BoxGeometry(w, h, d); const uv = b.attributes.uv, n = b.attributes.normal; for (let i = 0; i < uv.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); const [su, sv] = ax > 0.5 ? [d, h] : ay > 0.5 ? [w, d] : [w, h]; uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } return b; };
 
-export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
+// async (đợt 2 tốc độ vào game, 26/11): dựng sau khi mở màn theo khối nhường luồng (yieldSlice) — mỗi cạnh tường, mỗi tháp góc,
+// mỗi phần gộp một khối. Trước khi mở màn yieldSlice đi tiếp ngay nên kết quả y hệt bản dựng một lượt.
+export async function outerWall(grp, A = CB.OUTER_A, WH = 17) {
   const W = wallMats(), L = A * BQ.TAN8, h = CB.OUTER_GATE_W / 2 - 1;
   const TOP = WH - 1.5;                                  // mặt đi trên đỉnh (y tương đối chân tường)
   const IN0 = -4.2, IN1 = -3.5, OUT0 = 9, OUT1 = 3.5;    // mặt trong gần đứng · mặt ngoài dốc ~9°
@@ -100,16 +104,14 @@ export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
   const WGS = A > 1500 && !globalThis.__noWaterGate ? bridgeWaterGates().map((w) => ({ w, f: waterGateFrame(w) })) : [];
   const wgOf = (g) => { const p0 = BQ.toWorld(g, A, 0), p1 = BQ.toWorld(g, A, 1), ex = p1.x - p0.x, ez = p1.z - p0.z, nn = Math.hypot(ex, ez); return WGS.map((q) => ({ ...q, v: ((q.w.x - p0.x) * ex + (q.w.z - p0.z) * ez) / nn, u: Math.abs(((q.w.x - p0.x) * g.dir[0] + (q.w.z - p0.z) * g.dir[1]) / Math.hypot(...g.dir)) })).filter((q) => q.u < 40 && Math.abs(q.v) < L + 5); };
   const wgBuilt = [];
+  const whTpl = watchHouse(), clTpl = cornerLou();
   for (const g of BQ.GUA) {
     const col = new THREE.Color(g.color || '#c8452e');
     const gw = wgOf(g);
     for (const [v0, v1] of [[-L, -h], [h, L]]) {
+      await yieldSlice();
       const len = v1 - v0, A0 = BQ.toWorld(g, A, v0), B0 = BQ.toWorld(g, A, v1), segRy = Math.atan2(-(B0.z - A0.z), B0.x - A0.x);
-      // --- va chạm: thân dày (u −4,4…9,2) · mặt đi trên đỉnh · 4 dải mặt dốc bậc thang theo độ cao thật
-      { const a = BQ.toWorld(g, A + 2.4, v0), b = BQ.toWorld(g, A + 2.4, v1); addSolidSegment(a.x, a.z, b.x, b.z, 6.8); }
-      { const c = BQ.toWorld(g, A, (v0 + v1) / 2), y0 = H(c.x, c.z); addTall(c.x, c.z, len / 2, 3.9, segRy, y0 + TOP);
-        for (let k = 0; k < 4; k++) { const u0 = 3.9 + k * 1.33, cc = BQ.toWorld(g, A + u0 + 0.66, (v0 + v1) / 2), yy = Math.min(TOP, ((OUT0 - u0) / (OUT0 - OUT1)) * (TOP + 3) - 3); addTall(cc.x, cc.z, len / 2, 0.67, segRy, y0 + Math.max(1, yy)); } }
-      // --- thân: khúc 24 m bám địa hình; khúc qua sông (thủy môn) treo từ y = 1
+      // --- thân: khúc 24 m bám địa hình; khúc qua sông (thủy môn) gom vào wgSpan rồi tách va chạm quanh khoảng mở vòm nước
       const n = Math.max(1, Math.ceil(len / 24)), wgSpan = new Map(); // thủy môn → [v đầu, v cuối] các khúc bỏ thân
       for (let i = 0; i < n; i++) {
         const vc = v0 + (i + 0.5) * len / n, l = len / n + 0.3, c = BQ.toWorld(g, A, vc), wet = H(c.x, c.z) < -1.5, y = wet ? 0 : H(c.x, c.z), m = frameOf(g, c.x, y, c.z);
@@ -124,17 +126,59 @@ export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
         put(G.cap, prism([[IN1 - 0.1, TOP + 1.1], [IN1 + 0.7, TOP + 1.1], [IN1 + 0.7, TOP + 1.3], [IN1 - 0.1, TOP + 1.3]], l), m);
         crenel(m, OUT1 - 0.4, TOP + 1.4, -l / 2, l / 2);
       }
+      // --- va chạm phần tường khô (tách quanh mọi thủy môn để lòng vòm nước thông, không chắn tường vô hình)
+      const drySpans = [];
+      let cur = v0;
+      for (const [, [va, vb]] of [...wgSpan.entries()].sort((a, b) => a[1][0] - b[1][0])) {
+        if (va > cur + 0.1) drySpans.push([cur, va]);
+        cur = Math.max(cur, vb);
+      }
+      if (cur < v1 - 0.1) drySpans.push([cur, v1]);
+      for (const [sa, sb] of drySpans) {
+        const slen = sb - sa, a = BQ.toWorld(g, A + 2.4, sa), b = BQ.toWorld(g, A + 2.4, sb);
+        addSolidSegment(a.x, a.z, b.x, b.z, 6.8);
+        const c = BQ.toWorld(g, A, (sa + sb) / 2), y0 = H(c.x, c.z);
+        addTall(c.x, c.z, slen / 2, 3.9, segRy, y0 + TOP);
+        for (let k = 0; k < 4; k++) {
+          const u0 = 3.9 + k * 1.33, cc = BQ.toWorld(g, A + u0 + 0.66, (sa + sb) / 2), yy = Math.min(TOP, ((OUT0 - u0) / (OUT0 - OUT1)) * (TOP + 3) - 3);
+          addTall(cc.x, cc.z, slen / 2, 0.67, segRy, y0 + Math.max(1, yy));
+        }
+      }
       for (const [q, [va, vb]] of wgSpan) { // thân thủy môn liền khối trên khoảng khúc đã bỏ, tâm sông lệch zOff theo trục dọc khung
         const vm = (va + vb) / 2, c = BQ.toWorld(g, A, vm), m = frameOf(g, c.x, 0, c.z), ez = new THREE.Vector3().setFromMatrixColumn(m, 2), e1 = BQ.toWorld(g, A, vm + 1), sgn = Math.sign((e1.x - c.x) * ez.x + (e1.z - c.z) * ez.z) || 1;
         const body = waterGateBody({ span: vb - va + 0.3, zOff: sgn * (q.v - vm), wAlong: q.f.wAlong, TOP, IN0, OUT1, water: WATER_LEVEL });
         body.applyMatrix4(m); body.name = `thuymon:${q.w.id}`; grp.add(body); wgBuilt.push(q.w.id);
+        // va chạm thủy môn: hai khối đầu cầu + toàn bộ trụ giữa + mũi rẽ nước đặc, lòng n vòm nước thông; đỉnh tường có platform đi qua
+        const bays = waterGateBays(q.f.wAlong), uMid = (IN0 + OUT1) / 2, hu = (OUT1 - IN0) / 2, aRy = axisRy(g);
+        const archVs = bays.centers.map((dz) => q.v + sgn * dz).sort((x, y) => x - y);
+        for (let i = 0; i <= bays.n; i++) {
+          const za = i === 0 ? va : archVs[i - 1] + bays.s / 2;
+          const zb = i === bays.n ? vb : archVs[i] - bays.s / 2;
+          if (zb - za <= 0.05) continue;
+          const pc = BQ.toWorld(g, A + uMid, (za + zb) / 2);
+          addSolidOBB(pc.x, pc.z, hu, (zb - za) / 2, aRy);
+          addTall(pc.x, pc.z, hu, (zb - za) / 2, aRy, TOP);
+        }
+        const pierVs = [archVs[0] - bays.s / 2 - bays.p / 2, ...archVs.slice(0, -1).map((v, i) => (v + archVs[i + 1]) / 2), archVs[bays.n - 1] + bays.s / 2 + bays.p / 2];
+        for (const pv of pierVs) {
+          for (const [du, rr] of [[OUT1 + 1.2, 0.95], [OUT1 + 2.3, 0.5], [IN0 - 1.2, 0.95], [IN0 - 2.3, 0.5]]) {
+            const np = BQ.toWorld(g, A + du, pv);
+            addSolidCircle(np.x, np.z, rr);
+            addTall(np.x, np.z, rr, rr, aRy, WATER_LEVEL + 4.3);
+          }
+        }
+        const wc = BQ.toWorld(g, A + uMid, vm);
+        addPlatform(wc.x, wc.z, OUT1 - IN0, vb - va, aRy, TOP, WATER_LEVEL + bays.crown);
       }
       // --- cờ đuôi nheo mỗi 30 m (màu hành của cung)
       for (let v = v0 + 15; v < v1 - 5; v += 30) { const c = BQ.toWorld(g, A + OUT1 - 0.4, v), y = Math.max(0, H(c.x, c.z)); flags.push({ x: c.x, y: y + TOP + 2.7, z: c.z, ry: segRy, col }); }
       // --- mã diện ~170 m một cái (chừa 60 m cạnh cổng, 40 m cạnh góc) + lầu canh
       const span = Math.abs(len) - 100, nb = Math.max(1, Math.round(span / 170));
       for (let k = 0; k < nb; k++) {
-        const vb = (v0 < 0 ? v0 + 40 : v0 + 60) + (k + 0.5) * span / nb, c = BQ.toWorld(g, A, vb), y = Math.max(0, H(c.x, c.z)), m = frameOf(g, c.x, y, c.z);
+        const vb = (v0 < 0 ? v0 + 40 : v0 + 60) + (k + 0.5) * span / nb;
+        // không đặt mã diện / lầu canh chồng khoảng thủy môn (tránh bịt vòm nước)
+        if ([...wgSpan.values()].some(([va, vb2]) => vb + 12.4 + 4 > va && vb - 12.4 - 4 < vb2)) continue;
+        const c = BQ.toWorld(g, A, vb), y = Math.max(0, H(c.x, c.z)), m = frameOf(g, c.x, y, c.z);
         put(G.brick, prism([[OUT1 - 0.5, -3], [19, -3], [16.5, TOP], [OUT1 - 0.5, TOP]], 24), m);
         put(G.plinth, prism([[OUT1, -3], [19.4, -3], [18.9, 3], [OUT1, 3]], 24.8), m);
         put(G.cap, prism([[16.3, TOP - 0.7], [17.1, TOP - 0.7], [17.1, TOP - 0.1], [16.3, TOP]], 24.6), m);
@@ -149,12 +193,13 @@ export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
         { const base = boxM(9, 0.6, 12); base.translate(10, TOP + 0.3, 0); put(G.plinth, base, m);
           watch.push(new THREE.Matrix4().multiplyMatrices(m, new THREE.Matrix4().makeTranslation(10, TOP + 0.6, 0))); } // lầu canh thủ tục (archcity/citywall.watchHouse) — trước: hộp son + nón 4 cạnh
         { const cc = BQ.toWorld(g, A + 11, vb); addSolidOBB(cc.x, cc.z, 8.2, 12.2, axisRy(g)); addTall(cc.x, cc.z, 8.2, 12.2, axisRy(g), y + TOP);
-          const ch = BQ.toWorld(g, A + 10, vb); addTall(ch.x, ch.z, 3.6, 5.1, axisRy(g), y + TOP + 5.2); }
+          const ch = BQ.toWorld(g, A + 10, vb); addTall(ch.x, ch.z, 3.86, 5.36, axisRy(g), y + TOP + 6.6); }
       }
     }
   }
   // --- tháp góc: đế bát giác dốc + hai tầng lầu son, hai mái
   for (const p of BQ.octVertices(A)) {
+    await yieldSlice();
     const y = Math.max(0, H(p.x, p.z));
     const add = (list, geo, yy) => { geo.rotateY(Math.PI / 8); geo.translate(p.x, y + yy, p.z); list.push(geo); };
     add(G.brick, new THREE.CylinderGeometry(15, 18, TOP + 3, 8), (TOP - 3) / 2);
@@ -162,12 +207,15 @@ export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
     add(G.cap, new THREE.CylinderGeometry(15.8, 15.6, 0.7, 8), TOP - 0.35);
     add(G.brick, new THREE.CylinderGeometry(15.4, 15.4, 1.4, 8, 1, true), TOP + 0.7);
     add(G.plinth, new THREE.CylinderGeometry(11, 11.5, 0.8, 8), TOP + 0.4);
-    corners.push({ x: p.x, y: y + TOP + 0.8, z: p.z, ry: Math.atan2(p.x, p.z) }); // giác lâu 2 tầng thủ tục — trước: trụ son + 2 nón + quả cầu
+    const louRy = Math.atan2(p.x, p.z);
+    corners.push({ x: p.x, y: y + TOP + 0.8, z: p.z, ry: louRy }); // giác lâu 2 tầng thủ tục — trước: trụ son + 2 nón + quả cầu
     for (let k = 0; k < 8; k++) {
       const a = (k + 0.5) * Math.PI / 4 + Math.PI / 8, x = p.x + Math.cos(a) * 15.1, z = p.z + Math.sin(a) * 15.1, t = a + Math.PI / 2;
       for (const s of [-1, 1]) merlons.push(new THREE.Matrix4().compose(new THREE.Vector3(x + Math.cos(t) * s * 2.6, y + TOP + 2.05, z + Math.sin(t) * s * 2.6), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a), new THREE.Vector3(1, 1, 1)));
     }
-    addSolidCircle(p.x, p.z, 17); addTall(p.x, p.z, 15, 15, Math.PI / 8, y + TOP);
+    addSolidCircle(p.x, p.z, 18.8);
+    addTall(p.x, p.z, 15.2, 15.2, Math.PI / 8, y + TOP);
+    addTall(p.x, p.z, clTpl.info.PW / 2, clTpl.info.PD / 2, louRy, y + TOP + 0.8 + clTpl.info.top);
   }
   // --- gộp theo vật liệu — (2026-11-19) vật liệu lặp theo mét (gạch xanh / đá / vữa đỏ / ngói, archcity/mats.js), UV chiếu hộp theo mét thế giới
   const AM = archMats(), WM = { brick: AM.brick, plinth: AM.stone, cap: AM.brickDark, red: AM.plasterRed, roof: AM.tileGray, gold: W.gold };
@@ -175,14 +223,21 @@ export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
   const WX = !globalThis.__noWallWeather;
   if (WX) for (const k of ['brick', 'plinth', 'cap']) WM[k] = weathered(WM[k], { top: TOP });
   if (WX) grp.traverse((o) => { if (o.isMesh && o.name === 'wg-brick') o.material = WM.brick; }); // thân thủy môn cùng phong hoá
+  // (đợt 2) đổi sang không chỉ số TỪNG PHẦN rồi mới gộp (trước đây đổi hết một lượt ngay trong lời gọi gộp) — sau khi mở màn
+  // mỗi khối ≈ 3 ms rồi nhường; mergeGeometries chỉ còn chép mảng. Kết quả y hệt: mọi mảnh có chỉ số đều được thay bản không chỉ số.
+  { // (đợt 2) đổi sang không chỉ số TỪNG PHẦN rồi mới gộp — sau khi mở màn mỗi khối theo ngân sách rồi nhường; mergeGeometries chỉ còn chép mảng
+    for (const list of Object.values(G)) for (let j = 0; j < list.length; j++) {
+      await yieldSlice();
+      const q = list[j]; if (!q.index) continue; const g2 = q.toNonIndexed(); q.dispose(); list[j] = g2;
+    } }
   for (const [k, list] of Object.entries(G)) {
     if (!list.length) continue;
-    let geo = mergeGeometries(list.map((q) => (q.index ? q.toNonIndexed() : q)), false); list.forEach((q) => q.dispose());
+    let geo = mergeGeometries(list, false); list.forEach((q) => q.dispose());
     if (WM[k].userData.tiled) geo = boxUV(geo, { span: SPAN[WM[k].userData.tiled], roof: k === 'roof' });
     const o = new THREE.Mesh(geo, WM[k]); o.castShadow = k !== 'gold'; o.receiveShadow = true; o.name = `wall-${k}`; grp.add(o);
   }
-  grp.add(instancedLod(watchHouse().group, watch, { near: 260, hide: 1600, name: 'wall-watch' }));
-  grp.add(instancedLod(cornerLou().group, corners.map((c) => new THREE.Matrix4().makeRotationY(c.ry).setPosition(c.x, c.y, c.z)), { near: 320, hide: 2600, name: 'wall-cornerlou' }));
+  grp.add(instancedLod(whTpl.group, watch, { near: 260, hide: 1600, name: 'wall-watch' }));
+  grp.add(instancedLod(clTpl.group, corners.map((c) => new THREE.Matrix4().makeRotationY(c.ry).setPosition(c.x, c.y, c.z)), { near: 320, hide: 2600, name: 'wall-cornerlou' }));
   // răng cưa (nhân bản): 2,0 × 1,3 × 0,8 m
   { const geo = boxUV(boxM(0.8, 1.3, 2.0), { span: SPAN.brick }); const im = new THREE.InstancedMesh(geo, AM.brickDark, merlons.length); merlons.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = true; im.receiveShadow = true; im.name = 'wall-merlons'; grp.add(im); }
   // máng thoát nước mặt trong mỗi SPOUT_STEP m (tường Tây An: 40–60 m) — đặt đúng chỗ shader vẽ vệt sẫm (s ≡ 0 mod bước)
@@ -211,17 +266,29 @@ export function outerWall(grp, A = CB.OUTER_A, WH = 17) {
   }
 }
 const corridor = (x, z, ry, hw) => (px, pz) => Math.abs(Math.cos(ry) * (px - x) - Math.sin(ry) * (pz - z)) > hw;
+const corridors = (x, z, ry, arches, pad = 0.25) => (px, pz) => {
+  const lx = Math.cos(ry) * (px - x) - Math.sin(ry) * (pz - z);
+  return !arches.some((a) => Math.abs(lx - a.cx) < a.w / 2 - pad);
+};
 let OGT = null;
 export async function outerGates(grp, A = CB.OUTER_A, WH = 17) {
   for (const g of BQ.GUA) {
+    await yieldSlice(); // mỗi cổng một khối (dựng sau khi mở màn)
     const p = BQ.toWorld(g, A, 0), ry = BQ.faceAxis(g, true);
     if (CN.inCanal(p.x, p.z)) { waterGate(grp, g, A, WH); continue; } // kênh xuyên tường: thủy môn
     // (2026-11-19) lầu cổng thủ tục (archcity/citywall.outerGateTower) thay city_gate Meshy (trắng loang, thấp hơn tường 34 m):
-    //   đài gạch cao tới mặt tường, 3 vòm (giữa 14 m), lầu 7 gian 2 tầng đấu củng; tâm đài ở giữa bề dày tường (u + 2,4)
+    //   đài gạch cao tới mặt tường, 3 vòm (giữa 14 m + hai vòm bên 9 m đều thông), lầu 9 gian 2 tầng đấu củng; tâm đài ở giữa bề dày tường (u + 2,4)
     if (A > 500) {
       OGT ||= outerGateTower({ W: CB.OUTER_GATE_W * 1.45, D: 18, H: WH - 0.5 });
-      const c = BQ.toWorld(g, A + 2.4, 0), o = OGT.group.clone(); o.position.set(c.x, H(c.x, c.z), c.z); o.rotation.y = ry; o.name = 'outergate'; grp.add(o);
-      addFootprint(o, { keep: corridor(c.x, c.z, ry, OGT.info.gap / 2 - 0.5) });
+      const c = BQ.toWorld(g, A + 2.4, 0), y = H(c.x, c.z), o = OGT.group.clone(); o.position.set(c.x, y, c.z); o.rotation.y = ry; o.name = 'outergate'; grp.add(o);
+      const cs = Math.cos(ry), sn = Math.sin(ry), hd = OGT.info.D / 2;
+      for (const [x0, x1] of OGT.info.piers) {
+        const hw = (x1 - x0) / 2; if (hw <= 0.05) continue;
+        const mx = (x0 + x1) / 2, wx = c.x + mx * cs, wz = c.z - mx * sn;
+        addSolidOBB(wx, wz, hw, hd, ry);
+        addTall(wx, wz, hw, hd, ry, y + OGT.info.H);
+      }
+      addFootprint(o, { keep: corridors(c.x, c.z, ry, OGT.info.arches, 0.25) });
       continue;
     }
     const r = await place(grp, ['city_gate', 'gate_sect'], { fit: { width: CB.OUTER_GATE_W * (A > 500 ? 1.45 : 1.25) }, at: { x: p.x, y: H(p.x, p.z), z: p.z, ry }, keep: corridor(p.x, p.z, ry, 6) });
@@ -314,7 +381,9 @@ export const houseHeight = (h, sp) => {
   return Math.min(nat * (1 + Math.min(0.12, Math.max(-0.04, ((h.ys || 1) - 1) * 0.2))), HCAP[h.id] || 10.5);
 };
 // chỉ đổ bóng: không ghi màu / độ sâu ở lượt vẽ chính (lượt bóng dùng vật liệu độ sâu riêng của three)
-export function instancedSet(gltf, houses, { shadow, flat = false }) {
+// `fill` (đợt 2 tốc độ vào game): danh sách slot cần ghi ma trận ngay lúc dựng (mặc định: cả danh sách). Bộ đệm đủ chỗ
+// cho cả `houses`; nhà dựng thêm sau khi mở màn được ghi bằng fill([...]) — ghi lại chỉ là sao chép mảng.
+export function instancedSet(gltf, houses, { shadow, flat = false, fill = null }) {
   const root = gltf.scene; root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
   const meshes = [];
@@ -331,16 +400,21 @@ export function instancedSet(gltf, houses, { shadow, flat = false }) {
   // ma trận dựng sẵn cho từng nhà × từng mesh con (ghi lại chỉ là sao chép mảng)
   const M = new THREE.Matrix4(), B = new THREE.Matrix4(), S = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const mats4 = meshes.map(() => new Float32Array(houses.length * 16));
-  houses.forEach((h, i) => {
-    const { kx, ky, kz } = houseScale(h, size), k = kz;
-    B.makeTranslation(-center.x, -box.min.y, -center.z).premultiply(S.makeScale(kx, ky, kz));
-    q.setFromAxisAngle(up, h.ry);
-    // mẫu nông hơn khung nhà (mặt tiền tiệm, nhà đặc trưng): đẩy ra sát mặt phố, cửa nằm đúng chỗ cửa cũ
-    const sh = h.d ? Math.max(0, (h.d - size.z * k) / 2) : 0;
-    meshes.forEach((m, j) => { M.compose(P.set(h.x + Math.sin(h.ry) * sh, h.y, h.z + Math.cos(h.ry) * sh), q, one).multiply(B).multiply(m.local); M.toArray(mats4[j], i * 16); });
-  });
+  const fillAll = (js) => {
+    for (const i of js) {
+      const h = houses[i];
+      const { kx, ky, kz } = houseScale(h, size), k = kz;
+      B.makeTranslation(-center.x, -box.min.y, -center.z).premultiply(S.makeScale(kx, ky, kz));
+      q.setFromAxisAngle(up, h.ry);
+      // mẫu nông hơn khung nhà (mặt tiền tiệm, nhà đặc trưng): đẩy ra sát mặt phố, cửa nằm đúng chỗ cửa cũ
+      const sh = h.d ? Math.max(0, (h.d - size.z * k) / 2) : 0;
+      meshes.forEach((m, j) => { M.compose(P.set(h.x + Math.sin(h.ry) * sh, h.y, h.z + Math.cos(h.ry) * sh), q, one).multiply(B).multiply(m.local); M.toArray(mats4[j], i * 16); });
+    }
+  };
+  fillAll(fill || houses.map((_, i) => i));
   return {
     meshes,
+    fill: fillAll,
     write(idxList) {
       meshes.forEach((m, j) => {
         const dst = m.im.instanceMatrix.array, src = mats4[j];
@@ -389,7 +463,9 @@ function farGeometry(list) {
 }
 const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
 const farMatI = new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true });
-/** khối xa nhân bản: khối đơn vị (rộng 1, cao 1, sâu 1) co giãn (F, Ht, d) — cùng tỉ lệ farGeometry (tường 0,55 · mái 0,45) */
+/** khối xa nhân bản: khối đơn vị (rộng 1, cao 1, sâu 1) co giãn (F, Ht, d) — cùng tỉ lệ farGeometry (tường 0,55 · mái 0,45)
+ *  `fill(a, b)` (đợt 2 tốc độ vào game): ghi ma trận / màu của nhà a…b−1 — lúc vào game chỉ ghi phần gần chỗ xuất hiện,
+ *  phần xa ghi tiếp sau khi mở màn. Nhà chưa ghi (tierOf = 3) không được write() gôm → không vẽ ở gốc toạ độ. */
 function farInstances(houses) {
   const n = houses.length;
   const wallG = new THREE.BoxGeometry(1, 0.55, 0.94); wallG.translate(0, 0.275, 0);
@@ -398,14 +474,17 @@ function farInstances(houses) {
   const wall = mk(wallG), roof = mk(roofG);
   const M = new Float32Array(n * 16), CW = new Float32Array(n * 3), CR = new Float32Array(n * 3);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color(), tmp = new THREE.Color();
-  houses.forEach((h, i) => {
-    const sp = CB.HOUSE_SPECS[h.id] || CB.HOUSE_SPECS.bq_house_tiled, Ht = houseHeight(h, sp), F = (h.lotF || h.f);
-    const tint = 0.9 + ((h.x * 7.31 + h.z * 3.17) % 1 + 1) % 1 * 0.2;
-    m4.compose(P.set(h.x, h.y, h.z), q.setFromAxisAngle(up, h.ry), S.set(F, Ht, h.d)).toArray(M, i * 16);
-    for (const [c, arr] of [[sp.wall, CW], [sp.roof, CR]]) { col.set(c).multiplyScalar(tint); if (h.tint) col.multiply(tmp.setRGB(h.tint[0], h.tint[1], h.tint[2])); arr.set([col.r, col.g, col.b], i * 3); }
-  });
+  const fill = (from, to = from + 1) => {
+    for (let i = from; i < to; i++) {
+      const h = houses[i];
+      const sp = CB.HOUSE_SPECS[h.id] || CB.HOUSE_SPECS.bq_house_tiled, Ht = houseHeight(h, sp), F = (h.lotF || h.f);
+      const tint = 0.9 + ((h.x * 7.31 + h.z * 3.17) % 1 + 1) % 1 * 0.2;
+      m4.compose(P.set(h.x, h.y, h.z), q.setFromAxisAngle(up, h.ry), S.set(F, Ht, h.d)).toArray(M, i * 16);
+      for (const [c, arr] of [[sp.wall, CW], [sp.roof, CR]]) { col.set(c).multiplyScalar(tint); if (h.tint) col.multiply(tmp.setRGB(h.tint[0], h.tint[1], h.tint[2])); arr.set([col.r, col.g, col.b], i * 3); }
+    }
+  };
   return {
-    wall, roof,
+    wall, roof, fill,
     write(tierOf) {
       let k = 0;
       const wm = wall.instanceMatrix.array, rm = roof.instanceMatrix.array, wc = wall.instanceColor.array, rc = roof.instanceColor.array;
@@ -416,64 +495,156 @@ function farInstances(houses) {
 }
 
 // ---------------------------------------------------------------------------
-// ĐỒ PHỐ VEN ĐƯỜNG AAA (docs/GAME-AAA-MODEL-THANH-PHO.md §2.6–2.7, 2026-11-14): rải xe hàng /
-// thùng hàng / cột phướng (lib_lib_prop_cart / crate / pole — mỗi mesh một file, đúng tỉ lệ mét)
-// + bộ biển ngang & đèn lồng treo (lib_lib_signage_kit) dọc các ĐƯỜNG VÀNH (ring / mid / belt).
-// Tất định theo FNV của (đường, đoạn, mét); mật độ vừa — mỗi ~26 m một chỗ, bỏ ~45 % → ~410 prop
-// cho ~11,6 km vành (KHÔNG rải theo 17k nhà). Va chạm: vòng tròn nhỏ (cart/crate/pole); biển treo
-// lơ lửng theo mặt tiền (tâm ~2,1 m — §1 bảng 6) nên không chặn đi. Chừa: cổng (26 m), trục đại lộ
-// (|v| ≥ 12, kênh Khảm/Tốn ≥ 21), kênh đào, và trước cửa nhà (≥ 1,3 m) — lỗ cửa xe/ngựa luôn thông.
+// ĐỒ PHỐ VEN ĐƯỜNG AAA v4 (citylayout.js / city4.roads4): rải xe hàng / thùng hàng / cột phướng
+// (lib_lib_prop_cart / crate / pole) + biển ngang & đèn lồng treo (lib_lib_signage_kit) dọc các
+// ĐẠI LỘ 32 m & ĐƯỜNG VÀNH 24 m của thành v4 ở mép vỉa hè ngoài (offset = r.w/2 − 1,4 m), lệch pha
+// khỏi cây/đèn/sạp citydress3d, tránh giao lộ, mặt nước/kè, quảng trường, cầu, cổng, ga, phủ và cửa nhà.
 // ---------------------------------------------------------------------------
 const fnv = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 export async function streetDressing(grp) {
-  // cửa nhà (thế giới) vào lưới thô 2 m — prop không lấp cửa ra vào
+  const segDist = (x, z, a, b) => {
+    const vx = b.x - a.x, vz = b.z - a.z, ll = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / ll));
+    return Math.hypot(x - a.x - vx * t, z - a.z - vz * t);
+  };
+  // cửa nhà (thế giới) vào lưới thô 2 m — prop tuyệt đối không chặn cửa ra vào
   const doors = new Map();
-  for (const h of allHouses()) { if (!h.door) continue; const k = Math.floor(h.door.x / 2) * 100000 + Math.floor(h.door.z / 2); (doors.get(k) || doors.set(k, []).get(k)).push(h.door); }
-  const nearDoor = (x, z) => { const gi = Math.floor(x / 2), gj = Math.floor(z / 2); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const d of doors.get((gi + a) * 100000 + gj + b) || []) if (Math.hypot(d.x - x, d.z - z) < 1.3) return true; return false; };
-  const gates = BQ.GUA.flatMap((g) => [BQ.toWorld(g, CB.TRUNG_A, 0), CB.outerGate(g)]); // 8 cổng trung + 8 cổng ngoại
-  const guaOf = (x, z) => BQ.GUA.reduce((best, q) => (q.dir[0] * x + q.dir[1] * z > best.dir[0] * x + best.dir[1] * z ? q : best), BQ.GUA[0]);
-  const by = { cart: [], crate: [], pole: [], sign: [] };
-  CB.cityRoads().forEach((r, ri) => {
-    if (r.kind !== 'ring' && r.kind !== 'mid' && r.kind !== 'belt') return;
-    for (let s = 1; s < r.pts.length; s++) {
-      const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s];
-      const len = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / len, nz = (bx - ax) / len, ry = Math.atan2(bx - ax, bz - az);
-      for (let d = 9 + fnv(`rd${ri}|${s}`) % 13; d < len - 6; d += 26) {
-        const hs = fnv(`pp${ri}|${s}|${Math.floor(d)}`);
-        if (hs % 100 < 45) continue; // bỏ ~45 % chỗ — phố không đặc như chợ
-        const t = d / len, cx = ax + (bx - ax) * t, cz = az + (bz - az) * t;
-        if (CN.inCanal(cx, cz, 1.2)) continue;
-        if (gates.some((p) => Math.hypot(p.x - cx, p.z - cz) < 26)) continue;             // cổng thành luôn thông
-        const g = guaOf(cx, cz), lv = BQ.toLocal(g, cx, cz);
-        const aveClear = CN.AVE_CANAL.gua.includes(g.id) ? 21 : 12;                        // đại lộ 14 m / kênh 22 m
-        if (Math.abs(lv.v) < aveClear) continue;                                           // không đè trục đại lộ
-        const side = (hs >> 7) & 1 ? 1 : -1;
-        const x = cx + nx * side * (r.w / 2 + 0.55), z = cz + nz * side * (r.w / 2 + 0.55);
-        if (nearDoor(x, z)) continue;
-        const y = H(x, z), rj = ry + (((hs >> 9) % 3) - 1) * 0.35, k = fnv(`kk${ri}|${s}|${Math.floor(d)}`) % 100;
-        if (k < 30) by.crate.push({ x, y, z, ry: rj, s: (hs >> 11) % 10 < 3 ? 0.62 : 0.85 }); // biến thể chồng 0,6³ (§2.6)
-        else if (k < 58) by.cart.push({ x, y, z, ry: rj, s: 1.9 });
-        else if (k < 78) by.pole.push({ x, y, z, ry, s: 2.0 });                              // cột phướng dựng thẳng theo đường
-        else by.sign.push({ x, y: y + 2.1, z, ry, s: 1.1 });                                 // biển + đèn lồng treo tâm ~2,1 m
-      }
+  for (const h of allHouses()) {
+    if (!h.door) continue;
+    const k = Math.floor(h.door.x / 2) * 100000 + Math.floor(h.door.z / 2);
+    (doors.get(k) || doors.set(k, []).get(k)).push(h.door);
+  }
+  const nearDoor = (x, z) => {
+    const gi = Math.floor(x / 2), gj = Math.floor(z / 2);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      for (const d of doors.get((gi + a) * 100000 + gj + b) || []) if (Math.hypot(d.x - x, d.z - z) < 2.6) return true;
     }
-  });
+    return false;
+  };
+
+  // chỉ mục đường khô v4 theo ô 128 m để kiểm tránh giao lộ nhanh O(1)
+  const dryRoads = roads4().filter((r) => !r.bridge);
+  const RCELL = 128, roadGrid = new Map();
+  const rKey = (i, j) => i * 4096 + j;
+  for (const r of dryRoads) {
+    const pad = r.w / 2 + 8;
+    const i0 = Math.floor((Math.min(r.a.x, r.b.x) - pad) / RCELL), i1 = Math.floor((Math.max(r.a.x, r.b.x) + pad) / RCELL);
+    const j0 = Math.floor((Math.min(r.a.z, r.b.z) - pad) / RCELL), j1 = Math.floor((Math.max(r.a.z, r.b.z) + pad) / RCELL);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = rKey(i, j);
+      let l = roadGrid.get(k); if (!l) roadGrid.set(k, (l = []));
+      l.push(r);
+    }
+  }
+  const nearCross = (x, z, self) => {
+    const list = roadGrid.get(rKey(Math.floor(x / RCELL), Math.floor(z / RCELL)));
+    if (!list) return false;
+    for (const o of list) {
+      if (o === self) continue;
+      if (segDist(x, z, o.a, o.b) < o.w / 2 + 4.5) return true;
+    }
+    return false;
+  };
+
+  // quảng trường v4 (hộp bao + kiểm điểm trong đa giác lồi)
+  const plazaPolys = [];
+  for (const p of LAYOUT.plazas()) for (const poly of p.polys) {
+    const xs = poly.map((q) => q.x), zs = poly.map((q) => q.z);
+    plazaPolys.push({ poly, x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 });
+  }
+  const inPlaza = (x, z) => {
+    for (const P of plazaPolys) {
+      if (x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) continue;
+      let sgn = 0, inside = true;
+      for (let i = 0; i < P.poly.length; i++) {
+        const a = P.poly[i], b = P.poly[(i + 1) % P.poly.length];
+        if (segDist(x, z, a, b) < 3.5) return true;
+        const cr = (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+        if (Math.abs(cr) < 1e-9) continue;
+        if (sgn && Math.sign(cr) !== sgn) { inside = false; break; }
+        sgn = Math.sign(cr);
+      }
+      if (inside) return true;
+    }
+    return false;
+  };
+
+  const v4Gates = LAYOUT.gates();
+  const v4Stations = LAYOUT.stations();
+  const v4Bridges = LAYOUT.bridges();
+  const v4Doors = LAYOUT.landmarks().filter((m) => m.door).map((m) => m.door);
+  const by = { cart: [], crate: [], pole: [], sign: [] };
+
+  for (const r of dryRoads) {
+    await yieldSlice(); // mỗi tuyến một khối (đồ phố dựng tiếp sau khi mở màn)
+    if (r.kind !== 'avenue' && r.kind !== 'ring') continue;
+    const dx = r.b.x - r.a.x, dz = r.b.z - r.a.z, len = Math.hypot(dx, dz);
+    if (len < 36) continue;
+    const tx = dx / len, tz = dz / len, nx = -tz, nz = tx;
+    const ry = Math.atan2(dx, dz);
+    const avenue = r.kind === 'avenue';
+    const off = r.w / 2 - 1.4; // mép vỉa hè ngoài đúng chuẩn đường v4
+    // pha đặt lệch hẳn cây (7 mod 14), đèn (4 mod 28), sạp (0 mod 14) của citydress3d
+    const step = avenue ? 42 : 64;
+    const start = avenue ? 24.5 : (fnv(r.id) & 1 ? 60 : 28);
+    for (let d = start; d <= len - 20; d += step) {
+      const hs = fnv(`v4pp|${r.id}|${Math.round(d)}`);
+      if (hs % 100 < 48) continue;
+      const cx = r.a.x + tx * d, cz = r.a.z + tz * d;
+      const side = (hs >> 7) & 1 ? 1 : -1;
+      const x = cx + nx * side * off, z = cz + nz * side * off;
+      const oct = T.cityOctDist(x, z);
+      if (oct > -24 || oct < -(T.CITY_OCT - 204)) continue; // trong tường Ngoại Thành & ngoài Sơn Môn
+      if (isWater(x, z, QUAY_W + 2) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 22) continue;
+      if (inPhuPlot(x, z)) continue;
+      const y = H(x, z);
+      if (Math.abs(y) > 0.25) continue;
+      if (nearCross(x, z, r) || inPlaza(x, z) || nearDoor(x, z)) continue;
+      if (v4Gates.some((p) => Math.hypot(p.x - x, p.z - z) < 28)) continue;
+      if (v4Stations.some((p) => Math.hypot(p.x - x, p.z - z) < 14)) continue;
+      if (v4Doors.some((p) => Math.hypot(p.x - x, p.z - z) < 14)) continue;
+      if (v4Bridges.some((br) => { const l = bridgeLocalOf(br, x, z); return Math.abs(l.t) < br.L + 16 && Math.abs(l.n) < br.W / 2 + 8; })) continue;
+      const rj = ry + (((hs >> 9) % 3) - 1) * 0.25;
+      const k = fnv(`v4kk|${r.id}|${Math.round(d)}`) % 100;
+      if (k < 30) by.crate.push({ x, y, z, ry: rj, s: (hs >> 11) % 10 < 3 ? 0.62 : 0.85 });
+      else if (k < 58) by.cart.push({ x, y, z, ry: rj, s: 1.9 });
+      else if (k < 78) by.pole.push({ x, y, z, ry, s: 2.0 });
+      else by.sign.push({ x, y: y + 2.1, z, ry, s: 1.1 });
+    }
+  }
   await Promise.all([
     instanceModel(grp, 'lib_lib_prop_crate', by.crate, { fitKey: 'width' }),
     instanceModel(grp, 'lib_lib_prop_cart', by.cart, { fitKey: 'width' }),
     instanceModel(grp, 'lib_lib_prop_pole', by.pole, { fitKey: 'width' }),
     instanceModel(grp, 'lib_lib_signage_kit', by.sign, { fitKey: 'width' }),
   ]);
-  for (const p of [...by.crate, ...by.cart]) addSolidCircle(p.x, p.z, 0.5); // xe / thùng chắn đi (nhẹ, không leo)
-  for (const p of by.pole) addSolidCircle(p.x, p.z, 0.22);
+  for (const p of by.cart) { addSolidOBB(p.x, p.z, p.s / 2, p.s * 0.26, p.ry); addTall(p.x, p.z, p.s / 2, p.s * 0.26, p.ry, p.y + 1.4); }
+  for (const p of by.crate) { addSolidOBB(p.x, p.z, p.s / 2, p.s / 2, p.ry); addTall(p.x, p.z, p.s / 2, p.s / 2, p.ry, p.y + p.s); }
+  for (const p of by.pole) { addSolidCircle(p.x, p.z, 0.22); addTall(p.x, p.z, 0.22, 0.22, 0, p.y + 4.0); }
   return { cart: by.cart.length, crate: by.crate.length, pole: by.pole.length, sign: by.sign.length };
 }
 
-export async function cityHouses(grp) {
+/** Nhà phố cả thành. `spawn` + `near` (đợt 2 tốc độ vào game, 26/11): `near` nhà GẦN chỗ xuất hiện nhất dựng TRƯỚC khi mở màn
+ *  (khối xa, va chạm, bộ nhân bản mẫu); số còn lại gần → xa dựng TIẾP sau khi mở màn theo khối nhường luồng (rest() — loading/staged.js).
+ *  Thứ tự `houses` giữ nguyên nên dựng xong hết thì bộ đệm / thứ tự vẽ y hệt bản dựng cả thành một lượt. Thiếu `spawn` hoặc
+ *  `near` ≥ số nhà → như cũ (cả thành trước màn; rest() = null). */
+export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
   // v4 (thành ×10): ~22.900 nhà từ citylayout qua city4.renderHouses (mặt tiền đúng loại tiệm, nhà theo cung) + nhà chen Sơn Môn
   const houses = [...renderHouses(), ...innerHouses().map((h) => ({ ...h, lotF: h.f }))].map((h) => ({ ...h, y: H(h.x, h.z) }));
-  for (const h of houses) addSolidOBB(h.x, h.z, h.hw - 0.04, h.hd - 0.25, h.ry); // va chạm theo khung lô — nhà liền vách, không lọt khe
-  houses.forEach((h) => { const sp = CB.HOUSE_SPECS[h.id]; if (sp) addTall(h.x, h.z, h.hw - 0.04, h.hd - 0.25, h.ry, h.y + houseHeight(h, sp) * 0.62); }); // mái (leo trèo) // lớp hình: mẫu đặc trưng, mặt tiền tiệm, màu cung
+  const n = houses.length;
+  const staged = !!spawn && near > 0 && near < n;
+  // thứ tự dựng gần → xa: sắp theo thùng 32 m (đếm, O(n) — nhanh hơn sort 17 nghìn phần tử lúc vào game); ổn định theo chỉ số cũ
+  const order = new Uint32Array(n), dist = new Float32Array(n);
+  if (staged) {
+    const B = 32; let nb = 0;
+    for (let i = 0; i < n; i++) { dist[i] = Math.hypot(houses[i].x - spawn[0], houses[i].z - spawn[1]); nb = Math.max(nb, (dist[i] / B) | 0); }
+    const c = new Int32Array(nb + 2);
+    for (let i = 0; i < n; i++) c[((dist[i] / B) | 0) + 1]++;
+    for (let b = 1; b < c.length; b++) c[b] += c[b - 1];
+    for (let i = 0; i < n; i++) order[c[(dist[i] / B) | 0]++] = i;
+  } else for (let i = 0; i < n; i++) order[i] = i;
+  const built = new Uint8Array(n); // nhà đã dựng đủ (khối xa + va chạm + ma trận mẫu) — nhà chưa dựng ở bậc 3 (ẩn)
+  let grown = 0;                   // số phần tử đầu của `order` đã dựng
   // ô không gian
   // v4: khối xa NHÂN BẢN THEO TỪNG NHÀ (tường + mái 4 dốc, khối đơn vị co giãn theo nhà, màu theo mẫu) — 2 lệnh vẽ cho cả
   // thành, và mỗi nhà đổi bậc theo khoảng cách CỦA NÓ (trước: gộp theo ô → cả ô 96 m lên .lod1 khi người chơi tới gần mép ô)
@@ -482,25 +653,90 @@ export async function cityHouses(grp) {
   // NẠP LƯỜI: chỉ khi có nhà của mẫu đó lọt vào tầm (2026-11-10: trước đây nạp sẵn cả 3 bậc × 26 mẫu ≈ 32 MB
   // trên màn nạp). Chưa nạp xong thì nhà gần tạm dùng bậc thấp hơn đã có.
   const models = [];
-  const ids = Object.keys(CB.HOUSE_SPECS).filter((id) => houses.some((h) => h.id === id));
   // v4: bậc vừa dùng .lod1 (sạch) — .lod2 giản lược quá tay, hình nhà nát vụn (kiểm 2026-11-11: dựng nhân bản riêng .lod2 vs .lod1)
   const loadMid = async (id) => (isProcHouse(id) && procHouse(id).mid) || (CB.HOUSE_SPECS[id]?.mid && (await loadModel(`${id}.${CB.HOUSE_SPECS[id].mid}`))) || (await loadModel(`${id}.vc`)) || (await loadModel(`${id}.lod1`)) || (await loadModel(`${id}.far`)) || (await loadModel(`${id}.lod`)); // bậc vừa: .vc (màu nướng vào đỉnh, không vỡ mảnh — scripts/meshy-vclod.mjs)
-  const addModel = (id, g, g2) => {
-    const mine = houses.map((h, i) => (h.id === id ? i : -1)).filter((i) => i >= 0);
-    const list = mine.map((i) => houses[i]);
-    const mid = instancedSet(g, list, { shadow: false, flat: true });
-    for (const m of mid.meshes) { m.im.name = `house:${id}:mid`; grp.add(m.im); } // tên: đo / gỡ lỗi
-    const far2 = g2 ? instancedSet(g2, list, { shadow: false, flat: true }) : null;
-    if (far2) for (const m of far2.meshes) { m.im.name = `house:${id}:far2`; grp.add(m.im); }
-    models.push({ id, mine, list, local: new Map(mine.map((hi, j) => [hi, j])), close: null, near: null, nearSh: null, gMid: g, mid, far2, want: new Set(), busy: new Set() });
-  };
-  const base = await Promise.all(ids.map(loadMid));
-  const base2 = await Promise.all(ids.map((id) => (isProcHouse(id) ? procFar(id) : loadModel(`${id}.vc2`)))); // bậc xa (~2,5k tam giác, ~70 KB/mẫu) — thay khối hộp tới FAR_VC
+  const base2Of = (id) => (isProcHouse(id) ? procFar(id) : loadModel(`${id}.vc2`)); // bậc xa (~2,5k tam giác, ~70 KB/mẫu) — thay khối hộp tới FAR_VC
+  // va chạm nhà phố khớp đúng độ dịch mặt tiền sh = max(0, (h.d − size.z·kz)/2) và bề sâu thân nhà dựng thật (instancedSet)
+  const sizeById = new Map();
+  const byId = new Map(), loading = new Map(), procDone = new Set(), slotOf = new Array(n); // slotOf[chỉ số nhà] = { M, j }: chỗ trong bộ nhân bản của mẫu mình
   // mẫu nạp lỗi lúc dựng (mạng chập chờn) — thử lại định kỳ trong update (tự lành; trước đây mất hẳn cả phiên)
   const missing = new Set();
-  ids.forEach((id, n) => { if (base[n]) addModel(id, base[n], base2[n]); else missing.add(id); });
-  await warmObject(grp);
-  let dirty = false, lastPx = 0, lastPz = 0;
+  const addModel = (id, g, g2, parent = grp) => {
+    const mine = houses.map((h, i) => (h.id === id ? i : -1)).filter((i) => i >= 0);
+    const list = mine.map((i) => houses[i]);
+    const M = { id, mine, list, local: new Map(mine.map((hi, j) => [hi, j])), close: null, near: null, nearSh: null, gMid: g, mid: null, far2: null, want: new Set(), busy: new Set() };
+    for (let k = 0; k < mine.length; k++) slotOf[mine[k]] = { M, j: k };
+    const js = []; for (let k = 0; k < mine.length; k++) if (built[mine[k]]) js.push(k); // nhà của mẫu này dựng trước khi mẫu về
+    M.mid = instancedSet(g, list, { shadow: false, flat: true, fill: js });
+    for (const m of M.mid.meshes) { m.im.name = `house:${id}:mid`; parent.add(m.im); } // tên: đo / gỡ lỗi
+    M.far2 = g2 ? instancedSet(g2, list, { shadow: false, flat: true, fill: js }) : null;
+    if (M.far2) for (const m of M.far2.meshes) { m.im.name = `house:${id}:far2`; parent.add(m.im); }
+    models.push(M); byId.set(id, M);
+  };
+  // nạp mẫu (bậc vừa + bậc xa) đúng một lần. Sau khi mở màn: bộ nhân bản dựng vào nhóm tạm, hâm nóng rồi mới gắn vào cảnh (vùng mới
+  // hiện ra không làm khựng khung hình). Mọi lời gọi cùng một mẫu cùng chờ một lời hứa.
+  const ensureModel = async (id, post = false) => {
+    if (byId.has(id) || missing.has(id)) return;
+    if (loading.has(id)) return loading.get(id);
+    const p = (async () => {
+      const [g, g2] = await Promise.all([loadMid(id), base2Of(id)]);
+      if (!g) { missing.add(id); return; }
+      g.scene.updateMatrixWorld(true);
+      sizeById.set(id, new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()));
+      if (!post) addModel(id, g, g2);
+      else { const t = new THREE.Group(); addModel(id, g, g2, t); await warmObject(t); for (const c of [...t.children]) grp.add(c); }
+    })();
+    loading.set(id, p);
+    await p; loading.delete(id);
+  };
+  let post = false; // true = đang dựng phần SAU khi mở màn
+  // mỗi lần chia lại bậc là một lượt ghi lại bộ đệm của mọi nhà đã dựng (máy tính ~4 ms · máy chậm ~18 ms) → máy cảm ứng thưa hơn
+  const SHOW_MS = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 900 : 350;
+  let dirty = false, lastPx = 0, lastPz = 0, lastShow = 0;
+  // dựng nhà order[from…to): khối xa + va chạm + đỉnh leo trèo + ma trận mẫu. Sau khi mở màn mỗi nhà gọi yieldSlice — hết ngân sách
+  // khối thì chờ tới khung sau. Một nhà là một đơn vị nguyên (đánh dấu `built` sau khi va chạm đã ghi) nên không có nhà «dở».
+  const buildRange = async (from, to) => {
+    const need = new Set();
+    for (let k = from; k < to; k++) need.add(houses[order[k]].id);
+    await Promise.all([...need].map((id) => ensureModel(id, post)));
+    // nhà thủ tục AAA: dựng mẫu trước, MỖI mẫu một khối riêng (buildHouse nặng — không nằm giữa vòng lặp dưới)
+    for (const id of need) if (!procDone.has(id) && isProcHouse(id)) { procDone.add(id); await yieldSlice(); procHouse(id); }
+    const js = new Map(); // mẫu → slot nhà vừa dựng trong bộ nhân bản của mẫu đó
+    for (let k = from; k < to; k++) {
+      await yieldSlice(); // hết ngân sách khối → chờ tới khung sau (trước khi mở màn: đi tiếp ngay)
+      const i = order[k], h = houses[i];
+      far.fill(i);
+      const size = sizeById.get(h.id);
+      let cx = h.x, cz = h.z, hw = h.hw - 0.04, hd = h.hd - 0.25, thd = hd;
+      if (size) {
+        const { kx, kz } = houseScale(h, size);
+        const actualW = size.x * kx, actualDepth = size.z * kz;
+        const sh = h.d ? Math.max(0, (h.d - actualDepth) / 2) : 0;
+        cx = h.x + Math.sin(h.ry) * sh;
+        cz = h.z + Math.cos(h.ry) * sh;
+        hw = Math.max(0.5, actualW / 2 - 0.04);
+        const proc = isProcHouse(h.id);
+        const bodyD = proc ? (procHouse(h.id).D + 0.5) * kz : actualDepth;
+        hd = Math.max(0.5, bodyD / 2 - (proc ? 0.05 : 0.25));
+        thd = Math.max(hd, actualDepth / 2 - 0.1);
+      }
+      addSolidOBB(cx, cz, hw, hd, h.ry);
+      const sp = CB.HOUSE_SPECS[h.id];
+      if (sp) addTall(cx, cz, hw, thd, h.ry, h.y + houseHeight(h, sp) * 0.62);
+      built[i] = 1;
+      const s = slotOf[i]; if (s) { let l = js.get(s.M); if (!l) js.set(s.M, (l = [])); l.push(s.j); }
+    }
+    for (const [M, l] of js) { M.mid.fill(l); if (M.far2) M.far2.fill(l); }
+    grown = to; dirty = true;
+    // sau khi mở màn: nhà mới hiện theo nhịp (~0,35 s một lần hoặc khi xong) — mỗi lần chia lại bậc là một lượt ghi lại bộ đệm
+    if (post && (grown >= n || performance.now() - lastShow > SHOW_MS)) { lastShow = performance.now(); update(lastPx, lastPz); }
+  };
+  /** SAU KHI MỞ MÀN: nhà còn lại (gần → xa) rồi đồ phố ven đại lộ / vành — chỉ có khi dựng theo giai đoạn. */
+  async function rest() {
+    post = true;
+    await buildRange(grown, n);
+    await streetDressing(grp); // đồ phố AAA ven đường vành (§2.6–2.7) — nhẹ (~300 prop bản .lod ~0,5k tam giác)
+  }
   const pend = new Set();
   // nạp bậc chi tiết cho một mẫu (near = .lod1, close = .mid), dựng bộ nhân bản, hâm nóng rồi mới gắn vào cảnh
   const want = (m, tier) => {
@@ -557,6 +793,11 @@ export async function cityHouses(grp) {
   let lastHeal = performance.now(), healing = false;
   const update = (px, pz) => {
     lastPx = px; lastPz = pz;
+    // dựng theo giai đoạn mà người chơi đã RỜI chỗ xuất hiện (≥ 150 m) và tới gần vùng nhà CHƯA dựng (còn trong hàng sau khi mở
+    // màn — bay / đi nhanh, không qua dịch chuyển): dựng nốt NGAY — va chạm của nhà phải đủ trước khi người chơi chạm tới.
+    // (Phải kèm điều kiện «đã rời chỗ xuất hiện»: ngay lúc mở màn bán kính đã dựng mới ~320 m, thiếu điều kiện đó là chốt ngay
+    // → toàn bộ nhà xa dựng một khối trước khi màn chờ kịp mờ — đo 26/11: điện thoại +13 s, máy tính +2,6 s.)
+    if (staged && grown < n) { const dS = Math.hypot(px - spawn[0], pz - spawn[1]); if (dS > 150 && dS > dist[order[grown - 1]] - 400) stagedFlush(); }
     // tự lành mỗi 5 s: bậc gần thiếu → want() nạp lại; mẫu bậc vừa đã nạp lỗi → nạp lại và dựng bộ nhân bản
     const now = performance.now();
     if (now - lastHeal > 5000) {
@@ -565,17 +806,17 @@ export async function cityHouses(grp) {
       if (lastTier) for (const m of models) if (!m.near && !m.busy.has('near') && m.mine.some((hi) => lastTier[hi] === 0)) want(m, 'near');
       if (missing.size && !healing) {
         healing = true;
-        Promise.all([...missing].map(async (id) => { const g = await loadMid(id); if (!g) return; const g2 = await loadModel(`${id}.vc2`); const t = new THREE.Group(); const before = grp.children.length; addModel(id, g, g2); for (const c of grp.children.slice(before)) t.add(c); await warmObject(t); for (const c of [...t.children]) grp.add(c); missing.delete(id); }))
+        Promise.all([...missing].map(async (id) => { const g = await loadMid(id); if (!g) return; const g2 = await loadModel(`${id}.vc2`); const t = new THREE.Group(); addModel(id, g, g2, t); await warmObject(t); for (const c of [...t.children]) grp.add(c); missing.delete(id); }))
           .catch((e) => console.warn('[city] tự lành', e)).finally(() => { healing = false; dirty = true; });
       }
     }
     if (!dirty && Math.hypot(px - lastX, pz - lastZ) < 6) return;
     lastX = px; lastZ = pz;
     let changed = dirty; dirty = false;
-    // bậc từng nhà: 0 gần (.lod1, bóng) · 1 vừa (.lod1) · 2 khối xa · 3 ẩn (ngoài FAR_MAX — sương che)
+    // bậc từng nhà: 0 gần (.lod1, bóng) · 1 vừa (.lod1) · 2 khối xa · 3 ẩn (ngoài FAR_MAX — sương che · hoặc nhà chưa dựng)
     const low = getModelQuality() === 'low', nr = low ? 24 : NEAR, md = low ? 45 : MID, vd = low ? 140 : FAR_VC, fm = low ? 800 : FAR_MAX; // máy yếu: vòng bản gốc hẹp hơn (24 m) nhưng VẪN có — trước đây 0 m nên đứng sát nhà vẫn thấy bản rút gọn vỡ mảnh
     const tierNow = new Int8Array(houses.length);
-    for (let i = 0; i < houses.length; i++) { const d = Math.hypot(houses[i].x - px, houses[i].z - pz); tierNow[i] = !inView(houses[i], i) ? 3 : d < nr ? 0 : d < md ? 1 : d < vd ? 4 : d < fm ? 2 : 3; }
+    for (let i = 0; i < houses.length; i++) { if (!built[i]) { tierNow[i] = 3; continue; } const d = Math.hypot(houses[i].x - px, houses[i].z - pz); tierNow[i] = !inView(houses[i], i) ? 3 : d < nr ? 0 : d < md ? 1 : d < vd ? 4 : d < fm ? 2 : 3; }
     if (!lastTier || tierNow.some((t, i) => t !== lastTier[i])) changed = true;
     lastTier = tierNow;
     if (!changed) return;
@@ -593,11 +834,15 @@ export async function cityHouses(grp) {
       for (const [set, l] of out) set.write(l);
     }
   };
+  // TRƯỚC KHI MỞ MÀN: `near` nhà gần chỗ xuất hiện (cả thành khi không dựng theo giai đoạn), hâm nóng shader rồi chia bậc.
+  // Phần sau khi mở màn (rest): nhà còn lại gần → xa + đồ phố ven đường vành.
+  await buildRange(0, staged ? Math.min(near, n) : n);
+  await warmObject(grp);
   update(0, 0);
-  await streetDressing(grp); // đồ phố AAA ven đường vành (§2.6–2.7) — nhẹ (~300 prop bản .lod ~0,5k tam giác)
+  if (!staged) await streetDressing(grp); // đồ phố AAA ven đường vành (§2.6–2.7) — nhẹ (~300 prop bản .lod ~0,5k tam giác)
   // màn nạp chờ bậc chi tiết của các nhà ngay quanh chỗ xuất phát (tối đa 6 giây), còn lại nạp sau
   const settle = (px, pz) => { update(px, pz); return Promise.race([Promise.all([...pend]), new Promise((r) => setTimeout(r, 6000))]); };
-  return { update, settle, view, count: houses.length };
+  return { update, settle, view, count: houses.length, rest: staged ? rest : null };
 }
 
 

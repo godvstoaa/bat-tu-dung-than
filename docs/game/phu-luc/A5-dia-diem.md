@@ -343,9 +343,9 @@
 | z0 | -66 |
 | z1 | 66 |
 | wall | 1.4 |
-| wallH | 6.5 |
-| gateS | 5 |
-| gateN | 3.5 |
+| wallH | 5 |
+| gateS | 11 |
+| gateN | 7.5 |
 
 **`COURT_STATIONS`** (11)
 
@@ -436,7 +436,7 @@
 | id | name | world |
 |---|---|---|
 | amvancoc | Am Vân Cốc | {"x":-56,"z":-163} |
-| laotung | Lão Tùng | {"x":6,"z":72} |
+| laotung | Lão Tùng | {"x":10.5,"z":72.2} |
 
 **`ROOMS`** (6)
 
@@ -506,20 +506,70 @@
 |---|---|
 | `THIEN_THE` | {"x":78,"z":-50} |
 
-**`HEAVEN`** (10)
+**`HEAVEN`** (11)
 
 | khoá | giá trị |
 |---|---|
 | key | heaven |
 | name | Cửu Trọng Thiên |
-| cx | 5646 |
-| cz | 1300 |
-| R | 280 |
-| plaza | 30 |
-| margin | 12 |
-| apron | 10 |
-| bridgeW | 6 |
-| half | 460 |
+| cx | 5526 |
+| cz | 1750 |
+| R | 900 |
+| Rd | 795 |
+| margin | 10 |
+| apron | 14 |
+| plazaD | 70 |
+| bridgeW | 10 |
+| half | 1180 |
+
+### `saga-waypoint.js`
+
+**`PORTALS`** (7)
+
+| khoá | x | y | z | label |
+|---|---|---|---|---|
+| VAN_THANG_UP | -72 | 0 | -17 | Bước lên Vân Thang lên Thiên Bàn |
+| THIEN_BAN_DOWN | 0 | 460 | 245 | Hạ Vân Thang về Sơn Môn |
+| THIEN_THE_UP | 78 | 0 | -50 | Bước lên Thiên Thê lên Cửu Trọng Thiên |
+| NAM_THIEN_MON_DOWN | 5526 | 0 | 2082 | Hạ phàm qua Nam Thiên Môn |
+| CMINE_ENTER | 244 | 0 | 144 | Tới cửa mỏ vào Bếp công trường |
+| CMINE_EXIT_CART | 4831.6 | 0 | 356 | Ra xe goòng về cửa mỏ |
+| SON_MON_START | 3 | 0 | 43 | Sân Sơn Môn |
+
+**`FIXED_ROOM_PORTALS`** (10)
+
+| khoá | door | exit |
+|---|---|---|
+| chinhdien | {"x":0,"y":0,"z":-84,"layer":"mortal"} | {"x":4591,"y":0,"z":12.8} |
+| vanxuong | {"x":15.5,"y":0,"z":-245,"layer":"mortal"} | {"x":4691,"y":0,"z":8.8} |
+| daumau | {"x":245,"y":0,"z":15.5,"layer":"mortal"} | {"x":4791,"y":0,"z":8.8} |
+| laoquan | {"x":-245,"y":0,"z":-15.5,"layer":"mortal"} | {"x":4891,"y":0,"z":8.8} |
+| vanmenh | {"x":-38.6,"y":0,"z":-40,"layer":"mortal"} | {"x":4991,"y":0,"z":34.8} |
+| thaitue | {"x":38.6,"y":0,"z":-40,"layer":"mortal"} | {"x":4941,"y":0,"z":10.8} |
+| villa_daisanh | {"x":-139,"y":460,"z":-33,"layer":"sky"} | {"x":5091,"y":0,"z":10.8} |
+| villa_thuca | {"x":-490,"y":460,"z":-274,"layer":"sky"} | {"x":5191,"y":0,"z":6.8} |
+| villa_thiendan | {"x":-38,"y":460,"z":614,"layer":"sky"} | {"x":5301,"y":0,"z":6.8} |
+| villa_tieuquan | {"x":-661,"y":460,"z":432,"layer":"sky"} | {"x":5391,"y":0,"z":3.8} |
+
+**`SKY_CRANE_SHUTTLES`** (5)
+
+| khoá | x | y | z | label | center | r |
+|---|---|---|---|---|---|---|
+| hub | 0 | 460 | 205 | Đài Hạc Vân Thiên Bàn |  |  |
+| thienquan | -628 | 460 | 412 | Hạc Vân Đài Thiền Quán | {"x":-640,"z":420} | 135 |
+| ansi | 632 | 460 | 414 | Hạc Vân Đài Ẩn Sĩ | {"x":640,"z":420} | 95 |
+| duocvien | 1282 | 460 | 64 | Hạc Vân Đài Dược Viên | {"x":1290,"z":60} | 95 |
+| vancanh | -1282 | 460 | 64 | Hạc Vân Đài Vân Cảnh | {"x":-1290,"z":60} | 95 |
+
+**`TIEN_PHU_COURTYARD_ANCHORS`** (5)
+
+| khoá | h | elementVi | name | towerName | deckY | center | gate | anchor |
+|---|---|---|---|---|---|---|---|---|
+| Moc | 284 | Mộc | Thương Thiên Phủ | Thiên Thủ Các | 53 | {"x":6426,"z":1750} | {"x":6161.5,"z":1750} | {"x":6186,"y":0,"z":1750} |
+| Hoa | 290 | Hỏa | Viêm Thiên Phủ | Điện Các Phương Nam | 52.85 | {"x":5526,"z":2650} | {"x":5526,"z":2385.5} | {"x":5526,"y":0,"z":2410} |
+| Tho | 283 | Thổ | Quân Thiên Phủ | Thiên Tượng Lâu | 54.5 | {"x":5526,"z":1750} | {"x":5526,"z":2014.5} | {"x":5526,"y":0,"z":1990} |
+| Kim | 288 | Kim | Hạo Thiên Phủ | Thánh Điện Tháp | 52.4 | {"x":4626,"z":1750} | {"x":4890.5,"z":1750} | {"x":4866,"y":0,"z":1750} |
+| Thuy | 286 | Thủy | Huyền Thiên Phủ | Tháp Lâu Đài Bắc | 52.5 | {"x":5526,"z":850} | {"x":5526,"z":1114.5} | {"x":5526,"y":0,"z":1090} |
 
 ### `waterways.js`
 
@@ -598,6 +648,7 @@
 | `ARCH_R` | 5.5 |
 | `ARCH_W` | 7.5 |
 | `DECK_T` | 0.6 |
+| `WIDE_BRIDGE_MIN_W` | 18 |
 
 ### `prison.js`
 

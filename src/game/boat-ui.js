@@ -10,6 +10,8 @@ import { setOpenSpots } from './rooms.js';
 import { waterTime } from './water.js';
 import { fmt as fmtCoin } from './coins.js';
 import { perkMul } from './fatequest.js';
+import { sagaState, consumeSagaPerk } from './saga-state.js';
+import { todayStr } from './state.js';
 
 export const DOCK_KEY = 'boat:docks';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -43,19 +45,29 @@ export function createBoatControl(o) {
         const acts = el('<div class="hq-actions"></div>'); acts.append(b); box.append(acts);
         return;
       }
-      box.append(el(`<p class="hq-life-van">💰 ${fmtCoin(L.xu)} · giá thuê mỗi 30 phút, quá giờ tính thêm theo phút</p>`));
+      const today = todayStr();
+      const freeTokens = o.state ? Number(sagaState(o.state, today).perks?.freeBoatTokens || 0) : 0;
+      box.append(el(`<p class="hq-life-van">💰 ${fmtCoin(L.xu)} · giá thuê mỗi 30 phút, quá giờ tính thêm theo phút${freeTokens > 0 ? ` · 🎟 còn ${freeTokens} thẻ qua đò miễn phí` : ''}</p>`));
       const acts = el('<div class="hq-actions"></div>');
       for (const id of dock.types) {
         const t = B.BOAT_TYPES[id];
-        const b = el(`<button class="hq-btn" type="button">${t.icon} ${esc(t.name)} · ${t.price} đồng</button>`);
-        b.disabled = L.van < t.price;
+        const effPrice = Math.round(t.price * perkMul(L, 'boat'));
+        const useToken = freeTokens > 0;
+        const b = el(`<button class="hq-btn" type="button">${t.icon} ${esc(t.name)} · ${useToken ? '0 đồng (dùng 1 thẻ)' : `${effPrice} đồng`}</button>`);
+        b.disabled = !useToken && L.van < effPrice;
         b.onclick = () => {
-          if (!LIFE.pay(L, Math.round(t.price * perkMul(L, 'boat')))) { toast('Không đủ tiền.'); return; } // Thủy vận (P5): −50%
+          const clickToday = todayStr();
+          let usedFree = false;
+          if (o.state && Number(sagaState(o.state, clickToday).perks?.freeBoatTokens || 0) > 0) {
+            usedFree = consumeSagaPerk(o.state, 'freeBoatTokens', 1, clickToday);
+          }
+          if (!usedFree && !LIFE.pay(L, effPrice)) { toast('Không đủ tiền.'); return; } // Thủy vận (P5): −50%
           const boat = B.createBoat(id, dock.spawn.x, dock.spawn.z, dock.spawn.h);
           rent = { type: t, at: Date.now(), boat, moored: false };
           setAboard(true); o.place(boat.x, boat.z);
+          o.onBoardTrip?.();
           o.save(); o.updateVitals(); panel.close();
-          toast(`${t.icon} Đã thuê ${t.name}. W/S ${t.sail ? 'kéo buồm / lùi' : 'chèo tới / lùi'} · A/D bánh lái · Shift chèo gắng · E trả thuyền ở bến hoặc lên bờ.`);
+          toast(`${t.icon} Đã thuê ${t.name}${usedFree ? ' bằng thẻ qua đò nghĩa tình' : ''}. Phím tiến / lùi để ${t.sail ? 'kéo buồm / lùi' : 'chèo tới / lùi'} · trái / phải chỉnh lái · giữ phím chạy để chèo gắng · trả thuyền ở bến hoặc lên bờ.`);
         };
         acts.append(b);
       }
@@ -101,7 +113,8 @@ export function createBoatControl(o) {
     if (!th && !rud && Math.hypot(stick.x, stick.y) > 0.18) { th = -stick.y; rud = stick.x; }
     const sprint = o.moveIn.sprint && L.wake > 5;
     const r = B.stepBoat(rent.boat, { throttle: th, rudder: rud, sprint }, dt, waterTime());
-    if (sprint && th) L.wake = Math.max(0, L.wake - dt * 0.02);
+    const wakeMul = o.state?.saga?.perks?.oarsman_stride ? 0.7 : 1;
+    if (sprint && th) L.wake = Math.max(0, L.wake - dt * 0.02 * wakeMul);
     if (r.blocked && performance.now() - lastBlockMsg > 6000 && (th || rud)) {
       lastBlockMsg = performance.now();
       o.toast(r.blocked === 'low' ? 'Gầm cầu / thủy môn thấp hơn thuyền — đi giữa lòng vòm hoặc vòng đường khác.' : r.blocked === 'pier' ? 'Va trụ cầu!' : 'Mắc cạn — lùi ra chỗ sâu.');

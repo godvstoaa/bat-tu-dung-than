@@ -12,21 +12,34 @@
 import { GODS, godOfTemple } from './temples.js';
 import { MASTERS } from './fortune-npc.js';
 import * as THREE from 'three';
-import { roomByKey, roomAtDyn, setRoomSpots, clearRoomSpots, homeInfoOf, TEMPLE_NB } from './rooms.js';
+import { roomByKey, roomAtDyn, setRoomSpots, clearRoomSpots, homeInfoOf, roomWorkArea, TEMPLE_NB } from './rooms.js';
 import { SHOP_TYPES, ITEM, itemsOfShop, COUPLETS, WX_NAME } from './items.js';
 import { TIERS, footOf } from './estate.js';
-import { setRoomSolids, clearRoomSolids } from './obstacles.js';
+import { setRoomSolids, clearRoomSolids, addTall } from './obstacles.js';
+import { tx, t as tCore, registerCanvasRedraw } from './i18n.js';
 import { addLight, removeRoomLights, addGlow } from './lights.js';
 import { placeModel, loadModel } from './assets.js';
 import { seasonOf } from './season.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stoneMaterial } from './ground-tex.js';
 import { guaById } from './batquai.js';
+import { createVarietyDirector, hashStr, seededRng } from './npc-variety.js';
+import { buildShopAAA, placeShopAsset, placeShopPendant, updateShopVfx } from './shop-interiors.js';
+
+function roomDir(ctx) {
+  if (!ctx._npcDir) {
+    // Không đặt sẵn tên chủ tiệm vào initialNames vì chính populateShopCast sẽ giữ & đăng ký tên thật của chủ tiệm đầu tiên
+    ctx._npcDir = createVarietyDirector({ cellSize: 24 });
+  }
+  return ctx._npcDir;
+}
 import { SVC, svcInfo, USE_VERB } from './shop-data.js';
 import { JOB_OF_SHOP, MINE_SHOP, WORK } from './jobs.js';
+import { registerSingleSeat, registerSeatGroup, occupy, clearScope, releaseByPrefix } from './seating.js';
 
 const MAX_BUILT = 6;
 const Q = Math.PI / 2;
+const cleanSeatKey = (k) => String(k || 'room').replace(/[^a-zA-Z0-9_:.-]/g, '_').slice(0, 36);
 
 // --- vật liệu dùng chung (không giải phóng)
 let M = null;
@@ -102,13 +115,28 @@ function artTex(art) {
   });
 }
 function textTex(key, text, { w = 512, h = 128, bg = '#1e120c', fg = '#e8c25a', border = '#d4a63c', vertical = false, size = 46 } = {}) {
-  return sharedTex(`txt:${key}`, w, h, (c) => {
-    c.fillStyle = bg; c.fillRect(0, 0, w, h);
-    if (border) { c.strokeStyle = border; c.lineWidth = 8; c.strokeRect(6, 6, w - 12, h - 12); }
-    c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `bold ${size}px serif`;
-    if (vertical) { const words = text.split(' '); words.forEach((wd, k) => c.fillText(wd, w / 2, (h / (words.length + 1)) * (k + 1))); }
-    else { let s = size; while (c.measureText(text).width > w - 40 && s > 18) { s -= 2; c.font = `bold ${s}px serif`; } c.fillText(text, w / 2, h / 2 + 2); }
-  });
+  const tex = sharedTex(`txt:${key}`, w, h, () => {});
+  if (!tex._hqLangBound) {
+    tex._hqLangBound = true;
+    const c = tex.image.getContext('2d');
+    registerCanvasRedraw(tex, (lang) => {
+      const label = tx(text, lang);
+      c.fillStyle = bg; c.fillRect(0, 0, w, h);
+      if (border) { c.strokeStyle = border; c.lineWidth = 8; c.strokeRect(6, 6, w - 12, h - 12); }
+      c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+      if (vertical) {
+        const parts = lang === 'zh' ? [...label.replace(/\s+/g, '')] : label.split(' ');
+        const sz = lang === 'zh' ? Math.min(size, Math.floor((h - 32) / Math.max(1, parts.length) * 0.72)) : Math.min(26, Math.floor((h - 32) / Math.max(1, parts.length) * 0.7));
+        c.font = `bold ${sz}px serif`;
+        parts.forEach((wd, k) => c.fillText(wd, w / 2, (h / (parts.length + 1)) * (k + 1), w - 18));
+      } else {
+        let s = size; c.font = `bold ${s}px serif`;
+        while (c.measureText(label).width > w - 40 && s > 18) { s -= 2; c.font = `bold ${s}px serif`; }
+        c.fillText(label, w / 2, h / 2 + 2, w - 32);
+      }
+    });
+  }
+  return tex;
 }
 
 // ============================================================================
@@ -144,20 +172,64 @@ function makeCtx(scene, r) {
       im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); g.add(im); ctx.own.push(im);
     });
   }).catch(() => null);
-  ctx.lamp = (x, y, z, power = 1, hex = '#c8341f') => {
-    const m = mats();
-    ctx.cyl(0.03, 0.03, ctx.H - y - 0.5, m.dark, x, (ctx.H + y + 0.5) / 2, z);
-    const s = ctx.mesh(new THREE.SphereGeometry(0.26, 12, 8), lanternMat(hex), x, y, z); s.scale.y = 1.3;
-    for (const dy of [0.36, -0.36]) ctx.cyl(0.12, 0.12, 0.06, m.gold, x, y + dy, z);
-    ctx.light(x, y, z, power);
+  ctx.lamp = (x, y, z, power = 1, hex = '#e2a531') => {
+    placeShopPendant(ctx, x, y, z, power, hex);
   };
   ctx.plane = (w, h, mat, x, y, z, ry = 0) => ctx.mesh(new THREE.PlaneGeometry(w, h), mat, x, y, z, ry);
+  ctx.seatScope = `room:${r.key}`;
+  ctx.seatSeq = 0;
+  ctx.seat = ({ id, label, pose = 'chair', x, y = 0, z, facing = 0, seatY = 0.45, standOffset = 0.85, standX = null, standZ = null }) => {
+    const sid = id || `rm:${cleanSeatKey(r.key)}:${ctx.seatSeq++}`;
+    const wx = r.origin.x + x, wz = r.origin.z + z;
+    if (standX != null && standZ != null) {
+      registerSeatGroup({
+        id: sid, label, pose, scope: ctx.seatScope,
+        slots: [{ x: wx, y, z: wz, facing, seatY, standX: r.origin.x + standX, standZ: r.origin.z + standZ }],
+      });
+    } else {
+      registerSingleSeat({ id: sid, label, pose, scope: ctx.seatScope, x: wx, y, z: wz, facing, seatY, standOffset });
+    }
+    return sid;
+  };
   return ctx;
 }
 
+/** Chọn điểm đứng dậy an toàn (không đụng bàn/vách/bình phong) quanh ghế trong phòng */
+function safeStandForSeat(ctx, cx, cz, ry, preferFront = false) {
+  const ox = ctx.r.origin.x, oz = ctx.r.origin.z;
+  const hw = ctx.hw - 0.55, hd = ctx.hd - 0.55;
+  const fx = Math.sin(ry), fz = Math.cos(ry);
+  const rx = fz, rz = -fx;
+  const s1x = cx + rx * 0.78, s1z = cz + rz * 0.78;
+  const s2x = cx - rx * 0.78, s2z = cz - rz * 0.78;
+  const nearFirst = Math.hypot(s1x, s1z) <= Math.hypot(s2x, s2z);
+  const sideA = nearFirst ? [s1x, s1z] : [s2x, s2z];
+  const sideB = nearFirst ? [s2x, s2z] : [s1x, s1z];
+  const front = [cx + fx * 0.78, cz + fz * 0.78];
+  const back = [cx - fx * 0.78, cz - fz * 0.78];
+  const cands = preferFront
+    ? [front, sideA, sideB, [cx + (fx + rx) * 0.58, cz + (fz + rz) * 0.58], [cx + (fx - rx) * 0.58, cz + (fz - rz) * 0.58], back]
+    : [back, sideA, sideB, [cx + (-fx + rx) * 0.58, cz + (-fz + rz) * 0.58], [cx + (-fx - rx) * 0.58, cz + (-fz - rz) * 0.58]];
+  const clear = (px, pz) => {
+    if (Math.abs(px) > hw || Math.abs(pz) > hd) return false;
+    const wx = ox + px, wz = oz + pz;
+    for (const s of ctx.solids) {
+      const dx = wx - s.x, dz = wz - s.z;
+      const c = Math.cos(s.ry || 0), si = Math.sin(s.ry || 0);
+      const lx = dx * c - dz * si, lz = dx * si + dz * c;
+      if (Math.abs(lx) < s.hw + 0.24 && Math.abs(lz) < s.hd + 0.24) return false;
+    }
+    return true;
+  };
+  for (const [px, pz] of cands) if (clear(px, pz)) return { standX: px, standZ: pz };
+  const fb = preferFront ? front : sideA;
+  return { standX: Math.max(-hw, Math.min(hw, fb[0])), standZ: Math.max(-hd, Math.min(hd, fb[1])) };
+}
+
 /** vỏ phòng: sàn, ba vách + vách trước mở cửa 2,6 m, trần + xà, song cửa sổ, cột góc, hoành phi */
-function shell(ctx, { wall = '#c9b993', floor = 'wood', plaque = '', column = null } = {}) {
+function shell(ctx, { wall = '#c9b993', floor = 'wood', plaque = '', column = null, columnStyle = null, skipDefaultCouplets = false } = {}) {
   const m = mats(), { W, D, H, hw, hd } = ctx;
+  const colMat = column || (columnStyle === 'lacquer' ? m.lacquer : columnStyle === 'dark' ? m.dark : m.wood);
   ctx.box(W + 1, 0.4, D + 1, floor === 'stone' ? m.stone : floor === 'dark' ? m.floorDark : m.floor, 0, -0.2, 0);
   const c = new THREE.Color(wall), lum = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
   let wm;
@@ -171,14 +243,16 @@ function shell(ctx, { wall = '#c9b993', floor = 'wood', plaque = '', column = nu
   ctx.box(W, 0.3, D, m.dark, 0, H + 0.15, 0);
   for (let z = -hd + 2; z < hd; z += 2.6) ctx.box(W - 0.6, 0.35, 0.3, m.wood, 0, H - 0.3, z);
   for (const sx of [-1, 1]) for (let z = -hd + 3; z <= hd - 3; z += 4) ctx.box(0.08, 1.5, 1.8, m.lattice, sx * (hw - 0.27), Math.min(2.6, H - 1.6), z);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.cyl(0.18, 0.2, H, column || m.wood, sx * (hw - 0.6), H / 2, sz * (hd - 0.6), true);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.cyl(0.18, 0.2, H, colMat, sx * (hw - 0.6), H / 2, sz * (hd - 0.6), true);
   if (plaque) {
     const pw = Math.min(W - 3, 6);
     ctx.plane(pw, pw / 4, colorMat('#ffffff', { map: textTex(`pl:${plaque}`, plaque), roughness: 0.6 }), 0, H - 1.1, -hd + T / 2 + 0.03);
   }
-  // câu đối hai bên cửa trong
-  const cd = colorMat('#ffffff', { map: sharedTex('cd:dots', 64, 384, (q) => { q.fillStyle = '#9c2318'; q.fillRect(0, 0, 64, 384); q.fillStyle = '#e8c25a'; for (let k = 0; k < 6; k++) { q.beginPath(); q.arc(32, 32 + k * 64, 9, 0, Math.PI * 2); q.fill(); } }), roughness: 0.7 });
-  for (const sx of [-1, 1]) ctx.plane(0.45, 2.6, cd, sx * 1.9, 1.9, hd - T / 2 - 0.03, Math.PI);
+  if (!skipDefaultCouplets) {
+    // câu đối hai bên cửa trong (cho nhà riêng / điện thờ)
+    const cd = colorMat('#ffffff', { map: sharedTex('cd:dots', 64, 384, (q) => { q.fillStyle = '#9c2318'; q.fillRect(0, 0, 64, 384); q.fillStyle = '#e8c25a'; for (let k = 0; k < 6; k++) { q.beginPath(); q.arc(32, 32 + k * 64, 9, 0, Math.PI * 2); q.fill(); } }), roughness: 0.7 });
+    for (const sx of [-1, 1]) ctx.plane(0.45, 2.6, cd, sx * 1.9, 1.9, hd - T / 2 - 0.03, Math.PI);
+  }
   ctx.light(0, H - 1, hd - 3, 1.2, '#ffe0b0');
 }
 
@@ -201,11 +275,15 @@ function buildItem(ctx, m, { y = 0, wallInset = null, couplet = 0 } = {}) {
   if (it.model) {
     placeModel(holder, it.model, { fit: { width: fw }, at: { x: 0, y: 0, z: 0, ry: 0 }, hd: false }).catch(() => null);
   } else switch (it.proc) {
+    case 'shop_aaa': {
+      placeShopAsset(ctx, it.shopMesh || 'sh_goods_jade_tray', { x: 0, y: 0, z: 0, ry: 0, fitWidth: fw, tint: it.tintHex || null, glowHex: it.color || null, parent: holder });
+      if (it.use === 'light') { const p = holder.position; ctx.light(p.x, (it.h || 1.2) * 0.7, p.z, 0.75, it.color || '#ffb860'); }
+      break;
+    }
     case 'jar': { const r = fw / 2 * 0.85; C(r * 0.8, r, it.h * 0.85, mt.jar, 0, it.h * 0.425, 0, 18); C(r * 0.82, r * 0.82, 0.08, mt.dark, 0, it.h * 0.86, 0, 18); C(r * 0.72, r * 0.72, 0.02, mt.water, 0, it.h * 0.88, 0, 18); break; }
     case 'lantern_stand': {
-      C(0.25, 0.3, 0.08, mt.dark, 0, 0.04, 0); C(0.035, 0.035, it.h - 0.4, mt.dark, 0, (it.h - 0.4) / 2, 0);
-      const l = ctx.mesh(new THREE.SphereGeometry(0.24, 12, 8), lanternMat(it.color || '#c8341f'), 0, it.h - 0.25, 0, 0, holder); l.scale.y = 1.3;
-      for (const dy of [0.33, -0.33]) C(0.1, 0.1, 0.05, mt.gold, 0, it.h - 0.25 + dy, 0);
+      C(0.24, 0.28, 0.08, mt.dark, 0, 0.04, 0); C(0.032, 0.032, Math.max(0.5, it.h - 0.5), mt.dark, 0, Math.max(0.5, it.h - 0.5) / 2, 0);
+      placeShopAsset(ctx, 'sh_lantern_pendant', { x: 0, y: Math.max(0.5, it.h - 0.76), z: 0, scale: 0.92, glowHex: it.color || '#e2a531', parent: holder });
       const p = holder.position; ctx.light(p.x, it.h - 0.2, p.z, 0.8, it.color || '#ffa04a'); break;
     }
     case 'painting': { B(fw + 0.08, it.h + 0.08, 0.04, mt.dark, 0, 0, -0.02); ctx.mesh(new THREE.PlaneGeometry(fw, it.h), colorMat('#ffffff', { map: artTex(it.art), roughness: 0.85 }), 0, 0, 0.005, 0, holder); break; }
@@ -234,7 +312,7 @@ const OWNER_LINES = {
   gom: ['Men lam này nung lửa chín ngày đêm.', 'Bình men ngọc đặt phương Bắc thì tụ tài.', 'Gõ thử xem, tiếng ngân trong như chuông.'],
   den: ['Đèn lồng đỏ treo phương Nam, nhà sáng mà ấm.', 'Tối nay hội hoa đăng, khách mua đèn chưa?', 'Cung đăng lục giác hôm nay mới về một chiếc.'],
   thuhoa: ['Tranh sơn thủy treo vách sau thì có chỗ tựa.', 'Câu đối khắc gỗ, khách chọn câu nào ta khắc câu ấy.', 'Một chữ Phúc viết tay, treo đầu năm là đẹp.'],
-  hoavien: ['Tùng bonsai này đã sáu mươi năm tuổi.', 'Trúc đặt phương Đông, mộc khí sinh sôi.', 'Cá nhớ cho ăn mỗi ngày, đừng để đói.'],
+  hoavien: ['Cây tùng cảnh này đã sáu mươi năm tuổi.', 'Trúc đặt phương Đông, mộc khí sinh sôi.', 'Cá nhớ cho ăn mỗi ngày, đừng để đói.'],
   phongthuy: ['Nhà khách quay hướng nào? Để ta xem giúp.', 'Tỳ Hưu quay đầu ra cửa mới hút tài.', 'La bàn này chín tầng, đủ hai mươi tư sơn.'],
   huong: ['Trầm hương Khánh Hòa, thắp lên thơm cả xóm.', 'Kỳ Nam quý lắm, mỗi ngày chỉ có vài nén.', 'Bàn thờ tựa vách sau, nhìn ra cửa — tọa sơn hướng thủy.'],
   tratrang: ['Long Tỉnh đầu xuân, nước xanh cốm.', 'Phổ Nhĩ để càng lâu càng quý.', 'Khách nếm thử một chén rồi hẵng mua.'],
@@ -248,87 +326,31 @@ const OWNER_LINES = {
 };
 
 function buildShop(ctx, r) {
-  const s = r.shop, T = SHOP_TYPES[r.type] || SHOP_TYPES.moc, mt = mats(), { W, hw, hd } = ctx;
-  const rnd = seeded(`int|${r.key}`);
-  // vỏ: màu tường lệch sắc / sáng theo tiệm, sàn: 60 % đúng loại, còn lại gỗ / gỗ sẫm / đá
-  const wc = new THREE.Color(T.wall); wc.offsetHSL((rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.4);
-  shell(ctx, { wall: `#${wc.getHexString()}`, floor: rnd() < 0.5 ? T.floor : pickOf(rnd, ['wood', 'dark', 'stone']), plaque: s.name.toUpperCase(), column: pickOf(rnd, [null, mt.lacquer, mt.dark]) });
-  // đồ treo vách sau (trên kệ): tranh / thư pháp / không — mỗi tiệm một kiểu
-  const hang = Math.floor(rnd() * 3), wallArt = Object.keys(ITEM).filter((k) => ITEM[k].place === 'wall' && ['painting', 'calli', 'plaque'].includes(ITEM[k].proc));
-  if (hang && wallArt.length) for (const sx of hang === 2 ? [-1, 1] : [0]) buildItem(ctx, { i: pickOf(rnd, wallArt), x: sx * (W / 4), z: 0, r: 0 });
-  const items = itemsOfShop(r.type);
-  const uses = items.filter((it) => it.kind === 'use');
-  const decor = items.filter((it) => it.kind === 'decor');
-  for (let i = decor.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [decor[i], decor[j]] = [decor[j], decor[i]]; } // thứ tự bày khác nhau
-  // quầy: rộng / màu khác nhau; kệ sau: liền một khối · hai kệ + tranh giữa · ba tủ đứng
-  const cw = Math.min((uses.length ? 6.2 : 4.6) * (0.85 + 0.3 * rnd()), W - 5), cz = -hd + 2.5 + rnd() * 0.5;
-  const ctop = pickOf(rnd, [mt.dark, mt.lacquer, mt.wood]);
-  ctx.box(cw, 1.0, 0.8, pickOf(rnd, [mt.wood, mt.dark]), 0, 0.5, cz, true); ctx.box(cw + 0.2, 0.08, 1.0, ctop, 0, 1.04, cz);
-  const goodsMat = ['gom', 'tratrang', 'huong'].includes(r.type) ? mt.goodsGom : ['hoavien', 'duoc'].includes(r.type) ? mt.goodsGreen : mt.goodsWarm;
-  const shelf = Math.floor(rnd() * 3), sh = 2.2 + rnd() * 0.8;
-  if (shelf === 0) ctx.box(W - 4.4, sh, 0.55, goodsMat, 0, sh / 2, -hd + 0.6, true);
-  else if (shelf === 1) { const w2 = (W - 6.6) / 2; for (const sx of [-1, 1]) ctx.box(w2, sh, 0.55, goodsMat, sx * (w2 / 2 + 1.1), sh / 2, -hd + 0.6, true); buildItem(ctx, { i: pickOf(rnd, Object.keys(ITEM).filter((k) => ITEM[k].proc === 'painting')) || null, x: 0, z: 0, r: 0 }); }
-  else { const n = 3, w3 = Math.min(1.6, (W - 6) / 3); for (let k = 0; k < n; k++) ctx.box(w3, sh + 0.3, 0.6, goodsMat, (k - 1) * (w3 + 1.2), (sh + 0.3) / 2, -hd + 0.62, true); }
-  const ownerLines = OWNER_LINES[r.type] || OWNER_LINES.moc;
-  ctx.npcs.push({ id: `own_${r.key}`, name: s.owner, role: s.name, look: T.look, gua: s.g, wx: guaById(s.g).wx, lines: ownerLines, x: r.origin.x, z: r.origin.z + cz - 1.0, path: null, face: 0 });
-  const svc = T.svc || [];
-  // v4: chủ tiệm LUÔN mở bảng tiệm (gọi món, trò chuyện, mua bán) — dịch vụ là các điểm riêng hai bên quầy (trước đây tiệm
-  // không hàng bị dịch vụ đầu chiếm chỗ chủ tiệm → không gọi món / không chat được, và dịch vụ hiện hai lần)
-  ctx.spot({ id: 'owner', kind: 'owner', name: s.owner, verb: items.length ? `Hỏi ${s.owner.split(' ')[0].toLowerCase()} mua hàng` : `Gặp ${s.owner.split(' ')[0].toLowerCase()}`, x: 0, z: cz + 1.0, r: 1.1 });
-  // hàng tiêu dùng bày trên quầy (hộp trà, bó hương, lọ thuốc)
-  const slots = []; for (let k = 0; k < uses.length; k++) { const side = k % 2 ? 1 : -1, n = Math.floor(k / 2); slots.push(side * (1.0 + n * 0.9)); }
-  uses.forEach((it, k) => {
-    const x = slots[k], col = it.color || (it.use === 'incense' ? ['#8a6a3a', '#5a3a22', '#2e1b12'][(it.tier || 1) - 1] : it.use === 'fishfood' ? '#c7a24a' : '#7a2a20');
-    if (it.use === 'tea') ctx.cyl(0.13, 0.13, 0.32, colorMat(col), x, 1.24, cz);
-    else if (it.use === 'incense') { for (let q = 0; q < 5; q++) ctx.cyl(0.012, 0.012, 0.45, colorMat(col), x - 0.08 + q * 0.04, 1.3, cz); ctx.box(0.22, 0.06, 0.08, mt.cloth, x, 1.2, cz); }
-    else { ctx.cyl(0.09, 0.11, 0.24, mt.jar2, x, 1.2, cz); ctx.cyl(0.06, 0.06, 0.05, colorMat(col), x, 1.34, cz); }
-    ctx.spot({ id: `w:${it.id}`, kind: 'ware', item: it.id, name: it.name, verb: `Xem ${it.name}`, x, z: cz + 0.95, r: 0.75 });
+  const T = SHOP_TYPES[r.type] || SHOP_TYPES.moc;
+  const hiring = !!JOB_OF_SHOP[r.type] || r.type === MINE_SHOP;
+  const isWorkArea = !!roomWorkArea(r.key);
+  const { cz, counterX } = buildShopAAA(ctx, r, {
+    shell, buildItem, furn, tableSet, flowerStand, frontArt, sideArt, roomDir, isWorkArea, hiring,
   });
-  // đồ bài trí: bày dọc vách trái rồi vách phải (quay mặt vào giữa phòng); đồ nhỏ đặt trên bục
-  const hiring = !!JOB_OF_SHOP[r.type] || r.type === MINE_SHOP; // bảng Chiêu công / xe goòng sát cửa bên trái → chừa chỗ
-  const cur = { L: -hd + 3.7 + rnd() * 0.6, R: -hd + 3.7 + rnd() * 0.6 }, zMax = ctx.hd - (hiring ? 4.6 : 3.0);
-  if (rnd() < 0.5) cur.L += 0.01; else cur.R += 0.01; // bên bắt đầu bày khác nhau
-  let island = 0;
-  for (const it of decor) {
-    const [fw, fd] = it.foot, wallItem = it.place === 'wall';
-    const along = fw + 0.55 + rnd() * 0.5;
-    let side = cur.L <= cur.R ? 'L' : 'R';
-    if (cur[side] + along > zMax) side = side === 'L' ? 'R' : 'L';
-    if (cur[side] + along > zMax) {
-      // hết vách: đảo giữa phòng (hai bên lối giữa, quay ra cửa)
-      const x = (island % 2 ? 1 : -1) * 2.6, z = -hd + 5 + Math.floor(island / 2) * 2.6; island++;
-      if (z > zMax || wallItem) continue;
-      const small = fw < 0.9 && it.h < 1.3, y = small ? 0.5 : 0;
-      if (small) ctx.box(fw + 0.3, 0.5, fd + 0.3, mt.dark, x, 0.25, z, true); else ctx.solid(x, z, fw / 2, fd / 2);
-      buildItem(ctx, { i: it.id, x, z, r: 0 }, { y });
-      ctx.spot({ id: `w:${it.id}`, kind: 'ware', item: it.id, name: it.name, verb: `Xem ${it.name}`, x, z: z + fd / 2 + 0.8 });
-      continue;
-    }
-    const zc = cur[side] + along / 2; cur[side] += along;
-    const sx = side === 'L' ? -1 : 1;
-    if (wallItem) {
-      buildItem(ctx, { i: it.id, x: 0, z: zc, r: sx < 0 ? 3 : 1 });
-      ctx.spot({ id: `w:${it.id}`, kind: 'ware', item: it.id, name: it.name, verb: `Xem ${it.name}`, x: sx * (hw - 1.4), z: zc });
-      continue;
-    }
-    const x = sx * (hw - 0.6 - fd / 2), small = fw < 0.9 && it.h < 1.3, y = small ? 0.5 : 0;
-    if (small) ctx.box(fd + 0.3, 0.5, fw + 0.3, mt.dark, x, 0.25, zc, true); else ctx.solid(x, zc, fd / 2, fw / 2);
-    buildItem(ctx, { i: it.id, x, z: zc, r: sx < 0 ? 1 : 3 }, { y });
-    ctx.spot({ id: `w:${it.id}`, kind: 'ware', item: it.id, name: it.name, verb: `Xem ${it.name}`, x: x - sx * (fd / 2 + 0.85), z: zc });
-  }
-  // góc dịch vụ riêng theo loại
-  const extra = SHOP_EXTRA[r.type]; if (extra) extra(ctx, r);
+  // Góc dịch vụ đặc thù theo loại (tửu lâu bàn ăn + tiểu nhị, trà lâu thuyết thư + bàn trà, bản đồ dịch trạm, bảng địa ốc nha môn, la bàn phong thủy)
+  const extra = SHOP_EXTRA[r.type];
+  if (extra && !isWorkArea) extra(ctx, r);
   if (hiring) jobCorner(ctx, r);
   const zj = { tuu: 'hamruou', dichtram: 'thungan', namon: 'nhadich' }[r.type];
-  if (zj) { const mt = mats(), { hw, hd } = ctx, z = hd - 2.9; ctx.box(0.12, 1.5, 2.1, mt.dark, hw - 0.3, 1.75, z); for (let k = 0; k < 3; k++) ctx.box(0.02, 0.5, 0.42, mt.redpaper, hw - 0.38, 2.1, z - 0.62 + k * 0.62); ctx.spot({ id: `zj:${zj}`, kind: 'job', zoneJob: zj, name: WORK[zj].name, verb: `Nhận việc · ${WORK[zj].name}`, x: hw - 1.6, z, r: 1.2 }); }
-  svc.forEach((id, n) => { if (!ctx.spots.some((q) => q.svc === id)) ctx.spot({ id: `s:${id}`, kind: 'svc', svc: id, name: svcInfo(id).name, verb: svcInfo(id).verb, x: n % 2 ? 2.4 : -2.4, z: cz + 1.0 - Math.floor(n / 2) * 1.8, r: 1.1 }); }); // nhiều dịch vụ: xen hai bên quầy
-  // đèn: 2–4 ngọn, vị trí / cao / màu khác nhau
-  const nl = 2 + Math.floor(rnd() * 3), lc = pickOf(rnd, ['#c8341f', '#e2a531', '#b8452c', '#d8862e']);
-  const nl2 = (r.type === 'tuu' || r.type === 'tralau') ? 4 + Math.floor(rnd() * 2) : nl; // quán ăn uống: đèn dày (§3.6)
-  for (let k = 0; k < nl2; k++) ctx.lamp(-W / 2 + (W * (k + 0.5)) / nl2 + (rnd() - 0.5), ctx.H - 1.2 - rnd() * 0.6, (rnd() - 0.5) * (ctx.D * 0.4), 1, k % 2 && rnd() < 0.5 ? '#e2a531' : lc);
-  const dine = r.type === 'tuu' || r.type === 'tralau';
-  if (!dine) { const F = furn(ctx); shopDress(ctx, F, rnd, island, hiring); F.flush(); }
-  shopExtras(ctx, rnd, hiring, dine);
+  if (zj && !isWorkArea) {
+    const mt = mats(), { hw, hd } = ctx, z = hd - 2.9;
+    ctx.box(0.12, 1.5, 2.1, mt.dark, hw - 0.3, 1.75, z);
+    for (let k = 0; k < 3; k++) ctx.box(0.02, 0.5, 0.42, mt.redpaper, hw - 0.38, 2.1, z - 0.62 + k * 0.62);
+    ctx.spot({ id: `zj:${zj}`, kind: 'job', zoneJob: zj, name: WORK[zj].name, verb: `Nhận việc · ${WORK[zj].name}`, x: hw - 1.6, z, r: 1.2 });
+  }
+  const svc = T.svc || [];
+  svc.forEach((id, n) => {
+    if (!ctx.spots.some((q) => q.svc === id)) {
+      const sx = counterX + (n % 2 ? 2.4 : -2.4);
+      const clampedX = Math.max(-ctx.hw + 1.2, Math.min(ctx.hw - 1.2, sx));
+      ctx.spot({ id: `s:${id}`, kind: 'svc', svc: id, name: svcInfo(id).name, verb: svcInfo(id).verb, x: clampedX, z: cz + 1.05 - Math.floor(n / 2) * 1.4, r: 1.1 });
+    }
+  });
 }
 /** đồ thêm riêng từng tiệm (thảm, chậu cây, chum, thùng gỗ, ghế đẩu, rèm) ở các góc trống cạnh cửa + giữa sàn */
 function shopExtras(ctx, rnd, hiring, dine = false) {
@@ -340,7 +362,15 @@ function shopExtras(ctx, rnd, hiring, dine = false) {
     if (k === 0) { ctx.cyl(0.32, 0.26, 0.5, mt.jar2, x, 0.25, z, true); const c = ctx.mesh(new THREE.DodecahedronGeometry(0.55, 0), mt.leaf, x, 1.0 + rnd() * 0.3, z); c.scale.set(1, 1.2 + rnd() * 0.5, 1); }
     else if (k === 1) for (let q = 0; q < 2 + Math.floor(rnd() * 2); q++) ctx.cyl(0.26 + rnd() * 0.1, 0.22, 0.6 + rnd() * 0.3, mt.jar, x + (q % 2 ? 0.45 : -0.2), 0.35, z - Math.floor(q / 2) * 0.55, true, 12);
     else if (k === 2) { for (let q = 0; q < 2 + Math.floor(rnd() * 2); q++) ctx.box(0.7, 0.55, 0.6, mt.wood, x + (rnd() - 0.5) * 0.3, 0.28 + q * 0.56, z, q === 0, rnd() * 0.4); }
-    else if (k === 3) { ctx.box(0.5, 0.45, 0.5, mt.dark, x, 0.23, z, true); ctx.box(0.5, 0.45, 0.5, mt.dark, x - 0.7, 0.23, z - 0.2, true); }
+    else if (k === 3) {
+      ctx.box(0.5, 0.45, 0.5, mt.dark, x, 0.23, z, true);
+      ctx.box(0.5, 0.45, 0.5, mt.dark, x - 0.7, 0.23, z - 0.2, true);
+      for (const [sx, sz] of [[x, z], [x - 0.7, z - 0.2]]) {
+        const facing = Math.atan2(-sx, -sz);
+        const stand = safeStandForSeat(ctx, sx, sz, facing, true);
+        ctx.seat({ label: 'Đôn gỗ', pose: 'chair', x: sx, y: 0, z: sz, facing, seatY: 0.45, standX: stand.standX, standZ: stand.standZ });
+      }
+    }
     else { ctx.cyl(0.18, 0.15, 0.35, mt.jar2, x, 0.18, z, true); for (let q = 0; q < 5; q++) { const st = ctx.cyl(0.025, 0.03, 1.2 + rnd() * 0.6, mt.bamboo, x + Math.cos(q * 1.3) * 0.07, 0.95, z + Math.sin(q * 1.3) * 0.07, false, 6); st.rotation.z = (rnd() - 0.5) * 0.15; } }
   }
 }
@@ -358,7 +388,7 @@ function jobCorner(ctx, r) {
     // xe goòng trên đoạn ray ngắn + biển chỉ đường
     for (let q = 0; q < 4; q++) ctx.box(1.6, 0.08, 0.2, mt.dark, -hw + 1.6 + sx, 0.04, z - 1.2 + q * 0.8);
     ctx.box(1.3, 0.8, 1.7, mt.wood, -hw + 1.6 + sx, 0.6, z, true);
-    ctx.box(0.06, 1.6, 0.06, mt.dark, -hw + 2.8 + sx, 0.8, z + 1.2); ctx.box(0.05, 0.4, 1.0, mt.redpaper, -hw + 2.8 + sx, 1.5, z + 1.2);
+    ctx.box(0.06, 1.6, 0.06, mt.dark, -hw + 2.8 + sx, 0.8, z + 1.2, true); ctx.box(0.05, 0.4, 1.0, mt.redpaper, -hw + 2.8 + sx, 1.5, z + 1.2);
     ctx.spot({ id: 'cart', kind: 'job', mine: true, name: 'Xe goòng Khoáng Sơn', verb: 'Xuống mỏ dân sự làm thợ mỏ', x: -hw + 2.9 + sx, z: z - 0.6, r: 1.2 });
   }
 }
@@ -393,6 +423,10 @@ function tableSet(ctx, F, rnd, x, z, { round = false, seats = 4, top = 'tea', ro
   }
   const seatPos = [];
   for (const [cx, cz] of pos) { const ry = Math.atan2(x - cx, z - cz) + (rnd() - 0.5) * 0.3; F.add(cid, ch, cx, cz, ry); ctx.solid(cx, cz, 0.25, 0.25); seatPos.push({ x: cx, z: cz, ry }); }
+  for (const st of seatPos) {
+    const stand = safeStandForSeat(ctx, st.x, st.z, st.ry, false);
+    st.seatId = ctx.seat({ label: 'Ghế gỗ', pose: 'chair', x: st.x, y: 0, z: st.z, facing: st.ry, seatY: 0.45, standX: stand.standX, standZ: stand.standZ });
+  }
   if (top === 'tea') F.add('pr_teaset', round ? 0.62 : 0.5, x, z, rnd() * 6.28, th, 'width');
   else if (top === 'wine') {
     F.add('pr_jar_porcelain', 0.3, x + 0.15, z - 0.12, rnd() * 6, th);
@@ -431,12 +465,12 @@ function flowerStand(ctx, F, rnd, x, z, ry, kind = 'vase') {
     F.add(vid, vh, x + c * ox, z - s * ox, rnd() * 6, th); flowers(ctx, rnd, x + c * ox, th + vh * 0.85, z - s * ox);
     if (rnd() < 0.6) F.add('pr_teaset', 0.32, x - c * ox * 1.6, z + s * ox * 1.6, rnd() * 6, th, 'width');
   }
-  if (rnd() < 0.5) F.add('pr_jar_porcelain', 0.5, x + c * (w / 2 + 0.35) + s * 0.1, z - s * (w / 2 + 0.35) + c * 0.1, rnd() * 6);
+  if (rnd() < 0.5) { const jx = x + c * (w / 2 + 0.35) + s * 0.1, jz = z - s * (w / 2 + 0.35) + c * 0.1; F.add('pr_jar_porcelain', 0.5, jx, jz, rnd() * 6); ctx.solid(jx, jz, 0.2, 0.2); }
 }
 // thuỷ bài: bảng tên món treo trên thanh gỗ phía trên quầy (chữ dọc, đỏ / đen xen nhau)
 const MENU = {
-  tralau: ['龍 井', '碧 螺 春', '普 洱', '鐵 觀 音', '茉 莉', '白 毫', '桂 花 糕', '點 心'],
-  tuu: ['女 兒 紅', '竹 葉 青', '杏 花 村', '花 雕', '燒 鵝', '醉 蟹', '牛 肉', '湯 麵'],
+  tralau: ['Long Tỉnh', 'Bích Loa Xuân', 'Phổ Nhĩ', 'Thiết Quan Âm', 'Trà Lài', 'Bạch Hào', 'Bánh Quế Hoa', 'Điểm Tâm'],
+  tuu: ['Nữ Nhi Hồng', 'Trúc Diệp Thanh', 'Hạnh Hoa Thôn', 'Hoa Điêu', 'Ngỗng Quay', 'Cua Say', 'Thịt Bò', 'Mì Nước'],
 };
 function menuBoards(ctx, rnd, list, cz, span) {
   const mt = mats(), n = Math.min(list.length, 5 + Math.floor(rnd() * 3)), y = ctx.H - 2.4, start = Math.floor(rnd() * list.length);
@@ -494,21 +528,72 @@ function shopDress(ctx, F, rnd, island, hiring) {
 const GUEST_NAMES = ['Lý', 'Trương', 'Vương', 'Triệu', 'Tôn', 'Chu', 'Ngô', 'Trịnh', 'Hàn', 'Lục', 'Tạ', 'Thẩm', 'Tần', 'Hứa', 'Hà', 'Lữ'];
 const GUEST_ROLE = ['công tử', 'cô nương', 'lão bá', 'thư sinh', 'khách thương', 'đại tẩu'];
 const GUEST_LINES = {
-  tralau: ['Trà Long Tỉnh năm nay ngọt hậu lắm.', 'Nghe nói tiên sinh hôm nay kể hồi mới.', 'Chén nữa thôi rồi về kẻo tối.', 'Huynh đài cũng hay tới đây sao?', 'Bánh quế hoa chỗ này là nhất thành.'],
-  tuu: ['Cạn chén! Cạn chén!', 'Tiểu nhị, thêm một vò Nữ Nhi Hồng!', 'Chuyến hàng này mà trót lọt thì phát tài.', 'Rượu ngon, nhưng đừng say quá nhé.', 'Ngỗng quay ở đây thơm nức cả phố.'],
+  tralau: [
+    'Trà Long Tỉnh năm nay ngọt hậu lắm.',
+    'Nghe nói tiên sinh hôm nay kể hồi mới.',
+    'Chén nữa thôi rồi về kẻo tối.',
+    'Huynh đài cũng hay tới đây sao?',
+    'Bánh quế hoa chỗ này là nhất thành.',
+    'Hương sen ướp vào lá trà uống thanh cả cổ họng.',
+    'Ngồi góc này đón gió cửa sổ mát thật đấy.',
+    'Chờ hồi sau xem vị công tử kia giải oan thế nào.',
+    'Trà đạo cốt ở sự nhẫn nại, vội là mất vị.',
+    'Pha thêm ấm trà cúc trắng cho đỡ mỏi mắt đọc sách.',
+  ],
+  tuu: [
+    'Cạn chén! Cạn chén!',
+    'Tiểu nhị, thêm một vò Nữ Nhi Hồng!',
+    'Chuyến hàng này mà trót lọt thì phát tài.',
+    'Rượu ngon, nhưng đừng say quá nhé.',
+    'Ngỗng quay ở đây thơm nức cả phố.',
+    'Món cá hấp gừng hành hôm nay vừa miệng quá.',
+    'Từ bến thuyền về ghé làm một bữa thật là đã.',
+    'Nâng chén chúc huynh đệ làm ăn phát đạt quanh năm!',
+    'Thức nhắm bày khéo quá, nhìn thôi đã thấy đói.',
+    'Chủ quán nhớ chừa cho bàn này một vò rượu lâu năm nhé.',
+  ],
 };
 function seatGuests(ctx, rnd, sets, kind) {
-  const looks = [['hero_m', '火'], ['hero_f', '水'], ['master', '土'], ['hero_m', '木'], ['hero_f', '金']];
+  const dir = roomDir(ctx);
+  const wxPool = ['木', '火', '土', '金', '水'];
+  const maxGuests = 4; // giữ tổng NPC trong phòng ≤ 7 để 100% khác họ màu & rig
   let n = 0;
   for (const s of sets) {
-    if (!s?.seats?.length || n >= 6 || rnd() > 0.45) continue;
-    const k = Math.min(s.seats.length, 1 + Math.floor(rnd() * 3), 6 - n);
+    if (!s?.seats?.length || n >= maxGuests) continue;
+    if (n >= 2 && rnd() > 0.5) continue;
+    const k = Math.min(s.seats.length, 1 + Math.floor(rnd() * 2), maxGuests - n);
     const pick = [...s.seats].sort(() => rnd() - 0.5).slice(0, k);
     for (const st of pick) {
-      const [look, wx] = pickOf(rnd, looks), name = `${pickOf(rnd, GUEST_NAMES)} ${pickOf(rnd, GUEST_ROLE)}`;
+      if (st.seatId) {
+        const occ = occupy(st.seatId, `npc:room:${ctx.r.key}:guest_${n}`);
+        if (!occ.ok) continue;
+      }
+      const id = `kh_${ctx.r.key}_${n}`;
+      const rGuest = seededRng(id);
+      const gender = rGuest() < 0.5 ? 'nam' : 'nữ';
+      const role = kind === 'tuu' ? 'Thực khách' : 'Khách trà tửu';
+      const wx = wxPool[(hashStr(id) + n) % wxPool.length];
       // ngồi lùi vào lòng ghế (gốc nhân vật ở gót chân: chân thò về phía bàn)
       const bx = st.x - Math.sin(st.ry) * 0.06, bz = st.z - Math.cos(st.ry) * 0.06;
-      ctx.npcs.push({ id: `kh_${ctx.r.key}_${n}`, name, role: 'Khách', look, gua: ctx.r.shop.g, wx, lines: GUEST_LINES[kind], x: ctx.r.origin.x + bx, z: ctx.r.origin.z + bz, path: null, face: st.ry, pose: 'sit', noLabel: true, height: look === 'master' ? 1.7 : undefined });
+      const lines = GUEST_LINES[kind];
+      const l0 = lines[(Math.floor(rGuest() * lines.length) + n * 3) % lines.length];
+      const l1 = lines[(lines.indexOf(l0) + 1) % lines.length];
+      const l2 = lines[(lines.indexOf(l0) + 2) % lines.length];
+      ctx.npcs.push(dir.enrichNpc({
+        id,
+        role,
+        gender,
+        gua: guaById(ctx.r.shop.g)?.id || 'li',
+        wx,
+        near: 28,
+        lines: [l0, l1, l2],
+        x: ctx.r.origin.x + bx,
+        z: ctx.r.origin.z + bz,
+        path: null,
+        face: st.ry,
+        pose: 'sit',
+        noLabel: true,
+      }, { seed: id, roleKey: 'guest', assignName: true, keepLines: true }));
       n++;
     }
   }
@@ -544,14 +629,14 @@ const SHOP_EXTRA = {
     const nj = 4 + Math.floor(rnd() * 3), jg = jarProfile(); ctx.own.push(jg);
     for (let i = 0; i < nj; i++) { const x = -hw + 1.0 + i * 0.78, r = 0.34 + rnd() * 0.05, h = 0.7 + rnd() * 0.18; wineJar(ctx, jg, x, -hd + 1.25, r, h); ctx.solid(x, -hd + 1.25, r, r); }
     for (let i = 0; i < nj - 2; i++) { const x = -hw + 1.39 + i * 0.78; ctx.box(0.7, 0.05, 0.5, mt.wood, x, 0.92, -hd + 1.25); wineJar(ctx, jg, x, -hd + 1.25, 0.28, 0.58, 0.95); } // tầng trên kê ván
-    for (let i = 0; i < 3; i++) F.add('pr_jar_porcelain', 0.7 + rnd() * 0.2, hw - 1.0 - i * 0.85, -hd + 1.2, rnd() * 6);
+    for (let i = 0; i < 3; i++) { const jh = 0.7 + rnd() * 0.2, jx = hw - 1.0 - i * 0.85, jz = -hd + 1.2; F.add('pr_jar_porcelain', jh, jx, jz, rnd() * 6); ctx.solid(jx, jz, jh * 0.38, jh * 0.38); }
     const cz = -hd + 2.75; menuBoards(ctx, rnd, MENU.tuu, cz - 0.15, 4.2);
     // ba kiểu: (0) gian ngăn vách trái + bàn tròn bên phải · (1) gian ngăn + bàn vuông lưới · (2) bình phong chia giữa, bàn tròn hai bên
     const style = Math.floor(rnd() * 3), chair = pickOf(rnd, CHAIRS), sets = [];
     if (style < 2) {
-      // gian ngăn (閣子 — Đông Kinh Mộng Hoa Lục): bình phong vuông góc vách trái, mỗi gian một bàn vuông hai ghế
+      // gian ngăn (閣子 — Đông Kinh Mộng Hoa Lục): bình phong vuông góc vách trái (ry = PI/2 → dài theo Z), mỗi gian một bàn vuông hai ghế
       const zs = [-2.6, 0.9, 4.4].filter((z) => z < hd - 2.4), scr = pickOf(rnd, ['pr_screen_antique', 'pr_screen_blossom']);
-      for (const z of [...zs.map((z) => z - 1.75), zs[zs.length - 1] + 1.75]) { F.add(scr, 1.9, -hw + 1.25, z, Math.PI / 2); ctx.solid(-hw + 1.25, z, 0.95, 0.12); }
+      for (const z of [...zs.map((z) => z - 1.75), zs[zs.length - 1] + 1.75]) { F.add(scr, 1.9, -hw + 1.25, z, Math.PI / 2); ctx.solid(-hw + 1.25, z, 0.95, 0.12, Math.PI / 2); }
       for (const z of zs) sets.push(tableSet(ctx, F, rnd, -hw + 1.3, z, { seats: 2, top: rnd() < 0.6 ? 'wine' : 'tea', chair }));
       if (style === 0) for (const [x, z] of [[hw - 3.4, -1.6], [hw - 3.4, 3.0], [-3.6, 1.2]]) sets.push(tableSet(ctx, F, rnd, x + (rnd() - 0.5) * 0.4, z + (rnd() - 0.5) * 0.4, { round: x > 0, seats: x > 0 ? 4 + Math.floor(rnd() * 2) : 3, top: 'wine', chair }));
       else for (const [x, z] of [[hw - 2.8, -1.8], [hw - 2.8, 1.6], [hw - 2.8, 5.0], [-3.4, -0.2], [-3.4, 3.4]].filter(([, z]) => z < hd - 2.6)) sets.push(tableSet(ctx, F, rnd, x, z, { seats: 4, top: rnd() < 0.7 ? 'wine' : 'tea', chair }));
@@ -567,7 +652,10 @@ const SHOP_EXTRA = {
     fillEmpty(ctx, F, rnd, { top: 'wine', chair }, -hd + 4.2, hd - 3.4, sets);
     seatGuests(ctx, seeded(`kh|${ctx.r.key}`), sets, 'tuu');
     F.flush();
-    ctx.npcs.push({ id: `tn_${ctx.r.key}`, name: 'Tiểu Nhị', role: 'Tiểu nhị', look: 'npc_villager', gua: ctx.r.shop.g, wx: '水', lines: ['Có ngay, có ngay!', 'Lầu trên còn bàn sát cửa sổ.', 'Khách quan muốn nghe chuyện thì hỏi chưởng quầy.'], x: ctx.r.origin.x + 1.5, z: ctx.r.origin.z + 1.2, path: [{ x: ctx.r.origin.x + 1.6, z: ctx.r.origin.z + hd - 3.6 }, { x: ctx.r.origin.x + 1.4, z: ctx.r.origin.z + 1.2 }, { x: ctx.r.origin.x + 1.6, z: ctx.r.origin.z - hd + 4.4 }], face: -Q }); // tiểu nhị đi lại lối giữa (fillEmpty chừa |x| < 2,6 m)
+    const tnId = `tn_${ctx.r.key}`;
+    const tnFem = hashStr(tnId) % 2 === 1;
+    const tnName = roomDir(ctx).names.alloc({ seed: tnId, gender: tnFem ? 'nữ' : 'nam', prefix: tnFem ? 'Cô Tiếp Trà' : 'Tiểu Nhị', style: 'two' });
+    ctx.npcs.push(roomDir(ctx).enrichNpc({ id: tnId, name: tnName, role: tnFem ? 'Phục vụ tửu lâu' : 'Tiểu nhị', gender: tnFem ? 'nữ' : 'nam', gua: guaById(ctx.r.shop.g)?.id || 'li', wx: '水', near: 28, lines: ['Có ngay, có ngay!', 'Lầu trên còn bàn sát cửa sổ.', 'Khách quan muốn nghe chuyện thì hỏi chưởng quầy.'], x: ctx.r.origin.x + 1.5, z: ctx.r.origin.z + 1.2, path: [{ x: ctx.r.origin.x + 1.6, z: ctx.r.origin.z + hd - 3.6 }, { x: ctx.r.origin.x + 1.4, z: ctx.r.origin.z + 1.2 }, { x: ctx.r.origin.x + 1.6, z: ctx.r.origin.z - hd + 4.4 }], face: -Q }, { seed: tnId, roleKey: 'waiter' })); // tiểu nhị đi lại lối giữa (fillEmpty chừa |x| < 2,6 m)
   },
   tralau(ctx) {
     const mt = mats(), { hw, hd } = ctx, F = furn(ctx);
@@ -576,8 +664,12 @@ const SHOP_EXTRA = {
     ctx.box(4, 0.4, 2.2, mt.wood, hw - 3.2, 0.2, -hd + 1.5, true);
     F.add(pickOf(rnd, ['pr_screen_antique', 'pr_screen_blossom']), 2.2, hw - 3.2, -hd + 0.75, 0, 0.4);
     F.add('pr_chair_red', 1.08, hw - 4.5, -hd + 1.4, 0, 0.4); F.add('pr_table_ming', 0.9, hw - 2.0, -hd + 1.9, 0, 0.4, 'width');
+    ctx.seat({ label: 'Ghế gỗ', pose: 'chair', x: hw - 4.5, y: 0.4, z: -hd + 1.4, facing: 0, seatY: 0.45, standOffset: 1.45 });
     ctx.box(0.22, 0.05, 0.06, mt.dark, hw - 2.0, 0.4 + 0.9 / 1.44 + 0.03, -hd + 1.9);
-    ctx.npcs.push({ id: `tt_${ctx.r.key}`, name: 'Tiên Sinh Kể Chuyện', role: 'Thuyết thư', look: 'master', gua: ctx.r.shop.g, wx: '木', lines: ['Lại nói chuyện năm ấy…', 'Muốn biết hậu sự thế nào, xin nghe hồi sau phân giải.'], x: ctx.r.origin.x + hw - 3.2, z: ctx.r.origin.z - hd + 1.6, path: null, face: 0 });
+    const ttId = `tt_${ctx.r.key}`;
+    const ttFem = hashStr(ttId) % 3 === 0;
+    const ttName = roomDir(ctx).names.alloc({ seed: ttId, gender: ttFem ? 'nữ' : 'nam', prefix: ttFem ? 'Cầm Nương' : 'Tiên Sinh', style: 'two' });
+    ctx.npcs.push(roomDir(ctx).enrichNpc({ id: ttId, name: ttName, role: 'Thuyết thư', gender: ttFem ? 'nữ' : 'nam', gua: guaById(ctx.r.shop.g)?.id || 'li', wx: '木', near: 28, lines: ['Lại nói chuyện năm ấy…', 'Muốn biết hậu sự thế nào, xin nghe hồi sau phân giải.'], x: ctx.r.origin.x + hw - 3.2, z: ctx.r.origin.z - hd + 1.6, path: null, face: 0 }, { seed: ttId, roleKey: 'storyteller' }));
     ctx.spot({ id: 's:thuyetthu', kind: 'svc', svc: 'thuyetthu', name: SVC.thuyetthu.name, verb: SVC.thuyetthu.verb, x: hw - 3.2, z: -hd + 3.4 });
     // quầy trà: lò phong lô + chum nước bên trái quầy, thuỷ bài treo trên quầy
     teaStove(ctx, F, -3.9, -hd + 2.4);
@@ -604,41 +696,44 @@ const SHOP_EXTRA = {
     F.flush();
   },
   dichtram(ctx) {
-    const mt = mats(), { hw, hd } = ctx;
-    ctx.plane(4.2, 2.4, colorMat('#ffffff', { map: mapTex(), roughness: 0.8 }), -hw + 0.3, 2.2, -1, Q);
-    for (let k = 0; k < 4; k++) ctx.box(0.5, 0.5, 0.8, k % 2 ? mt.jar : mt.cloth, hw - 1.2, 0.25 + Math.floor(k / 2) * 0.5, -hd + 2 + (k % 2) * 0.9, k < 2);
-    ctx.box(1.6, 1.1, 0.25, mt.wood, hw - 1.4, 0.55, 2.5, true);
-    for (const z of [1.8, 3.2]) ctx.cyl(0.06, 0.06, 1.2, mt.dark, hw - 0.8, 0.6, z, true, 6);
+    const { hw } = ctx;
+    // Bản đồ tám cung thành Bát Quái treo trang trọng trên vách trái (giá yên & rương đã dựng bằng Blender AAA)
+    ctx.plane(4.2, 2.4, colorMat('#ffffff', { map: mapTex(), roughness: 0.8 }), -hw + 0.3, 2.25, -0.6, Q);
   },
   namon(ctx) {
     const mt = mats(), { hw, hd } = ctx;
-    const board = ctx.box(5, 2.6, 0.12, mt.dark, -hw + 0.4, 2.2, 0, false, Q);
-    void board;
-    for (let k = 0; k < 10; k++) ctx.box(0.6, 0.8, 0.02, mt.redpaper, -hw + 0.48, 2.7 - Math.floor(k / 5) * 1.0, -1.9 + (k % 5) * 0.95, false, Q);
-    ctx.spot({ id: 's:diaoc2', kind: 'svc', svc: 'diaoc', name: 'Bảng nhà rao bán', verb: SVC.diaoc.verb, x: -hw + 1.8, z: 0 });
-    for (const sx of [-1, 1]) ctx.model('bq_lion', { height: 1.2 }, sx * 3.4, -hd + 2.6);
-    for (const sx of [-1, 1]) ctx.solid(sx * 3.4, -hd + 2.6, 0.5, 0.6);
+    ctx.box(5, 2.6, 0.12, mt.dark, -hw + 0.4, 2.2, 0.4, false, Q);
+    for (let k = 0; k < 10; k++) ctx.box(0.6, 0.8, 0.02, mt.redpaper, -hw + 0.48, 2.7 - Math.floor(k / 5) * 1.0, -1.5 + (k % 5) * 0.95, false, Q);
+    ctx.spot({ id: 's:diaoc2', kind: 'svc', svc: 'diaoc', name: 'Bảng nhà rao bán', verb: SVC.diaoc.verb, x: -hw + 1.8, z: 0.4 });
+    for (const sx of [-1, 1]) ctx.model('bq_lion', { height: 1.15 }, sx * Math.min(3.5, hw - 1.4), hd - 2.3);
+    for (const sx of [-1, 1]) ctx.solid(sx * Math.min(3.5, hw - 1.4), hd - 2.3, 0.48, 0.56);
   },
   phongthuy(ctx) {
-    const { hw } = ctx;
-    ctx.model('luopan_stand', { height: 1.3 }, -hw + 2.6, 1.5); ctx.solid(-hw + 2.6, 1.5, 0.6, 0.6);
-    ctx.spot({ id: 's:khaosat', kind: 'svc', svc: 'khaosat', name: SVC.khaosat.name, verb: SVC.khaosat.verb, x: -hw + 2.6, z: 2.9 });
+    const { hw, hd } = ctx;
+    const lx = -hw + 2.4, lz = Math.min(2.2, hd - 3.4);
+    ctx.model('luopan_stand', { height: 1.3 }, lx, lz); ctx.solid(lx, lz, 0.58, 0.58);
+    ctx.spot({ id: 's:khaosat', kind: 'svc', svc: 'khaosat', name: SVC.khaosat.name, verb: SVC.khaosat.verb, x: lx, z: Math.min(hd - 1.9, lz + 1.35) });
   },
   may(ctx) {
-    const mt = mats(), { hw, hd } = ctx;
-    for (let k = 0; k < 5; k++) { const c = ['#b3231a', '#3f6a7a', '#c7a24a', '#5a6a2a', '#efe6d0'][k]; ctx.box(0.7, 1.5, 0.12, colorMat(c, { roughness: 0.95 }), -hw + 1.1, 1.3, -hd + 4 + k * 1.1, false, Q); }
-    ctx.box(0.1, 0.1, 6, mt.dark, -hw + 1.1, 2.1, -hd + 6.2);
-    ctx.spot({ id: 's:may', kind: 'svc', svc: 'may', name: SVC.may.name, verb: SVC.may.verb, x: -hw + 2.4, z: -hd + 6 });
+    const { hw, hd } = ctx;
+    // Khung lụa ngũ sắc 3D Blender đã đặt sẵn tại trạm may — gắn điểm thử trang phục Tàng Y
+    ctx.spot({ id: 's:may', kind: 'svc', svc: 'may', name: SVC.may.name, verb: SVC.may.verb, x: -hw + 2.4, z: Math.min(hd - 2.8, 0.8) });
   },
 };
 function mapTex() {
-  return sharedTex('map:bagua', 512, 300, (g, w, h) => {
-    g.fillStyle = '#e8dcb8'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#6a4a32'; g.lineWidth = 4; const cx = w / 2, cy = h / 2;
-    for (const R of [40, 90, 130]) { g.beginPath(); for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.95); } g.stroke(); }
-    g.fillStyle = '#b3231a'; for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g.beginPath(); g.arc(cx + Math.cos(a) * 130, cy + Math.sin(a) * 124, 7, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = '#2e1b12'; g.font = 'bold 22px serif'; g.textAlign = 'center'; g.fillText('BÁT QUÁI THÀNH', cx, 26);
-  });
+  const tex = sharedTex('map:bagua', 512, 300, () => {});
+  if (!tex._hqLangBound) {
+    tex._hqLangBound = true;
+    const g = tex.image.getContext('2d'), w = 512, h = 300;
+    registerCanvasRedraw(tex, (lang) => {
+      g.fillStyle = '#e8dcb8'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#6a4a32'; g.lineWidth = 4; const cx = w / 2, cy = h / 2;
+      for (const R of [40, 90, 130]) { g.beginPath(); for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.95); } g.stroke(); }
+      g.fillStyle = '#b3231a'; for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g.beginPath(); g.arc(cx + Math.cos(a) * 130, cy + Math.sin(a) * 124, 7, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#2e1b12'; g.font = 'bold 22px serif'; g.textAlign = 'center'; g.fillText(tCore('sign.batquaithanh', null, lang), cx, 26, 460);
+    });
+  }
+  return tex;
 }
 
 // ============================================================================
@@ -654,13 +749,16 @@ function buildTemple(ctx, r) {
   const halo = ctx.mesh(new THREE.RingGeometry(1.3, 1.5, 40), mt.gold, 0, 5.4, -hd + 0.6); void halo;
   for (const sx of [-1, 1]) for (const z of [-5, 0, 5]) { ctx.cyl(0.42, 0.46, H - 0.4, mt.lacquer, sx * 6, (H - 0.4) / 2, z, true); ctx.cyl(0.66, 0.7, 0.4, mt.gold, sx * 6, 0.2, z); }
   ctx.model('cauldron', { height: 1.3 }, 0, -3.5); ctx.solid(0, -3.5, 0.9, 0.9);
-  for (const x of [-1.8, 0, 1.8]) ctx.cyl(0.42, 0.46, 0.16, mt.cushion, x, 0.08, -1.2, false, 16);
+  for (const x of [-1.8, 0, 1.8]) {
+    ctx.cyl(0.42, 0.46, 0.16, mt.cushion, x, 0.08, -1.2, false, 16);
+    ctx.seat({ label: 'Bồ đoàn', pose: 'cushion', x, y: 0, z: -1.2, facing: Math.PI, seatY: 0.16, standOffset: -0.85 });
+  }
   for (const sx of [-1, 1]) ctx.plane(0.9, 4.2, mt.cloth, sx * 5.2, H - 3, -5, sx > 0 ? -Q : Q);
   for (const sx of [-1, 1]) { ctx.light(sx * 2.4, 1.8, -hd + 2.8, 1.3, '#ffb35c'); ctx.cyl(0.1, 0.1, 0.6, lanternMat('#ff5a1e'), sx * 2.4, 1.5, -hd + 2.8); }
   ctx.lamp(-4, H - 3, 3, 1.2); ctx.lamp(4, H - 3, 3, 1.2);
   const god = GODS[godOfTemple(r.key, r.lm?.g || r.g)];
   ctx.spot({ id: 'pray', kind: 'pray', name: `Ban thờ ${god.name}`, verb: `Thắp hương · hỏi ${MASTERS[god.master].name}`, x: 0, z: -2.0, r: 1.6 });
-  ctx.npcs.push({ id: `tu_${r.key}`, name: MASTERS[god.master].name, role: `Giữ ${god.hall}`, look: 'master', gua: r.lm?.g || r.g || 'li', wx: '土', lines: god.lines, x: r.origin.x - 4, z: r.origin.z - 4, path: null, face: 0.6 });
+  ctx.npcs.push(roomDir(ctx).enrichNpc({ id: `tu_${r.key}`, name: MASTERS[god.master].name, role: `Giữ ${god.hall}`, gender: 'nam', look: 'master', gua: r.lm?.g || r.g || 'li', wx: '土', lines: god.lines, x: r.origin.x - 4, z: r.origin.z - 4, path: null, face: 0.6 }, { seed: `tu|${r.key}`, roleKey: 'daoist', keepLines: true }));
 }
 
 // ============================================================================
@@ -693,6 +791,16 @@ export function furnishZone(ctx, items, { mode = 'sale', couplet = 0, deed = fal
     if (it.place === 'wall' && ctx.yard) continue;
     buildItem(ctx, m, { couplet });
     if (it.place !== 'wall') { const f = footOf(m); ctx.solid(m.x, m.z, f.w / 2 - 0.05, f.d / 2 - 0.05); }
+    if (m.i === 'ghe_tanh' || m.i === 'ghe_son') {
+      const f = footOf(m), fr = (m.r || 0) & 3, order = [fr, (fr + 1) & 3, (fr + 3) & 3, (fr + 2) & 3];
+      const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+      const freeAt = (px, pz) => Math.abs(px) < room.w / 2 - 0.65 && Math.abs(pz) < room.d / 2 - 0.65 && !items.some((o) => o !== m && ITEM[o.i]?.place !== 'wall' && (() => { const g = footOf(o); return Math.abs(px - o.x) < g.w / 2 + 0.3 && Math.abs(pz - o.z) < g.d / 2 + 0.3; })());
+      let sx = m.x + DIRS[fr][0] * (f.w / 2 + 0.65), sz = m.z + DIRS[fr][1] * (f.d / 2 + 0.65);
+      for (const k of order) { const d = DIRS[k], px = m.x + d[0] * (f.w / 2 + 0.65), pz = m.z + d[1] * (f.d / 2 + 0.65); if (freeAt(px, pz)) { sx = px; sz = pz; break; } }
+      sx = Math.max(-room.w / 2 + 0.7, Math.min(room.w / 2 - 0.7, sx));
+      sz = Math.max(-room.d / 2 + 0.7, Math.min(room.d / 2 - 0.7, sz));
+      ctx.seat?.({ label: 'Ghế gỗ', pose: 'chair', x: m.x, y: 0, z: m.z, facing: (m.r || 0) * Q, seatY: 0.45, standX: sx, standZ: sz });
+    }
     if (it.use && mode === 'own') {
       const f = it.place === 'wall' ? { w: 0.6, d: 0.6 } : footOf(m);
       // chỗ đứng: ưu tiên phía trước món (theo hướng quay), vướng đồ khác thì thử hai bên rồi phía sau
@@ -729,6 +837,21 @@ export function makeZoneCtx(parent, z) {
   ctx.solid = (x, zz, hw, hd, ry = 0) => { const p = W(x, zz); ctx.solids.push({ x: p.x, z: p.z, hw: hw + 0.12, hd: hd + 0.12, ry: ry + z.world.ry }); };
   ctx.spot = (sp) => { const p = W(sp.x, sp.z); ctx.spots.push({ r: 1.3, ...sp, x: p.x, z: p.z }); };
   ctx.light = (x, y, zz, power = 1, color = '#ffa04a') => { if (ctx.lights >= 6) return; ctx.lights++; const p = W(x, zz); ctx.lightRefs.push(addLight(p.x, z.y + y, p.z, { color, power })); };
+  ctx.seatScope = z.seatScope || `room:${z.key}`;
+  ctx.seat = ({ id, label, pose = 'chair', x, y = 0, z: lz, facing = 0, seatY = 0.45, standOffset = 0.85, standX = null, standZ = null }) => {
+    const sid = id || `zn:${cleanSeatKey(z.key)}:${z.zoneIdx ?? 0}:${ctx.seatSeq++}`;
+    const p = W(x, lz), wf = facing + (z.world.ry || 0);
+    if (standX != null && standZ != null) {
+      const sp = W(standX, standZ);
+      registerSeatGroup({
+        id: sid, label, pose, scope: ctx.seatScope,
+        slots: [{ x: p.x, y: z.y + y, z: p.z, facing: wf, seatY, standX: sp.x, standZ: sp.z }],
+      });
+    } else {
+      registerSingleSeat({ id: sid, label, pose, scope: ctx.seatScope, x: p.x, y: z.y + y, z: p.z, facing: wf, seatY, standOffset });
+    }
+    return sid;
+  };
   return ctx;
 }
 
@@ -737,15 +860,31 @@ export function makeZoneCtx(parent, z) {
 // ============================================================================
 export function createRoomBuilder({ scene, citizens }) {
   const built = new Map(); // key → { ctx, at }
+  const wallTalls = new Map(); // key → 4 ref addTall tái dùng theo phòng (hạ về −∞ khi dispose, tránh rò rỉ)
   let tick = 0, lastKey = null;
   function build(key) {
     const r = roomByKey(key); if (!r) return null;
+    clearScope(`room:${key}`);
+    releaseByPrefix(`npc:room:${key}:`);
     const ctx = makeCtx(scene, r);
     try {
       if (r.kind === 'shop') buildShop(ctx, r);
       else if (r.kind === 'home') buildHome(ctx, r);
       else buildTemple(ctx, r);
     } catch (e) { console.warn('[rooms] dựng lỗi', key, e); }
+    // 4 vách bao chu vi phòng (dày 0,6 m, cao ≥ 5 m): gắn SAU khi dựng nội thất (không ảnh hưởng fillEmpty)
+    // và giải phóng sạch khi LRU đẩy phòng cũ ra (setRoomSolids + hạ tall về −∞). Thảm lối ra (+hd − 1,1) nằm gọn bên trong.
+    const hw = r.w / 2, hd = r.d / 2, t = 0.3, ox = r.origin.x, oz = r.origin.z, wh = Math.max(5, r.h || 5);
+    const walls = [
+      { x: ox, z: oz - hd, hw: hw + t, hd: t, ry: 0 },
+      { x: ox, z: oz + hd, hw: hw + t, hd: t, ry: 0 },
+      { x: ox - hw, z: oz, hw: t, hd: hd + t, ry: 0 },
+      { x: ox + hw, z: oz, hw: t, hd: hd + t, ry: 0 },
+    ];
+    for (const w of walls) ctx.solids.push(w);
+    let ts = wallTalls.get(key);
+    if (!ts) { ts = walls.map((w) => addTall(w.x, w.z, w.hw, w.hd, 0, wh)); wallTalls.set(key, ts); }
+    else for (const q of ts) q.top = wh;
     setRoomSolids(key, ctx.solids);
     setRoomSpots(key, ctx.spots);
     for (const n of ctx.npcs) citizens?.add?.(n);
@@ -757,9 +896,13 @@ export function createRoomBuilder({ scene, citizens }) {
   function dispose(key) {
     const rec = built.get(key); if (!rec) return;
     const { ctx } = rec;
+    ctx.disposed = true;
     scene.remove(ctx.g);
-    for (const o of ctx.own) o.dispose?.();
+    for (const o of ctx.own) if (!o?.userData?.hqShared) o.dispose?.();
     clearRoomSolids(key); clearRoomSpots(key); removeRoomLights(key);
+    clearScope(`room:${key}`);
+    releaseByPrefix(`npc:room:${key}:`);
+    const ts = wallTalls.get(key); if (ts) for (const q of ts) q.top = -Infinity;
     for (const n of ctx.npcs) citizens?.remove?.(n.id);
     built.delete(key);
   }
@@ -774,8 +917,10 @@ export function createRoomBuilder({ scene, citizens }) {
     prepare: (key) => { if (roomByKey(key)) ensure(key); },
     /** dựng lại (nhà đổi bố cục / đổi chủ) — chỉ nếu đang dựng */
     rebuild: (key) => { if (built.has(key)) { dispose(key); build(key); } },
-    /** mỗi khung: người chơi đang trong phòng nào thì bảo đảm phòng đó đã dựng */
+    /** mỗi khung: người chơi đang trong phòng nào thì bảo đảm phòng đó đã dựng + chạy VFX sống động trong nhà */
     update(px, pz, dt = 0.016) {
+      const cur = lastKey ? built.get(lastKey) : null;
+      if (cur?.ctx) updateShopVfx(cur.ctx, dt);
       tick -= dt; if (tick > 0) return; tick = 0.25;
       const r = roomAtDyn(px, pz); lastKey = r?.key || null;
       if (r) ensure(r.key);

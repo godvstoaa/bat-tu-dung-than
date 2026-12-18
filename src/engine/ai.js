@@ -194,11 +194,11 @@ const CFG_KEY = 'bazi_ai_config_v1';
 // LƯU Ý CORS: gọi THẲNG (https://api.z.ai...) từ trình duyệt sẽ bị CORS chặn → fallback.
 // Khi `npm run dev`, dùng preset "proxy dev" (/zai/...) đi qua Vite proxy → chạy được.
 export const PRESETS = [
-  { id: 'zai-proxy', label: '★ Z.ai — PROXY (glm-5.3 🧠 chất lượng cao) [khuyên dùng]', endpoint: '/zai/api/paas/v4', model: 'glm-5.3',
-    note: 'Đi qua proxy cùng-origin → KHÔNG bị CORS. Chạy được cả npm run dev (Vite proxy) LẪN trên web production (Cloudflare Pages Function /zai). Nên dùng.' },
+  { id: 'zai-proxy', label: '★ Z.ai — PROXY (glm-5.3-flash ⚡ nhanh · mặc định) [khuyên dùng]', endpoint: '/zai/api/paas/v4', model: 'glm-5.3-flash',
+    note: 'Đi qua proxy cùng-origin → KHÔNG bị CORS, phản hồi nhanh bằng glm-5.3-flash (hỗ trợ thinking + tool-use). Chạy được cả dev lẫn web production.' },
   { id: 'zai-general', label: 'Z.ai — API chung (glm-5.3) [CORS: chỉ chạy qua backend]', endpoint: 'https://api.z.ai/api/paas/v4', model: 'glm-5.3',
     note: 'Endpoint thẳng — trình duyệt sẽ CHẶN CORS. Chỉ dùng nếu app có backend/proxy, hoặc chạy qua server-side.' },
-  { id: 'zai-coding', label: 'Z.ai — GLM Coding Plan (glm-5.3 ⚡flash nhanh) [proxy]', endpoint: '/zai/api/coding/paas/v4', model: 'glm-5.3-flash',
+  { id: 'zai-coding', label: 'Z.ai — GLM Coding Plan (glm-5.3-flash ⚡nhanh) [proxy]', endpoint: '/zai/api/coding/paas/v4', model: 'glm-5.3-flash',
     note: 'Endpoint Coding Plan — đi qua proxy /zai (cùng-origin, tránh CORS). Chạy được cả dev (Vite proxy) LẪN production (Cloudflare /zai). Dùng API key gói Coding Plan. [loop 1186 FIX: trước đây gọi thẳng api.z.ai → CORS chặn web].' },
   { id: 'nvidia-glm', label: '★ NVIDIA NIM — GLM-5.2 [proxy, free 5000 credit]', endpoint: '/nvidia/v1', model: 'z-ai/glm-5.2',
     note: 'NVIDIA NIM chạy GLM-5.2 (cùng model, infra NVIDIA nhanh/ổn + tool-use + reasoning). Lấy key FREE ở build.nvidia.com/settings/api-keys (tài khoản NVIDIA free, 5000 credit + 40 RPM). Đi qua proxy /nvidia — tránh CORS.' },
@@ -231,10 +231,10 @@ export function getConfig() {
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
   }
   if (cfg) {
-    // [SPEED MIGRATE] user cũ kẹt glm-5.2 trên preset Z.ai proxy → nâng glm-5.3-flash (nhanh hơn,
-    //   thinking + tool-use đã verify). KHONG đụng cfg custom (apiKey/model khác do user tự đặt).
-    if ((cfg.model === 'glm-5.2' || cfg.model === 'glm-5.3-flash') && cfg.preset !== 'zai-coding' && typeof cfg.endpoint === 'string' && cfg.endpoint.startsWith('/zai')) {
-      cfg.model = 'glm-5.3';
+    // [SPEED MIGRATE] user cũ trên preset Z.ai proxy (glm-5.2 hoặc glm-5.3, không dùng key riêng) → chuyển sang glm-5.3-flash
+    //   (nhanh hơn, thinking + tool-use đã verify). KHÔNG đụng cfg custom (có apiKey hoặc preset='custom' do user tự đặt).
+    if ((cfg.model === 'glm-5.2' || cfg.model === 'glm-5.3') && !cfg.apiKey && cfg.preset !== 'custom' && typeof cfg.endpoint === 'string' && cfg.endpoint.startsWith('/zai')) {
+      cfg.model = 'glm-5.3-flash';
       try { if (typeof localStorage !== 'undefined') localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
     }
     // heal cfg hỏng: enabled nhưng THIẾU endpoint/model → isAIReady FALSE → AI toàn local

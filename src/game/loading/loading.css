@@ -1,0 +1,49 @@
+/* Màn chờ khi vào game (src/game/loading/index.js). Chỉ chuyển động trên lớp compositor (transform / opacity):
+   luồng chính bị chặn 3–27 s lúc dựng cảnh thì la bàn, nấc tiến trình, lời nhẫn vẫn chạy. */
+.hq-loadfx { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 112%, #2a2033 0%, #14111c 56%, #0c0a12 100%); color: var(--hq-gold);
+  transition: opacity .65s ease; -webkit-user-select: none; user-select: none; pointer-events: none; }
+.hq-loadfx[hidden] { display: none; }
+.hq-loadfx.is-out { opacity: 0; }
+/* ba vệt mực loang trôi chậm ở nền */
+.hq-loadfx-bg i { content: ""; position: absolute; width: 62vmax; height: 62vmax; margin: -31vmax; border-radius: 50%; filter: blur(46px); opacity: .5; will-change: transform; animation: hqfx-drift 28s ease-in-out infinite alternate; }
+.hq-loadfx-bg i:nth-child(1) { left: 18%; top: 84%; background: radial-gradient(circle, rgba(107,63,38,.55), transparent 62%); }
+.hq-loadfx-bg i:nth-child(2) { left: 84%; top: 16%; background: radial-gradient(circle, rgba(46,107,79,.42), transparent 62%); animation-duration: 36s; animation-delay: -11s; }
+.hq-loadfx-bg i:nth-child(3) { left: 62%; top: 92%; width: 46vmax; height: 46vmax; margin: -23vmax; background: radial-gradient(circle, rgba(214,168,74,.22), transparent 60%); animation-duration: 24s; animation-delay: -7s; }
+@keyframes hqfx-drift { from { transform: translate3d(-5vmax, -3vmax, 0) scale(.92); } to { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); } }
+
+.hq-loadfx-card { position: relative; display: grid; justify-items: center; gap: 14px; text-align: center; padding: 24px; max-width: min(92vw, 520px); }
+.hq-loadfx-dial { width: clamp(168px, 30vmin, 236px); height: clamp(168px, 30vmin, 236px); position: relative; }
+.hq-loadfx-dial svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.hq-loadfx .fx-line { fill: none; stroke: rgba(214,168,74,.55); stroke-width: 1.2; }
+.hq-loadfx .fx-line.thin { stroke: rgba(214,168,74,.26); stroke-dasharray: 2 5; }
+.hq-loadfx .fx-tri { fill: var(--hq-gold); font: 600 15px "Noto Serif", "Times New Roman", serif; text-anchor: middle; }
+.hq-loadfx .fx-ring { transform-box: view-box; transform-origin: 100px 100px; will-change: transform; animation: hqfx-spin 54s linear infinite; }
+.hq-loadfx .fx-yin { transform-box: view-box; transform-origin: 100px 100px; will-change: transform; animation: hqfx-spin 32s linear infinite reverse; }
+.hq-loadfx .fx-yy { fill: #efe4cb; stroke: rgba(214,168,74,.7); stroke-width: 1.2; }
+.hq-loadfx .fx-dark { fill: #17131c; }
+.hq-loadfx .fx-light { fill: #efe4cb; }
+@keyframes hqfx-spin { to { transform: rotate(360deg); } }
+/* 8 nấc tiến trình quanh la bàn — nấc đang đi sáng dần rồi thở */
+.hq-loadfx-dots i { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--hq-gold); opacity: .18; transform: translate3d(var(--x), var(--y), 0) scale(.66); transition: opacity .5s ease, transform .5s ease; }
+.hq-loadfx-dots i.on { opacity: .95; transform: translate3d(var(--x), var(--y), 0) scale(1.08); }
+.hq-loadfx-dots i.now { animation: hqfx-pulse 1.5s ease-in-out infinite; }
+@keyframes hqfx-pulse { 50% { opacity: .45; } }
+
+.hq-loadfx-brand { margin: 2px 0 0; font: 600 clamp(20px, 4.6vmin, 27px)/1.2 "Noto Serif", "Times New Roman", serif; letter-spacing: .14em; color: var(--hq-paper); text-shadow: 0 0 22px rgba(214,168,74,.28); }
+.hq-loadfx-stage { margin: 0; min-height: 1.6em; font: 500 clamp(14px, 3.6vmin, 17px)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--hq-dim); }
+.hq-loadfx-stage.swap { animation: hqfx-in .55s ease both; }
+@keyframes hqfx-in { from { opacity: 0; transform: translate3d(0, 7px, 0); } to { opacity: 1; transform: none; } }
+.hq-loadfx-tips { position: relative; margin: 4px 0 0; height: 3.1em; width: min(88vw, 460px); font: 400 clamp(12.5px, 3.3vmin, 14px)/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(214,168,74,.82); }
+.hq-loadfx-tips span { position: absolute; inset: 0; opacity: 0; will-change: opacity, transform; animation: hqfx-tip 36s linear infinite; }
+.hq-loadfx-tips span:nth-child(2) { animation-delay: 9s; } .hq-loadfx-tips span:nth-child(3) { animation-delay: 18s; } .hq-loadfx-tips span:nth-child(4) { animation-delay: 27s; }
+@keyframes hqfx-tip { 0% { opacity: 0; transform: translate3d(0, 6px, 0); } 7% { opacity: 1; transform: none; } 21% { opacity: 1; } 27% { opacity: 0; transform: translate3d(0, -5px, 0); } 100% { opacity: 0; } }
+.hq-loadfx-count { font-variant-numeric: tabular-nums; color: rgba(184,169,143,.75); font: 400 12.5px/1 system-ui, sans-serif; letter-spacing: .06em; }
+
+/* màn chờ cũ của game trở nên trong suốt (nó vẫn là nguồn sự thật: tự ghi chữ, tự ẩn);
+   khi game tự đưa nút vào đó (lỗi 3D, thử lại) thì hiện lại nguyên vẹn để người chơi bấm được */
+.hq-game.loadfx .hq-loading:not(:has(button)):not(:has(a)) { background: transparent; color: transparent; }
+.hq-game.loadfx .hq-tut, .hq-game.loadfx .hq-dock, .hq-game.loadfx .hq-stick, .hq-game.loadfx .hq-compass, .hq-game.loadfx .hq-mapmini { visibility: hidden; }
+
+@media (max-width: 600px) { .hq-loadfx-card { gap: 10px; padding: 16px; } .hq-loadfx-tips { height: 4.6em; } }
+@media (prefers-reduced-motion: reduce) { .hq-loadfx *, .hq-loadfx *::before, .hq-loadfx *::after { animation: none !important; transition: none !important; } .hq-loadfx-tips span:first-child { opacity: 1; } }

@@ -13,7 +13,7 @@ import {
 } from '../tienphu/arch/fr-kit.js';
 import { tiled, retex, consolidate } from './mats.js';
 
-export const MID = /^(carve|statue|louver|railBar|groove|potAFeu|dentil|baluster|trophy)/;
+export const MID = /^(carve|statue|louver|railBar|groove|potAFeu|dentil|baluster|trophy|cap|rust)/;
 
 // ---------------------------------------------------------------- vật liệu theo phong cách (+ biến thể biệt thự)
 // [texture lặp, màu nhuộm]; texture: stone 427 px/m, plaster 256 px/m, marble 512 px/m, tile 512 px/m, brick 533 px/m, plank 512 px/m

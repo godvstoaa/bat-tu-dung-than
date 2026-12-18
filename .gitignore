@@ -72,6 +72,17 @@ docs/_grok-*
 # Meshy: GLB thô (lớn) — chỉ commit bản đã nén trong public/models
 assets-meshy/raw/
 assets-meshy/library/
+assets-meshy/raw-2026-12/
 
 # kết quả chạy bộ đánh giá persona (scripts/eval-persona.mjs --live)
 scripts/out/
+
+# Ảnh/bản build tạm do các phiên đo sinh ra (hàng chục nghìn file) — giữ local, không commit
+output/
+dist-*/
+_audit_*/
+/nul
+/rn
+/400000000
+.zcode/workflow-runs/
+scripts/tmp/

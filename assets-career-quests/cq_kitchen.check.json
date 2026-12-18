@@ -1,0 +1,78 @@
+{
+  "file": "C:\\Users\\User\\.gemini\\antigravity\\scratch\\app-boi-toan-career-2026-11-18\\public\\models\\cq_kitchen.glb",
+  "magic": "glTF",
+  "jsonType": "JSON",
+  "ver": 2,
+  "bytes": 379152,
+  "tris": 6134,
+  "limit": 14999,
+  "trisOk": true,
+  "colorPrims": 0,
+  "totalPrims": 27,
+  "materials": [
+    "cq_brass",
+    "cq_wood_dark",
+    "cq_iron",
+    "cq_terracotta",
+    "cq_jade",
+    "cq_wood_edge",
+    "cq_plaster",
+    "cq_lacquer",
+    "cq_ink",
+    "cq_lacquer_dark"
+  ],
+  "meshes": [
+    "ladle_geometry",
+    "pot_left_geometry",
+    "pot_lid_left_geometry",
+    "pot_liquid_left_geometry",
+    "pot_lid_right_geometry",
+    "pot_liquid_right_geometry",
+    "pot_right_geometry",
+    "stove_body_geometry",
+    "vent_damper_geometry",
+    "vent_hood_geometry"
+  ],
+  "prims": [
+    "ladle_geometry:cq_brass:352tri:NO-COLOR_0",
+    "ladle_geometry:cq_wood_dark:32tri:NO-COLOR_0",
+    "pot_left_geometry:cq_brass:392tri:NO-COLOR_0",
+    "pot_left_geometry:cq_iron:560tri:NO-COLOR_0",
+    "pot_lid_left_geometry:cq_iron:224tri:NO-COLOR_0",
+    "pot_lid_left_geometry:cq_brass:48tri:NO-COLOR_0",
+    "pot_lid_left_geometry:cq_wood_dark:120tri:NO-COLOR_0",
+    "pot_liquid_left_geometry:cq_terracotta:112tri:NO-COLOR_0",
+    "pot_lid_right_geometry:cq_brass:272tri:NO-COLOR_0",
+    "pot_lid_right_geometry:cq_wood_dark:120tri:NO-COLOR_0",
+    "pot_liquid_right_geometry:cq_jade:112tri:NO-COLOR_0",
+    "pot_right_geometry:cq_iron:952tri:NO-COLOR_0",
+    "stove_body_geometry:cq_wood_edge:72tri:NO-COLOR_0",
+    "stove_body_geometry:cq_wood_dark:108tri:NO-COLOR_0",
+    "stove_body_geometry:cq_plaster:108tri:NO-COLOR_0",
+    "stove_body_geometry:cq_iron:868tri:NO-COLOR_0",
+    "stove_body_geometry:cq_lacquer:44tri:NO-COLOR_0",
+    "stove_body_geometry:cq_ink:216tri:NO-COLOR_0",
+    "stove_body_geometry:cq_terracotta:144tri:NO-COLOR_0",
+    "stove_body_geometry:cq_brass:448tri:NO-COLOR_0",
+    "vent_damper_geometry:cq_lacquer_dark:44tri:NO-COLOR_0",
+    "vent_damper_geometry:cq_brass:176tri:NO-COLOR_0",
+    "vent_damper_geometry:cq_jade:32tri:NO-COLOR_0",
+    "vent_hood_geometry:cq_iron:132tri:NO-COLOR_0",
+    "vent_hood_geometry:cq_lacquer:10tri:NO-COLOR_0",
+    "vent_hood_geometry:cq_ink:44tri:NO-COLOR_0",
+    "vent_hood_geometry:cq_brass:392tri:NO-COLOR_0"
+  ],
+  "bbox": {
+    "min": [
+      -1.05,
+      -1.08,
+      -0.48
+    ],
+    "max": [
+      1.05,
+      0.91,
+      0.55
+    ]
+  },
+  "ok": true
+}

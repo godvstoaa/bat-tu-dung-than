@@ -8,7 +8,7 @@ import { groundLayersData, paveData, waterNormalData } from './ground-tex.js';
 import { chunkData, treeList, depthData, flowData } from './terrain-mesh.js';
 
 const OPS = {
-  ground: ([S]) => groundLayersData(S),
+  ground: ([S, tile]) => groundLayersData(S, tile),   // tile cỏ bake từ gen.js (null → lớp 0 procedural cũ)
   pave: ([o]) => paveData(o),
   water: ([S]) => waterNormalData(S),
   chunk: ([cx, cz, seg]) => chunkData(cx, cz, seg),

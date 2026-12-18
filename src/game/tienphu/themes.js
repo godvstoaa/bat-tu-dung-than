@@ -109,5 +109,97 @@ function furnishCore(acc, F, theme) {
   }
   // chung mọi tầng: đèn đứng 4 góc trong + 2 chậu cây cạnh cửa trước
   for (const sx of [-1, 1]) { put(sx * q * 0.9, q * 0.9, 0.4, 0.4, lamp); put(sx * 2.2, a - 2.2, 0.5, 0.5, plant); }
+  if (acc.onSeat) emitThemeSeats(F, theme, full, acc.onSeat);
+}
+
+/** Xuất danh sách chỗ ngồi theo chủ đề sảnh/tầng (không tạo hình học) để đăng ký vào seating.js */
+export function emitThemeSeats(F, theme, full, onSeat) {
+  if (!onSeat || theme >= 10) return;
+  const { Y, q, keep } = F;
+  const clear = (x, z, rx, rz = rx) => F.inside(x, z, Math.hypot(rx, rz)) && !keep.some((kp) => Math.abs(x - kp.x) < kp.w / 2 + rx && Math.abs(z - kp.z) < kp.d / 2 + rz);
+  const put = (x, z, rx, rz, fn) => { if (clear(x, z, rx, rz)) fn(x, z); };
+  const face = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
+  const sides = (fn, rows = 3, xr = 0.62) => { for (const sx of [-1, 1]) for (let i = 0; i < rows; i++) { const x = sx * q * xr, z = -q * 0.55 + (i * q * 1.3) / Math.max(1, rows - 1); fn(x, z, sx); } };
+  switch (((theme % 10) + 10) % 10) {
+    case 0: // Đại Sảnh: ngai chủ + hai dãy ghế khách
+      put(0, -1.6, 3, 1.6, (x, z) => {
+        onSeat({ x, y: Y + 0.4, z: full ? z + 0.1 : z, facing: 0, pose: 'chair', seatY: 0.45, label: 'Ghế chủ', standOffset: 1.55 });
+      });
+      if (full) {
+        sides((x, z) => put(x, z, 0.8, 1.6, () => {
+          const f = face(x, 0, 0, 0);
+          onSeat({ x, y: Y, z: z - 0.75, facing: f, pose: 'chair', seatY: 0.45, label: 'Ghế gỗ', standOffset: 0.80 });
+          onSeat({ x, y: Y, z: z + 0.75, facing: f, pose: 'chair', seatY: 0.45, label: 'Ghế gỗ', standOffset: 0.80 });
+        }), 3, 0.6);
+      } else {
+        sides((x, z) => put(x, z, 1, 1, () => {
+          onSeat({ x, y: Y, z, facing: 0, pose: 'chair', seatY: 0.45, label: 'Ghế gỗ', standOffset: 0.85 });
+        }), 4, 0.6);
+      }
+      break;
+    case 1: // Trà Thất: 4 bàn × 4 bồ đoàn
+      for (const [u, v] of [[-0.45, -0.3], [0.45, -0.3], [-0.45, 0.45], [0.45, 0.45]]) {
+        put(u * q, v * q, 1.6, 1.6, (x, z) => {
+          for (const [dx, dz] of [[1.15, 0], [-1.15, 0], [0, 0.85], [0, -0.85]]) {
+            onSeat({ x: x + dx, y: Y, z: z + dz, facing: face(x + dx, z + dz, x, z), pose: 'cushion', seatY: 0.16, label: 'Bồ đoàn', standOffset: -0.75 });
+          }
+        });
+      }
+      break;
+    case 2: // Thư Lâu: ghế bàn đọc
+      put(0, 1.4, 1.4, 0.8, (x, z) => {
+        if (full) onSeat({ x, y: Y, z: z - 0.95, facing: 0, pose: 'chair', seatY: 0.45, label: 'Ghế gỗ', standOffset: -0.85 });
+        else onSeat({ x, y: Y, z: z + 1.0, facing: Math.PI, pose: 'chair', seatY: 0.45, label: 'Ghế gỗ', standOffset: -0.85 });
+      });
+      break;
+    case 3: // Yến Sảnh: bàn tiệc dài + 4 bàn tròn
+      put(0, 1.6, 1.0, 3.4, (x, z) => {
+        for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) {
+          onSeat({ x: x + sx * 1.25, y: Y, z: z - 2.4 + i * 1.2, facing: face(x + sx, 0, x, 0), pose: 'chair', seatY: 0.45, label: 'Ghế gỗ', standOffset: -0.80 });
+        }
+      });
+      for (const [u, v] of [[-0.55, -0.35], [0.55, -0.35], [-0.55, 0.55], [0.55, 0.55]]) {
+        put(u * q, v * q, 1.4, 1.4, (x, z) => {
+          const rr = full ? 1.45 : 1.3;
+          for (let i = 0; i < 5; i++) {
+            const cx = x + Math.cos(i * 1.26) * rr, cz = z + Math.sin(i * 1.26) * rr;
+            onSeat({ x: cx, y: Y, z: cz, facing: face(cx, cz, x, z), pose: 'chair', seatY: 0.45, label: full ? 'Ghế gỗ' : 'Đôn gỗ', standOffset: -0.78 });
+          }
+        });
+      }
+      break;
+    case 5: // Thiền Phòng: 9 bồ đoàn
+      for (let i = -1; i <= 1; i++) for (let j = 0; j < 3; j++) {
+        put(i * 1.6, 0.6 + j * 1.5, 0.4, 0.4, (x, z) => {
+          onSeat({ x, y: Y, z, facing: Math.PI, pose: 'cushion', seatY: 0.16, label: 'Bồ đoàn', standOffset: -0.75 });
+        });
+      }
+      break;
+    case 8: // Nhạc Các: 3 bồ đoàn cổ cầm + 5 bồ đoàn khán giả
+      for (let i = -1; i <= 1; i++) {
+        put(i * 2.6, -1.4, 1.0, 0.5, (x, z) => {
+          onSeat({ x, y: Y, z: z + 0.8, facing: Math.PI, pose: 'cushion', seatY: 0.16, label: 'Bồ đoàn', standOffset: -0.75 });
+        });
+      }
+      for (let i = -2; i <= 2; i++) {
+        put(i * 1.3, 4.2, 0.4, 0.4, (x, z) => {
+          onSeat({ x, y: Y, z, facing: Math.PI, pose: 'cushion', seatY: 0.16, label: 'Bồ đoàn', standOffset: -0.75 });
+        });
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+/** Đăng ký chỗ ngồi của cả 10 tầng lầu chính Tiên Phủ (khớp đúng cao độ từng tầng) */
+export function registerTowerSeats(spec, themes, full, onSeat) {
+  if (!spec || !onSeat) return;
+  for (let k = 0; k < LEVELS; k++) {
+    const f = spec.floors[k], n = spec.n, a = f.a, z0 = floorZone(spec, k);
+    const th = themes ? themes[k] : k;
+    const F = { Y: f.y, a, q: Math.min(z0.half, a - 3.4), keep: z0.keep, inside: (x, z, r) => insidePoly(n, a - 0.9, x, z, r) };
+    emitThemeSeats(F, th, !!full, (s) => onSeat(s, k));
+  }
 }
 export { LEVELS };

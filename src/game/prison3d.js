@@ -6,9 +6,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { JAIL, MINE, ORES, CELLS } from './prison.js';
 import { addLight } from './lights.js';
+import { registerBench, clearScope } from './seating.js';
 
 export function createPrison(scene) {
   const g = new THREE.Group(); g.name = 'prison'; g.visible = false; scene.add(g);
+  clearScope('prison');
   const parts = new Map(); // màu → [geo]
   const put = (col, geo, x, y, z, ry = 0) => { geo.rotateY(ry); geo.translate(x, y, z); (parts.get(col) || parts.set(col, []).get(col)).push(geo); };
   const box = (col, x, y, z, w, h, d, ry = 0) => put(col, new THREE.BoxGeometry(w, h, d), x, y, z, ry);
@@ -21,13 +23,27 @@ export function createPrison(scene) {
   // ---- Thiên Lao: sân đá xám, tường cao 7 m, 4 gian lao song gỗ, chòi canh, bàn cai ngục, bia luật
   box('#5d5a55', JAIL.x, -0.25, JAIL.z, JAIL.w, 0.5, JAIL.d);
   wall(JAIL, 7, '#4a4744');
-  for (const c of CELLS) {
+  CELLS.forEach((c, ci) => {
     box('#3d3a37', c.x - c.w / 2 + 0.3, 2, c.z, 0.6, 4, c.d); box('#3d3a37', c.x + c.w / 2 - 0.3, 2, c.z, 0.6, 4, c.d);
     box('#2e2b29', c.x, 4.2, c.z, c.w, 0.4, c.d); // mái lao
     for (let x = c.x - c.w / 2 + 0.8; x < c.x + c.w / 2 - 0.6; x += 0.5) if (Math.abs(x - c.x) > 1) box('#3b2a1c', x, 1.8, c.z + c.d / 2, 0.12, 3.6, 0.12); // song cửa (chừa cửa giữa)
     box('#3b2a1c', c.x, 3.55, c.z + c.d / 2, c.w - 1, 0.25, 0.2);
     box('#6b5a3c', c.x - 2, 0.25, c.z - 1.5, 2.2, 0.5, 1.2); // chõng tre
-  }
+    registerBench({
+      id: `prison:cot_${ci}`,
+      label: 'Chõng tre',
+      pose: 'bench',
+      scope: 'prison',
+      cx: c.x - 2,
+      cy: 0,
+      cz: c.z - 1.5,
+      facing: 0,
+      width: 2.0,
+      capacity: 2,
+      seatY: 0.50,
+      standOffset: 1.05,
+    });
+  });
   for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { // chòi canh bốn góc
     const x = JAIL.x + dx * (JAIL.w / 2 - 1.5), z = JAIL.z + dz * (JAIL.d / 2 - 1.5);
     box('#3f3c39', x, 5, z, 3, 10, 3); put('#2a2622', new THREE.ConeGeometry(2.8, 2.2, 4), x, 11.1, z, Math.PI / 4);

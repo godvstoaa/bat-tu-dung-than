@@ -3,6 +3,7 @@
 //  đèn lồng; gánh nước trên vai người chơi (render3d gắn vào hero khi đang gánh).
 // ============================================================================
 import * as THREE from 'three';
+import { tx, registerCanvasRedraw } from './i18n.js';
 import { placeModel } from './assets.js';
 import { addFootprint } from './collide.js';
 import { addLight } from './lights.js';
@@ -11,10 +12,12 @@ import { STALL, DORM, WELL } from './lifeplaces.js';
 function sign(text, w = 4.2) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#5a1f14'; g.fillRect(0, 0, 512, 128);
-  g.strokeStyle = '#d9a441'; g.lineWidth = 8; g.strokeRect(6, 6, 500, 116);
-  g.fillStyle = '#f3d9a0'; g.font = 'bold 54px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  registerCanvasRedraw(tex, (lang) => {
+    g.fillStyle = '#5a1f14'; g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = '#d9a441'; g.lineWidth = 8; g.strokeRect(6, 6, 500, 116);
+    g.fillStyle = '#f3d9a0'; g.font = 'bold 48px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tx(text, lang), 256, 66, 470);
+  });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, side: THREE.DoubleSide }));
 }
 
@@ -25,7 +28,7 @@ export function createLifePlaces(scene) {
     const st = await placeModel(g, 'lib_stall_timber', { fit: { height: 3.2 }, at: { x: STALL.x, y: 0, z: STALL.z, ry: STALL.ry } });
     if (st?.obj) addFootprint(st.obj, { fill: false });
     const inn = await placeModel(g, 'bq_inn', { fit: { width: DORM.w }, at: { x: DORM.x, y: 0, z: DORM.z, ry: DORM.ry } });
-    if (inn?.obj) addFootprint(inn.obj, { keep: (x) => x < DORM.x - DORM.d / 2 + 0.2 }); // chừa hiên trước cửa
+    if (inn?.obj) addFootprint(inn.obj, { keep: (x) => x >= DORM.x - DORM.d / 2 + 0.2 }); // giữ thân nhà đặc, chừa hiên phía Tây trước cửa
   })().catch((e) => console.warn('[lifeplaces]', e));
   // biển hiệu
   const s1 = sign('Quầy Cơm'); s1.position.set(STALL.x + 3.4, 3.2, STALL.z); s1.rotation.y = Math.PI / 2; g.add(s1);

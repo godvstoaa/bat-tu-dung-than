@@ -7,6 +7,7 @@
 //  buildMount(id) → Group (ngự vật dưới chân khi bay; effects.js dùng)
 // ============================================================================
 import * as THREE from 'three';
+import { t as tCore, registerCanvasRedraw } from './i18n.js';
 import * as TX from './textures.js';
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -83,7 +84,23 @@ function sword(len, metal, hilt, scab = null) {
 const HEAD = {
   tram_go: () => { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.26, 6), M.peach, 0, -0.04, 0, 0, 0, Math.PI / 2 - 0.2)); g.add(mesh(new THREE.SphereGeometry(0.022, 8, 6), M.peach, 0.13, -0.015, 0)); return g; },
   dao_quan: () => { const g = new THREE.Group(); g.add(mesh(lathe([[0.001, 0], [0.06, 0], [0.065, 0.05], [0.045, 0.085], [0.001, 0.09]]), M.silver, 0, -0.03, 0)); g.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.2, 6), M.silver, 0, 0.02, 0, 0, 0, Math.PI / 2)); return g; },
-  quan_la: () => { const g = new THREE.Group(); g.add(mesh(new THREE.TorusGeometry(0.09, 0.01, 6, 24), M.bamboo, 0, -0.03, 0, Math.PI / 2)); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.add(mesh(new THREE.PlaneGeometry(0.035, 0.09), M.leaf, Math.cos(a) * 0.09, 0.0, Math.sin(a) * 0.09, -0.3, -a + Math.PI / 2, 0)); } return g; },
+  // [outfit-fix vòng 2] vòng lá liễu: trước là 12 tấm lá dựng đứng, NGẢ VÀO TRONG, cùng độ cao → nhìn như khối hộp xanh.
+  // Nay 18 lá dài 9–11 cm chùng MỎNG RA NGOÀI, xen 2 sắc xanh, vòng trúc nhỏ ôm sát búi tóc.
+  quan_la: () => {
+    const g = new THREE.Group(); const leafDark = std({ color: '#3c7d3a', roughness: 0.6, side: THREE.DoubleSide }); leafDark.userData.hqOwn = true;
+    g.add(mesh(new THREE.TorusGeometry(0.082, 0.007, 6, 24), M.bamboo, 0, -0.03, 0, Math.PI / 2));
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + (i % 2) * 0.17, R = 0.082, droop = 0.40 + (i % 3) * 0.04, L = 0.09 + (i % 2) * 0.018;
+      const p = mesh(new THREE.PlaneGeometry(0.022, L), i % 3 === 0 ? leafDark : M.leaf, Math.cos(a) * R, -0.02, Math.sin(a) * R, droop, -a + Math.PI / 2, 0);
+      p.geometry.translate(0, L / 2, 0);                 // gốc lá nằm đúng trên vòng
+      p.rotation.order = 'YXZ';                          // nghiêng quanh trục riêng của lá rồi mới xoay quanh vòng
+      g.add(p);
+    }
+    // hero_f: búi + trâm hoa trắng sẵn có to hơn → vòng lá nới ra 18 % để ôm quanh búi, không cắm vào hoa
+    g.userData.fit = (rig) => { const s = rig === 'hero_f' ? 1.18 : 1; if (g.scale.x !== s) g.scale.setScalar(s); };
+    g.userData.fit('hero_m');
+    return g;
+  },
   kim_quan: () => {
     const g = new THREE.Group();
     g.add(mesh(lathe([[0.001, 0], [0.075, 0], [0.085, 0.06], [0.06, 0.1], [0.001, 0.1]]), M.gold, 0, -0.04, 0));
@@ -122,28 +139,53 @@ const HEAD = {
   // --- charPlan §3.1 (GAME-AAA-MODEL-THANH-PHO.md): búi tóc + trâm ngọc (M.jade), khăn trán tiểu nhị, nón lá ---
   bun_ngoc: () => {
     const g = new THREE.Group();
-    g.add(mesh(new THREE.SphereGeometry(0.062, 12, 10), M.black, 0, -0.05, -0.01));                    // búi tóc (ù búi sẵn có của rig)
-    g.add(mesh(new THREE.TorusGeometry(0.064, 0.007, 6, 20), M.gold, 0, -0.028, -0.01, Math.PI / 2));   // vòng vàng buộc búi
-    g.add(mesh(new THREE.CylinderGeometry(0.007, 0.005, 0.27, 6), M.jade, 0, -0.045, 0, 0, 0, Math.PI / 2 - 0.18)); // trâm ngọc xuyên búi
-    g.add(mesh(new THREE.SphereGeometry(0.02, 8, 6), M.gold, -0.135, -0.037, 0));                       // đầu trâm vàng
+    const bun = mesh(new THREE.SphereGeometry(0.062, 12, 10), M.black, 0, -0.05, -0.01);                    // búi tóc (ù búi sẵn có của rig)
+    const ring = mesh(new THREE.TorusGeometry(0.064, 0.007, 6, 20), M.gold, 0, -0.028, -0.01, Math.PI / 2);   // vòng vàng buộc búi
+    const pin = mesh(new THREE.CylinderGeometry(0.007, 0.005, 0.27, 6), M.jade, 0, -0.045, 0, 0, 0, Math.PI / 2 - 0.18); // trâm ngọc xuyên búi
+    const tip = mesh(new THREE.SphereGeometry(0.02, 8, 6), M.gold, -0.135, -0.037, 0);                       // đầu trâm vàng
     const tas = new THREE.Group(); tas.position.set(0.135, -0.02, 0);
     tas.add(mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 4), M.red, 0, -0.045, 0));
     tas.add(mesh(new THREE.OctahedronGeometry(0.014, 0), M.jade, 0, -0.1, 0));
-    g.add(tas); g.userData.animate = (t) => { tas.rotation.z = Math.sin(t * 2.1) * 0.22; };             // tua ngọc đung đưa
+    g.add(bun); g.add(ring); g.add(pin); g.add(tip); g.add(tas);
+    // [upgrade 27/11] HEAD_DROP.bun_ngoc = 0,085 hạ quả cầu búi ngồi khít lên đỉnh tóc/búi sẵn của hero_m (hết nổi 10–15 cm);
+    // hero_f ẩn quả cầu + vòng vàng, trâm ngọc xuyên ngay tâm búi sẵn có.
+    g.userData.fit = (rig) => { const f = rig === 'hero_f'; bun.visible = !f; ring.visible = !f; const dy = f ? -0.01 : 0; pin.position.y = -0.045 + dy; tip.position.y = -0.037 + dy; tas.position.y = -0.02 + dy; };
+    g.userData.fit('hero_m');
+    g.userData.animate = (t) => { tas.rotation.z = Math.sin(t * 2.1) * 0.22; };             // tua ngọc đung đưa
     return g;
   },
   khan_tran: () => {
     const g = new THREE.Group();
-    g.add(mesh(new THREE.TorusGeometry(0.104, 0.016, 6, 24), M.khan, 0, -0.185, 0.004, Math.PI / 2 + 0.1)); // vành quấn trán #5C2223
-    g.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.024), M.khan, 0, -0.185, -0.104));                 // nút thắt sau gáy
-    for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.02, 0.14, 0.006), M.khan, sx * 0.012, -0.265, -0.1, 0.15, 0, sx * 0.2)); // hai dải buộc
+    // [outfit-fix 26/11] vòng khăn quấn quanh TRÁN theo hình dáng đầu của từng rig (bảng HEAD_BAND bên dưới — đo bằng
+    // scripts/outfit-probe.mjs HQ_WHAT=band). Trước: vòng đặt ở Head + 0,175 m, tâm lệch 3 cm SAU trục xương → nổi trên đỉnh đầu.
+    const ring = mesh(new THREE.TorusGeometry(0.097, 0.014, 6, 28), M.khan, 0, 0, 0, Math.PI / 2 + 0.1); // vành quấn trán #5C2223
+    const back = new THREE.Group();                                  // nút thắt + hai dải buộc, đi theo vòng khăn
+    back.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.024), M.khan, 0, 0, 0));
+    for (const sx of [-1, 1]) back.add(mesh(new THREE.BoxGeometry(0.02, 0.14, 0.006), M.khan, sx * 0.012, -0.08, 0.004, 0.15, 0, sx * 0.2)); // hai dải buộc
+    g.add(ring); g.add(back);
+    g.userData.fit = (rig) => {
+      const B = HEAD_BAND[rig] || HEAD_BAND.hero_m;
+      ring.position.set(0, B.y, B.z); ring.scale.set(B.sx, 1, 1);
+      back.position.set(0, B.y, B.z - 0.097 - 0.004);
+    };
+    g.userData.fit('hero_m');
     return g;
   },
   non_la: () => {
     const g = new THREE.Group();
     g.add(mesh(new THREE.ConeGeometry(0.5, 0.24, 26, 1, true), M.straw, 0, -0.01, 0));                 // nón lá (M.straw, DoubleSide sẵn)
     g.add(mesh(new THREE.TorusGeometry(0.49, 0.009, 4, 30), M.wood, 0, -0.1, 0, Math.PI / 2));         // vành tre vòng nón
-    g.add(mesh(new THREE.TorusGeometry(0.15, 0.006, 4, 18), M.khan, 0, -0.3, 0.01, Math.PI / 2 - 0.25)); // dây quai cằm
+    // [upgrade 27/11] dây quai chữ V buông thật từ hai bên vành trong xuống dưới cằm (thay vòng ngang cắt ngang mũi/má)
+    const strap = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.15, -0.095, 0.02),
+      new THREE.Vector3(-0.115, -0.21, 0.035),
+      new THREE.Vector3(-0.065, -0.315, 0.055),
+      new THREE.Vector3(0, -0.345, 0.06),
+      new THREE.Vector3(0.065, -0.315, 0.055),
+      new THREE.Vector3(0.115, -0.21, 0.035),
+      new THREE.Vector3(0.15, -0.095, 0.02),
+    ]);
+    g.add(mesh(new THREE.TubeGeometry(strap, 24, 0.0045, 6, false), M.khan));
     return g;
   },
   ngoc_quan: () => {
@@ -246,10 +288,25 @@ const HAND = {
   quat_giay: () => {
     const g = new THREE.Group();
     const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-    x.fillStyle = '#efe3c4'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#1b1514'; x.font = 'bold 84px serif'; x.textAlign = 'center'; x.fillText('道', 128, 110);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.hqOwn = true; // canvas riêng mỗi instance
+    registerCanvasRedraw(t, (lang) => {
+      const txt = tCore('sign.dao', null, lang);
+      x.fillStyle = '#efe3c4'; x.fillRect(0, 0, 256, 128);
+      x.fillStyle = '#1b1514'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      // font hệ thống (serif) — không chờ webfont; chữ đặt ở dòng 52/128: sau khi kéo UV (xem dưới) dòng đó rơi vào
+      // khoảng giữa lá quạt, đủ chỗ cho 3 ký tự không bị cắt ở hai mép
+      x.font = `bold ${txt.length > 2 ? 48 : 72}px serif`;
+      x.fillText(txt, 128, 52, 180);
+    });
     const fm = std({ map: t, side: THREE.DoubleSide, roughness: 0.8 }); fm.userData.hqOwn = true;
-    const f = mesh(new THREE.CircleGeometry(0.3, 24, Math.PI * 0.2, Math.PI * 0.6), fm, 0, 0.02, 0.05, 0, Math.PI / 2, 0);
+    // [outfit-fix 26/11] quạt là HÌNH QUẠT TRÒN 108° → UV mặc định của CircleGeometry chỉ chiếm v 0,5…1,0 (nửa TRÊN canvas),
+    // chữ «ĐẠO» vẽ ở giữa canvas (dòng ~76/128) gần như nằm ngoài → mặt quạt trắng phách (kết quả đo scripts/outfit-probe.mjs).
+    // Kéo UV về đúng toàn canvas (0…1 × 0…1) theo hộp bao của hình quạt.
+    const fg = new THREE.CircleGeometry(0.3, 24, Math.PI * 0.2, Math.PI * 0.6);
+    { const uv = fg.attributes.uv; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (let i = 0; i < uv.count; i++) { u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i)); }
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - u0) / (u1 - u0), (uv.getY(i) - v0) / (v1 - v0)); }
+    const f = mesh(fg, fm, 0, 0.02, 0.05, 0, Math.PI / 2, 0);
     g.add(f); g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 5), M.wood, 0, 0.1, 0.05));
     return g;
   },
@@ -266,8 +323,11 @@ const HAND = {
    *  dịch lại shader toàn cảnh mỗi lần thêm/bớt), thay bằng mesh đèn phát sáng + sprite sáng. */
   den_long_tay: (remote = false) => {
     const g = new THREE.Group();
-    g.add(mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.5, 5), M.wood, 0, 0.0, 0.18, Math.PI / 2 - 0.4));
-    const L = new THREE.Group(); L.position.set(0, 0.06, 0.42); g.add(L);
+    // [outfit-fix 26/11] cầm ĐÚNG TAY: que 40 cm chúc XUỐNG 27° từ lòng bàn tay (đầu que tại gốc = tay), đèn treo ở đầu que,
+    // thân đèn ~40 cm dưới tay và 36 cm phía trước — không còn lơ lửng ngang ngực. (Trước: que ngang 0,5 m, đèn ở +0,42 m
+    // trước tay và chỉ hạ 0,16 m → đứng cầm thì đèn way ~0,47 m trước ngực.)
+    g.add(mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.4, 5), M.wood, 0, -0.09, 0.178, 2.037, 0, 0));
+    const L = new THREE.Group(); L.position.set(0, -0.18, 0.356); g.add(L);
     L.add(mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.12, 4), M.black, 0, -0.06, 0));
     L.add(mesh(lathe([[0.001, -0.12], [0.06, -0.11], [0.09, -0.06], [0.095, 0], [0.09, 0.05], [0.06, 0.1], [0.001, 0.1]], 14), M.lantern, 0, -0.22, 0));
     if (!remote) {
@@ -281,7 +341,8 @@ const HAND = {
     g.userData.animate = (t) => { L.rotation.x = Math.sin(t * 2.4) * 0.12; };
     return g;
   },
-  la_ban_tay: () => { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.03, 24), M.gold, 0, 0.02, 0.1)); g.add(mesh(new THREE.CircleGeometry(0.13, 32), M.luopan, 0, 0.037, 0.1, -Math.PI / 2)); return g; },
+  // [outfit-fix 26/11] la bàn tay cỡ thật: đường kính 7,6 cm, dày 1,2 cm (trước: 28–30 cm, vành dày 3 cm — to như cái đĩa)
+  la_ban_tay: () => { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.012, 24), M.gold, 0, 0.008, 0.04)); g.add(mesh(new THREE.CircleGeometry(0.033, 32), M.luopan, 0, 0.0145, 0.04, -Math.PI / 2)); return g; },
   quat_long: () => {
     const g = new THREE.Group();
     g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6), M.wood, 0, 0.02, 0.05));
@@ -388,8 +449,49 @@ export const buildMount = (id) => (MOUNT[id] ? (mats(), MOUNT[id]()) : null);
 // Bộ trang phục bám theo một nhân vật
 // ---------------------------------------------------------------------------
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _off = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+// [outfit-fix vòng 2] mũ/trâm THEO GÓC QUAY CỦA ĐẦU. Mỗi nhân vật chụp MỘT lần phép quay của xương Head (trong khung nhân vật)
+// ở lần đầu được nhìn thấy → coi là tư thế gốc; mỗi khung lấy phép quay hiện tại nhân với nghịch đảo của gốc = phần đầu đã quay
+// thêm (dq). dq nhân vào hướng và độ lệch của món head. Nhân vật dựng lại (đổi rig / đổi áo) → chụp lại gốc.
+const headRef = new WeakMap();
+const _hq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _oq = new THREE.Quaternion();
+const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3(), _mq = new THREE.Quaternion();
+function headDelta(ch, out) {
+  if (!ch?.obj) return null;
+  const b = ch.bone('Head'); if (!b) return null;
+  b.getWorldQuaternion(_hq);
+  ch.obj.getWorldQuaternion(_rq);
+  _rq.invert();
+  _hq.premultiply(_rq);                                  // quay của đầu TRONG KHUNG nhân vật (bỏ quay thân)
+  let r = headRef.get(ch);
+  if (!r || r.bone !== b) {
+    // Ưu tiên lấy góc gốc tư thế bind (skeleton.boneInverses đổi về khung ch.obj) để không khoá nhầm vào khung đang cúi/chạy;
+    // rig giả trong test Node thiếu skeleton → fallback góc khung đầu. Lưu sẵn nghịch đảo q0Inv để 0 cấp phát mỗi khung hình.
+    let q0 = null;
+    ch.obj.traverse?.((o) => {
+      if (q0 || !o.isSkinnedMesh || !o.skeleton?.bones || !o.skeleton.boneInverses) return;
+      const hi = o.skeleton.bones.indexOf(b);
+      if (hi >= 0 && o.skeleton.boneInverses[hi]) {
+        _bm.copy(o.skeleton.boneInverses[hi]).invert();
+        _bm.decompose(_bp, _bq, _bs);
+        o.getWorldQuaternion(_mq);
+        q0 = _mq.clone().premultiply(_rq).multiply(_bq);
+      }
+    });
+    r = { bone: b, q0Inv: (q0 || _hq).clone().invert() };
+    headRef.set(ch, r);
+  }
+  return out.copy(_hq).multiply(r.q0Inv);
+}
 // điểm bám + độ lệch (theo khung nhân vật) — chỉnh theo dáng hero Meshy (cao 1,9 m, đầu to, búi tóc)
 const ANCHOR = { head: ['Head', [0, 0.36, -0.03]], back: ['Spine02', [0, 0.16, -0.1]], hand: ['RightHand', [0, 0, 0]] };
+// [outfit-fix 26/11 + upgrade 27/11] ĐỒ MŨ / TRÂM NỔI TRÊN ĐẦU. Rig hiện hành (HEIGHT 1,76 / 1,66 m) chỉ còn ~0,215–0,224 m
+// từ xương Head tới đỉnh tóc → mọi món (kể cả bun_ngoc mặc định) phải có HEAD_DROP phù hợp để ôm khít đỉnh tóc, không lơ lửng.
+const HEAD_DROP = { bun_ngoc: 0.085, tram_go: 0.12, dao_quan: 0.10, quan_la: 0.10, kim_quan: 0.10, tram_ngoc: 0.12, quan_sen: 0.05, ngoc_quan: 0.10, khan_tran: 0.105, dau_lap: 0.05, non_la: 0.08 };
+// khăn trán (khan_tran) — toạ độ TRONG nhóm món (gốc món = Head + 0,36 − HEAD_DROP.khan_tran, lùi 0,03 m), đo hình dáng đầu:
+//   hero_m: trán cách trục xương Head 14,3–14,8 cm, sau đầu 2,4–3,9 cm, nửa rộng ~8 cm (cao độ Head + 11…12 cm)
+//   hero_f: trước 11,8–12,6 cm, sau (tính cả tóc) 9 cm, nửa rộng ~13 cm
+// → tâm vòng đẩy ra trước, bán kính 9,7 cm (co ngang hero_m cho ôm thái dương), nút thắt + dải buộc đi theo sau đầu.
+const HEAD_BAND = { hero_m: { y: -0.14, z: 0.087, sx: 0.88 }, hero_f: { y: -0.14, z: 0.06, sx: 1.15 } };
 
 export function createOutfit(scene, { remoteLight = false } = {}) {
   mats();
@@ -414,15 +516,20 @@ export function createOutfit(scene, { remoteLight = false } = {}) {
       group.visible = visible && !!ch;
       if (!group.visible) return;
       _q.setFromAxisAngle(_up, heading);
+      // [outfit-fix vòng 2] mũ/trâm THEO GÓC QUAY CỦA ĐẦU: lấy phép quay của xương Head trong khung nhân vật so với tư thế
+      // gốc (chụp ở lần đầu thấy nhân vật này). dq = phần đầu đã quay thêm; mũ = hướng thân × dq, độ lệch cũng quay theo dq
+      // → đầu cúi / ngoảnh / nghiêng khi chạy, ngồi, bay thì mũ đi cùng (trước đây mũ luôn thẳng theo hướng thân).
+      const dq = parts.head ? headDelta(ch, _dq) : null;
       for (const slot of ['head', 'back', 'hand']) {
         const o = parts[slot]; if (!o) continue;
         const [bn, off] = ANCHOR[slot];
         const b = ch.bone(bn); if (!b) { o.visible = false; continue; }
         o.visible = true;
         b.getWorldPosition(_p);
-        _off.set(off[0], off[1], off[2]).applyQuaternion(_q);
-        o.position.copy(_p).add(_off);
-        o.quaternion.copy(_q);
+        _off.set(off[0], off[1] - (slot === 'head' ? (HEAD_DROP[ids.head] || 0) : 0), off[2]);
+        if (slot === 'head' && dq) { _oq.copy(_q).multiply(dq); _off.applyQuaternion(_oq); o.position.copy(_p).add(_off); o.quaternion.copy(_oq); }
+        else { _off.applyQuaternion(_q); o.position.copy(_p).add(_off); o.quaternion.copy(_q); }
+        if (o.userData.fit) o.userData.fit(ch.id); // [outfit-fix 26/11] món có hình dáng theo rig (khăn trán, búi mặc định)
         o.userData.animate?.(t);
       }
       const L = parts.hand?.userData.light; if (L) L.intensity = 0.3 + night * 2.2;
@@ -432,4 +539,157 @@ export function createOutfit(scene, { remoteLight = false } = {}) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// [outfit-fix vòng 2 · 26/11] VỆT BƯỚC / VỆT BAY + TIA SÉT — phần hình ảnh mới của effects.js › createGiatri.
+//  effects.js không được sửa trực tiếp trong đợt này → scripts/outfit-hooks.mjs (móc E1–E8) gọi 2 hàm dưới đây.
+//  Vệt cũ: 40 điểm ghi theo KHUNG (60 fps: cách 7 cm; 20 fps: cách 25 cm → đứt), sprite 0,9 m của «Đằng Vân Bộ» chồng
+//  nhau thành thanh trắng cứng, tắt đột ngột khi dừng, cấp phát world.clone() mỗi khung.
+//  Vệt mới: pool sprite quay mặt về camera; phát hạt theo MÉT ĐI ĐƯỢC (không phụ thuộc fps); mỗi hạt có tuổi thọ riêng:
+//  hòa vào 0,12 s rồi mờ dần; ngừng chạy → vệt tự tan; không cấp phát trong vòng lặp khung hình.
+// ---------------------------------------------------------------------------
+let petalTexC = null, boltTexC = null, softTexC = null;
+function petalTex() {
+  if (petalTexC) return petalTexC;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(32, 32, 14, 26, 0.5, 0, Math.PI * 2); g.fill();
+  petalTexC = new THREE.CanvasTexture(c); return petalTexC;
+}
+/** dải sáng dày: lõi trắng ở giữa bề dày, méc trong suốt (thay GL line 1 px — WebGL bỏ qua linewidth) */
+function boltTex() {
+  if (boltTexC) return boltTexC;
+  const c = document.createElement('canvas'); c.width = 8; c.height = 32; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 8, 32);
+  boltTexC = new THREE.CanvasTexture(c); return boltTexC;
+}
+const softDot = () => (softTexC || (softTexC = TX.softTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 64)));   // dùng chung, không hủy theo instance
+let cloudTexC = null;
+const cloudPuff = () => (cloudTexC || (cloudTexC = TX.cloudTex(23)));                                                 // cụm mây mềm (textures.js)
+
+/** kiểu vệt theo id món Tàng Y Các (cosmetics.js ô trail) — spacing: mét đi được giữa 2 hạt (khi bay ×1,6) · size: [bán kính lúc sinh, lúc tắt] (m)
+ *  y0: cao độ hạt so với chân nhân vật (giữ đúng độ cao của vệt cũ: món vệt +0,15 m · bản mệnh +0,9 m; đang bay thì −0,5 m) · n: số hạt tối đa */
+const TRAIL_FX = {
+  trail_may:  { tex: 'cloud', blend: 'normal', spacing: 0.36, life: 1.30, size: [0.34, 1.00], alpha: 0.34, rise: 0.05, drift: 0.07, n: 16, y0: 0.15 },
+  trail_lua:  { tex: 'soft',  blend: 'add',    spacing: 0.16, life: 0.52, size: [0.36, 0.10], alpha: 0.92, rise: 0.55, drift: 0.10, n: 22, flicker: 21, y0: 0.15 },
+  trail_sen:  { tex: 'petal', blend: 'normal', spacing: 0.25, life: 1.80, size: [0.20, 0.17], alpha: 0.95, rise: -0.26, drift: 0.18, n: 16, spin: 2.4, y0: 0.39 },
+  trail_bang: { tex: 'soft',  blend: 'add',    spacing: 0.21, life: 0.95, size: [0.20, 0.06], alpha: 0.95, rise: 0.10, drift: 0.05, n: 14, twinkle: 11, y0: 0.15 },
+  trail_sao:  { tex: 'soft',  blend: 'add',    spacing: 0.21, life: 1.15, size: [0.18, 0.05], alpha: 1.00, rise: 0.12, drift: 0.06, n: 14, twinkle: 9, y0: 0.15 },
+};
+const TRAIL_FX_DEFAULT = { tex: 'soft', blend: 'add', spacing: 0.22, life: 0.90, size: [0.20, 0.05], alpha: 0.90, rise: 0.10, drift: 0.05, n: 16, twinkle: 10, y0: 0.90 };
+
+/** Vệt bước / vệt bay của một nhân vật. trailId: id món ô «trail» (null = bản mệnh). Trả Group (đặt thẳng vào scene).
+ *  Mỗi khung gọi group.userData.outfitTrail(dt, t, worldPos, active) — active = đang chạy hoặc đang bay. */
+export function createTrailFx(trailId = null, colorHex = '#ffffff') {
+  const F = TRAIL_FX[trailId] || TRAIL_FX_DEFAULT;
+  const g = new THREE.Group(); g.frustumCulled = false;
+  const tex = F.tex === 'petal' ? petalTex() : F.tex === 'cloud' ? cloudPuff() : softDot();
+  const col = new THREE.Color(colorHex);
+  const geo = new THREE.PlaneGeometry(1, 1);          // dùng chung cho mọi hạt
+  const _z = new THREE.Vector3(0, 0, 1), _qz = new THREE.Quaternion();
+  const P = [];
+  for (let i = 0; i < F.n; i++) {
+    const m = new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: 0, depthWrite: false, blending: F.blend === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
+    m.userData.hqOwn = true;                          // disposeObject (của instance này) hủy đúng chỗ
+    const o = new THREE.Mesh(geo, m); o.visible = false; o.frustumCulled = false; o.renderOrder = 2;
+    const p = { o, m, age: 1e9, life: F.life, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, ph: 0, rot: 0, spin: 0 };
+    o.onBeforeRender = (_r, _s, camera) => {           // billboard: quay mặt về camera (cánh sen thì xoay thêm quanh trục nhìn)
+      o.quaternion.copy(camera.quaternion);
+      if (p.spin) o.quaternion.multiply(_qz.setFromAxisAngle(_z, p.rot));
+    };
+    g.add(o); P.push(p);
+  }
+  function emit(x, y, z, y0) {
+    let best = P[0]; for (const p of P) if (p.age > best.age) best = p;   // hạt chết lâu nhất (không cấp phát)
+    const r1 = Math.random() - 0.5, r2 = Math.random() - 0.5, r3 = Math.random() - 0.5, k = 0.85 + Math.random() * 0.3;
+    best.age = 0; best.life = F.life * k; best.ph = Math.random() * 6.283;
+    best.x = x + r1 * F.drift; best.y = y + y0 + r2 * F.drift * 0.5; best.z = z + r3 * F.drift;
+    best.vx = r1 * F.drift * 1.6; best.vy = F.rise * (0.8 + Math.random() * 0.4); best.vz = r3 * F.drift * 1.6;
+    best.s0 = F.size[0] * k; best.s1 = F.size[1] * k;
+    best.rot = Math.random() * 6.283; best.spin = (F.spin || 0) * (Math.random() < 0.5 ? -1 : 1);
+    best.o.position.set(best.x, best.y, best.z); best.o.visible = true; best.m.opacity = 0;
+  }
+  let acc = 0, last = null, was = false;
+  const d = new THREE.Vector3();
+  // active = đang chạy / đang bay; flying = đang bay (hạt thấp hơn 0,5 m và thưa hơn vì bay nhanh)
+  g.userData.outfitTrail = (dt, t, world, active, flying = false) => {
+    const step = Math.min(0.1, Math.max(0, dt || 0));
+    if (world) {
+      if (!last) last = world.clone();
+      if (active && step > 0) {
+        if (!was) acc = F.spacing;                                  // vừa bắt đầu đi: sinh hạt NGAY (không hở đoạn đầu)
+        d.copy(world).sub(last); const len = d.length(); acc += len;
+        const sp = flying ? F.spacing * 1.6 : F.spacing, y0 = F.y0 - (flying ? 0.5 : 0);
+        if (acc >= sp && len > 1e-6) {
+          for (let k = 0; k < 8 && acc >= sp; k++) { acc -= sp; const back = acc / len; emit(world.x - d.x * back, world.y - d.y * back, world.z - d.z * back, y0); }
+          if (acc >= sp) acc = sp - 1e-4;                            // nhảy xa hơn pool chịu được: không dồn nợ
+        }
+      } else acc = 0;
+      was = !!active;
+      last.copy(world);
+    } else was = false;
+    let alive = 0;
+    for (const p of P) {
+      if (p.age >= p.life) continue;
+      p.age += step;
+      if (p.age >= p.life) { p.o.visible = false; p.m.opacity = 0; continue; }
+      alive++;
+      const k = p.age / p.life;
+      p.x += p.vx * step; p.y += p.vy * step; p.z += p.vz * step; p.rot += p.spin * step;
+      p.o.position.set(p.x, p.y, p.z);
+      const sz = p.s0 + (p.s1 - p.s0) * k; p.o.scale.set(sz, sz, 1);
+      let a = F.alpha * Math.min(1, p.age / 0.12) * Math.pow(1 - k, 1.3);
+      if (F.twinkle) a *= 0.70 + 0.30 * Math.sin(t * F.twinkle + p.ph);   // lấp lánh TỪNG HẠT (trước: cả vệt nhấp nháy đồng loạt)
+      if (F.flicker) a *= 0.78 + 0.22 * Math.sin(t * F.flicker + p.ph);
+      p.m.opacity = a;
+    }
+    g.visible = alive > 0;                               // còn hạt sống thì vẫn vẽ (tan dần sau khi dừng)
+  };
+  return g;
+}
+
+/** Lôi quang (Cửu Thiên Lôi Quang): 3 tia sét, mỗi tia 8 dải billboard dày ~3 cm, chớp RIÊNG (sáng 50–140 ms, nghỉ 100–550 ms).
+ *  Mỗi khung gọi group.userData.outfitBolt(t, on). Group là con của createGiatri().obj (toạ độ cục bộ theo nhân vật). */
+export function createBoltFx(color = '#d9c4ff') {
+  const g = new THREE.Group(); g.frustumCulled = false;
+  const tex = boltTex(), SEG = 8, bolts = [];
+  const _a = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _m = new THREE.Vector3(), _s = new THREE.Vector3();
+  const _q = new THREE.Quaternion(), _qz = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
+  for (let b = 0; b < 3; b++) {
+    const m = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    m.userData.hqOwn = true;
+    const segs = [], pts = Array.from({ length: SEG + 1 }, () => new THREE.Vector3()), w = pts.map(() => new THREE.Vector3());
+    const B = { m, segs, pts, w, on: false, until: b * 0.13, dirty: true, thick: 0.03 };
+    for (let s = 0; s < SEG; s++) {
+      const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+      o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; o.renderOrder = 3;
+      o.onBeforeRender = function (_rd, _sc, camera) {
+        if (B.dirty) { g.updateMatrixWorld(true); for (let i = 0; i <= SEG; i++) B.w[i].copy(B.pts[i]).applyMatrix4(g.matrixWorld); B.dirty = false; }
+        _a.copy(B.w[s]); _c.copy(B.w[s + 1]); _d.subVectors(_c, _a);
+        _r.set(1, 0, 0).applyQuaternion(camera.quaternion); _u.set(0, 1, 0).applyQuaternion(camera.quaternion);
+        const dx = _d.dot(_r), dy = _d.dot(_u), len = Math.hypot(dx, dy) || 1e-4;
+        _q.copy(camera.quaternion).multiply(_qz.setFromAxisAngle(_z, Math.atan2(dy, dx)));
+        _m.addVectors(_a, _c).multiplyScalar(0.5); _s.set(len, B.thick, 1);
+        this.matrixWorld.compose(_m, _q, _s);           // dải quay đúng mặt về camera, dài đúng đoạn zigzag
+      };
+      g.add(o); segs.push(o);
+    }
+    bolts.push(B);
+  }
+  g.userData.outfitBolt = (t, on) => {
+    for (const B of bolts) {
+      if (t < B.until) continue;
+      if (on && !B.on) {                                 // bắt đầu một nhịp chớp: vẽ lại zigzag mới
+        const a0 = Math.random() * Math.PI * 2, r = 0.45 + Math.random() * 0.30;
+        let x = Math.cos(a0) * r, y = 2.15, z = Math.sin(a0) * r;
+        B.pts[0].set(x, y, z);
+        for (let i = 1; i <= SEG; i++) { const nx = x + (Math.random() - 0.5) * 0.30, ny = y - 0.25 - Math.random() * 0.06, nz = z + (Math.random() - 0.5) * 0.30; B.pts[i].set(nx, ny, nz); x = nx; y = ny; z = nz; }
+        B.dirty = true; B.thick = 0.026 + Math.random() * 0.014; B.m.opacity = 0.8 + Math.random() * 0.2;
+        B.on = true; B.until = t + 0.05 + Math.random() * 0.09;
+      } else { B.on = false; B.until = t + (on ? 0.10 + Math.random() * 0.45 : 9); }
+      for (const o of B.segs) o.visible = B.on;
+    }
+  };
+  return g;
+}
 export const HAS_3D = (id) => !!(HEAD[id] || BACK[id] || HAND[id] || MOUNT[id]);

@@ -40,6 +40,9 @@ for (const [i, s] of SPOTS.entries()) {
   // {room: 'tuu#2'}: vào tiệm thứ n của loại đó (đứng sau cửa, nhìn vào quầy)
   if (s.room) Object.assign(s, await page.evaluate(async (spec) => { const R = await import('/src/game/rooms.js'); const [type, n] = spec.split('#'); const list = R.roomSpecs().filter((r) => r.kind === 'shop' && r.type === type); const r = list[Number(n || 0) % list.length]; const p = R.insideOf(r); return { x: p.x, z: p.z, title: r.title }; }, s.room)), console.log(s.name, '→', s.title);
   await page.evaluate(([x, z]) => window.__hq?.api?.travel?.(x, z, 'chụp ảnh'), [s.x, s.z]);
+  // hour=<số>: ép giờ trong ngày qua API có sẵn render3d.setDebugHour (main.js cũng forward qua __hq.api) —
+  // để kiểm hệ theo giờ: cỏ ban ngày ở bãi cỏ thật, đàn chim đáp mái 17h30 (§4.5)
+  if (s.hour != null) await page.evaluate((h) => { window.__hq?.renderer?.setDebugHour?.(h); window.__hq?.api?.setDebugHour?.(h); }, s.hour);
   await page.waitForTimeout(s.wait || 9000);
   if (s.place) await page.evaluate(async ([id, x, z]) => { const A = await import('/src/game/assets.js'); const sc = window.__hq.renderer.scene; for (const [k, v] of [['', -8], ['.lod1', 8], ['.lod2', 24]]) await A.placeModel(sc, id + k, { fit: { width: 12 }, at: { x: x + v, y: 0, z: z - 18, ry: 0 } }); }, [s.place, s.x, s.z]), await page.waitForTimeout(4000);
   if (s.inst) await page.evaluate(async ([id, x, z]) => { const A = await import('/src/game/assets.js'), C = await import('/src/game/cityblocks3d.js'); const sc = window.__hq.renderer.scene; const ids = id.split(','); let k = 0; for (const mid of ids) { const g = await A.loadModel(mid); const set = C.instancedSet(g, [{ x: x - 24 + k * 16, y: 0, z: z - 18, ry: k % 2 ? 1.57 : 0, f: 12.9, lotF: 12.9, d: 16, id: mid.split('.')[0], ys: 1, tint: [1, 0.86, 0.82] }], { shadow: k < 2, flat: k >= 2 }); for (const m of set.meshes) sc.add(m.im); set.write([0]); k++; } }, [s.inst, s.x, s.z]), await page.waitForTimeout(3000);

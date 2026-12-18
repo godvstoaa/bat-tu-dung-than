@@ -45,7 +45,7 @@
   <title>Bát Tự Dụng Thần · Luận Mệnh Tử Bình</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;700;900&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;700;900&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
@@ -53,6 +53,25 @@
   <div class="bg-clouds" aria-hidden="true"></div>
   <div class="bg-grain" aria-hidden="true"></div>
   <canvas class="mote-field" id="mote-field" aria-hidden="true"></canvas>
+
+  <nav class="studio-topbar" id="studio-topbar" aria-label="Điều hướng xưởng luận mệnh">
+    <div class="tb-inner">
+      <a href="#top" class="tb-brand" id="top">
+        <span class="tb-seal zh" aria-hidden="true">命</span>
+        <span class="tb-brand-text"><b>Bát Tự Studio</b><small>Tử Bình Cổ Pháp</small></span>
+      </a>
+      <div class="tb-center">
+        <div class="tb-chart-pill hidden" id="topbar-chart-pill"></div>
+        <button type="button" class="tb-btn tb-btn-ghost hidden" id="topbar-edit-btn" title="Mở lại bảng nhập ngày giờ sinh">✎ <span>Đổi lá số</span></button>
+      </div>
+      <div class="tb-actions">
+        <button type="button" class="tb-btn tb-btn-ghost tb-btn-friendly" id="friendly-mode-btn" data-friendly-toggle="toggle" aria-pressed="true" title="Chuyển đổi giữa Chế độ Trực Quan Ít Chữ và Chế độ Cổ Pháp Chuyên Sâu">✨ <span class="tb-cite-prefix">Chế độ: </span>Ít chữ</button>
+        <button type="button" class="tb-btn tb-btn-ghost" id="cite-mode-btn" aria-pressed="false" title="Bật/tắt chế độ hiển thị đầy đủ 3 tầng (Hán · Phiên âm · Dịch)">📖 Trích dẫn: Đủ 3 tầng</button>
+        <button type="button" class="tb-btn tb-btn-ai" id="topbar-ai-btn" title="Mở Giải Mệnh với Chuyên Gia">✨ <span class="tb-expert-pre">Giải Mệnh với </span><span>Chuyên Gia</span></button>
+        <a href="/game.html" class="tb-btn tb-btn-game" data-ios-hide title="Vào Huyền Quán 3D">🏛 <span>Huyền Quán 3D</span></a>
+      </div>
+    </div>
+  </nav>
 
   <header class="hero">
     <!-- Mandala nền quay chậm (sacred geometry) — tách khỏi cover crop xấu -->
@@ -71,12 +90,19 @@
         <span class="seal-stamp">印</span>
       </div>
       <h1 class="hero-title">Bát Tự <span class="title-zh">八字</span> Dụng Thần</h1>
-      <p class="subtitle">Luận mệnh Tử Bình — Phong thủy Huyền học · <span class="zh">用神 · 格局</span></p>
-      <p style="font-size:.7em;opacity:.6;margin-top:4px">v3.0 · 调候+病药 用神 · 5 tính năng trực quan · mobile responsive</p>
+      <p class="subtitle">Bản Đồ Mệnh Trực Quan · Dễ hiểu trong 30 giây · <span class="zh">用神 · 格局 · 調候</span></p>
+      <div class="hero-steps" aria-label="Quy trình 3 bước khám phá bản mệnh">
+        <span><b>①</b> Nhập ngày sinh</span>
+        <i>✦</i>
+        <span><b>②</b> Xem Tranh & Tinh Bàn</span>
+        <i>✦</i>
+        <span><b>③</b> Hỏi riêng Chuyên Gia</span>
+      </div>
     </div>
   </header>
 
   <main class="container">
+    <div class="entry-deck" id="entry-deck">
     <!-- FORM NHẬP -->
     <section class="card form-card">
       <h2 class="card-title">Lập lá số tứ trụ</h2>
@@ -105,7 +131,7 @@
           <input type="text" id="birth-name" maxlength="40" placeholder="VD: Nguyễn Văn A" autocomplete="name" />
         </div>
         <div class="field field-tz">
-          <label for="tz">Múi giờ <span class="hint-inline">(mặc định GMT+7 — chọn nơi sinh sẽ tự đổi)</span></label>
+          <label for="tz">Múi giờ <span class="hint-inline">(mặc định GMT+7)</span></label>
           <select id="tz">
             <option value="-12">GMT−12 (Baker, Howland)</option>
             <option value="-11">GMT−11 (Samoa, Niue)</option>
@@ -144,13 +170,13 @@
             <option value="13">GMT+13 (Tonga, Samoa)</option>
             <option value="14">GMT+14 (Kiribati Line)</option>
           </select>
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:4px;cursor:pointer;opacity:.85">
-            <input type="checkbox" id="dst" /> Giờ mùa hè DST (+1h)
-            <span class="hint-inline">(tick nếu sinh vào mùa áp dụng DST: Âu/Mỹ hè, Úc hè…)</span>
+          <label class="dst-toggle">
+            <input type="checkbox" id="dst" />
+            <span>Giờ mùa hè DST (+1h) <em class="hint-inline">(Âu/Mỹ/Úc mùa hè)</em></span>
           </label>
         </div>
         <div class="field field-city">
-          <label for="city">Nơi sinh <span class="hint-inline">(真太阳时 — chọn thành phố tự set múi giờ + kinh độ)</span></label>
+          <label for="city">Nơi sinh <span class="hint-inline">(tự chuẩn giờ mặt trời)</span></label>
           <select id="city">
             <option value="" selected>— Không / giờ nhập dùng nguyên —</option>
             <optgroup label="🇻🇳 Việt Nam">
@@ -255,26 +281,36 @@
         </div>
         <!-- Hàng 3: tùy chọn full width -->
         <div class="field field-partner">
-          <label for="partner">Đối tượng quan tâm <span class="hint-inline">(tùy chọn — chỉ đổi diễn giải tình duyên)</span></label>
+          <label for="partner">Đối tượng duyên <span class="hint-inline">(tùy chọn)</span></label>
           <select id="partner">
-            <option value="" selected>— Không chỉ định (mặc định khác giới)</option>
+            <option value="" selected>— Mặc định khác giới</option>
             <option value="nam">Nam</option>
             <option value="nu">Nữ</option>
           </select>
         </div>
         <!-- Hàng 4: CTA -->
-        <button type="submit" class="btn-primary">Luận giải</button>
+        <button type="submit" class="btn-primary">✨ Khám phá Bản Đồ Mệnh</button>
       </form>
       <p class="hint" id="calendar-note"></p>
       <p class="hint" id="truetime-note" style="display:none"></p>
     </section>
+    </div>
 
+    <div class="studio-workspace" id="studio-workspace">
+    <aside id="studio-rail" class="studio-rail hidden" aria-label="Mục lục chương luận mệnh"></aside>
     <div id="result" class="result hidden">
 
-      <nav id="quick-nav" class="quick-nav hidden" tabindex="0" aria-label="Mục lục nhanh (cuộn ngang)"></nav>
-      <input type="text" id="card-search" class="card-search hidden" placeholder="🔍 Lọc card (vd: tài lộc, vợ, vận, hôm nay...)" autocomplete="off" />
-      <button id="print-btn" class="btn-ghost hidden" style="position:fixed;top:12px;right:16px;z-index:101;padding:6px 14px;font-size:13px">📄 In / Lưu PDF</button>
-      <button id="share-btn" class="btn-ghost hidden" style="position:fixed;top:12px;right:150px;z-index:101;padding:6px 14px;font-size:13px">📤 Chia sẻ</button>
+      <div id="result-toolbar" class="result-toolbar hidden">
+        <nav id="quick-nav" class="quick-nav hidden" tabindex="0" aria-label="Mục lục nhanh (cuộn ngang)"></nav>
+        <div class="result-actions">
+          <button id="share-btn" type="button" class="btn-ghost tool-action hidden" title="Chia sẻ lá số" aria-label="Chia sẻ lá số">📤 <span>Chia sẻ</span></button>
+          <button id="print-btn" type="button" class="btn-ghost tool-action hidden" title="In hoặc lưu PDF" aria-label="In hoặc lưu PDF">📄 <span>In PDF</span></button>
+        </div>
+        <input type="text" id="card-search" class="card-search hidden" placeholder="🔍 Lọc nhanh chủ đề bạn cần (vd: tài lộc, hôn nhân, hôm nay...)" autocomplete="off" />
+      </div>
+
+      <section id="visual-sanctuary" class="visual-sanctuary hidden" aria-label="Bản đồ mệnh trực quan"></section>
+      <section id="bento-destiny" class="bento-destiny hidden" aria-label="Tổng quan mệnh bàn"></section>
 
       <!-- TỔNG QUAN MỆNH (summary) -->
 
@@ -284,12 +320,12 @@
         <div id="quick-summary"></div>
       </section>
 
-<section class="card" style="border:2px solid var(--gold-bright, #d4af37)">
+      <section class="card card-featured">
         <h3 class="card-title">📅 Vận Hôm Nay <span class="zh">今日運勢</span> <span class="hint-inline">(tổng hợp nhanh — ngày + giờ + tháng + mùa)</span></h3>
         <div id="daily-capsule"></div>
       </section>
 
-<section class="card" style="border:1px solid rgba(212,175,55,0.3)">
+      <section class="card card-accent">
         <h3 class="card-title">🌟 Tổng Quan Mệnh <span class="zh">人生总论</span> <span class="hint-inline">(1 câu + 7 lĩnh vực)</span></h3>
         <div id="life-reading"></div>
       </section>
@@ -414,7 +450,7 @@
 
       <h2 class="grp">📅 Hôm Nay</h2>
 
-<section class="card" style="border:1px solid rgba(212,175,55,0.45)">
+      <section class="card card-accent">
         <h3 class="card-title">📅 Hôm Nay Tổng Khái <span class="zh">每日简报</span> <span class="hint-inline">(1 câu chốt + giờ/hướng/Dụng Thần)</span></h3>
         <div id="daily-briefing"></div>
       </section>
@@ -425,7 +461,7 @@
       </section>
 
       <section class="card">
-        <h3 class="card-title">🗓️ Lịch Tháng Vận <span class="zh">月历运势 — lịch trực quan</span> <span style="font-size:.7em"><select id="cal-month" style="font-size:.9em" aria-label="Tháng xem lịch vận"></select> <select id="cal-year" style="font-size:.9em" aria-label="Năm xem lịch vận"></select> <button class="btn-ghost" id="cal-btn" style="font-size:.85em;padding:2px 8px">Xem</button></span></h3>
+        <h3 class="card-title">🗓️ Lịch Tháng Vận <span class="zh">月历运势</span> <span class="cal-controls"><select id="cal-month" aria-label="Tháng xem lịch vận"></select><select id="cal-year" aria-label="Năm xem lịch vận"></select><button type="button" class="btn-ghost cal-btn" id="cal-btn">Xem</button></span></h3>
         <div id="month-calendar"></div>
       </section>
 
@@ -509,7 +545,7 @@
       </section>
 
 <section class="card lyear-card">
-        <h3 class="card-title">Lưu Niên Dẫn Động Lục Thân <span class="zh">流年引動六親</span> <span class="hint-inline">(sao năm → sự việc + 刑沖合害 → AI bị ảnh hưởng)</span></h3>
+        <h3 class="card-title">Lưu Niên Dẫn Động Lục Thân <span class="zh">流年引動六親</span> <span class="hint-inline">(sao năm → sự việc + 刑沖合害 → ai bị ảnh hưởng)</span></h3>
         <div class="lyear-row">
           <button class="btn-ghost" id="ly-ev-btn">Xem sự việc năm này</button>
           <span class="hint-inline">dùng chung ô «Năm» ở card trên · 口诀 渊海子平 十神应期</span>
@@ -1926,51 +1962,80 @@
 
       
 
-      <!-- GIẢI MỆNH — popup chat nổi (mở bằng nút ✨ góc phải) -->
-      <button class="ai-fab" id="ai-fab" title="Giải Mệnh Bát Tự" aria-label="Mở Giải Mệnh">✨<span class="ai-fab-label">Giải Mệnh</span></button>
+      <!-- GIẢI MỆNH VỚI CHUYÊN GIA — popup chat nổi (mở bằng nút góc phải) -->
+      <button class="ai-fab" id="ai-fab" type="button" title="Giải Mệnh với Chuyên Gia" aria-label="Mở Giải Mệnh với Chuyên Gia">
+        <span class="ai-fab-ico" aria-hidden="true"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 1.5L12.1 7.9L18.5 10L12.1 12.1L10 18.5L7.9 12.1L1.5 10L7.9 7.9Z" fill="currentColor"/></svg></span>
+        <span class="ai-fab-label">Giải Mệnh với Chuyên Gia</span>
+        <span class="ai-fab-dot" aria-hidden="true"></span>
+      </button>
       <button id="to-top" class="to-top" type="button" title="Lên đầu trang" aria-label="Lên đầu trang" hidden>⬆</button>
-      <div class="ai-popup hidden" id="ai-popup" role="dialog" aria-label="Giải Mệnh Bát Tự">
+      <div class="ai-popup-backdrop hidden" id="ai-popup-backdrop" aria-hidden="true"></div>
+      <div class="ai-popup hidden" id="ai-popup" role="dialog" aria-modal="false" aria-label="Giải Mệnh với Chuyên Gia">
+        <div class="ai-sheet-handle" aria-hidden="true"><span></span></div>
         <div class="ai-popup-head">
-          <div class="ai-popup-title">📜 Giải Mệnh Bát Tự <span class="zh">解命</span></div>
+          <div class="ai-head-brand">
+            <span class="ai-head-crest" id="ai-head-crest" aria-hidden="true"></span>
+            <div class="ai-head-copy">
+              <div class="ai-popup-title">Giải Mệnh với Chuyên Gia <span class="zh">專家解命</span></div>
+              <div class="ai-status" id="ai-status"></div>
+            </div>
+          </div>
           <div class="ai-popup-actions">
-            <button class="btn-cog" id="ai-settings-btn" title="Cài đặt luận giải" aria-label="Cài đặt luận giải">⚙</button>
-            <button class="btn-cog" id="ai-chat-export" title="Tải xuống hội thoại (.md)" aria-label="Tải xuống hội thoại" disabled>📥</button>
-            <button class="btn-cog" id="ai-chat-clear" title="Chat mới (xoá hội thoại)" aria-label="Chat mới, xoá hội thoại">🔄</button>
-            <button class="ai-popup-close" id="ai-popup-close" title="Đóng" aria-label="Đóng">✕</button>
+            <button type="button" class="btn-cog ai-expand-btn" id="ai-popup-expand" title="Mở rộng khung đọc" aria-label="Mở rộng khung đọc" aria-pressed="false">⤢</button>
+            <button type="button" class="btn-cog" id="ai-settings-btn" title="Cài đặt chuyên gia luận giải" aria-label="Cài đặt chuyên gia luận giải">⚙</button>
+            <button type="button" class="btn-cog" id="ai-chat-export" title="Tải xuống hội thoại (.md)" aria-label="Tải xuống hội thoại" disabled><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M9 2.5v8m0 0l-3-3m3 3l3-3M3.5 12.5v2h11v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="btn-cog" id="ai-chat-clear" title="Hội thoại mới" aria-label="Chat mới, xoá hội thoại"><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M14.5 9a5.5 5.5 0 1 1-1.4-3.7M14.5 3.5v2.8h-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="ai-popup-close" id="ai-popup-close" title="Đóng (Esc)" aria-label="Đóng">✕</button>
           </div>
         </div>
-        <div class="ai-status" id="ai-status"></div>
-        <div class="chat-suggest" id="chat-suggest" tabindex="0" role="group" aria-label="Gợi ý câu hỏi (cuộn ngang)">
-          <button class="suggest-chip" data-q="Năm nay vận sao? Có nên đầu tư không?">📊 Vận năm</button>
-          <button class="suggest-chip" data-q="Hôm nay tốt hay xấu? Giờ nào tốt, hướng nào kỵ? Nên làm gì?">📅 Hôm nay</button>
-          <button class="suggest-chip" data-q="Sức khoẻ tôi sao theo đông y? Tạng nào yếu, nên ăn gì bổ? Hôm nay sinh khí tạng nào?">⚕️ Sức khoẻ đông y</button>
-          <button class="suggest-chip" data-q="Khi nào tôi phát tài?">💰 Khi nào phát tài</button>
-          <button class="suggest-chip" data-q="Số điện thoại của tôi tốt không? Biển số xe, số nhà nào hợp mệnh?">🔢 Số lý phong thủy</button>
-          <button class="suggest-chip" data-q="Tình duyên của tôi ra sao? Bao giờ gặp duyên?">💕 Tình duyên</button>
-          <button class="suggest-chip" data-q="Tôi hợp nghề gì? Sự nghiệp hướng nào?">🎯 Nghề nghiệp</button>
-          <button class="suggest-chip" data-q="Làm sao cải vận? Nên làm gì để bớt xui?">🔑 Cải vận</button>
-          <button class="suggest-chip" data-q="Gia đình tôi năm nay ai gặp vận tốt/khó? Mẹ bố em cháu ra sao?">👪 Gia đình</button>
-          <button class="suggest-chip" data-q="Hướng nào tốt để ở, đặt cửa chính/giường/bàn? Hướng nào tránh?">🧭 Phong thủy</button>
-          <button class="suggest-chip" data-q="Gieo quẻ cho tôi xem vận hôm nay">🔮 Gieo quẻ</button>
-          <button class="suggest-chip" data-q="Trong lá số tôi có xung hình hại gì? Tương tác tứ trụ ra sao?">⚔ Tương tác</button>
-          <button class="suggest-chip" data-q="Tôi có quý nhân hay sao gì đặc biệt không? Đào hoa, dịch mã ra sao?">⭐ Sao thần煞</button>
-          <button class="suggest-chip" data-q="Cách cục của tôi là gì? Cách thành hay bại? Dụng thần sao?">📋 Cách cục</button>
+        <div class="ai-ctx-strip" id="ai-chart-ctx" aria-label="Ngữ cảnh lá số hiện tại"></div>
+        <div class="ai-log-wrap">
+          <div class="chat-log" id="chat-log" tabindex="0" role="log" aria-live="polite" aria-label="Hội thoại Giải Mệnh với Chuyên Gia"></div>
+          <button type="button" class="ai-scroll-bottom hidden" id="ai-scroll-bottom" aria-label="Cuộn xuống tin mới nhất">↓ Tin mới nhất</button>
         </div>
-        <div class="chat-log" id="chat-log" tabindex="0" role="log" aria-label="Hội thoại Giải Mệnh"></div>
+        <div class="chat-suggest is-collapsed" id="chat-suggest" tabindex="0" role="group" aria-label="Gợi ý câu hỏi nhanh">
+          <div class="chat-suggest-head">
+            <span>Chọn nhanh 14 chủ đề thường hỏi</span>
+            <button type="button" class="chat-suggest-close" id="ai-suggest-close" aria-label="Thu gọn gợi ý">✕</button>
+          </div>
+          <div class="chat-suggest-list">
+            <button type="button" class="suggest-chip" data-q="Năm nay vận sao? Có nên đầu tư không?">📊 Vận năm</button>
+            <button type="button" class="suggest-chip" data-q="Hôm nay tốt hay xấu? Giờ nào tốt, hướng nào kỵ? Nên làm gì?">📅 Hôm nay</button>
+            <button type="button" class="suggest-chip" data-q="Sức khoẻ tôi sao theo đông y? Tạng nào yếu, nên ăn gì bổ? Hôm nay sinh khí tạng nào?">⚕️ Sức khoẻ Đông y</button>
+            <button type="button" class="suggest-chip" data-q="Khi nào tôi phát tài?">💰 Khi nào phát tài</button>
+            <button type="button" class="suggest-chip" data-q="Số điện thoại của tôi tốt không? Biển số xe, số nhà nào hợp mệnh?">🔢 Số lý phong thủy</button>
+            <button type="button" class="suggest-chip" data-q="Tình duyên của tôi ra sao? Bao giờ gặp duyên?">💕 Tình duyên</button>
+            <button type="button" class="suggest-chip" data-q="Tôi hợp nghề gì? Sự nghiệp hướng nào?">🎯 Nghề nghiệp</button>
+            <button type="button" class="suggest-chip" data-q="Làm sao cải vận? Nên làm gì để bớt xui?">🔑 Cải vận</button>
+            <button type="button" class="suggest-chip" data-q="Gia đình tôi năm nay ai gặp vận tốt/khó? Mẹ bố em cháu ra sao?">👪 Gia đình</button>
+            <button type="button" class="suggest-chip" data-q="Hướng nào tốt để ở, đặt cửa chính/giường/bàn? Hướng nào tránh?">🧭 Phong thủy</button>
+            <button type="button" class="suggest-chip" data-q="Gieo quẻ cho tôi xem vận hôm nay">🔮 Gieo quẻ</button>
+            <button type="button" class="suggest-chip" data-q="Trong lá số tôi có xung hình hại gì? Tương tác tứ trụ ra sao?">⚔ Tương tác</button>
+            <button type="button" class="suggest-chip" data-q="Tôi có quý nhân hay sao gì đặc biệt không? Đào hoa, dịch mã ra sao?">⭐ Sao thần sát</button>
+            <button type="button" class="suggest-chip" data-q="Cách cục của tôi là gì? Cách thành hay bại? Dụng thần sao?">📋 Cách cục</button>
+          </div>
+        </div>
         <div class="ai-style-bar">
-          <span class="ai-style-label">Phong cách:</span>
-          <div class="seg" id="ai-style" role="group" aria-label="Phong cách trả lời">
-            <button type="button" class="seg-btn active" data-style="gan-guoi" title="Đời thường, dễ hiểu, xoáy sâu tâm lý">💖 Gần gũi</button>
-            <button type="button" class="seg-btn" data-style="can-bang" title="Có thuật ngữ nhưng kèm giải thích nhanh">⚖️ Cân bằng</button>
-            <button type="button" class="seg-btn" data-style="chuyen-gia" title="Đầy đủ thuật ngữ chuyên ngành cổ pháp">🎓 Chuyên gia</button>
+          <div class="ai-style-group">
+            <span class="ai-style-label">Giọng luận:</span>
+            <div class="seg" id="ai-style" role="group" aria-label="Phong cách trả lời">
+              <button type="button" class="seg-btn active" data-style="gan-guoi" title="Đời thường, dễ hiểu, gần gũi tâm lý">💖 Gần gũi</button>
+              <button type="button" class="seg-btn" data-style="can-bang" title="Có thuật ngữ cổ pháp kèm giải thích rõ ràng">⚖️ Cân bằng</button>
+              <button type="button" class="seg-btn" data-style="chuyen-gia" title="Chuyên sâu đầy đủ thuật ngữ Tử Bình">🎓 Chuyên gia</button>
+            </div>
           </div>
+          <button type="button" class="ai-suggest-toggle" id="ai-suggest-toggle" aria-expanded="false" aria-controls="chat-suggest" title="Mở danh sách 14 câu hỏi mẫu">💡 Gợi ý</button>
         </div>
         <div class="ask">
-          <input type="text" id="question" maxlength="500" placeholder='Hỏi bất cứ điều gì về lá số: "Năm 2026 có nên đổi việc?", "Khi nào mua nhà?", "Tôi hợp nghề gì?"...' />
-          <button id="voice-btn" class="btn-ghost voice-btn" type="button" title="Hỏi bằng giọng nói" aria-label="Hỏi bằng giọng nói" hidden>🎤</button>
-          <button id="ask-btn" class="btn-ghost">Hỏi</button>
+          <div class="ask-box">
+            <textarea id="question" rows="1" maxlength="500" placeholder="Đặt câu hỏi cho chuyên gia về lá số của bạn…"></textarea>
+            <div class="ask-controls">
+              <button id="voice-btn" class="btn-ghost voice-btn" type="button" title="Hỏi bằng giọng nói" aria-label="Hỏi bằng giọng nói" hidden>🎤</button>
+              <button id="ask-btn" class="ai-send-btn" type="button">Hỏi</button>
+            </div>
+          </div>
         </div>
-        <p class="ai-popup-hint">Luận dựa trên lá số đã tính chính xác. Bộ luận giải chỉ diễn giải &amp; kết nối — không tự tính lại Tứ Trụ/Dụng Thần.</p>
+        <p class="ai-popup-hint">Luận dựa trên Tứ Trụ đã tính chuẩn xác · Enter để gửi, Shift+Enter xuống dòng.</p>
       </div>
 
       
@@ -2006,10 +2071,11 @@
       
 
       <!-- LƯU NIÊN 12 THẦN (通胜流年神煞) -->
+    </div><!-- /#studio-workspace -->
 </main>
 
   <script type="module" src="./src/main.js"></script>
-<div class="modal-mask hidden" id="ai-modal"><div class="modal"><h3>Cài đặt luận giải trực tuyến</h3><div class="modal-hint">Bật để luận giải sâu hơn theo từng câu hỏi. Để trống các ô nếu dùng mặc định.</div><label class="field"><span>Nhà cung cấp</span><select id="cfg-preset"></select></label><p class="preset-note" id="cfg-preset-note"></p><label class="field"><span>Bật luận giải trực tuyến</span><input type="checkbox" id="cfg-enabled" /></label><label class="field"><span>Endpoint</span><input type="text" id="cfg-endpoint" placeholder="để trống dùng mặc định" /></label><label class="field"><span>API Key</span><input type="password" id="cfg-apikey" placeholder="key..." /></label><label class="field"><span>Model</span><input type="text" id="cfg-model" placeholder="mặc định" /></label><div class="cfg-test-row"><button class="btn-ghost" id="cfg-test">🔌 Test kết nối</button><span class="cfg-test-result" id="cfg-test-result">(bấm để xem kết nối luận giải trực tuyến)</span></div><div class="modal-actions"><button class="btn-ghost" id="cfg-cancel">Huỷ</button><button class="btn-primary" id="cfg-save">Lưu</button></div></div></div><script>
+<div class="modal-mask hidden" id="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title"><div class="modal ai-modal-card"><div class="ai-modal-head"><h3 id="ai-modal-title">Cài đặt Giải Mệnh với Chuyên Gia</h3><p class="modal-hint">Bật chế độ chuyên gia trực tuyến để luận giải tự nhiên, chuyên sâu hơn theo lá số. Khi tắt, hệ thống vẫn luận giải tức thì bằng bộ cổ pháp cục bộ.</p></div><label class="ai-toggle-row" for="cfg-enabled"><span class="ai-toggle-copy"><strong>Bật luận giải trực tuyến</strong><small>Tự động dùng cấu hình mặc định hoặc máy chủ luận giải bạn chọn</small></span><span class="ai-switch"><input type="checkbox" id="cfg-enabled" /><span class="ai-switch-track" aria-hidden="true"></span></span></label><label class="field"><span>Kênh kết nối</span><select id="cfg-preset"></select></label><p class="preset-note" id="cfg-preset-note"></p><details class="ai-cfg-advanced" id="ai-cfg-advanced"><summary>Tuỳ chỉnh nâng cao (Endpoint / Khoá kết nối / Cấu hình riêng)</summary><div class="ai-cfg-adv-body"><label class="field"><span>Endpoint</span><input type="text" id="cfg-endpoint" placeholder="để trống dùng mặc định" /></label><label class="field"><span>Khoá kết nối</span><input type="password" id="cfg-apikey" placeholder="nhập khoá..." /></label><label class="field"><span>Mô hình</span><input type="text" id="cfg-model" placeholder="mặc định" /></label></div></details><div class="cfg-test-row"><button type="button" class="btn-ghost" id="cfg-test">🔌 Kiểm tra kết nối</button><span class="cfg-test-result" id="cfg-test-result">Bấm để kiểm tra trạng thái kết nối</span></div><div class="modal-actions"><button type="button" class="btn-ghost" id="cfg-cancel">Huỷ</button><button type="button" class="btn-primary" id="cfg-save">Lưu cài đặt</button></div></div></div><script>
   // Đăng ký service worker (PWA: installable + offline shell). Chỉ trên production (HTTPS / localhost).
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

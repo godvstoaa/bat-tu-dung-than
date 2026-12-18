@@ -6,7 +6,7 @@
 //   Vị trí chọn theo ô trống của lưới va chạm Nội Thành (nhà phố, dãy sạp, cột đèn).
 //   · Hỏa Vân Tửu Lâu (công trình có sẵn ở Ly cung, (30, 120)) — tiểu nhị trước cửa: thực đơn tửu lâu
 // ============================================================================
-import { addSolidCircle } from './obstacles.js';
+import { addSolidCircle, addSolidOBB, addTall } from './obstacles.js';
 import { setOpenSpots } from './rooms.js';
 
 export const KEY = 'life:sonmon';
@@ -27,7 +27,12 @@ export const WATER_DIST = Math.hypot(spotById('well').x - spotById('stall').x, s
 let done = false;
 export function registerLifePlaces() {
   if (done) return; done = true;
-  // quầy + liêu xá: va chạm theo hình khối model (lifeplaces3d → collide.addFootprint)
-  addSolidCircle(WELL.x, WELL.z, WELL.r);
+  // quầy cơm (lib_stall_timber fit height 3,2 m ≈ 2,32 × 2,0 m), liêu xá (bq_inn 15 × 11 m, chừa hiên phía Tây x < DORM.x − DORM.d/2 + 0,2)
+  addSolidOBB(STALL.x, STALL.z, 1.15, 0.95, STALL.ry);
+  addTall(STALL.x, STALL.z, 1.2, 1.0, STALL.ry, 3.2);
+  addSolidOBB(DORM.x + 0.1, DORM.z, 7.38, 4.25, DORM.ry);
+  addTall(DORM.x + 0.1, DORM.z, 7.45, 4.35, DORM.ry, 11.2);
+  addSolidCircle(WELL.x, WELL.z, WELL.r + 0.15);
+  addTall(WELL.x, WELL.z, WELL.r + 0.2, WELL.r + 0.2, 0, 3.3);
   setOpenSpots(KEY, SPOTS);
 }

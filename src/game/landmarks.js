@@ -6,6 +6,7 @@
 // ============================================================================
 import { pailou } from './archcity/gates.js';
 import * as THREE from 'three';
+import { tx, registerCanvasRedraw } from './i18n.js';
 import * as T from './terrain.js';
 import { IOS } from './lean.js';
 import { hotCrumb } from './crashlog.js';
@@ -13,11 +14,14 @@ import { placeModel, instanceModel, instanceModelLod, loadModel, hasLod, warmObj
 import { rng } from './npc.js';
 import { stoneTex } from './textures.js';
 import { stoneMaterial } from './ground-tex.js';
-import { addPlatform, markTerraceEdges, addSolidOBB, addTall, carveSolidCircle } from './obstacles.js';
+import { addPlatform, markTerraceEdges, addSolidOBB, addSolid3, addTall, carveSolidCircle, addSolidCircle } from './obstacles.js';
+import { libParts, instanceLib } from './world3d.js';
 import * as BQ from './batquai.js';
 import { octWall, cityGates, buildDistrict } from './batquai3d.js';
 import { outerWall, outerGates, cityHouses } from './cityblocks3d.js';
 import { cityDress } from './citydress3d.js';
+import { STAGED, afterReveal } from './loading/staged.js'; // vùng thành: phần xa dựng tiếp sau khi mở màn (đợt 2 tốc độ vào game)
+import { record } from './perf.js';
 import { estateSigns } from './cityident3d.js';
 import * as CB from './cityblocks.js';
 import * as LAYOUT from './citylayout.js';
@@ -27,8 +31,8 @@ import { addLight, glowAll } from './lights.js';
 import { addFootprint } from './collide.js';
 import { mergeStatic } from './models.js';
 import * as AK from './archkit.js';
-import { riverBridges, bridgePlatforms, deckTop } from './bridges.js';
-import { riverBridgeBody } from './river3d.js';
+import { riverBridges, bridgePlatforms, bridgeSolids3, deckTop, isWideBridge } from './bridges.js';
+import { riverBridgeBody, bridgeLanternPiers } from './river3d.js';
 import { streetHouses } from './streets.js';
 export { roadPath } from './roads.js';
 
@@ -93,32 +97,89 @@ function terrace(g, { x, z, ry = 0, w, d, levels = 3, rise = 3, stepD = 1.6 }) {
     rock.position.y = base - hgt / 2 + 0.5;
     rock.castShadow = true; rock.receiveShadow = true; grp.add(rock);
   }
+  const stairW = w * 0.22, stairHalfW = stairW / 2;
+  const kTop = 1 - (levels - 1) * 0.12, dTop = d * kTop;
   for (let L = 0; L < levels; L++) {
     const k = 1 - L * 0.12;
+    const wL = w * k, dL = d * k;
     const y0 = L === 0 ? Math.min(lo, base) - 3 : base + L * rise;
     const y1 = base + (L + 1) * rise;
     // tầng dưới cùng chỉ cao vừa phải (phần dưới đã có chân đá)
     const yb = L === 0 ? Math.max(y0, base - 8) : y0;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w * k, y1 - yb, d * k), stoneMat((w * k) / 10));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(wL, y1 - yb, dL), stoneMat(wL / 10));
     m.position.y = (yb + y1) / 2; m.castShadow = true; m.receiveShadow = true; grp.add(m);
     // gờ vàng: viền nhô quanh mép, nằm dưới mặt nền (không phủ cả mặt)
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(w * k + 0.6, 0.5, d * k + 0.6), trimMat);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(wL + 0.6, 0.5, dL + 0.6), trimMat);
     trim.position.y = y1 - 0.45; grp.add(trim);
+    // nền đi được + viền vách riêng cho TỪNG tầng đúng theo kích thước thu nhỏ wL × dL — không đi trên không ở mép tầng 2–3
+    addPlatform(x, z, wL, dL, ry, y1);
+    markTerraceEdges(x, z, ry, wL, dL, { stairW: stairHalfW + 0.35 });
   }
-  // bậc thang chính diện (phía +Z cục bộ) — dừng khi chạm đất
+  // chiếu nghỉ nối mặt tầng trên cùng (dTop/2) ra đỉnh cầu thang chính diện (d/2) để đi thẳng không bị tụt xuống tầng dưới
+  if (levels > 1) {
+    const deckLen = (d - dTop) / 2;
+    const cz = (dTop / 2 + d / 2) / 2;
+    const deckH = Math.max(1.0, top - base);
+    const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(stairW, deckH, deckLen + 0.2), stoneMat(4));
+    deckMesh.position.set(0, top - deckH / 2, cz); deckMesh.castShadow = true; deckMesh.receiveShadow = true; grp.add(deckMesh);
+    const wp = local(x, z, ry, 0, cz);
+    addPlatform(wp.x, wp.z, stairW + 0.2, deckLen + 0.5, ry, top);
+    for (const sx of [-1, 1]) {
+      const cwX = sx * (stairHalfW + 0.55);
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.8, deckH + 0.9, deckLen + 0.2), stoneMat(3));
+      cheek.position.set(cwX, top + 0.9 - (deckH + 0.9) / 2, cz); cheek.castShadow = true; cheek.receiveShadow = true; grp.add(cheek);
+      const cp = local(x, z, ry, cwX, cz);
+      addSolidOBB(cp.x, cp.z, 0.4, deckLen / 2 + 0.15, ry);
+      addTall(cp.x, cp.z, 0.4, deckLen / 2 + 0.15, ry, top + 0.9);
+    }
+  }
+  // bậc thang chính diện (phía +Z cục bộ) — dừng khi chạm đất; kèm bậc nền chồng khớp (cao 0,30 m < STEP_UP 0,65) + thành bậc hai bên
   const steps = Math.ceil((top - lo + 4) / 0.9);
+  let visSteps = 0;
   for (let s = 0; s < steps; s++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(w * 0.22, 0.9, stepD), stoneMat(3));
+    const st = new THREE.Mesh(new THREE.BoxGeometry(stairW, 0.9, stepD), stoneMat(3));
     st.position.set(0, top - 0.45 - s * 0.9, d / 2 + stepD / 2 + s * stepD); st.castShadow = true; st.receiveShadow = true;
     const wp = local(x, z, ry, 0, st.position.z);
     if (st.position.y + 0.45 < H(wp.x, wp.z) - 0.5) break;
     grp.add(st);
+    visSteps++;
+  }
+  if (visSteps > 0) {
+    const SUB = 3, subRise = 0.9 / SUB, subD = stepD / SUB; // 0,30 m / bậc con ≤ 0,4 m < STEP_UP 0,65
+    let maxZ = d / 2 + visSteps * stepD;
+    for (let s = 0; s < visSteps; s++) for (let q = 0; q < SUB; q++) {
+      const subTop = top - (s * SUB + q) * subRise;
+      const subZ = d / 2 + (s + (q + 0.5) / SUB) * stepD;
+      const wp = local(x, z, ry, 0, subZ);
+      if (subTop >= H(wp.x, wp.z) - 0.35) addPlatform(wp.x, wp.z, stairW + 0.1, subD + 0.14, ry, subTop);
+    }
+    // nối bậc cuối xuống chạm đất tự nhiên nếu đất dốc đột ngột ngay chân thang
+    for (let extra = 0; extra < 6; extra++) {
+      const subTop = top - (visSteps * SUB + extra) * subRise;
+      const subZ = d / 2 + (visSteps + (extra + 0.5) / SUB) * stepD;
+      const wp = local(x, z, ry, 0, subZ);
+      if (subTop < H(wp.x, wp.z) + 0.1) break;
+      addPlatform(wp.x, wp.z, stairW + 0.1, subD + 0.14, ry, subTop);
+      maxZ = Math.max(maxZ, subZ + subD / 2);
+    }
+    // thành bậc (cheek walls / balustrades) hai bên cầu thang
+    const runLen = maxZ - d / 2;
+    const nSeg = Math.max(1, Math.ceil(runLen / Math.max(stepD * 2, 2.4))), segLen = runLen / nSeg;
+    for (let i = 0; i < nSeg; i++) {
+      const z0 = d / 2 + i * segLen, zm = z0 + segLen / 2;
+      const segTop = top - ((z0 - d / 2) / stepD) * 0.9;
+      const segH = Math.max(1.2, segTop - lo + 1.5);
+      for (const sx of [-1, 1]) {
+        const cwX = sx * (stairHalfW + 0.55);
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.8, Math.min(segH, 6), segLen + 0.08), stoneMat(3));
+        cheek.position.set(cwX, segTop + 0.9 - Math.min(segH, 6) / 2, zm); cheek.castShadow = true; cheek.receiveShadow = true; grp.add(cheek);
+        const cp = local(x, z, ry, cwX, zm);
+        addSolidOBB(cp.x, cp.z, 0.4, segLen / 2 + 0.08, ry);
+        addTall(cp.x, cp.z, 0.4, segLen / 2 + 0.08, ry, segTop + 0.9);
+      }
+    }
   }
   g.add(grp);
-  addPlatform(x, z, w * 0.98, d * 0.98, ry, top);
-  // viền vách quanh mép nền (như court.js › EDGE) — không trèo lên nóc từ hông;
-  // cửa bậc phía trước (rộng w·0,22, nửa w·0,11) vẫn mở để leo lên
-  markTerraceEdges(x, z, ry, w * 0.98, d * 0.98, { stairW: w * 0.11 });
   return top;
 }
 const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex({ seed: 77, tiles: 2, repeat: [3, 6], base: '#6f665a' }), roughness: 0.95, flatShading: true });
@@ -127,8 +188,8 @@ const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex({ seed: 77, tiles
 const local = (cx, cz, ry, dx, dz) => ({ x: cx + Math.cos(ry) * dx + Math.sin(ry) * dz, z: cz - Math.sin(ry) * dx + Math.cos(ry) * dz });
 
 // Quần thể cung điện: nền + chính điện + 2 điện phụ + 2 tháp + nghi môn phía trước
-async function palaceComplex(g, { x, z, ry, scale = 1, main = ['palace_grand', 'hall_main'], tower = ['tower_nine', 'library_tower'], gate = true, stepD = 1.6 }) {
-  const W = 150 * scale, D = 120 * scale;
+async function palaceComplex(g, { x, z, ry, scale = 1, w = 150 * scale, d = 120 * scale, main = ['palace_grand', 'hall_main'], tower = ['tower_nine', 'library_tower'], gate = true, stepD = 1.6 }) {
+  const W = w, D = d;
   const top = terrace(g, { x, z, ry, w: W, d: D, levels: 3, rise: 3.2 * scale, stepD });
   const c = local(x, z, ry, 0, -D * 0.12);
   await place(g, main, { fit: { width: 92 * scale }, at: { x: c.x, y: top, z: c.z, ry } });
@@ -145,6 +206,42 @@ async function palaceComplex(g, { x, z, ry, scale = 1, main = ['palace_grand', '
   return top;
 }
 
+// Va chạm theo cao độ 3D (addSolid3) cho Quận Đảo Bay «Thiên Bàn» (y = 460 m):
+// CHỈ chặn dải [SKY_Y − 0,5, SKY_Y + h], tuyệt đối không đụng thành phố mặt đất (y = 0).
+const skySolid = (x, z, hw, hd, ry, h) => addSolid3(x, z, hw, hd, ry, T.SKY_Y - 0.5, T.SKY_Y + h);
+function skyHollowBox(x, z, hw, hd, ry, h, wallT = 2.0) {
+  const ht = wallT / 2;
+  for (const [lx, lz, bw, bd] of [[0, -hd + ht, hw, ht], [0, hd - ht, hw, ht], [-hw + ht, 0, ht, hd], [hw - ht, 0, ht, hd]]) {
+    const p = local(x, z, ry, lx, lz);
+    skySolid(p.x, p.z, bw, bd, ry, h);
+  }
+}
+function skyBalustradeRing(cx, cz, r, ry0, mouthsDeg, segs = 48) {
+  const dA = (Math.PI * 2) / segs, chord = 2 * r * Math.sin(dA / 2);
+  const nearBridge = (x, z) => T.SKY_BRIDGES.some((b) => {
+    const vx = b.b.x - b.a.x, vz = b.b.z - b.a.z, L = Math.hypot(vx, vz) || 1;
+    const t = ((x - b.a.x) * vx + (z - b.a.z) * vz) / (L * L);
+    return t >= -0.05 && t <= 1.05 && Math.hypot(x - b.a.x - vx * t, z - b.a.z - vz * t) < 5.5;
+  });
+  for (let i = 0; i < segs; i++) {
+    const aLoc = (i + 0.5) * dA, aDeg = (aLoc * 180) / Math.PI;
+    if (mouthsDeg.some((m) => Math.abs(((aDeg - m + 540) % 360) - 180) < 9.5)) continue;
+    const th = aLoc + ry0, px = cx + Math.sin(th) * r, pz = cz + Math.cos(th) * r;
+    if (nearBridge(px, pz)) continue;
+    skySolid(px, pz, chord / 2 + 0.1, 0.35, th, 1.4);
+  }
+}
+function skyBridgeRails(b) {
+  const vx = b.b.x - b.a.x, vz = b.b.z - b.a.z, L = Math.hypot(vx, vz);
+  if (L <= 4) return;
+  const ry = Math.atan2(-b.uz, b.ux); // local +X dọc cầu (ux, uz), local +Z ngang cầu (−uz, ux)
+  const off = T.SKY_BRIDGE_W / 2 - 0.15, span = L - 4, seg = 16, n = Math.max(1, Math.ceil(span / seg)), ds = span / n;
+  for (let i = 0; i < n; i++) {
+    const d = 2 + (i + 0.5) * ds, mx = b.a.x + b.ux * d, mz = b.a.z + b.uz * d;
+    for (const sd of [-1, 1]) skySolid(mx - b.uz * sd * off, mz + b.ux * sd * off, ds / 2 + 0.05, 0.2, ry, 1.35);
+  }
+}
+
 // --- Huyền Thành = BÁT QUÁI THÀNH (batquai.js / batquai3d.js): tường bát giác + 8 cổng Bát Môn,
 // Trung Cung là Sơn Môn, 8 khu theo Hậu Thiên Bát Quái. Vành tường tròn + dãy phố cũ đã thay.
 const SPOTS = [
@@ -152,8 +249,8 @@ const SPOTS = [
     octWall(g);
     await cityGates(g);
     await streetRow(g); // dãy nhà phố AAA — instancing + LOD + footprint đặc theo bbox mới (khoét cửa 1,6 m)
-    // Hậu Sơn: quần thể điện tựa núi sau Sơn Môn (cổng là Hậu Môn của Sơn Môn), bậc ngắn
-    await palaceComplex(g, { x: 0, z: -116, ry: 0, scale: 0.6, main: ['cliff_palace', 'palace_grand'], gate: false, stepD: 0.9 });
+    // Hậu Sơn: quần thể điện tựa núi sau Sơn Môn (cổng là Hậu Môn của Sơn Môn), bậc ngắn — d=66 tại z=-113 để mép Bắc (-146) chừa sân 5 m trước Hưu Môn (-151)
+    await palaceComplex(g, { x: 0, z: -113, ry: 0, scale: 0.6, d: 66, main: ['cliff_palace', 'palace_grand'], gate: false, stepD: 0.9 });
     await instanceModel(g, 'rock_island', [[150, 170, -120], [-170, 230, 60], [80, 270, 200], [-90, 210, -210]].map(([x, y, z], i) => ({ x, y, z, ry: i * 1.3, s: 60 + i * 14 })), { fitKey: 'max' });
   } },
   { at: RA('tubinh'), place: async (g) => {
@@ -162,18 +259,22 @@ const SPOTS = [
     await place(g, ['cliff_palace', 'palace_grand', 'hall_main'], { fit: { width: 170 }, at: { x: p.x, y: top, z: p.z, ry } });
     for (const sx of [-1, 1]) { const t = local(p.x, p.z, ry, sx * 88, 40); await place(g, ['tower_nine', 'library_tower'], { fit: { height: 80 }, at: { x: t.x, y: top, z: t.z, ry } }); }
     solidTrees(await instanceModel(g, 'tree_pine', pinesNear(p.x, p.z, 300, 40, 11)));
+    await scatterBoulders(g, p, 22, 311); // tảng granit sườn núi (§4.4)
   } },
-  { at: RA('manh'), place: async (g) => { const p = R('manh'); await palaceComplex(g, { x: p.x, z: p.z, ry: faceTo(p.x, p.z, 0, 0), scale: 0.75 }); await place(g, 'cauldron', { fit: { height: 22 }, at: { x: p.x + 70, y: H(p.x + 70, p.z + 60), z: p.z + 60, ry: 0 } }); solidTrees(await instanceModel(g, 'tree_pine', pinesNear(p.x, p.z, 320, 30, 12))); } },
+  { at: RA('manh'), place: async (g) => { const p = R('manh'); await palaceComplex(g, { x: p.x, z: p.z, ry: faceTo(p.x, p.z, 0, 0), scale: 0.75 }); await place(g, 'cauldron', { fit: { height: 22 }, at: { x: p.x + 70, y: H(p.x + 70, p.z + 60), z: p.z + 60, ry: 0 } }); solidTrees(await instanceModel(g, 'tree_pine', pinesNear(p.x, p.z, 320, 30, 12))); await scatterBoulders(g, p, 12, 313, 150, 420); } },
   { at: RA('trichthien'), place: async (g) => {
     const p = R('trichthien'); const ry = faceTo(p.x, p.z, 0, 0);
     const top = terrace(g, { x: p.x, z: p.z, ry, w: 120, d: 120, levels: 3, rise: 4 });
     await place(g, 'observatory', { fit: { width: 90 }, at: { x: p.x, y: top, z: p.z, ry } });
     const t = local(p.x, p.z, ry, 0, -70); await place(g, ['tower_nine', 'library_tower'], { fit: { height: 110 }, at: { x: t.x, y: H(t.x, t.z), z: t.z, ry } });
     solidTrees(await instanceModel(g, 'tree_pine', pinesNear(p.x, p.z, 260, 30, 13)));
+    await scatterBoulders(g, p, 18, 317);
   } },
   { at: RA('cungthong'), place: async (g) => {
     const p = R('cungthong');
-    for (const [dx, dz] of [[-1, -1], [-1, 0.2], [0.2, -1]]) { const s = shore(p.x, p.z, dx, dz); await place(g, 'tea_pavilion', { fit: { width: 34 }, at: { x: s.x, y: H(s.x, s.z), z: s.z, ry: faceTo(s.x, s.z, p.x, p.z) } }); }
+    // chừa bờ Tây Bắc [-1, -1] cho Bến Cùng Thông Hồ (boats.js:132); đặt đình trà thứ 3 ở bãi cỏ bờ Đông Nam [0.26, 0.97]
+    for (const [dx, dz] of [[0.26, 0.97], [-1, 0.2], [0.2, -1]]) { const s = shore(p.x, p.z, dx, dz); await place(g, 'tea_pavilion', { fit: { width: 34 }, at: { x: s.x, y: H(s.x, s.z), z: s.z, ry: faceTo(s.x, s.z, p.x, p.z) } }); }
+    await lotusShoals(g, p, 170, 77); // sen + bèo lib_lotus3d mặt hồ (§1.7) — không đặc
     // (thuyền đứng yên trên hồ → thuyền NPC thật: boats3d.js)
   } },
   { at: RA('thulau'), place: async (g) => {
@@ -186,35 +287,38 @@ const SPOTS = [
   { at: RA('lichduong'), place: async (g) => { const p = R('lichduong'); await palaceComplex(g, { x: p.x, z: p.z - 40, ry: faceTo(p.x, p.z, 0, 0), scale: 0.6 }); } },
   { at: [T.SKY_ISLAND.x, T.SKY_ISLAND.z], noMerge: true, place: async (g) => {
     // QUẬN ĐẢO BAY «THIÊN BÀN» — đảo CHỦ (docs/GAME-TROI-THIET-KE.md §1.1): nền đi được đã đăng ký sẵn
-    // (terrain.registerSkyDistrict — bát giác + cầu). Mọi model trên trời solid:false, KHÔNG addFootprint:
-    // lưới va chạm 2D sẽ chặn người đi bộ DƯỚI đảo trên mặt đất.
+    // (terrain.registerSkyDistrict — bát giác + cầu). Mọi công trình trên trời dùng solid:false (không addFootprint 2D)
+    // và đăng ký va chạm 3D theo cao độ skySolid/addSolid3 trong dải [SKY_Y − 0,5, SKY_Y + h] nên KHÔNG chặn mặt đất y = 0.
     // dao_vua Ø264 gốc (đo GLB: rộng 264, đáy −63,5, sân local y0) — s×2 = Ø520 hero đặt riêng bằng placeLod.
     // đảo chủ: bản lib_dao_vua_chu có thêm 2 miệng lan can thẳng cầu chéo B1 (Quan Tinh) / B2 (Thư Đảo) — gen_dao_vua.py --mouths 27.47,150.75
     await place(g, ['lib_dao_vua_chu', 'lib_dao_vua'], { solid: false, fit: { width: 520 }, at: { x: 0, y: T.SKY_Y - 63.52 * (520 / 264), z: 0, ry: 0 } });
+    skyBalustradeRing(0, 0, 47.8 * (520 / 264), 0, [0, 118.5, 180, 241.5], 64); // lan can sân trung tâm đảo chủ (4 miệng cầu mở)
     await place(g, ['sky_palace', 'rock_island'], { solid: false, fit: { width: 240 }, at: { x: 0, y: T.SKY_Y, z: 0, ry: 0 } }); // giữ nguyên làm tâm đảo (đáy 460)
+    skyHollowBox(20, -13, 66, 94, 0, 40, 2.5); skySolid(0, 0, 12, 12, 0, 40); // chân đá + thân cung sky_palace (nhẹ s3, kín bốn mặt + lõi)
     await place(g, ['lib_nam_mon', 'sect_gate_grand', 'gate_sect'], { solid: false, fit: { width: 26 }, at: { x: 0, y: T.SKY_Y, z: 225, ry: 0 } }); // Nam Môn quận mép nam
-    await place(g, ['lib_dien_dai', 'hall_main'], { solid: false, fit: { width: 40 }, at: { x: -170, y: T.SKY_Y, z: -40, ry: faceTo(-170, -40, 0, 0) } });
-    // §4(5) (vá 2026-11-14): tiểu quán/nhà đảo dưới đây kẹp theo CAO 8,2 m (⇒ 10,3×10,3×8,2) thay vì
-    // fit width 13 bùng cao tự do — đảo solid:false chỉ visual nhưng tỉ lệ vẫn theo luật bảng §1.
-    await place(g, ['lib_tieu_quan', 'lib_mtn_house', 'tea_pavilion'], { solid: false, fit: { height: 8.2 }, at: { x: 155, y: T.SKY_Y, z: -135, ry: faceTo(155, -135, 0, 0) } });
-    await place(g, ['lib_tieu_quan', 'lib_mtn_house', 'tea_pavilion'], { solid: false, fit: { height: 8.2 }, at: { x: 170, y: T.SKY_Y, z: 75, ry: faceTo(170, 75, 0, 0) } });
-    await place(g, ['lib_noi_that', 'scholar_desk'], { solid: false, fit: { width: 22 }, at: { x: -150, y: T.SKY_Y, z: -25, ry: faceTo(-150, -25, -170, -40) } }); // bộ đạo cụ trước Đại Sảnh
+    for (const sx of [-1, 1]) skySolid(sx * 8.3, 225, 4.7, 4.0, 0, 12.1); // hai trụ lớn Nam Môn, chừa vòm giữa rộng 7,2 m (|x| < 3,6)
+    { const ryD = faceTo(-170, -40, 0, 0);
+      await place(g, ['lib_dien_dai', 'hall_main'], { solid: false, fit: { width: 40 }, at: { x: -170, y: T.SKY_Y, z: -40, ry: ryD } });
+      skyHollowBox(-170, -40, 19.5, 11.8, ryD, 16.8, 2.0); skySolid(-170, -40, 8, 5, ryD, 16.8); }
+    // §4(5) (vá 2026-11-14): tiểu quán/nhà đảo dưới đây kẹp theo CAO 8,2 m (⇒ 17,6×13,1×8,2)
+    for (const [qx, qz] of [[155, -135], [170, 75]]) {
+      const ryQ = faceTo(qx, qz, 0, 0);
+      await place(g, ['lib_tieu_quan', 'lib_mtn_house', 'tea_pavilion'], { solid: false, fit: { height: 8.2 }, at: { x: qx, y: T.SKY_Y, z: qz, ry: ryQ } });
+      skySolid(qx, qz, 8.4, 5.8, ryQ, 8.2);
+    }
+    { const ryN = faceTo(-150, -25, -170, -40);
+      await place(g, ['lib_noi_that', 'scholar_desk'], { solid: false, fit: { width: 22 }, at: { x: -150, y: T.SKY_Y, z: -25, ry: ryN } }); // bộ đạo cụ trước Đại Sảnh
+      skySolid(-150, -25, 10.5, 1.1, ryN, 2.8); }
     // 8 đĩa đảo còn lại: MỘT nhóm nhân bản (Ø 264/183 — rộng hơn mảng bát giác R 130/90 nên không đi trên không ngoài đĩa)
-    // ry từng đĩa (F1): lan can sân dao_vua chỉ chừa 2 miệng cầu ±Z model (gen_dao_vua.py) — đĩa neo cầu
-    // (quanthinh/thudao/laungoc/thiendan: 4 đầu ngoài của SKY_BRIDGES) xoay sao cho MỘT miệng hướng thẳng
-    // ra đầu cầu trên đĩa đó (đổ bộ → đi thẳng vào sân qua miệng, lan can không chắn); đĩa không cầu giữ
-    // ry trang trí (i*2.4)%2π cũ. atan2(dx, dz) quay +Z local → hướng tâm-đĩa→đầu-cầu (quy ước local() dòng 123).
     const discRy = (s, i) => { for (const b of T.SKY_BRIDGES) for (const e of [b.a, b.b]) if (Math.hypot(e.x - s.x, e.z - s.z) < s.r) return Math.atan2(e.x - s.x, e.z - s.z); return (i * 2.4) % (Math.PI * 2); };
     const discs = T.SKY_DISTRICT.slice(1).map((s, i) => ({ x: s.x, y: T.SKY_Y - 63.52 * ((s.r > 100 ? 264 : 183) / 264), z: s.z, ry: discRy(s, i), s: s.r > 100 ? 264 : 183 }));
+    for (const d of discs) skyBalustradeRing(d.x, d.z, 47.8 * (d.s / 264), d.ry, [0, 180], 40); // lan can sân 8 đảo ngoài (2 miệng ±Z mở theo cầu)
     const discId = await firstAvailable(['lib_dao_vua']);
     if (discId) await instanceModel(g, discId, discs, { fitKey: 'width' });
     else await instanceModel(g, 'rock_island', discs.map((d) => ({ ...d, y: T.SKY_Y - 30, s: d.s * 1.1 })), { fitKey: 'max' }); // pack chưa xong: đảo đá sẵn có thay tạm (đáy chìm dưới nền, đỉnh nhô qua mặt sân)
-    // 4 cầu vân: mỗi cấu kiện lib_cau_van 40 m (một GLB = một cấu kiện, dài theo trục X local) — nền đi được
-    // đã có (terrain). Xoay model: trục X local → hướng u ⇒ ry = atan2(−uz, ux).
-    // s = 46,45: KHUNG BAO 1 cấu kiện đo từ GLB (46,45 × 4,32 × 4,90 — ván sàn 40 m + 2 mỏ mây
-    // ôm 3,23 m mỗi đầu, đáy −3,05); s=khung bao ⇒ hệ số co 1:1, sàn phủ đúng nền 40 m mỗi đoạn.
+    // 4 cầu vân: mỗi cấu kiện lib_cau_van 40 m + lan can 3D hai bên cầu (chừa 2 m hai đầu vào cầu)
     const segs = [];
-    for (const b of T.SKY_BRIDGES) for (const q of b.segs) segs.push({ x: q.x, y: T.SKY_Y - 3.22, z: q.z, ry: Math.atan2(-b.uz, b.ux), s: 46.45 }); // y −3,22: mặt ván (cách đáy khung bao +3,215 — vòm đỡ âm sâu nhất −3,05) FLUSH nền 460; võng giữa nhịp −0,5 m như cầu treo
+    for (const b of T.SKY_BRIDGES) { skyBridgeRails(b); for (const q of b.segs) segs.push({ x: q.x, y: T.SKY_Y - 3.22, z: q.z, ry: Math.atan2(-b.uz, b.ux), s: 46.45 }); }
     if (await firstAvailable(['lib_cau_van'])) await instanceModel(g, 'lib_cau_van', segs, { fitKey: 'width' });
     else { // pack chưa có cầu vân: ván mây giản lược thay hình (nền đi được đã có từ terrain — chỉ thiếu visual)
       const van = new THREE.MeshStandardMaterial({ color: '#a98c60', roughness: 0.82 });
@@ -223,6 +327,7 @@ const SPOTS = [
     }
     // (đèn neo sáng đầu cầu + đèn mỗi đảo ngoài: render3d.js đã đặt — không lặp lại ở đây)
     const board = nameBoard(T.SKY_DISTRICT[0].name, 0); board.position.set(0, T.SKY_Y, 250); g.add(board); // biển tên đảo chủ trước Nam Môn
+    skySolid(0, 250, 0.35, 0.35, 0, 2.6);
   } },
 ];
 
@@ -230,30 +335,41 @@ const SPOTS = [
 // đi kèm biển tên 3D đặt trong SPOT đảo; world.y = 460 cho nơi đọc nhãn theo cao độ (GAME-TROI §5.4 :1011).
 for (const s of [T.SKY_DISTRICT[0], T.SKY_DISTRICT[1], T.SKY_DISTRICT[2]]) PLACES.push({ id: s.id, name: s.name, world: { x: s.x, z: s.z, y: s.y } });
 
-// SPOT villa cho 8 đảo ngoài (nền + đĩa đảo đã ở SPOT đảo chủ / terrain) — mọi thứ y 460, solid:false
+// SPOT villa cho 8 đảo ngoài (nền + đĩa đảo đã ở SPOT đảo chủ / terrain) — mọi thứ y 460, va chạm 3D theo cao độ skySolid
 for (const s of T.SKY_DISTRICT.slice(1)) {
   SPOTS.push({ at: [s.x, s.z], noMerge: true, place: async (g) => {
     const toC = faceTo(s.x, s.z, 0, 0); // quay về đảo chủ
     const at = (x, z, ry) => ({ x, y: T.SKY_Y, z, ry });
-    if (s.id === 'quanthinh') { // lầu các quan tinh (nóc armilla: bỏ — lib_noi_that là nguyên bộ đạo cụ, không tách từng món)
+    if (s.id === 'quanthinh') { // lầu các quan tinh
       await place(g, ['lib_lau_cac', 'tower_nine', 'library_tower'], { solid: false, fit: { width: 17 }, at: at(s.x, s.z, toC) });
-    } else if (s.id === 'thudao') { // thư các s×0.8
+      skySolid(s.x, s.z, 8.3, 8.3, toC, 27);
+    } else if (s.id === 'thudao') { // thư các s×0.8 (cửa villa_thuca cách 11,6 m — thông thoáng)
       await place(g, ['lib_lau_cac', 'library_tower'], { solid: false, fit: { width: 13.6 }, at: at(s.x, s.z, toC) });
+      skySolid(s.x, s.z, 6.6, 6.6, toC, 21.6);
     } else if (s.id === 'laungoc') { // 2 lầu song sinh
       await place(g, ['lib_lau_cac', 'tower_nine'], { solid: false, fit: { width: 17 }, at: at(s.x - 22, s.z - 2, Math.PI / 2) });
       await place(g, ['lib_lau_cac', 'tower_nine'], { solid: false, fit: { width: 17 }, at: at(s.x + 22, s.z + 2, -Math.PI / 2) });
-    } else if (s.id === 'thiendan') { // đài tế tròn (bậc chính diện Bắc — quay về đảo chủ)
+      skySolid(s.x - 22, s.z - 2, 8.3, 8.3, Math.PI / 2, 27);
+      skySolid(s.x + 22, s.z + 2, 8.3, 8.3, -Math.PI / 2, 27);
+    } else if (s.id === 'thiendan') { // đài tế tròn (bậc chính diện Bắc — cửa villa_thiendan ở 26 m, ngoài hd 21,8)
       await place(g, ['lib_thien_dan', 'hall_main'], { solid: false, fit: { width: 44 }, at: at(s.x, s.z, toC) });
-    } else if (s.id === 'thienquan') { // 3 thảo lư (biến thể tranh = cùng model)
-      for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 - Math.PI / 2, px = s.x + Math.cos(a) * 32, pz = s.z + Math.sin(a) * 32;
-        await place(g, ['lib_tieu_quan', 'lib_mtn_house'], { solid: false, fit: { height: 8.2 }, at: at(px, pz, faceTo(px, pz, s.x, s.z)) }); }
+      skyHollowBox(s.x, s.z, 21.5, 21.8, toC, 12.1, 2.0); skySolid(s.x, s.z, 10, 10, toC, 12.1);
+    } else if (s.id === 'thienquan') { // 3 thảo lư (cửa villa_tieuquan cách k=2 7,8 m > hd 5,8)
+      for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 - Math.PI / 2, px = s.x + Math.cos(a) * 32, pz = s.z + Math.sin(a) * 32, ryQ = faceTo(px, pz, s.x, s.z);
+        await place(g, ['lib_tieu_quan', 'lib_mtn_house'], { solid: false, fit: { height: 8.2 }, at: at(px, pz, ryQ) });
+        skySolid(px, pz, 8.4, 5.8, ryQ, 8.2); }
     } else if (s.id === 'ansi') { // hermit: 1 thảo lư + núi đá trang trí cao
       await place(g, ['lib_tieu_quan', 'lib_mtn_house'], { solid: false, fit: { height: 8.2 }, at: at(s.x, s.z - 30, toC) });
-      await instanceModel(g, 'rock_island', [{ x: s.x - 34, y: T.SKY_Y - 8, z: s.z + 20, ry: 0.6, s: 46 }, { x: s.x + 30, y: T.SKY_Y - 12, z: s.z + 28, ry: 2.9, s: 58 }], { fitKey: 'max' });
+      skySolid(s.x, s.z - 30, 8.4, 5.8, toC, 8.2);
+      const rocks = [{ x: s.x - 34, y: T.SKY_Y - 8, z: s.z + 20, ry: 0.6, s: 46 }, { x: s.x + 30, y: T.SKY_Y - 12, z: s.z + 28, ry: 2.9, s: 58 }];
+      await instanceModel(g, 'rock_island', rocks, { fitKey: 'max' });
+      for (const rk of rocks) skySolid(rk.x, rk.z, rk.s * 0.34, rk.s * 0.32, rk.ry, rk.s * 0.8);
     } else if (s.id === 'duocvien') { // vườn dược + tiểu quán
       await place(g, ['lib_tieu_quan', 'lib_mtn_house'], { solid: false, fit: { height: 8.2 }, at: at(s.x - 28, s.z, Math.PI / 2) });
+      skySolid(s.x - 28, s.z, 8.4, 5.8, Math.PI / 2, 8.2);
     } else if (s.id === 'vancanh') { // đình tròn nhỏ (model gần đúng: đình trà thư viện)
       await place(g, ['tea_pavilion'], { solid: false, fit: { width: 18 }, at: at(s.x, s.z, toC) });
+      skySolid(s.x, s.z, 8.0, 7.6, toC, 10.9);
     }
     // (đèn giữa đảo ngoài: render3d.js đã đặt theo §5.10 — không lặp)
     // biển tên 2 đảo cầu vân (quanthinh, thudao) ngay miệng cầu, mặt quay về người tới — đảo chủ đặt ở SPOT trên
@@ -261,6 +377,7 @@ for (const s of T.SKY_DISTRICT.slice(1)) {
       const d = Math.hypot(s.x, s.z), ux = -s.x / d, uz = -s.z / d;
       const bx = s.x + ux * (s.r * 0.82), bz = s.z + uz * (s.r * 0.82), bry = Math.atan2(ux, uz);
       const board = nameBoard(s.name, bry); board.position.set(bx, T.SKY_Y, bz); g.add(board);
+      skySolid(bx, bz, 0.35, 0.35, bry, 2.6);
     }
   } });
 }
@@ -279,6 +396,51 @@ function pinesNear(cx, cz, rad, n, seed) {
     out.push({ x, y: y - 0.4, z, ry: r() * 6.28, s: 16 + r() * 12 });
   }
   return out;
+}
+
+// TẢNG ĐÁ granit lib_rock_boulder (docs/GAME-SIEU-THUC-THIET-KE.md §4.4): sườn núi tông môn
+// (dốc 0,4–0,95, h > 120) — 2 biến thể rock_boulder_a/b nằm CHỒNG gốc trong 1 GLB nên tách mesh
+// con rải riêng (libParts filter). Mỗi tảng đặc vòng tròn (addSolidCircle) — đi vòng được.
+async function scatterBoulders(g, p, n, seed, rMin = 130, rMax = 480) {
+  const r = rng(seed);
+  const va = [], vb = [];
+  for (let i = 0; i < n * 10 && va.length + vb.length < n; i++) {
+    const a = r() * Math.PI * 2, d = rMin + (rMax - rMin) * Math.sqrt(r());
+    const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, h = H(x, z), sl = T.slopeAt(x, z);
+    if (h < 120 || h < T.WATER + 2 || sl < 0.4 || sl > 0.95) continue;
+    (r() < 0.5 ? va : vb).push({ x, y: h - 0.3, z, ry: r() * 6.28, s: 1.4 + r() * 1.8 }); // Ø 1,4–3,2 m
+  }
+  let k = 0;
+  for (const [name, list] of [['rock_boulder_a', va], ['rock_boulder_b', vb]]) {
+    if (!list.length) continue;
+    const parts = await libParts('lib_lib_rock_boulder', '', new RegExp(`^${name}$`));
+    if (!parts) continue;
+    instanceLib(g, parts, list, { ref: 'refMax' }); // s = Ø tảng (1,4–3,2 m)
+    for (const it of list) addSolidCircle(it.x, it.z, it.s * 0.3); // thân đá đặc
+    k += list.length;
+  }
+  return k;
+}
+
+// SEN + BÈO lib_lotus3d trên mặt hồ Cùng Thông (§1.7, §4.4): gốc asset y = 0 là MẶT NƯỚC nên đặt
+// y = WATER; rải dày về vành (nơi thuyền / khách ghé bờ), tránh tâm sâu. KHÔNG đặc — thuyền / người
+// lội xuyên qua đám bèo (chỉ visual; cá / gợn nước vẫn do lotus.js / water3d.js lo).
+async function lotusShoals(g, lk, n, seed) {
+  const r = rng(seed);
+  const items = [];
+  for (let i = 0; i < n * 14 && items.length < n; i++) {
+    const a = r() * Math.PI * 2;
+    // 70 % vành NGOÀI sát bến (khách / thuyền ghé bờ nhìn thấy ngay), 30 % thưa lòng hồ
+    const d = (r() < 0.7 ? 0.78 + 0.19 * r() : Math.sqrt(r()) * 0.6) * (lk.r - 12);
+    const x = lk.x + Math.cos(a) * d, z = lk.z + Math.sin(a) * d;
+    if (H(x, z) > T.WATER - 0.4) continue; // trong lòng hồ (đáy hồ < mực nước)
+    items.push({ x, y: T.WATER + 0.08, z, ry: r() * 6.28, s: 0.9 + r() * 0.8 });
+  }
+  if (!items.length) return 0;
+  const parts = await libParts('lib_lib_lotus3d', '', null);
+  if (!parts) return 0;
+  instanceLib(g, parts, items, { shadow: false }); // nhận bóng (§5.2), không đổ
+  return items.length;
 }
 
 // --- DÃY NHÀ PHỐ AAA (docs/GAME-AAA-MODEL-THANH-PHO.md §1 proportionTable + §2.1–2.3) ---
@@ -330,14 +492,34 @@ for (const b of riverBridges()) SPOTS.push({ at: [b.x, b.z], place: async (g) =>
   const along = (t) => ({ x: b.x + b.ax * t, z: b.z + b.az * t });
   g.add(riverBridgeBody(b, { stone: k.pave, coping: k.stone }, (t) => { const p = along(t); return H(p.x, p.z); }));
   for (const p of bridgePlatforms(b)) addPlatform(p.x, p.z, p.w, p.d, p.ry, p.top, p.top - b.thick);
+  for (const o of bridgeSolids3(b)) addSolid3(o.x, o.z, o.hw, o.hd, o.ry, o.y0, o.y1);
   const ry = Math.atan2(b.ax, b.az);
-  { const c = along(0), y = deckTop(b, 0); const { base, shell } = AK.hall({ w: 9, d: 10, h: 4.2, plinth: 0.25, open: true, storeys: 1, roof: 'green' }); for (const o of [base, shell]) { o.position.set(c.x, y, c.z); o.rotation.y = ry; g.add(o); } }
-  for (const sg of [-1, 1]) { const t = sg * (b.L - 6), c = along(t), y = deckTop(b, t); const { base, shell } = AK.gateHouse({ w: b.W + 2, d: 6, h: 5, plinth: 0.2, roof: 'grey', main: true }); for (const o of [base, shell]) { o.position.set(c.x, y, c.z); o.rotation.y = ry; g.add(o); } }
-  for (let t = -b.L + 14; t < b.L - 12; t += 18) for (const sn of [-1, 1]) {
-    if (Math.abs(t) < 8) continue;
-    const c = along(t), x = c.x + sn * (b.W / 2 - 0.5) * b.az, z = c.z - sn * (b.W / 2 - 0.5) * b.ax, y = deckTop(b, t) + 1.4;
-    addLight(x, y + 1.4, z, { color: '#ffb35c', power: 0.9 });
+  { // cụm sỏi bờ lib_rock_pebble (§4.4 «chân cầu: mỗi đầu cầu 4 cụm») — nửa chìm, không đặc
+    const pr = rng(91 + Math.round(b.x)), items = [];
+    for (const sg of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const c = along(sg * (b.L - 3 + pr() * 8));
+      const x = c.x + (pr() - 0.5) * 15, z = c.z + (pr() - 0.5) * 15, h0 = H(x, z);
+      if (h0 > T.WATER + 1.2 || h0 < T.WATER - 0.5) continue;
+      items.push({ x, y: (h0 < T.WATER ? T.WATER : h0) - 0.05, z, ry: pr() * 6.28, s: 0.7 + pr() * 0.6 });
+    }
+    if (items.length) { const parts = await libParts('lib_lib_rock_pebble', '', null); if (parts) instanceLib(g, parts, items, { ref: 'refMax', shadow: false }); }
   }
+  if (isWideBridge(b)) {
+    { const c = along(0), y = deckTop(b, 0); const { base, shell } = AK.hall({ w: 9, d: 10, h: 4.2, plinth: 0.25, open: true, storeys: 1, roof: 'green' }); for (const o of [base, shell]) { o.position.set(c.x, y, c.z); o.rotation.y = ry; g.add(o); } }
+    for (const sg of [-1, 1]) { const t = sg * (b.L - 6), c = along(t), y = deckTop(b, t); const { base, shell } = AK.gateHouse({ w: b.W + 2, d: 6, h: 5, plinth: 0.2, roof: 'grey', main: true }); for (const o of [base, shell]) { o.position.set(c.x, y, c.z); o.rotation.y = ry; g.add(o); } }
+  }
+  // Cột đèn đá chạm khắc + lồng đèn lụa phát sáng (addGlow) tại đúng mọi vị trí addLight dọc lan can cầu — 0 đèn trôi lơ lửng
+  const lanternSpots = [];
+  const lanOff = b.W / 2 - 0.22;
+  const rySpan = Math.atan2(-b.az, b.ax);
+  for (let t = -b.L + 14; t < b.L - 12; t += 18) for (const sn of [-1, 1]) {
+    if (isWideBridge(b) && Math.abs(t) < 8) continue;
+    const c = along(t), x = c.x - sn * lanOff * b.az, z = c.z + sn * lanOff * b.ax, y = deckTop(b, t);
+    lanternSpots.push({ x, y, z, ry: rySpan });
+    addLight(x, y + 2.15, z, { color: '#ffb35c', power: 0.9 });
+  }
+  const lanGrp = bridgeLanternPiers(b, lanternSpots);
+  if (lanGrp) g.add(lanGrp);
 } });
 
 // Bàn sảnh nghề (world.js › HALLS): án thư quay về phía thành, đình gỗ che phía sau, bonsai bên cạnh,
@@ -386,7 +568,7 @@ SPOTS.push({ at: [0, 60], place: async (g) => {
   await lanternPosts(g, posts);
   // cổng chào giữa đại lộ + trạm xe ngoài cửa thành
   // cổng chào: bài lâu 4 trụ 3 gian 3 lâu dựng thủ tục (docs/CONG-TRINH-LAM-LAI-MANIFEST.md §3.1) thay lib_paifang Meshy 26 × 11 m, 7 px/m
-  { const { group, info } = pailou({ mid: 5.6, side: 3.4, colH: 7.4, title: '朱 雀 市' }); group.position.set(0, H(0, 104), 104); g.add(group);
+  { const { group, info } = pailou({ mid: 5.6, side: 3.4, colH: 7.4, title: 'CHỢ CHU TƯỚC' }); group.position.set(0, H(0, 104), 104); g.add(group);
     addFootprint(group, { keep: (x) => Math.abs(x) > info.gap / 2 - 0.3, fill: false }); }
   await place(g, 'lib_cart', { fit: { width: 4.2 }, at: { x: 10, y: H(10, 180), z: 180, ry: Math.PI / 2 } });
   await place(g, 'lib_horse', { fit: { height: 2.2 }, at: { x: 10, y: H(10, 184.5), z: 184.5, ry: Math.PI / 2 } });
@@ -395,13 +577,34 @@ SPOTS.push({ at: [0, 60], place: async (g) => {
 // đèn lồng 8 đại lộ, cây sân trong; mỗi cung một công trình mốc + lô chủ đề (vùng nạp riêng)
 // v4 (thành ×10 — citylayout.js / city4.js): tường bát giác trung đoạn 2.125 m cao 34 m + 8 cổng lớn (+ thủy môn chỗ sông
 // xuyên tường), ~22.900 nhà phố dựng theo ô, mặt tiền đúng loại tiệm; công trình trọng điểm ở tâm 8 khu Ngoại Thành
-SPOTS.push({ at: [0, 0], noMerge: true, place: async (g) => {
-  outerWall(g, LAYOUT.CITY.A, 34);
-  await outerGates(g, LAYOUT.CITY.A, 34);
-  const hs = await cityHouses(g);
+// (đợt 2 TỐC ĐỘ VÀO GAME — 26/11) TRƯỚC KHI MỞ MÀN chỉ dựng CITY_NEAR nhà phố gần chỗ xuất hiện nhất (+ DRESS_NEAR ô đồ phố
+// quanh đó, + biển nhà); tường Ngoại Thành, 8 cổng lớn, nhà xa, đồ phố còn lại dựng TIẾP sau khi mở màn, mỗi khung một khối
+// nhường luồng (src/game/loading/staged.js). Không bỏ vật nào, không đổi bậc nhà — chỉ đổi THỜI ĐIỂM dựng phần xa.
+// Tắt bằng ?loadstage=off (cả vùng dựng trước màn như bản 25/11). Va chạm nhà xa: đủ trước khi người chơi chạm tới —
+// cityblocks3d.cityHouses tự dựng nối ngay khi người chơi tới gần vùng chưa dựng, render3d.prefetchAt chốt trước khi dịch chuyển.
+const CITY_NEAR = 480, DRESS_NEAR = 3;
+SPOTS.push({ at: [0, 0], noMerge: true, place: async (g, ctx = {}) => {
+  const stage = STAGED.on && !!ctx.spawn;
+  if (!stage) { await outerWall(g, LAYOUT.CITY.A, 34); await outerGates(g, LAYOUT.CITY.A, 34); }
+  let tL = performance.now(); // đo từng phần (__perf.top(): load:hs-near · load:hs-rest · load:wall · load:dress)
+  const hs = await cityHouses(g, { spawn: ctx.spawn || null, near: stage ? CITY_NEAR : Infinity });
+  record('load:hs-near', performance.now() - tL);
   LOD_UPDATERS.push(hs.update); VIEW_UPDATERS.push(hs.view);
   await hs.settle(3, 42);
-  const dress = cityDress(g); LOD_UPDATERS.push(dress.update); dress.settle(3, 42); // v5: đồ phố, sân trong, phường (THANH-MANIFEST)
+  if (hs.rest) {
+    afterReveal('vùng thành còn lại: nhà + đồ phố', async () => {
+      const t0 = performance.now(); await hs.rest(); record('load:hs-rest', performance.now() - t0); // nhà còn lại (gần → xa) + đồ phố ven đại lộ / vành
+    });
+    afterReveal('vùng thành còn lại: tường + 8 cổng', async () => {
+      // tường + cổng tách thành job độc lập: dựng vào nhóm tạm, hâm nóng rồi gắn vào vùng — cô lập lỗi & không khựng khung hình
+      const t0 = performance.now(); const t = new THREE.Group(); await outerWall(t, LAYOUT.CITY.A, 34); await outerGates(t, LAYOUT.CITY.A, 34);
+      await warmObject(t); for (const c of [...t.children]) g.add(c);
+      record('load:wall', performance.now() - t0);
+    });
+  }
+  tL = performance.now();
+  const dress = cityDress(g); LOD_UPDATERS.push(dress.update); dress.settle(3, 42, stage ? DRESS_NEAR : 12); // v5: đồ phố, sân trong, phường (THANH-MANIFEST) — ô còn lại cityDress.update dựng tiếp theo nhịp sẵn có
+  record('load:dress', performance.now() - tL);
   estateSigns(g); // biển BÁN / tên chủ trước 27 nhà phố rao bán (biệt phủ: biển trên cổng phủ)
 } });
 // công trình trọng điểm: sảnh nghề 8 khu, cảng Nam Môn, 4 đền Phố Thầy Bói (model sảnh lớn trên nền đá)
@@ -411,7 +614,9 @@ for (const l of LAYOUT.landmarks()) {
     const ry = l.door ? Math.atan2(l.door.x - l.x, l.door.z - l.z) : (l.ry || 0);
     const top = terrace(gg, { x: l.x, z: l.z, ry, w: l.w, d: l.d, levels: 2, rise: 0.9, stepD: 1.2 });
     const model = l.kind === 'temple' ? ['hall_main', 'bq_array_hall'] : l.kind === 'port' ? ['bq_inn', 'hall_main'] : ['bq_library_pagoda', 'hall_main'];
-    await place(gg, model, { fit: { width: l.w * 0.8 }, at: { x: l.x, y: top, z: l.z, ry } });
+    // bq_library_pagoda có d/w = 1,225: ép theo depth nằm gọn trên tầng trên cùng (dTop ≈ 29,9 m), chừa lối bậc thang chính diện
+    const fit = l.kind === 'hall' ? { depth: Math.min(l.d * 0.64, l.w * 0.68) } : { width: l.w * 0.8 };
+    await place(gg, model, { fit, at: { x: l.x, y: top, z: l.z, ry } });
     if (l.door) await lanternPosts(gg, [-1, 1].map((s) => { const p = local(l.door.x, l.door.z, ry, s * 4, 1.5); return { x: p.x, y: H(p.x, p.z), z: p.z, ry }; }));
   } });
 }
@@ -451,15 +656,18 @@ const boardMat = new THREE.MeshStandardMaterial({ color: '#4a2c20', roughness: 0
 function nameBoard(text, ry = 0) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 160;
   const t2 = c.getContext('2d');
-  t2.fillStyle = '#33210f'; t2.fillRect(0, 0, 512, 160);
-  t2.strokeStyle = '#d9a441'; t2.lineWidth = 10; t2.strokeRect(8, 8, 496, 144);
-  t2.fillStyle = '#f3df9a'; t2.textAlign = 'center'; t2.textBaseline = 'middle';
-  t2.font = `bold ${Math.min(88, Math.floor(3800 / Math.max(1, text.length)))}px serif`;
-  t2.fillText(text, 256, 84);
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  registerCanvasRedraw(tex, (lang) => {
+    const label = tx(text, lang);
+    t2.fillStyle = '#33210f'; t2.fillRect(0, 0, 512, 160);
+    t2.strokeStyle = '#d9a441'; t2.lineWidth = 10; t2.strokeRect(8, 8, 496, 144);
+    t2.fillStyle = '#f3df9a'; t2.textAlign = 'center'; t2.textBaseline = 'middle';
+    t2.font = `bold ${Math.min(72, Math.floor(3800 / Math.max(1, label.length)))}px serif`;
+    t2.fillText(label, 256, 84, 470);
+  });
   const grp = new THREE.Group();
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.1, 8), boardMat); post.position.y = 1.05; post.castShadow = true;
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 })); card.position.y = 2.15; card.castShadow = true;
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 })); card.position.set(0, 2.15, 0.08); card.castShadow = true;
   grp.add(post, card); grp.rotation.y = ry;
   return grp;
 }
@@ -469,7 +677,7 @@ SPOTS.push({ at: [laotung.world.x, laotung.world.z], place: async (g) => {
   const gz = COURT.z1 + 1.2, { x, z } = laotung.world;
   const ry = faceTo(x, z, 0, gz + 12); // quay mặt ra đường, nhìn dọc lối vào phía Nam
   await place(g, 'lib_ong_lao', { fit: { width: 1.2 }, at: { x, y: H(x, z), z, ry } });
-  const bx = x + 1.9, bz = z - 1.6; // biển tên sau vai, tránh lối đi
+  const bx = x + 1.5, bz = z - 2.0; // biển tên sau vai, sát tường Nam, tránh lối vòm phải và nhà phố Nội Thành
   const board = nameBoard(laotung.name, ry); board.position.set(bx, H(bx, bz), bz); g.add(board);
   addFootprint(board, { hi: 1.6 });
 } });
@@ -486,7 +694,7 @@ SPOTS.push({ at: [amvancoc.world.x, amvancoc.world.z], place: async (g) => {
   const co = new THREE.PlaneGeometry(2.2, 3.2); co.rotateX(-Math.PI / 2);
   const chieu = new THREE.Mesh(co, new THREE.MeshStandardMaterial({ color: '#c9a86a', roughness: 0.95 }));
   chieu.position.set(mx, H(mx, mz) + 0.02, mz); chieu.rotation.y = ry; chieu.receiveShadow = true; g.add(chieu);
-  const px = fx + Math.cos(ry) * 2.8, pz = fz - Math.sin(ry) * 2.8; // biển tên bên phải bàn
+  const px = fx + Math.cos(ry) * 3.1, pz = fz - Math.sin(ry) * 2.8 + 1.85; // biển tên bên phải bàn, dời dọc pháp tuyến thoát hẳn tường gạch Bắc
   const board = nameBoard(amvancoc.name, ry); board.position.set(px, H(px, pz), pz); g.add(board);
   addFootprint(board, { hi: 1.6 });
 } });
@@ -519,7 +727,7 @@ export function createLandmarks(scene) {
       const g = new THREE.Group();
       // gộp khối tĩnh dựng bằng mã theo vật liệu (luống ruộng, ao, bia, đĩa quẻ…): nhìn ngang qua thành từng là ~3.200 lệnh vẽ lẻ
       // (docs/DOHOA-MANIFEST.md §3.2). Bỏ qua: con của LOD, vật có va chạm (raze.js ẩn qua tham chiếu), vùng thành chính (biển nhà đổi chủ)
-      ps.push(s.place(g).then(() => { if (s.noMerge) return; mergeStatic(g, { keepFootprints: true, dedupe: true });
+      ps.push(s.place(g, { spawn: [px, pz] }).then(() => { if (s.noMerge) return; mergeStatic(g, { keepFootprints: true, dedupe: true });
         // nhóm có va chạm (hàng rào, giá binh khí, cột cờ…): gộp BÊN TRONG từng nhóm — lưới gộp vẫn là con của nhóm nên raze.js ẩn nhóm vẫn đúng
         const fps = []; g.traverse((o) => { if (o !== g && o.userData.footprint && !o.isMesh && !o.isLOD) fps.push(o); });
         for (const o of fps) mergeStatic(o, { keepFootprints: true, dedupe: true }); }).then(() => warmObject(g)).then(() => root.add(g)).catch((e) => { console.warn('[landmarks]', e); root.add(g); }).finally(() => { busy--; }));
@@ -531,10 +739,10 @@ export function createLandmarks(scene) {
     /** Màn nạp: dựng trước các vùng gần (≤ R m) — vùng xa tiếp tục nạp nền khi đã vào game. */
     prepare(px, pz, R = 320) { return Promise.all(start(px, pz, R)); },
     view(cx, cz, fx, fz, halfH, cy, fy, halfV) { for (const v of VIEW_UPDATERS) v(cx, cz, fx, fz, halfH, cy); viewInstances(cx, cz, fx, fz, halfH, cy, fy, halfV); },
-    update(px, pz, now = performance.now()) {
+    update(px, pz, now = performance.now(), py = 0) {
       if (now - last < (now - born < 20000 ? 400 : 1500)) return; last = now; // 20 giây đầu: nạp bậc chi tiết dồn dập
       for (const u of LOD_UPDATERS) u(px, pz);
-      tickLazyLods(px, pz);
+      tickLazyLods(px, pz, py);
       start(px, pz, LOAD_R, 2);
     },
   };

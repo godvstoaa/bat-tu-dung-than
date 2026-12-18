@@ -257,13 +257,21 @@ export function avatar(robeColor = '#b0843a', { hat = true, m = materials() } = 
   return root;
 }
 
-// Tư thế/nhịp: walk ∈ [0,1], phase theo thời gian, sitting.
-export function poseAvatar(av, { walk = 0, phase = 0, sitting = false, idle = 0 }) {
+// Tư thế/nhịp: walk ∈ [0,1], phase theo thời gian, sitting, seatPose ('chair'|'bench'|'cushion'|'tea'), seatY.
+export function poseAvatar(av, { walk = 0, phase = 0, sitting = false, seatPose = null, seatY = null, idle = 0 }) {
   const { body, legs, arms, head } = av.userData.rig;
   if (sitting) {
-    body.position.y = -0.4;
-    legs.forEach((l, i) => { l.rotation.x = -1.45; l.rotation.z = (i ? -1 : 1) * 0.35; });
-    arms.forEach((a, i) => { a.rotation.x = -0.6; a.rotation.z = (i ? -1 : 1) * 0.25; });
+    const isChair = seatPose === 'chair' || seatPose === 'bench';
+    if (isChair) {
+      const sy = Number.isFinite(seatY) ? seatY : 0.45;
+      body.position.y = (sy + 0.1) / 1.3 - 0.52;
+      legs.forEach((l) => { l.rotation.x = -1.35; l.rotation.z = 0; });
+      arms.forEach((a, i) => { a.rotation.x = -0.55; a.rotation.z = (i ? -1 : 1) * 0.14; });
+    } else {
+      body.position.y = Number.isFinite(seatY) ? ((seatY + 0.08) / 1.3 - 0.52) : -0.4;
+      legs.forEach((l, i) => { l.rotation.x = -1.45; l.rotation.z = (i ? -1 : 1) * 0.35; });
+      arms.forEach((a, i) => { a.rotation.x = -0.6; a.rotation.z = (i ? -1 : 1) * 0.25; });
+    }
     head.rotation.x = 0.05 + Math.sin(idle * 0.6) * 0.02;
     return;
   }
@@ -303,7 +311,7 @@ export function master(m = materials()) {
 // ---------------------------------------------------------------------------
 // Công trình
 // ---------------------------------------------------------------------------
-export function hall(m = materials(), han = '玄 館') {
+export function hall(m = materials(), han = 'HUYỀN QUÁN') {
   const g = new THREE.Group();
   const cz = -7.25;
   // nền + bậc
@@ -362,7 +370,7 @@ export function hall(m = materials(), han = '玄 館') {
  * Mặt sàn bệ ở y = DAIS_FLOOR.
  */
 export const DAIS_FLOOR = 0.25;
-export function masterDais(m = materials(), han = '玄 館') {
+export function masterDais(m = materials(), han = 'HUYỀN QUÁN') {
   const g = new THREE.Group();
   const F = DAIS_FLOOR;
   g.add(box(10.4, F, 6.8, m.wood, { y: F / 2 }));
@@ -662,7 +670,7 @@ export function walls(m = materials()) {
   return g;
 }
 
-export function gate(m = materials(), han = '玄 館') {
+export function gate(m = materials(), han = 'HUYỀN QUÁN') {
   const g = new THREE.Group();
   const z = 10.4;
   for (const x of [-2.4, -1.1, 1.1, 2.4]) { const c = column(x * x > 2 ? 2.4 : 3.0, 0.15); c.position.set(x, 0, z); g.add(c); }

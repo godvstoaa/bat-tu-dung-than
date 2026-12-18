@@ -5,6 +5,10 @@
 // ============================================================================
 
 import { FEATURES, TEXT } from './features.js';
+import { REALMS } from './realm.js';
+import { LONG_ACHIEVEMENTS, progressMilestones } from './goals.js';
+import { freshSagaState, sanitizeSaga, sagaState, claimSagaKey, SAGA_PK_MAX, SAGA_DAILY_PK_CAP } from './saga-state.js';
+import { freshTitlesState, sanitizeTitlesState } from './titles-state.js';
 
 export const KEY = 'huyenquan:v1';
 
@@ -43,6 +47,7 @@ const ALL_ACHIEVEMENTS = [
   { id: 'streak3', name: 'Ba ngày liền', desc: 'Chuỗi 3 ngày' },
   { id: 'streak7', name: 'Một tuần thong thả', desc: 'Chuỗi 7 ngày' },
   { id: 'walker', name: 'Dạo quán', desc: `Ghé đủ ${FEATURES.stations.length} gian` },
+  ...LONG_ACHIEVEMENTS,
 ];
 // Thành tựu gắn với gian bói chỉ có trên web.
 const DIVINATION_ACH = ['first_stick', 'top_stick', 'patience', 'lantern5'];
@@ -63,12 +68,13 @@ function freshDaily(date) {
 }
 
 export function createState(now = new Date()) {
+  const date = todayStr(now);
   return {
     v: 1,
     player: null,
     profiles: [],
     phucKhi: 0,
-    daily: freshDaily(todayStr(now)),
+    daily: freshDaily(date),
     incense: { litAt: null },
     tea: { totalMin: 0 },
     sticks: [],
@@ -95,6 +101,15 @@ export function createState(now = new Date()) {
     lastPos: null,  // v4: chỗ đứng lần trước { x, z, at } — spawn.js (nơi xuất hiện)
     tutorial: null, // v4: hướng dẫn tân thủ { step, done, skipped, got } — tutorial.js
     mapPin: null,   // v4: dấu đường đi trên bản đồ { x, z, name } — map-ui.js
+    realm: null,    // cảnh giới đã đột phá; null chỉ dành cho bản cũ chưa khởi tạo
+    phap: {},      // pháp môn đã học (không mất Phúc Khí đã trả khi mở lại)
+    incarnation: null,
+    ascended: null,
+    lifeXpStart: null,
+    savedAt: null,
+    transfer: null, // nhật ký chuyển xu gắn với máy: { serial, pending, last }
+    saga: freshSagaState(date),
+    titles: freshTitlesState(),
   };
 }
 
@@ -106,6 +121,23 @@ function hydrate(raw, now) {
   if (raw.xp === undefined) s.xp = Math.max(0, s.phucKhi || 0);
   if (!Array.isArray(s.profiles) || !Array.isArray(s.sticks) || typeof s.phucKhi !== 'number') throw new Error('bad state');
   s.daily = { ...freshDaily(s.daily?.date || todayStr(now)), ...s.daily, got: { ...(s.daily?.got || {}) } };
+  const record = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const uint = (v) => Number.isSafeInteger(v) && v >= 0;
+  const time = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  if (s.realm != null) {
+    const r = record(s.realm) ? s.realm : {};
+    s.realm = { idx: uint(r.idx) && r.idx < REALMS.length ? r.idx : 0, tries: uint(r.tries) ? r.tries : 0, last: time(r.last) ? r.last : null }; // dữ liệu hỏng không tự mở cảnh giới cao nhất
+  }
+  s.phap = Object.fromEntries(Object.entries(record(s.phap) ? s.phap : {}).flatMap(([id, tier]) => {
+    if (!Number.isInteger(tier) || !Number.isFinite(tier)) return [];
+    return [[id, Math.max(0, Math.min(3, tier))]];
+  }));
+  if (!record(s.incarnation) || !record(s.incarnation.chart) || !uint(s.incarnation.n) || !time(s.incarnation.at)) s.incarnation = null;
+  if (!record(s.ascended) || !uint(s.ascended.count) || !time(s.ascended.at)) s.ascended = null;
+  if (!time(s.lifeXpStart)) s.lifeXpStart = null;
+  if (!time(s.savedAt)) s.savedAt = null;
+  s.saga = sanitizeSaga(raw.saga, s.daily?.date) || freshSagaState(s.daily?.date);
+  s.titles = sanitizeTitlesState(raw.titles) || freshTitlesState();
   return s;
 }
 
@@ -123,7 +155,19 @@ export function loadState(storage, now = new Date()) {
 }
 
 export function saveState(s, storage) {
-  try { storage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; }
+  try {
+    // Tab cũ không được ghi đè một lần chuyển xu do tab khác vừa chốt.
+    const text = storage.getItem(KEY);
+    if (text) {
+      let disk;
+      try { disk = JSON.parse(text); } catch (e) { if (storage.getItem(KEY + ':corrupt') !== text) return false; }
+      if (disk && (disk.transfer?.serial || 0) !== (s.transfer?.serial || 0)) return false;
+    }
+    const savedAt = Date.now();
+    storage.setItem(KEY, JSON.stringify({ ...s, savedAt }));
+    s.savedAt = savedAt;
+    return true;
+  } catch (e) { return false; }
 }
 
 // Sang ngày mới → reset phần daily. Gọi trước mỗi hành động.
@@ -179,6 +223,31 @@ export function grantHome(s, key, amount, now = new Date()) {
 export const homeGot = (s, key) => !!s.daily.got[`home:${key}`];
 // v4: thưởng từng bước hướng dẫn tân thủ (tutorial.js tự giữ mỗi bước chỉ một lần), kẹp 0..20
 export function grantTutorial(s, n) { return addPhuc(s, Math.max(0, Math.min(20, Math.round(n) || 0))); }
+
+// Hành trình Vân Cốc Kỳ Ngộ: thưởng một lần mỗi mốc (kẹp 0..SAGA_PK_MAX) và thưởng lặp theo ngày (trần SAGA_DAILY_PK_CAP).
+export function grantSagaOnce(s, claimKey, amount, now = new Date()) {
+  if (typeof claimKey !== 'string' || !/^[A-Za-z0-9_.:-]{1,40}$/.test(claimKey)) return 0;
+  rollDay(s, now);
+  const sg = sagaState(s, s.daily.date);
+  if (sg.claimed[claimKey]) return 0;
+  const n = Math.max(0, Math.min(SAGA_PK_MAX, Math.round(Number(amount) || 0)));
+  claimSagaKey(s, claimKey, s.daily.date);
+  return addPhuc(s, n);
+}
+
+export function grantSagaDaily(s, key, amount, now = new Date()) {
+  if (typeof key !== 'string' || !/^[A-Za-z0-9_.:-]{1,40}$/.test(key)) return 0;
+  rollDay(s, now);
+  const k = `saga:${key}`;
+  if (s.daily.got[k]) return 0;
+  const sg = sagaState(s, s.daily.date);
+  const used = Math.max(s.daily.sagaGain || 0, sg.daily.pkGain || 0);
+  const n = Math.max(0, Math.min(SAGA_PK_MAX, Math.round(Number(amount) || 0), SAGA_DAILY_PK_CAP - used));
+  if (n <= 0) return 0;
+  s.daily.got[k] = true;
+  s.daily.sagaGain = used + n;
+  return addPhuc(s, n);
+}
 
 // Khóa sinh hồ sơ «năm-tháng-ngày-giờ-phút-giới tính» — thưởng lá số gắn với bát tự,
 // không với id hồ sơ: xoá rồi tạo lại cùng người không được +10 lần hai.
@@ -292,6 +361,7 @@ export function evaluateAchievements(s, now = new Date()) {
     streak3: s.streak.count >= 3,
     streak7: s.streak.count >= 7,
     walker: STATION_IDS.every((id) => s.stationsVisited.includes(id)),
+    ...progressMilestones(s),
   };
   const fresh = [];
   for (const a of ACHIEVEMENTS) {

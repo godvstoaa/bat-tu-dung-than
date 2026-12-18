@@ -4,6 +4,9 @@
 //   bones: [[xương cha, xương con, [x, y, z]]] — hướng xương trong khung nhân vật (+z trước, +y lên, x dương = phía
 //   bên của xương đó; characters.pose đổi dấu theo bên của rig), lean: nghiêng thân (rad, dương = cúi tới trước).
 //  Không vật cưỡi nào dùng lại tư thế của vật khác (test kiểm).
+//  [tỉ lệ tay 27/11] contact (tuỳ chọn) = tay TIẾP XÚC của thế (bàn tay ở điểm cố định theo thân — vd tay che mắt phải nằm ở
+//  chân mày): characters.pose kéo tay đó về điểm của rig gốc khi rig có xương tay kéo dài; không ghi = tay tự do (chỉ cần hướng).
+//  Phân loại 30 thế: output/…/charfix/arms/engine-poses.md — chỉ «che mắt» của Cân Đẩu Vân là tiếp xúc.
 // ============================================================================
 const A = (b, c, v) => [b, c, v];
 export const POSES = {
@@ -34,8 +37,8 @@ export const POSES = {
   // Cân Đẩu Vân: đứng chống nạnh một tay, tay kia che mắt nhìn xa
   may: {
     1: { base: 'idle', lean: 0.02, bones: [A('LeftArm', 'LeftForeArm', [0.8, -0.5, 0.1]), A('LeftForeArm', 'LeftHand', [-0.5, 0.1, 0.5])] },
-    2: { base: 'idle', lean: 0, bones: [A('LeftArm', 'LeftForeArm', [0.85, -0.45, 0]), A('LeftForeArm', 'LeftHand', [-0.6, 0.3, 0.3]), A('RightArm', 'RightForeArm', [0.4, 0.6, 0.65]), A('RightForeArm', 'RightHand', [-0.4, 0.8, 0.3])] },
-    3: { base: 'idle', lean: 0.1, bones: [A('LeftArm', 'LeftForeArm', [0.85, -0.45, 0]), A('RightArm', 'RightForeArm', [0.3, 0.7, 0.6]), A('RightForeArm', 'RightHand', [-0.5, 0.7, 0.4])] },
+    2: { base: 'idle', lean: 0, contact: 'Right', bones: [A('LeftArm', 'LeftForeArm', [0.85, -0.45, 0]), A('LeftForeArm', 'LeftHand', [-0.6, 0.3, 0.3]), A('RightArm', 'RightForeArm', [0.4, 0.6, 0.65]), A('RightForeArm', 'RightHand', [-0.4, 0.8, 0.3])] },
+    3: { base: 'idle', lean: 0.1, contact: 'Right', bones: [A('LeftArm', 'LeftForeArm', [0.85, -0.45, 0]), A('RightArm', 'RightForeArm', [0.3, 0.7, 0.6]), A('RightForeArm', 'RightHand', [-0.5, 0.7, 0.4])] },   // tay phải che mắt = tiếp xúc theo thân
     4: { base: 'idle', lean: 0.28, bones: [A('LeftArm', 'LeftForeArm', [0.6, -0.6, -0.45]), A('RightArm', 'RightForeArm', [0.5, 0.4, 0.75])] },
     5: { base: 'idle', lean: -0.06, bones: [A('LeftArm', 'LeftForeArm', [0.7, -0.7, 0.1]), A('RightArm', 'RightForeArm', [0.7, -0.7, 0.1])] },
   },

@@ -197,7 +197,7 @@ function canopy(acc, cx, y, z0, w, d = 1.0) {
  *  k = 0: dãy vòm đứng trên nền ngoài chu vi (arcA) + ban công tầng 2 trên hiên; k = 1: dãy vòm trên chu vi, vách lùi 1,7 m (galería) */
 function loggia(acc, st, { W, D, t, ys, xs, s, ci, Lg, lx0, lx1, cfg, k }) {
   const hd = D / 2, up = k > 0, yb = ys[k], top = ys[k + 1], fh = top - yb;
-  const rec = up ? 1.7 : Math.min(cfg.rec, 1.55 - t), aZ = up ? -0.4 : cfg.arcA, tA = 0.4;
+  const rec = up ? 1.7 : 0.15, aZ = up ? -0.4 : cfg.arcA, tA = 0.4;
   const FR = new Fc(acc, 0, 0, hd - rec), FA = new Fc(acc, 0, 0, hd + aZ + tA / 2), full = Lg >= W - 0.05;
   // vách lùi
   const ops = [], inL = xs.map((x, i) => [x, i]).filter(([x]) => x > lx0 && x < lx1);
@@ -351,20 +351,29 @@ function tower(styleId, S, tw) {
 /** minaret Almohad (Giralda Sevilla 1184–98 / Kutubiyya Marrakesh): thân vuông gạch, cột cửa sổ ajimez giữa mỗi mặt, ô sebka
  *  hai bên phần trên, sân thượng răng cưa, đèn lồng (yamur) nhỏ có vòm cuốn, mũ ngói men + 3 quả cầu vàng */
 function minaretTower(tw) {
-  const acc = new Acc(), H = tw.h || 36, A = Math.min(7.2, tw.w * 0.72), t = 0.9, yB = 1.6, yT = H * 0.76;
-  plinthBase(acc, A + 1.6, A + 1.6, 0.6, [{ side: 'f', w: 2.6 }], 0, 0, { cheeks: false });
-  acc.add('ashlar', boxB(A + 0.5, yB - 0.6, A + 0.5, 0, 0.6, 0));
+  const acc = new Acc(), H = tw.h || 36, A0 = Math.min(tw.w, tw.d), A = Math.min(7.6, A0 - 1.8), t0 = 0.72, t = 0.85, ph = 0.54, yB = 4.4, yT = H * 0.76;
+  // Tầng trệt rỗng 9,6 × 9,6 m trên bệ cao 0,54 m, mở vòm móng ngựa 2,6 m mặt +z khớp estate-tower-levels.js
+  plinthBase(acc, A0 + 1.6, A0 + 1.6, ph, [{ side: 'f', w: 3.2 }], 0, 0, { cheeks: false });
+  const Q0 = sides(acc, A0, A0);
+  for (const k of ['f', 'b', 'r', 'l']) {
+    const x0 = k === 'r' || k === 'l' ? -A0 / 2 + t0 : -A0 / 2, x1 = -x0;
+    const ops = k === 'f'
+      ? [{ cx: 0, y: ph, w: 2.6, hs: 1.65, kind: 'horse', dress: { door: true, alfiz: 'azul' } }]
+      : [{ cx: 0, y: ph + 1.2, w: 1.3, hs: 1.1, kind: 'horse', dress: { alfiz: 'azul', lattice: true, glass: true } }];
+    wallPanel(Q0[k].F, 'brick', x0, x1, ph, yB, t0, ops); for (const o of ops) dressOp(Q0[k].F, o, t0);
+  }
+  ring(acc, 'azul', A0, A0, yB - 0.55, 0.35, 0.05); ring(acc, 'trim', A0, A0, yB - 0.2, 0.22, 0.12);
+  acc.add('brick', boxB(A0 - 0.2, 0.24, A0 - 0.2, 0, yB - 0.24, 0));
   const Q = sides(acc, A, A);
-  const levels = []; for (let y = yB + 2.6; y < yT - 3.2; y += 4.4) levels.push(y);
+  const levels = []; for (let y = yB + 2.2; y < yT - 3.2; y += 4.4) levels.push(y);
   for (const k of ['f', 'b', 'r', 'l']) {
     const x0 = k === 'r' || k === 'l' ? -A / 2 + t : -A / 2, x1 = -x0, ops = [];
     levels.forEach((y, i) => ops.push(i % 2 ? { cx: 0, y, w: 1.9, pair: 0.26, hs: 1.25, kind: 'horse', dress: { alfiz: 'trim', colonnette: 'marble', glass: true } } : { cx: 0, y, w: 1.0, hs: 1.35, kind: 'lobed', lobes: 3, dress: { alfiz: 'trim', glass: true, lattice: false } }));
-    if (k === 'f') ops.unshift({ cx: 0, y: yB, w: 1.9, hs: 1.5, kind: 'horse', dress: { door: true, alfiz: 'azul' } });
     wallPanel(Q[k].F, 'brick', x0, x1, yB, yT, t, ops); for (const o of ops) dressOp(Q[k].F, o, t);
     // ô sebka hai bên phần trên thân (Giralda)
     const ySb = yT - 10.5; for (const sx of [-1, 1]) { const xa = sx * (A / 2 - 0.55), xb = sx * 1.75; sebka(Q[k].F, Math.min(xa, xb), Math.max(xa, xb), ySb, yT - 1.4, 0.03, 0.62, 'lattice'); Q[k].F.add('trim', boxB(0.1, yT - 1.4 - ySb, 0.06, xa, ySb, 0.03)); }
   }
-  // lõi tối sau cửa sổ (nhìn vào không thấy trống)
+  // lõi tối sau cửa sổ chỉ đặt từ tầng 2 (yB + 0,2) trở lên — không bít tầng trệt
   acc.add('shade', boxB(A - 2 * t - 0.6, yT - yB - 0.4, A - 2 * t - 0.6, 0, yB + 0.2, 0));
   ring(acc, 'azul', A, A, yT - 1.1, 0.5, 0.05); ring(acc, 'trim', A, A, yT - 0.4, 0.4, 0.14);
   acc.add('brick', boxB(A - 0.2, 0.3, A - 0.2, 0, yT - 0.3, 0));
@@ -386,16 +395,25 @@ function minaretTower(tw) {
  *  cửa sổ hẹp → monofora → bifora; tầng chuông mở 2 vòm tròn mỗi mặt + chuông đồng; diềm vòm treo (archetti pensili);
  *  mái chóp cụt ngói thấp vươn ra, thánh giá sắt */
 function campanile(tw) {
-  const acc = new Acc(), H = tw.h || 36, A = Math.min(6.6, tw.w * 0.66), t = 0.85, yB = 1.4, yBell = H * 0.72, hBell = 5.6;
-  plinthBase(acc, A + 1.4, A + 1.4, 0.45, [{ side: 'f', w: 2.4 }], 0, 0, { cheeks: false });
-  acc.add('ashlar', boxB(A + 0.36, yB - 0.45, A + 0.36, 0, 0.45, 0));
-  const Q = sides(acc, A, A), stages = [yB, yB + 7.6, yB + 14.4, yBell];
+  const acc = new Acc(), H = tw.h || 36, A0 = Math.min(tw.w, tw.d), A = Math.min(7.0, A0 - 2.4), t0 = 0.72, t = 0.85, ph = 0.54, yB = 4.4, yBell = H * 0.72, hBell = 5.6;
+  // Đài đá rỗng 9,6 × 9,6 m cao tới 4,4 m (nền 0,54 m + vòm cửa 2,6 m mặt +z khớp estate-tower-levels.js)
+  plinthBase(acc, A0 + 1.6, A0 + 1.6, ph, [{ side: 'f', w: 3.2 }], 0, 0, { cheeks: false });
+  const Q0 = sides(acc, A0, A0);
+  for (const k of ['f', 'b', 'r', 'l']) {
+    const x0 = k === 'r' || k === 'l' ? -A0 / 2 + t0 : -A0 / 2, x1 = -x0;
+    const ops = k === 'f'
+      ? [{ cx: 0, y: ph, w: 2.6, hs: 2.35, kind: 'round', dress: { door: true, surround: 'ashlar', bw: 0.28 } }]
+      : [{ cx: 0, y: ph + 1.5, w: 0.55, hs: 1.4, kind: 'round', dress: { surround: 'trim', bw: 0.14, glass: true } }];
+    wallPanel(Q0[k].F, 'ashlar', x0, x1, ph, yB, t0, ops); for (const o of ops) dressOp(Q0[k].F, o, t0);
+  }
+  ring(acc, 'trim', A0, A0, yB - 0.22, 0.24, 0.14);
+  acc.add('ashlar', boxB(A0 - 0.2, 0.24, A0 - 0.2, 0, yB - 0.24, 0));
+  const Q = sides(acc, A, A), stages = [yB, yB + 7.2, yB + 14.0, yBell];
   for (let si = 0; si < stages.length - 1; si++) {
     const y0 = stages[si], y1 = stages[si + 1];
     for (const k of ['f', 'b', 'r', 'l']) {
       const x0 = k === 'r' || k === 'l' ? -A / 2 + t : -A / 2, x1 = -x0, ops = [];
-      if (si === 0 && k === 'f') ops.push({ cx: 0, y: y0, w: 1.6, hs: 2.0, kind: 'round', dress: { door: true, surround: 'ashlar', bw: 0.26 } });
-      else if (si === 0) ops.push({ cx: 0, y: y0 + 3.6, w: 0.32, hs: 1.3, kind: 'round', dress: { glass: true } });
+      if (si === 0) ops.push({ cx: 0, y: y0 + 2.6, w: 0.42, hs: 1.4, kind: 'round', dress: { glass: true } });
       if (si === 1) ops.push({ cx: 0, y: y0 + 2.4, w: 0.8, hs: 1.8, kind: 'round', dress: { surround: 'trim', bw: 0.14, glass: true } });
       if (si === 2) ops.push({ cx: 0, y: y0 + 2.2, w: 1.9, pair: 0.26, hs: 1.9, kind: 'round', dress: { surround: 'trim', bw: 0.14, colonnette: 'marble', glass: true } });
       wallPanel(Q[k].F, 'ashlar', x0, x1, y0, y1, t, ops); for (const o of ops) dressOp(Q[k].F, o, t);

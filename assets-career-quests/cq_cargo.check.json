@@ -1,0 +1,58 @@
+{
+  "file": "C:\\Users\\User\\.gemini\\antigravity\\scratch\\app-boi-toan-career-2026-11-18\\public\\models\\cq_cargo.glb",
+  "magic": "glTF",
+  "jsonType": "JSON",
+  "ver": 2,
+  "bytes": 353892,
+  "tris": 3658,
+  "limit": 7999,
+  "trisOk": true,
+  "colorPrims": 0,
+  "totalPrims": 13,
+  "materials": [
+    "cq_ivory",
+    "cq_paper",
+    "cq_rope",
+    "cq_lacquer",
+    "cq_straw",
+    "cq_straw_light",
+    "cq_cloth",
+    "cq_wood_edge",
+    "cq_wood_dark",
+    "cq_wood"
+  ],
+  "meshes": [
+    "cargo_paper_geometry",
+    "cargo_straw_geometry",
+    "cargo_weather_cover_geometry",
+    "cargo_weather_geometry"
+  ],
+  "prims": [
+    "cargo_paper_geometry:cq_ivory:45tri:NO-COLOR_0",
+    "cargo_paper_geometry:cq_paper:109tri:NO-COLOR_0",
+    "cargo_paper_geometry:cq_rope:320tri:NO-COLOR_0",
+    "cargo_paper_geometry:cq_lacquer:48tri:NO-COLOR_0",
+    "cargo_straw_geometry:cq_rope:772tri:NO-COLOR_0",
+    "cargo_straw_geometry:cq_straw:188tri:NO-COLOR_0",
+    "cargo_straw_geometry:cq_straw_light:572tri:NO-COLOR_0",
+    "cargo_weather_cover_geometry:cq_straw_light:212tri:NO-COLOR_0",
+    "cargo_weather_cover_geometry:cq_cloth:192tri:NO-COLOR_0",
+    "cargo_weather_cover_geometry:cq_rope:320tri:NO-COLOR_0",
+    "cargo_weather_geometry:cq_wood_edge:176tri:NO-COLOR_0",
+    "cargo_weather_geometry:cq_wood_dark:176tri:NO-COLOR_0",
+    "cargo_weather_geometry:cq_wood:528tri:NO-COLOR_0"
+  ],
+  "bbox": {
+    "min": [
+      -1.06,
+      -0.19,
+      -0.47
+    ],
+    "max": [
+      1.1,
+      0.46,
+      0.27
+    ]
+  },
+  "ok": true
+}

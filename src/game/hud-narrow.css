@@ -1,0 +1,126 @@
+/* ============================================================================
+   HUD MÀN HẸP (điện thoại) — bố cục gọn cho thanh HUD và thẻ hướng dẫn khi bề rộng cửa sổ ≤ 539px.   (25/11/2026)
+   Việc WORK_RULES.md §1 «HUD ở màn hẹp…» — theo ảnh người chơi chụp trên điện thoại dọc.
+
+   VÌ SAU CÓ FILE NÀY: game.css chỉ có bố cục HUD một hàng ngang của desktop. Tới điện thoại, khối danh tính +
+   chỉ số (.hq-id, flex: 1; min-width: 0) bị 5 nút biểu tượng bóp thành một cột hẹp 55–147px bên trái ⇒ tên,
+   danh hiệu, cấp và từng chỉ số xếp chồng dọc: HUD cao 233px (28–41% màn hình), và ở 320–352px nút «⤒»
+   đè lên chip «🔥 0». titles.css (≤520px) lại cho tên tối đa 96px nên tên bị cắt dù còn chỗ trống.
+
+   BỐ CỤC MỚI — BA HÀNG (HUD cao ≈ 128px thay vì 233px):
+     hàng 1  tên (dài thì rút gọn) · [danh hiệu] · Cấp N
+     hàng 2  [✦ Phúc Khí] [🔥 chuỗi] [💎 Ngọc] [trạng thái] ………… [💰 tiền + ba vạch sinh tồn]
+     hàng 3  ………… [⤒] [⚒] [🌐 Việt] [👤] [🔇]   (mọi nút biểu tượng, sát phải — số nút đổi vẫn thẳng hàng)
+   Từ 540px trở lên giữ nguyên dáng cũ.
+
+   THẺ HƯỚNG DẪN TÂN THỦ (.hq-tut) KHI ĐÃ THU GỌN: dải banner mảnh toàn bề rộng, nằm DƯỚI la bàn (thay vì
+   khối cao ~118px chen góc trái). Chỗ đặt `top` do saga-ui.js › khối «0.» tính (đo chiều cao HUD thật).
+
+   FILE NẠP: tạm bằng `@import` ở đầu saga.css (nạp sau game.css). Quy tắc ghi đủ đặc hiệu `.hq-root .hq-game …`
+   để thắng titles.css / game.css bất kể thứ tự nạp. Dứt điểm: chuyển `import './hud-narrow.css'` vào mount.js
+   ngay sau game.css rồi xoá dòng @import ở saga.css (WORK_RULES §3).
+   ========================================================================== */
+
+@media (max-width: 539px) {
+  /* Thanh HUD cho phép xuống hàng; .hq-id chiếm trọn hàng đầu nên các nút biểu tượng tự rơi xuống hàng sau, sát phải */
+  .hq-root .hq-game .hq-hud {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-content: start;
+    row-gap: 4px;
+    column-gap: 5px;
+    padding: 6px 8px;
+  }
+  .hq-root .hq-game .hq-id {
+    flex: 1 1 100%;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  /* Hàng 1 — danh tính trên MỘT dòng: tên co giãn được (không khoá 96px), danh hiệu và cấp giữ nguyên kích thước */
+  .hq-root .hq-game .hq-who {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .hq-root .hq-game .hq-who > span[data-hq-no-i18n] {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hq-root .hq-game .hq-who > span:last-child { flex: none; } /* «Cấp N» */
+  .hq-root .hq-game .hq-who-title { flex: 0 0 auto; max-width: 150px; }
+
+  /* Hàng 2 — chỉ số và đồng sinh tồn trên một hàng; hết chỗ thì đồng sinh tồn mới xuống dòng (không bao giờ đè nhau) */
+  .hq-root .hq-game .hq-chips {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .hq-root .hq-game .hq-chip { flex: none; white-space: nowrap; }
+  .hq-root .hq-game .hq-vit { flex: none; margin-left: auto; }
+  .hq-root .hq-game .hq-vit i { width: 18px; } /* vạch hẹp lại cho vừa hàng (vẫn đủ thấy ba màu) */
+
+  /* Trạng thái trực tuyến: một chấm màu (xanh = đang có người trong quán, mờ = ngoại tuyến). Phải là chấm ỔN ĐỊNH
+     trong cả dải: chữ đổi «Đang kết nối…» ↔ «Ngoại tuyến» (rộng 91–108px) sẽ làm hàng 2 lúc vừa lúc tràn ⇒ HUD
+     nhảy 128 ↔ 157px. Chữ vẫn nằm trong nút cho trình đọc màn hình; nút vốn có title. */
+  .hq-root .hq-game .hq-chip.hq-online {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    padding: 2px 0;
+    font-size: 0;
+  }
+  .hq-root .hq-game .hq-chip.hq-online::before {
+    content: '●';
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  /* Thẻ hướng dẫn đã THU GỌN (.mini): dải banner toàn bề rộng — tiêu đề (tối đa 2 dòng) + nút «Dẫn đường» cạnh nhau.
+     `top` do saga-ui.js đặt: dưới la bàn (112px cao, cách đỉnh vùng chơi 8px). Khi MỞ RỘNG giữ dáng карточ hẹp bên trái
+     của game.css để không che nhân vật. */
+  .hq-root .hq-game .hq-tut.mini {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 9px;
+  }
+  .hq-root .hq-game .hq-tut.mini .hq-tut-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 38px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .hq-root .hq-game .hq-tut.mini .hq-actions { margin-top: 0; flex: none; }
+  .hq-root .hq-game .hq-tut.mini .hq-actions .hq-btn {
+    width: auto;
+    min-height: 38px;
+    padding: 6px 12px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  /* Rất hẹp (320–358px): siết lại để hàng 2 (chỉ số + tiền) vẫn vừa MỘT dòng */
+  .hq-root .hq-game .hq-chips { gap: 3px; }
+  .hq-root .hq-game .hq-chip { padding: 2px 6px; }
+  .hq-root .hq-game .hq-vit i { width: 16px; }
+}

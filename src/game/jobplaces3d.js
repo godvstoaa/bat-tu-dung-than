@@ -3,6 +3,7 @@
 //  Chỉ hiện khi người chơi ở dải nội thất. Kèm kiện hàng trên lưng phu dịch trạm (makeParcel).
 // ============================================================================
 import * as THREE from 'three';
+import { tx, registerCanvasRedraw } from './i18n.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CMINE, ORE_NODES, CART, BOSS } from './jobplaces.js';
 import { addLight } from './lights.js';
@@ -47,8 +48,10 @@ export function createJobPlaces(scene) {
   const veins = new THREE.Mesh(mergeGeometries(vg), veinMat); g.add(veins);
   // biển tên (canvas)
   const c = document.createElement('canvas'); c.width = 512; c.height = 72; const cx = c.getContext('2d');
-  cx.fillStyle = '#6e2a1d'; cx.fillRect(0, 0, 512, 72); cx.fillStyle = '#f3d9a0'; cx.font = 'bold 40px serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('Mỏ Dân Sự Khoáng Sơn', 256, 38);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  registerCanvasRedraw(tex, (lang) => {
+    cx.fillStyle = '#6e2a1d'; cx.fillRect(0, 0, 512, 72); cx.fillStyle = '#f3d9a0'; cx.font = 'bold 36px serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(tx('Mỏ Dân Sự Khoáng Sơn', lang), 256, 38, 480);
+  });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.4), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(b.x, 9.2, b.z - b.d / 2 + 0.87); g.add(sign);
   // đuốc
   const fire = new THREE.MeshBasicMaterial({ color: '#ffb35a' }), fg = [];

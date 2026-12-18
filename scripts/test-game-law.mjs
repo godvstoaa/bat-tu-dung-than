@@ -14,6 +14,7 @@ import { solidAt, tallTopAt, blockedByBuilding, platformTop } from '../src/game/
 import { parseClient } from '../src/game/protocol.js';
 import { CITY_OCT, ROOM_X0 } from '../src/game/terrain.js';
 import * as PR from '../src/game/prison.js';
+import { placesTravelBlockReason } from '../src/game/places-ui.js';
 
 let pass = 0;
 const fails = [];
@@ -112,6 +113,21 @@ check('Thiên Lao / Khoáng Sơn: nằm trên dải nội thất, có nền đi 
   assert.equal(PR.prisonAt(j.x, j.z), 'jail'); assert.equal(PR.prisonAt(mn.x, mn.z), 'mine');
   assert.ok(!blockedByBuilding(j.x, j.z) && !blockedByBuilding(mn.x, mn.z), 'chỗ áp giải tới phải trống');
   assert.equal(PR.prisonAt(0, 0), null);
+});
+check('Địa điểm (placesTravelBlockReason): nhận hàm getter () => false KHÔNG khoá oan dịch chuyển lên Tiên Phủ; () => true mới khoá', () => {
+  const rowTienPhu = { ic: '☁', name: 'Thăng thiên tới Nam Thiên Môn', x: 5526, z: 2055, free: true };
+  const freeCtx = {
+    me: () => ({ x: 0, z: 43 }),
+    servingLaw: () => false,
+    workCarrying: () => false,
+    careerCarrying: () => false,
+    waterCarrying: () => false,
+    aboardBoat: () => false,
+  };
+  assert.equal(placesTravelBlockReason(rowTienPhu, freeCtx), null, 'người vô tội với getter () => false phải lên Tiên Phủ được');
+  assert.ok(placesTravelBlockReason(rowTienPhu, { ...freeCtx, servingLaw: () => true }), 'người đang thụ án () => true vẫn bị khoá');
+  assert.ok(placesTravelBlockReason(rowTienPhu, { ...freeCtx, workCarrying: () => true }), 'đang áp hàng () => true vẫn bị khoá dịch chuyển xa');
+  assert.equal(placesTravelBlockReason(rowTienPhu, { me: () => ({ x: 0, z: 43 }), servingLaw: false }), null, 'tương thích boolean trực tiếp');
 });
 
 console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');

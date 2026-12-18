@@ -8,12 +8,13 @@ const guaById = (id) => BQ.GUA.find((g) => g.id === id);
 import { HOUSE_SPECS } from './cityblocks.js';
 import { allHouses, isRemoved } from './city4.js';
 import { SHOP_TYPES } from './items.js';
+import { createNameRegistry } from './npc-variety.js';
 
 // tỉ lệ rộng/sâu của model mặt tiền (đo từ GLB đã đóng gói) — để mặt tiền nằm gọn trong khung nhà cũ
 // (đo bản .lod: scripts/meshy-pack-library.mjs in tỉ lệ khung bao) — lấy từ HOUSE_SPECS cho khỏi lệch hai nơi
 export const FACADE_WD = Object.fromEntries(Object.entries(HOUSE_SPECS).map(([id, sp]) => [id, sp.wd]));
-SHOP_TYPES.tientrang = { name: 'Tiền Trang', facade: 'bq_yamen', owner: 'Chưởng Quỹ', look: 'master', wall: '#8a6a3a', floor: 'stone', sells: [], svc: ['tientrang', 'cho'] }; // v4: mỗi khu một Tiền Trang (citylayout use 'service')
-SHOP_TYPES.may = { name: 'Tiệm May Tàng Y', facade: 'bq_shop_lantern', owner: 'Thợ May', look: 'hero_f', wall: '#e3dccb', floor: 'wood', sells: [], svc: ['may'] };
+SHOP_TYPES.tientrang = { name: 'Tiền Trang', facade: 'bq_yamen', owner: 'Chưởng Quỹ', look: 'master', wall: '#8a6a3a', floor: 'stone', sells: ['tientrang'], svc: ['tientrang', 'cho'] }; // v4: mỗi khu một Tiền Trang (citylayout use 'service')
+SHOP_TYPES.may = { name: 'Tiệm May Tàng Y', facade: 'bq_shop_lantern', owner: 'Thợ May', look: 'hero_f', wall: '#e3dccb', floor: 'wood', sells: ['may'], svc: ['may'] };
 
 const WARD_SHOPS = {
   li: ['namon', 'tuu', 'den', 'tratrang', 'may'],
@@ -38,21 +39,37 @@ const hashS = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { 
  * có tên trong Sơn Môn. [{ k, type, name, owner, g, house, hi (id nhà v4 «ô:i») | null, inner?, facade, fit }]
  * k = thứ tự ổn định (id nhà v4 sắp xếp) — khoá phòng `shop:k`, chỗ làm, giá ngày.
  */
+const FEMALE_SHOP_TYPES = new Set(['may', 'den', 'tratrang', 'hoavien']);
 export function cityShops() {
   if (CACHE) return CACHE;
   const out = [];
+  const ownerNames = createNameRegistry();
   const INNER = { 'Đan Dược Các': 'duoc', 'Hỏa Vân Tửu Lâu': 'tuu', 'Đoài Duyệt Trà Lâu': 'tralau', 'Tàng Phong Lâu': 'thuhoa', 'Khôn Nguyên Thương': 'gom', 'Nông Gia Đình': 'hoavien' };
   const add = (type, g, house, name, extra = {}) => {
     const T = SHOP_TYPES[type]; if (!T) return;
-    const k = out.length, gv = GIVEN[hashS(`${k}`) % GIVEN.length];
-    out.push({ k, type, name, owner: `${T.owner} ${SURNAME[g] || 'Lý'} ${gv}`, g, hi: house ? house.id : null, house, facade: T.facade, ...extra });
+    const k = out.length;
+    const ownerGender = FEMALE_SHOP_TYPES.has(type) ? 'nữ' : 'nam';
+    const personal = ownerNames.alloc({ seed: `shop_own|${k}|${g}|${house?.id || type}`, gender: ownerGender, style: 'three' });
+    out.push({ k, type, name, owner: `${T.owner} ${personal}`, ownerGender, g, hi: house ? house.id : null, house, facade: T.facade, ...extra });
   };
   const list = allHouses().filter((h) => (h.use === 'shop' || h.use === 'service') && !isRemoved(h.id)).sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const h of list) {
-    const g = String(h.district).split('-').pop(), pre = PREFIX[g] || PREFIX.li;
+    const rawDist = String(h.district || '');
+    const distTail = rawDist.split('-').pop();
+    const wardHead = String(h.ward || '').split('|')[0];
+    const g = guaById(distTail)?.id || guaById(wardHead)?.id || 'li';
+    const innerCity = rawDist === 'noi';
+    const pre = PREFIX[g] || PREFIX.li;
     const type = h.use === 'service' ? 'tientrang' : h.type, T = SHOP_TYPES[type]; if (!T) continue;
-    const name = type === 'tientrang' ? `Tiền Trang ${guaById(g)?.name || ''}`.trim() : h.type === 'namon' ? `Nha Môn ${guaById(g)?.name || ''}`.trim() : h.type === 'dichtram' ? `Dịch Trạm ${guaById(g)?.name || ''}`.trim() : `${pre[hashS(h.id) % pre.length]} ${T.name}`;
-    add(type, g, { ...h, f: h.w }, name);
+    const gName = guaById(g)?.name || '';
+    const name = type === 'tientrang'
+      ? `Tiền Trang ${innerCity ? 'Nội Thành ' : ''}${gName}`.trim()
+      : h.type === 'namon'
+      ? `Nha Môn ${innerCity ? 'Nội Thành ' : ''}${gName}`.trim()
+      : h.type === 'dichtram'
+      ? `Dịch Trạm ${gName}`.trim()
+      : `${pre[hashS(h.id) % pre.length]} ${T.name}`;
+    add(type, g, { ...h, f: h.w }, name, { innerCity, wardCode: h.ward || g });
   }
   for (const g of BQ.GUA) for (const b of BQ.DISTRICTS[g.id].buildings) if (INNER[b.name]) add(INNER[b.name], g.id, null, b.name, { inner: b.name, facade: null });
   for (const s of out) if (s.house) s.fit = s.house.w * 0.98;

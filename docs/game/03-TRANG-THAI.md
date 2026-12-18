@@ -70,6 +70,11 @@ Một bảng cho biết mỗi hệ đang ở đâu trên bốn nấc: **có mã 
 | Giao diện di động, bản đồ, menu Địa điểm | §22 | P16, v4, v6 | có | `map` 4, `heaven` 4 | có | có | bật |
 | Tài khoản, lưu mây | §31.2 | P0 | có | `auth` 8; `quan-auth` (máy chủ) | có | có; cần cấu hình bí mật | chưa (thiếu Apple) |
 | Sổ kinh tế `Economy` | §31.4 | P8–P13 | có | `econ` 32 | máy dev | có | bật |
+| Chuyển xu ví máy ↔ ví chợ có biên nhận | §17, §31.3 | 17/11 | có | `recovery` 122 (12 bộ gộp); server: `test:game:server` | ? | chưa deploy | ? |
+| Lưu mây xung đột: bảng «Chọn bản lưu» + dự phòng trước khi thay | §31.2 | 17/11 | có | `recovery` 122 | ? | chưa deploy | tắt (native) |
+| Cảnh báo «⚠ Chưa lưu được» + xuất bản lưu dự phòng | §22 | 17/11 | có | `recovery` 122 | ? | chưa deploy | bật |
+| «Con đường của bạn» + 12 thành tựu trung/hậu kỳ | §11.4 | 17/11 | có | `recovery` 122 | có | chưa deploy | bật |
+| Dock hẹp: cuộn ngang, cuộn theo focus | §22 | 17/11 | có | `recovery` 122 | có (360 px) | chưa deploy | bật |
 
 ## 3.4 Những gì có trong đặc tả nhưng chưa thấy trong mã `[MỘT PHẦN]`
 
@@ -88,6 +93,7 @@ Danh sách này lấy bằng cách so tên thao tác kinh tế ở [A4](phu-luc/
 ## 3.5 Hiện trạng kho mã (2026-11-16)
 
 - Nhánh `main`, 55 commit từ 10/11. Cây làm việc: 5 tệp đang sửa (`assets.js`, `cityblocks3d.js`, `landmarks.js`, `scripts/shot-city.mjs`, một ảnh), 55 tệp chưa theo dõi, phần lớn là ảnh chụp trong `shots/` và vài tệp tên lạ ở gốc repo → `VC-025`.
+- Kiểm thêm 17/11: cây làm việc chứa đợt hồi phục mã nguồn chưa commit (xem [NHAT-KY](NHAT-KY.md) ngày 17/11); `src/game` thêm `transfer.js`, `goals.js`, `goals-ui.js`, `save-health.js`, `fx-creatures.js`, `fx-foliage.js`, `fx-juice.js`; bản `econ-tx.js` cũ cất ở `output/game-final-2026-11-17/pre-consolidation/` — không còn trong mã chạy. `test:game:recovery` 122/122 và dựng `dist-game-recovery-final` cùng ngày.
 - Deploy chỉ chạy tay từ 16/11 (§32.4).
 
 ## 3.6 Vấn đề đã biết trong mã (kiểm 2026-11-16)

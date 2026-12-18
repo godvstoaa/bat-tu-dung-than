@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { WX_GIATRI } from './progress.js';
 import { loadModel } from './assets.js';
-import { buildMount, disposeObject } from './accessories.js';
+import { buildMount, disposeObject, createTrailFx, createBoltFx } from './accessories.js'; // [outfit] vệt bước + tia sét (scripts/outfit-hooks.mjs)
 import * as TX from './textures.js';
 
 let softTex = null;
@@ -110,7 +110,7 @@ export function createGiatri(wx, skins = {}) {
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 8 * 2 * 3), 3));
     const bm = new THREE.LineBasicMaterial({ color: '#d9c4ff', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
     own.push(bm);
-    bolts = add(new THREE.LineSegments(bg, bm));
+    bolts = add(createBoltFx('#d9c4ff')); // [outfit] 3 tia sét dải dày ~3 cm, mỗi tia tự chớp
     bolts.frustumCulled = false;
   }
 
@@ -119,7 +119,7 @@ export function createGiatri(wx, skins = {}) {
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NT * 3), 3));
   const trailMat = new THREE.PointsMaterial({ color: TS?.color || color, size: TS?.size || 0.35, map: TS?.tex === 'petal' ? petal() : soft(), transparent: true, opacity: TS?.opacity ?? 0.7, depthWrite: false, blending: TS && !TS.add ? THREE.NormalBlending : THREE.AdditiveBlending });
   own.push(trailMat);
-  const trail = new THREE.Points(tg, trailMat);
+  const trail = createTrailFx(skins.trail, TS ? TS.color : '#' + color.getHexString()); // [outfit] mỗi món một kiểu vệt (theo id món), điểm phát theo MÉT đi được, mờ dần đầu/cuối
   trail.frustumCulled = false; trail.name = 'giatri-trail';
   const hist = [];
 
@@ -185,14 +185,16 @@ export function createGiatri(wx, skins = {}) {
         mg.attributes.position.needsUpdate = true;
       }
       if (bolts) {
-        bolts.visible = motes.visible && Math.sin(t * 7.3) > 0.2;
+        bolts.visible = motes.visible && (bolts.userData.outfitBolt ? true : Math.sin(t * 7.3) > 0.2); // [outfit]
         if (bolts.visible) {
+          if (bolts.userData.outfitBolt) bolts.userData.outfitBolt(t, motes.visible); else { // [outfit]
           const a = bolts.geometry.attributes.position.array; let k = 0;
           for (let b = 0; b < 3; b++) {
             const ang = t * 3 + b * 2.1; let x = Math.cos(ang) * 0.6, y = 2.2, z = Math.sin(ang) * 0.6;
             for (let s = 0; s < 8; s++) { const nx = x + (Math.random() - 0.5) * 0.25, ny = y - 0.26, nz = z + (Math.random() - 0.5) * 0.25; a.set([x, y, z, nx, ny, nz], k); k += 6; x = nx; y = ny; z = nz; }
           }
           bolts.geometry.attributes.position.needsUpdate = true;
+          } // [outfit] hết nhánh else
         }
       }
       halo.visible = haloRing.visible = on.has('halo');
@@ -201,12 +203,14 @@ export function createGiatri(wx, skins = {}) {
       if (flying) { flyGlow.material.opacity = 0.45 + Math.sin(t * 6) * 0.15; mount?.userData.animate?.(t); }
       // vệt sáng theo vị trí thế giới
       trail.visible = on.has('trail') && (moving || flying);
+      if (trail.userData.outfitTrail) trail.userData.outfitTrail(dt, t, world, trail.visible, flying); else { // [outfit]
       if (TS?.twinkle) trailMat.opacity = 0.6 + Math.sin(t * 14) * 0.35;
       if (world) {
         hist.unshift(world.clone()); if (hist.length > NT) hist.length = NT;
         const arr = tg.attributes.position.array;
         for (let i = 0; i < NT; i++) { const h = hist[Math.min(i, hist.length - 1)]; arr[i * 3] = h.x; arr[i * 3 + 1] = h.y + (TS ? 0.15 : 0.9) + (flying ? -0.5 : 0); arr[i * 3 + 2] = h.z; }
         tg.attributes.position.needsUpdate = true;
+      } // [outfit] hết nhánh else
       }
     },
   };

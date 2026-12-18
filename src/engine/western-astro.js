@@ -259,7 +259,7 @@ export function renderWesternCard(chart) {
         <div style="margin-top:6px">${aspectHtml}</div></details>
       <details><summary class="card-title" style="cursor:pointer;font-size:.95em">⚖ Cân bằng nguyên tố</summary>
         <div style="margin-top:6px">${elemBars}<div class="hint-inline" style="margin-top:4px">(Ngũ hành Bát Tự ≠ 4 nguyên tố Western — đối chiếu tham khảo)</div></div></details>
-      <p class="hint-inline" style="margin-top:8px;display:block">📊 MC ${esc(c.midheaven.signVi)} · Big Three: <b>${esc(c.summary.bigThree)}</b> · Hỏa/th tuổi sinh ảo — <b>hỏi AI «đối chiếu Bát Tự vs phương Tây»</b> để luận sâu.</p>
+      <p class="hint-inline" style="margin-top:8px;display:block">📊 MC ${esc(c.midheaven.signVi)} · Big Three: <b>${esc(c.summary.bigThree)}</b> · Hỏa/th tuổi sinh ảo — <b>hỏi Chuyên Gia «đối chiếu Bát Tự vs phương Tây»</b> để luận sâu.</p>
       <p class="hint-inline" style="margin-top:4px;display:block;color:#7a6a40">⚠ Chiêm tinh phương Tây là hệ biểu tượng văn hóa, không có validate khoa học (như Bát Tự) — dùng tham khảo/đối chiếu.</p>
     </div>`;
 }

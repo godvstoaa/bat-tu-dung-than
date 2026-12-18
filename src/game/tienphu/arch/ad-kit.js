@@ -4,6 +4,7 @@
 //  Khung cục bộ: gốc = tâm mặt bằng (y = 0), +z = mặt tiền. Chỉ import (đọc) từ kit.js.
 // ============================================================================
 import * as THREE from 'three';
+import { tx, L, registerCanvasRedraw } from '../../i18n.js';
 import { box, boxB, slabXY, V } from './kit.js';
 
 // ---------------------------------------------------------------- màu (05 › §2 bảng màu chung + §6 từng công trình)
@@ -72,15 +73,39 @@ const triGlassTex = () => canvasTex(128, 256, (g, w, h) => {
 const domeTex = () => canvasTex(1024, 256, (g, w, h) => { g.fillStyle = '#cfcac0'; g.fillRect(0, 0, w, h); for (let j = 0; j < 12; j++) { const n = Math.max(12, Math.round(72 * (1 - j / 14))); for (let i = 0; i < n; i++) { g.fillStyle = '#9fb0b4'; g.beginPath(); g.arc((i + 0.5 + (j % 2) * 0.5) * (w / n), (j + 0.5) * (h / 12), 5.2, 0, Math.PI * 2); g.fill(); g.fillStyle = '#eef8fb'; g.beginPath(); g.arc((i + 0.5 + (j % 2) * 0.5) * (w / n), (j + 0.5) * (h / 12), 3.6, 0, Math.PI * 2); g.fill(); } } }); // 720 cốc kính Eltham (≈ 60 × 12)
 /** biển chữ kim loại vàng trên nền đen (chữ nổi tên công trình) */
 function signTex(text, { vertical = false, w = 1024, h = 160, fg = AD.gold, bg = AD.faiB, font = 'bold' } = {}) {
-  return canvasTex(vertical ? h : w, vertical ? w : h, (g, W, H) => {
+  const W = vertical ? h : w, H = vertical ? w : h;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  registerCanvasRedraw(t, (lang) => {
+    const label = typeof text === 'object' ? L(text, lang) : tx(text, lang);
     g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(6, 6, W - 12, H - 12);
-    if (vertical) { const ch = [...text], step = (H - 40) / ch.length; g.font = `${font} ${Math.floor(step * 0.78)}px "Century Gothic", "Futura", "Arial", sans-serif`; ch.forEach((c, i) => g.fillText(c, W / 2, 20 + step * (i + 0.5))); }
-    else { g.font = `${font} ${Math.floor(H * 0.56)}px "Century Gothic", "Futura", "Arial", sans-serif`; g.fillText(text, W / 2, H / 2 + 2); }
-  }, false);
+    if (vertical) {
+      const ch = [...label.replace(/\s+/g, '')], step = (H - 40) / Math.max(1, ch.length);
+      g.font = `${font} ${Math.min(Math.floor(W * 0.65), Math.floor(step * 0.78))}px "Century Gothic", "Futura", "Arial", sans-serif`;
+      ch.forEach((cc, i) => g.fillText(cc, W / 2, 20 + step * (i + 0.5), W - 20));
+    } else {
+      const sz = Math.min(Math.floor(H * 0.56), Math.floor((W - 40) / Math.max(2, label.length * 0.62)));
+      g.font = `${font} ${sz}px "Century Gothic", "Futura", "Arial", sans-serif`;
+      g.fillText(label, W / 2, H / 2 + 2, W - 32);
+    }
+  });
+  return t;
 }
-/** bảng điểm tennis chữ số kiểu Deco */
-const scoreTex = () => canvasTex(512, 256, (g, w, h) => { g.fillStyle = '#16301f'; g.fillRect(0, 0, w, h); g.strokeStyle = AD.gold; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#f2ead2'; g.font = 'bold 54px "Century Gothic", Arial, sans-serif'; g.textAlign = 'center'; g.fillText('JEU · SET', w / 2, 70); g.font = 'bold 96px "Century Gothic", Arial, sans-serif'; g.fillText('6 – 4', w / 2, 190); });
+/** bảng điểm đánh cầu kiểu tân thời */
+const scoreTex = () => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  registerCanvasRedraw(t, (lang) => {
+    g.fillStyle = '#16301f'; g.fillRect(0, 0, 512, 256); g.strokeStyle = AD.gold; g.lineWidth = 6; g.strokeRect(8, 8, 496, 240);
+    g.fillStyle = '#f2ead2'; g.font = 'bold 48px "Century Gothic", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillText(L({ vi: 'VÁN · HIỆP', en: 'GAME · SET', zh: '局 · 盘' }, lang), 256, 70, 460);
+    g.font = 'bold 96px "Century Gothic", Arial, sans-serif'; g.fillText('6 – 4', 256, 190);
+  });
+  return t;
+};
 /** mặt đồng hồ (tháp Pavillon du Tourisme) */
 const clockTex = () => canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#f3ecd8'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1b1b1b'; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, h / 2, 118, 0, Math.PI * 2); g.stroke(); for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; g.lineWidth = i % 3 ? 5 : 12; g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * 96, h / 2 + Math.sin(a) * 96); g.lineTo(w / 2 + Math.cos(a) * 112, h / 2 + Math.sin(a) * 112); g.stroke(); } g.lineWidth = 9; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 + 60, h / 2 - 30); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 - 10, h / 2 - 90); g.stroke(); }, false);
 
@@ -107,8 +132,8 @@ export function adMats() {
     dome: withMap(domeTex(), '#cfcac0'), glow: glowM(AD.glow, 1.0), wood: std({ color: AD.wood, roughness: 0.6 }), woodDk: std({ color: AD.woodDk, roughness: 0.6 }),
     grass: std({ color: AD.grass }), hedge: std({ color: AD.hedge }), pave: std({ color: AD.pave }), bronze: std({ color: AD.bronze, roughness: 0.4, metalness: 0.5 }), clay: std({ color: AD.clay }),
     book: std({ color: '#7a3b2a', roughness: 0.7 }), book2: std({ color: '#2f4a6a', roughness: 0.7 }),
-    signTower: withMap(signTex('THIÊN KIM LÂU'), AD.gold, { roughness: 0.35, metalness: 0.3 }), signCine: withMap(signTex('CINÉMA', { vertical: true, w: 1024, h: 200 }), AD.gold, { roughness: 0.4 }),
-    signGym: withMap(signTex('GYMNASE', { fg: AD.faiB, bg: AD.render }), AD.render), signPool: withMap(signTex('PISCINE', { fg: '#ffffff', bg: AD.cabin }), AD.cabin), signGar: withMap(signTex('GARAGE', { fg: AD.faiB, bg: AD.stoneW }), AD.stoneW),
+    signTower: withMap(signTex({ vi: 'THIÊN KIM LÂU', en: 'GOLDEN TOWER', zh: '天金楼' }), AD.gold, { roughness: 0.35, metalness: 0.3 }), signCine: withMap(signTex({ vi: 'CHIẾU BÓNG', en: 'CINEMA', zh: '影院' }, { vertical: true, w: 1024, h: 200 }), AD.gold, { roughness: 0.4 }),
+    signGym: withMap(signTex({ vi: 'LUYỆN THÂN', en: 'GYMNASIUM', zh: '健身馆' }, { fg: AD.faiB, bg: AD.render }), AD.render), signPool: withMap(signTex({ vi: 'HỒ BƠI', en: 'SWIMMING POOL', zh: '游泳池' }, { fg: '#ffffff', bg: AD.cabin }), AD.cabin), signGar: withMap(signTex({ vi: 'NHÀ XE', en: 'GARAGE', zh: '车库' }, { fg: AD.faiB, bg: AD.stoneW }), AD.stoneW),
     score: withMap(scoreTex(), '#16301f'), clock: withMap(clockTex(), '#f3ecd8'),
   };
   return MATS;

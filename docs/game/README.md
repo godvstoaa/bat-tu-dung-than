@@ -63,12 +63,12 @@ Game là gì, trong một câu: **một thành phố huyền học sống trên 
 
 | Tệp | Nội dung |
 |---|---|
-| [A1](phu-luc/A1-ban-do-ma.md) | 158 mô-đun → chương → bộ phận → test |
-| [A2](phu-luc/A2-kiem-thu.md) | 47 bộ test, lệnh npm |
+| [A1](phu-luc/A1-ban-do-ma.md) | 218 mô-đun → chương → bộ phận → test |
+| [A2](phu-luc/A2-kiem-thu.md) | 119 bộ test, lệnh npm |
 | [A3](phu-luc/A3-so-lieu.md) | Mọi bảng số liệu: nghề, món, vật phẩm, hạng nhà, cảnh giới… |
 | [A4](phu-luc/A4-giao-thuc.md) | Gói mạng, route HTTP, Durable Object |
 | [A5](phu-luc/A5-dia-diem.md) | Hằng số bố cục, vùng, trạm, số nhà và tiệm đếm thật |
-| [A6](phu-luc/A6-tai-san-3d.md) | 648 tệp model theo bậc và tiền tố |
+| [A6](phu-luc/A6-tai-san-3d.md) | 906 tệp model theo bậc và tiền tố |
 | [A7](phu-luc/A7-dieu-khien-luu-tru.md) | Phím, phần tử HUD, khoá lưu trên máy |
 
 ### Tài liệu chuyên đề đang hiệu lực (lớp L2)
@@ -84,6 +84,10 @@ Chi tiết sâu của một mảng hẹp. Chương L1 tương ứng tóm tắt v
 | [DOHOA-MANIFEST](../DOHOA-MANIFEST.md) | đồ hoạ, ngân sách hiệu năng | 30, 23 |
 | [GAME-AAA-MODEL-THANH-PHO](../GAME-AAA-MODEL-THANH-PHO.md) | chuẩn tỉ lệ, model nhà phố, nhân vật | 23 |
 | [TAI-KHOAN-CAI-DAT](../TAI-KHOAN-CAI-DAT.md) | cấu hình đăng nhập trên bản thật | 31, 57 |
+| [HANH-TRINH-LIEN-HOAN-2026-11-23](../designs/HANH-TRINH-LIEN-HOAN-2026-11-23.md) | Hành Trình Liên Hoàn: 5 hồi M01–M15, 4 mạch T1–T4, định tuyến đa tầng | 11, 14, 21, 22 |
+| [HE-THONG-DANH-HIEU-2026-11-24](../designs/HE-THONG-DANH-HIEU-2026-11-24.md) | Hệ thống Danh hiệu đa nhiệm vụ: 54 danh hiệu thuộc 8 nhóm, chống giả mạo MMO | 11, 22, 31 |
+| [AI-CHAT-LICH-SU-VA-DO-TRE-2026-11-25](../designs/AI-CHAT-LICH-SU-VA-DO-TRE-2026-11-25.md) | Hội thoại AI trong game: lịch sử bền, lượt trả lời chạy nền khi đóng bảng, máy chủ NPC song song, số đo độ trễ | 12, 21 |
+| [NOI-THAT-CUA-HANG-VA-SAN-VAT-AAA-2026-11-27](../designs/NOI-THAT-CUA-HANG-VA-SAN-VAT-AAA-2026-11-27.md) | Đại tu 8.560 cửa hàng (Đợt 1+2): 62 lưới Blender PBR (`shop-interior-aaa` + `shop-props-aaa`), 8 mặt bằng, 16 giàn nghề 2,3 m, VFX sống, 2–7 NPC tuần tra có tiểu sử, sản vật riêng trùng ≤ 20–30% | 15, 21, 30 |
 | [docs/npc-ai/](../npc-ai/) | 36 mục: kiến trúc chuỗi AI và hồ sơ 20 persona | 21 |
 
 ## 3. Bốn quy ước phải nhớ
@@ -111,13 +115,13 @@ Rồi:
 - quyết định mới thì thêm vào [02-QUYET-DINH](02-QUYET-DINH.md), không sửa quyết định cũ;
 - cập nhật ô trạng thái ở [03-TRANG-THAI](03-TRANG-THAI.md).
 
-## 5. Con số nhanh (đo 2026-11-16)
+## 5. Con số nhanh (đo 2026-11-24)
 
 | | |
 |---|---|
-| Mã game | 158 mô-đun client; máy chủ 10 tệp, 5 Durable Object (số dòng từng tệp ở A1) |
+| Mã game | 218 mô-đun client (gồm 17 tệp `src/game/career/`, 7 tệp Hành Trình Liên Hoàn, 5 tệp Danh Hiệu, `chat-store.js`, `fast-geometry.js`, `hud-narrow.css`, và bộ cửa hàng AAA `shop-catalog.js`, `shop-cast.js`, `shop-interiors.js`); máy chủ 14 tệp, 5 Durable Object (số dòng từng tệp ở A1) |
 | Thế giới | 8.192 × 8.192 m; Huyền Thành bát giác, trung đoạn tường ngoài 2.125 m |
-| Trong thành | 18.152 nhà; 8.560 cửa hàng thuộc 15 loại; 289 quầy thầy bói; 21 miếu và điện; 292 căn rao bán |
+| Trong thành | 18.152 nhà; 8.560 cửa hàng thuộc 15 loại (100% có nội thất 3D, 2–7 NPC độc bản và 10 sản vật riêng/tiệm); 289 quầy thầy bói; 21 miếu và điện; 292 căn rao bán |
 | Nội dung mệnh | 13 thầy bói (8 thầy có persona riêng), 8 vị thần miếu, 8 sảnh nghề, 5 phép gieo quẻ |
 | Đời sống | 31 nghề theo ngũ hành, 6 bệnh, 5 bậc phương tiện, 7 cảnh giới, 11 pháp môn, 6 cõi luân hồi |
-| Kiểm thử | 47 bộ test; 44 bộ thuần đều đạt khi chạy lẻ |
+| Kiểm thử | 120 bộ test; 44 bộ thuần đều đạt khi chạy lẻ (đo 16/11); 10 bộ career, 3 bộ saga, bộ danh hiệu và NPC Độc Bản đều đạt 100% (đo 24/11); 62 test hội thoại AI (đo 25/11); bổ sung kiểm toán Đợt 1–2 (`test-game-upgrade-gates`), App Bát Tự Studio/Clean/Visual (`test-battu-gfx`, `test-ai-chat-ux`, `test-studio-overhaul`, `test-interactive-clean`, `test-visual-wow`), và đại tu 8.560 cửa hàng AAA (`test-game-shops-aaa`, đo 27/11) |

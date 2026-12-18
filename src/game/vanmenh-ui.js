@@ -11,6 +11,7 @@ import { FEATURES } from './features.js';
 import { ZHI } from '../engine/constants.js';
 // [G2 NPC-AI] nhãn mức đại vận qua mapRating (mục 06 §6) — cấm chữ «Đại hung»… ở lớp hiển thị
 import { mapRating } from './map-rating.js';
+import { getLang, fmtGanZhi, fmtZhi, fmtTaiSuiName, cleanVi } from './i18n.js';
 
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 const NOTE = 'Quỹ tích và vận hạn là tham khảo theo cổ pháp — đời người do mình quyết định.';
@@ -70,19 +71,20 @@ export function vanBiaBody(api) {
   const bark = vanBiaBark(V, barkDayKey()); // [G2 NPC-AI] bark bia — pool §05.12, seed ngày + pid
   const marks = V.gates.flatMap((g) => g.marks.map((m) => ({ ...m, ages: g.ages, gz: g.ganZhi })));
   // [G2 NPC-AI] nhãn mức từng cổng qua mapRating — chữ kỹ thuật không lên lớp hiển thị (mục 06 §6)
+  const lg = getLang();
   const items = V.gates.map((g, i) => {
     const soft = mapRating(g.rating, g.score);
-    return `<li class="${i === V.current ? 'on' : V.nowYear > g.endYear ? 'past' : ''}"><b class="hq-han">${esc(g.ganZhi)}</b> <span>${esc(g.ages.replace('t', ' tuổi'))}</span> <span class="hq-luck ${LUCK[soft.tone]}">${esc(soft.nhãn)}</span>${g.marks.map((m) => ` <span class="hq-chip">${esc(m.vi)}</span>`).join('')}</li>`;
+    return `<li class="${i === V.current ? 'on' : V.nowYear > g.endYear ? 'past' : ''}"><b class="hq-han">${esc(fmtGanZhi(g.ganZhi, lg))}</b> <span>${esc(g.ages.replace('t', ' tuổi'))}</span> <span class="hq-luck ${LUCK[soft.tone]}">${esc(soft.nhãn)}</span>${g.marks.map((m) => ` <span class="hq-chip">${esc(cleanVi(m.vi))}</span>`).join('')}</li>`;
   }).join('');
   const root = el(`<div class="hq-van">
     ${bark ? `<p class="hq-bark">${esc(bark)}</p>` : ''}
     <p class="hq-sub">Bia khắc quỹ tích đời của <b>${esc(api.state.player.name)}</b> — mỗi cổng phía trước là một đại vận mười năm.</p>
-    <p>Nhật chủ <b>${esc(F.dmVi)} (${esc(F.dmWx)})</b> · ${esc(F.strength)} · Dụng <b>${esc(F.yong)}</b>, Hỷ <b>${esc(F.yongXi)}</b> · cấp mệnh ${esc(F.grade)}</p>
+    <p>Nhật chủ <b>${esc(F.dmVi)} (${esc(F.dmWx)})</b> · ${esc(cleanVi(F.strength))} · Dụng <b>${esc(F.yong)}</b>, Hỷ <b>${esc(F.yongXi)}</b> · cấp mệnh ${esc(cleanVi(F.grade))}</p>
     <ol class="hq-van-list">${items}</ol>
-    ${marks.length ? `<h4>Các mốc đáng nhớ</h4><ul class="hq-plain">${marks.map((m) => `<li><b>${esc(m.vi)}</b> ${esc(m.ages.replace('t', ' tuổi'))} (${esc(m.gz)}): ${esc(m.reason)}</li>`).join('')}</ul>` : ''}
+    ${marks.length ? `<h4>Các mốc đáng nhớ</h4><ul class="hq-plain">${marks.map((m) => `<li><b>${esc(cleanVi(m.vi))}</b> ${esc(m.ages.replace('t', ' tuổi'))} (${esc(fmtGanZhi(m.gz, lg))}): ${esc(cleanVi(m.reason))}</li>`).join('')}</ul>` : ''}
     ${V.childhood ? '<p>Bạn còn ở tiểu vận (tuổi thơ theo trụ tháng) — cổng đầu tiên chưa mở.</p>' : ''}
-    ${!V.childhood && V.current < 0 && V.phase ? `<h4>Đã qua đại vận cuối</h4>${V.phase.paragraphs.slice(0, 3).map((p) => `<p>${p}</p>`).join('')}` : ''}
-    ${cur && V.phase ? `<h4>Đang đi: cổng ${V.current + 1} · ${esc(cur.ganZhi)}</h4>${V.phase.paragraphs.slice(0, 3).map((p) => `<p>${p}</p>`).join('')}` : ''}
+    ${!V.childhood && V.current < 0 && V.phase ? `<h4>Đã qua đại vận cuối</h4>${V.phase.paragraphs.slice(0, 3).map((p) => `<p>${cleanVi(p)}</p>`).join('')}` : ''}
+    ${cur && V.phase ? `<h4>Đang đi: cổng ${V.current + 1} · ${esc(fmtGanZhi(cur.ganZhi, lg))}</h4>${V.phase.paragraphs.slice(0, 3).map((p) => `<p>${cleanVi(p)}</p>`).join('')}` : ''}
     <p class="hq-note">${NOTE}</p></div>`);
   const a = askBtn(api, chartOfPlayer(api.state), api.state.player.name, `Thầy xem quỹ tích đời tôi: đang ở đại vận ${cur?.ganZhi || 'đầu'}, nên chú ý gì cho mười năm này?`);
   if (a) root.append(a);
@@ -98,16 +100,17 @@ export function vanGateBody(api, i) {
   const bark = vanGateBark(g); // [G2 NPC-AI] bark cổng — 1 câu kể tuổi (§05.12), đọc g.ages
   const soft = mapRating(g.rating, g.score); // [G2 NPC-AI] nhãn mềm; rating gốc chỉ trong <details>
   const when = V.current === i ? 'Bạn đang bước trong cổng này.' : V.nowYear > g.endYear ? 'Cổng đã đi qua.' : `Còn ${g.startYear - V.nowYear} năm nữa mới tới.`;
+  const lg = getLang();
   const root = el(`<div class="hq-van">
     ${bark ? `<p class="hq-bark">${esc(bark)}</p>` : ''}
-    <p class="hq-van-head"><span class="hq-han">${esc(g.ganZhi)}</span><br><span class="hq-sub">Đại vận ${i + 1} · ${esc(g.ages.replace('t', ' tuổi'))} · năm ${g.startYear}–${g.endYear}</span></p>
+    <p class="hq-van-head"><span class="hq-han">${esc(fmtGanZhi(g.ganZhi, lg))}</span><br><span class="hq-sub">Đại vận ${i + 1} · ${esc(g.ages.replace('t', ' tuổi'))} · năm ${g.startYear}–${g.endYear}</span></p>
     <p>${esc(when)}</p>
-    <p>Can <b>${esc(g.ganGod)}</b> · chi <b>${esc(g.zhiGod)}</b> → <b>${esc(g.theme)}</b>: ${esc(g.line)}.</p>
-    <p>Đánh giá: <span class="hq-luck ${LUCK[soft.tone]}">${esc(soft.nhãn)}</span> · Trường sinh của vận: <b>${esc(g.stage)}</b> (${esc(g.stageTone)}) — ${esc(g.stageDesc)}</p>
-    <details><summary>Mức kỹ thuật của vận</summary><p>Thang engine: ${esc(soft.details.rating)} · điểm ${soft.details.score} — chỉ để đối chiếu, không phải lời phán.</p></details>
-    ${g.marks.length ? `<ul class="hq-plain">${g.marks.map((m) => `<li><b>${esc(m.vi)}</b>: ${esc(m.reason)}</li>`).join('')}</ul>` : ''}
-    ${g.rescue.length || g.worsen.length ? `<details><summary>Cách cục trong vận này</summary><ul class="hq-plain">${g.rescue.map((x) => `<li>✓ ${esc(x)}</li>`).join('')}${g.worsen.map((x) => `<li>⚠ ${esc(x)}</li>`).join('')}</ul></details>` : ''}
-    ${V.current === i && V.phase ? V.phase.paragraphs.slice(1, 5).map((p) => `<p>${p}</p>`).join('') : ''}
+    <p>Can <b>${esc(cleanVi(g.ganGod))}</b> · chi <b>${esc(cleanVi(g.zhiGod))}</b> → <b>${esc(cleanVi(g.theme))}</b>: ${esc(cleanVi(g.line))}.</p>
+    <p>Đánh giá: <span class="hq-luck ${LUCK[soft.tone]}">${esc(soft.nhãn)}</span> · Trường sinh của vận: <b>${esc(cleanVi(g.stage))}</b> (${esc(cleanVi(g.stageTone))}) — ${esc(cleanVi(g.stageDesc))}</p>
+    <details><summary>Mức kỹ thuật của vận</summary><p>Thang hệ thống: ${esc(cleanVi(soft.details.rating))} · điểm ${soft.details.score} — chỉ để đối chiếu, không phải lời phán.</p></details>
+    ${g.marks.length ? `<ul class="hq-plain">${g.marks.map((m) => `<li><b>${esc(cleanVi(m.vi))}</b>: ${esc(cleanVi(m.reason))}</li>`).join('')}</ul>` : ''}
+    ${g.rescue.length || g.worsen.length ? `<details><summary>Cách cục trong vận này</summary><ul class="hq-plain">${g.rescue.map((x) => `<li>✓ ${esc(cleanVi(x))}</li>`).join('')}${g.worsen.map((x) => `<li>⚠ ${esc(cleanVi(x))}</li>`).join('')}</ul></details>` : ''}
+    ${V.current === i && V.phase ? V.phase.paragraphs.slice(1, 5).map((p) => `<p>${cleanVi(p)}</p>`).join('') : ''}
     <p class="hq-note">${NOTE}</p></div>`);
   const a = askBtn(api, chartOfPlayer(api.state), api.state.player.name, `Thầy luận kỹ đại vận ${g.ganZhi} (${g.ages}) của tôi: nên làm gì, tránh gì?`);
   if (a) root.append(a);
@@ -122,15 +125,16 @@ export function thaiTueBody(api) {
   const myZhi = R?.chart.pillars.year.zhi;
   const bark = thaiTueBark(T); // [G2 NPC-AI] bark tuyên vị tướng quân (§05.11) — seed năm hoa giáp
   const TYPE_SHORT = { zhi: 'Trị', chong: 'Xung', xing: 'Hình', po: 'Phá', hai: 'Hại' };
+  const lg = getLang();
   const root = el(`<div class="hq-van">
     ${bark ? `<p class="hq-bark">${esc(bark)}</p>` : ''}
-    <p class="hq-van-head"><span class="hq-han">${esc(T.ganZhi)} 太歲</span><br><span class="hq-sub">Năm ${T.year} · vị thứ ${T.index}/60 · ${esc(T.name)}</span></p>
-    <p>${esc(T.note)}</p>
-    <p>Phương Thái Tuế năm nay: <b>${esc(T.direction)}</b> — dân gian kiêng động thổ phương này.</p>
-    ${me ? `<p class="hq-tt-me ${me.offends ? 'bad' : 'good'}">${esc(me.msg)}</p>
-      ${me.offends ? `<ul class="hq-plain">${me.types.map((x) => `<li>${esc(x.vi)}</li>`).join('')}</ul><p>Tam hợp nâng đỡ: ${esc((me.remedyCharms || []).join(', '))}.</p>` : ''}` : '<p>Nhập bát tự ở cổng quán để thầy xem tuổi bạn có phạm Thái Tuế không.</p>'}
-    ${T.natal ? `<p class="hq-sub">Bản mệnh Thái Tuế (năm sinh ${T.natal.year} ${esc(T.natal.ganZhi)}): ${esc(T.natal.name)}.</p>` : ''}
-    <div class="hq-tt-grid">${T.table.map((r) => `<span class="${r.zhi === myZhi ? 'me ' : ''}${r.level === 'nặng' ? 'heavy' : r.level === 'nhẹ' ? 'light' : ''}"><b class="hq-han sm">${esc(r.zhi)}</b> ${esc(ZHI[r.zhi]?.con || r.zodiac)}<small>${r.types.map((t) => TYPE_SHORT[t]).join('·') || 'an'}</small></span>`).join('')}</div>
+    <p class="hq-van-head"><span class="hq-han">${esc(fmtGanZhi(T.ganZhi, lg))} · Thái Tuế</span><br><span class="hq-sub">Năm ${T.year} · vị thứ ${T.index}/60 · ${esc(fmtTaiSuiName(T.name, lg))}</span></p>
+    <p>${esc(cleanVi(T.note))}</p>
+    <p>Phương Thái Tuế năm nay: <b>${esc(cleanVi(T.direction))}</b> — dân gian kiêng động thổ phương này.</p>
+    ${me ? `<p class="hq-tt-me ${me.offends ? 'bad' : 'good'}">${esc(cleanVi(me.msg))}</p>
+      ${me.offends ? `<ul class="hq-plain">${me.types.map((x) => `<li>${esc(cleanVi(x.vi))}</li>`).join('')}</ul><p>Tam hợp nâng đỡ: ${esc((me.remedyCharms || []).map(cleanVi).join(', '))}.</p>` : ''}` : '<p>Nhập bát tự ở cổng quán để thầy xem tuổi bạn có phạm Thái Tuế không.</p>'}
+    ${T.natal ? `<p class="hq-sub">Bản mệnh Thái Tuế (năm sinh ${T.natal.year} ${esc(fmtGanZhi(T.natal.ganZhi, lg))}): ${esc(fmtTaiSuiName(T.natal.name, lg))}.</p>` : ''}
+    <div class="hq-tt-grid">${T.table.map((r) => `<span class="${r.zhi === myZhi ? 'me ' : ''}${r.level === 'nặng' ? 'heavy' : r.level === 'nhẹ' ? 'light' : ''}"><b class="hq-han sm">${esc(fmtZhi(r.zhi, lg))}</b> ${esc(ZHI[r.zhi]?.con || r.zodiac)}<small>${r.types.map((t) => TYPE_SHORT[t]).join('·') || 'an'}</small></span>`).join('')}</div>
     <details><summary>Tập tục an Thái Tuế (dân gian)</summary><ul class="hq-plain">${T.remedies.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>
     <div data-role="lamp"></div>
     <p class="hq-note">Tín ngưỡng dân gian để tham khảo — giữ tâm an, làm việc thiện là chính.</p></div>`);

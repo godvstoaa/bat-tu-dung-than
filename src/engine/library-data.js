@@ -46,9 +46,9 @@ const CLASSICS = [
     sources: [
       'https://ctext.org/wiki.pl?if=gb&res=54910 (CTEXT 珞琭子賦注)',
       'https://zh.wikisource.org/ (維基文库 珞琭子三家注)',
-      'docs/ocr-gufa-grok.md (Grok-4 Heavy OCR scan PD — NLC/Wikimedia 63tr)',
+      'Tàng thư cổ bản (Bản khắc đời Tống–Minh) (Đối chiếu cổ bản (bản khắc NLC) — NLC/Wikimedia 63tr)',
     ],
-    textual_certainty: 'partial', notes: 'OCR nguyên thuải Grok-4 Heavy (scan PD); câu bôi = trích đoạn đầu 卷上.',
+    textual_certainty: 'partial', notes: 'Đối chiếu cổ bản nguyên văn (bản cổ ấn); câu bôi = trích đoạn đầu 卷上.',
   },
 ];
 

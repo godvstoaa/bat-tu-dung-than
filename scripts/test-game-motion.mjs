@@ -4,7 +4,8 @@
 // ============================================================================
 import assert from 'node:assert/strict';
 import * as MO from '../src/game/motion.js';
-import { addSolidOBB, addTall } from '../src/game/obstacles.js';
+import { addSolidOBB, addTall, addSolidSegment, addSolid3, addBlock, blockedStatic, blockedByBuilding } from '../src/game/obstacles.js';
+import { blockedAt, worldToTile } from '../src/game/world.js';
 import { MOAT, CANAL_WATER } from '../src/game/canals.js';
 import * as T from '../src/game/terrain.js';
 import * as MV from '../src/game/movement.js';
@@ -49,6 +50,20 @@ check('chạy nhanh (Shift): nhanh gấp ~1,9, tốn thể lực; đứng nghỉ
   run(a, { dx: 1, dz: 0 }, 1); run(b, { dx: 1, dz: 0, sprint: true }, 1);
   assert.ok((b.x - (BX - 60)) / (a.x - (BX - 60)) > 1.7);
   assert.ok(b.stamina < 95); const s0 = b.stamina; run(b, idle, 1); assert.ok(b.stamina > s0);
+});
+check('hồi quy 25/11: người chơi vào game với y3 đặt sẵn, chưa có stamina → thể lực phải là số, chạy nhanh / nhảy đôi vẫn chạy', () => {
+  const a = { x: BX - 60, z: 28, y3: 0, vy: 0 }, b = { x: BX - 60, z: 32, y3: 0, vy: 0 }; // y3 có sẵn như main.js đặt, KHÔNG có stamina
+  run(a, { dx: 1, dz: 0 }, 1); run(b, { dx: 1, dz: 0, sprint: true }, 1);
+  assert.ok(Number.isFinite(b.stamina) && Number.isFinite(a.stamina), `stamina ${a.stamina} / ${b.stamina}`);
+  assert.ok((b.x - (BX - 60)) / (a.x - (BX - 60)) > 1.7, 'chạy nhanh phải nhanh hơn đi thường');
+  const j = { x: BX - 60, z: 36, y3: 0, vy: 0 }; run(j, idle, 0.3);
+  let peak = 0; MO.moveFree(j, { ...idle, jump: true }, dt, BASE); for (let i = 0; i < 90; i++) { MO.moveFree(j, idle, dt, BASE); peak = Math.max(peak, j.y3); }
+  let peak2 = 0; MO.moveFree(j, { ...idle, jump: true }, dt, BASE); for (let i = 0; i < 20; i++) MO.moveFree(j, idle, dt, BASE);
+  MO.moveFree(j, { ...idle, jump: true }, dt, BASE); for (let i = 0; i < 120; i++) { MO.moveFree(j, idle, dt, BASE); peak2 = Math.max(peak2, j.y3); }
+  assert.ok(peak2 > peak + 0.8, `nhảy đôi ${peak2.toFixed(2)} > ${peak.toFixed(2)}`);
+  // stamina hỏng giữa chừng (NaN do dữ liệu cũ) cũng phải tự lành, còn stamina hợp lệ thì KHÔNG bị đặt lại
+  const k = { x: BX - 60, z: 40, y3: 0, vy: 0, stamina: NaN }; run(k, idle, 0.2); assert.ok(Number.isFinite(k.stamina));
+  const m = { x: BX - 60, z: 44, y3: 0, vy: 0, stamina: 37 }; MO.moveFree(m, idle, dt, BASE); assert.ok(m.stamina >= 37 && m.stamina < 38.5, `giữ thể lực cũ: ${m.stamina}`);
 });
 check('leo trèo: không VIP bị chặn (nhắc mở khoá); VIP đu bám leo lên tới mái 10 m rồi đứng trên mái', () => {
   const n = { x: BX - 3.8, z: BZ };
@@ -127,6 +142,72 @@ check('đạp nước: mặt sóng thành mặt đi được (không bơi), thâ
   const s1 = p.stamina; go(p, tp, 2); assert.ok(Math.abs((s1 - p.stamina) - 4) < 0.5, `tốn ${(s1 - p.stamina).toFixed(2)} / 2 giây`);
   go(p, tp, 60); assert.ok(p.swim && !p.waterWalk && p.wwLost, 'hết thể lực thì rơi xuống bơi');
   const q = { x: RP.x, z: RP.z, y3: T.WATER - 1, stamina: 50 }; go(q, item, 20); assert.ok(q.waterWalk && q.stamina >= 50, 'Hài Hộ Thân không tốn sức');
+});
+
+// --- CHỐNG XUYÊN TƯỜNG KHI BƯỚC DÀI / DT GAI (bảng «Không xuyên tường» — GAME-WORLD-AAA-2026-11-22 §1) -------------
+// tường mỏng 0,5 m dọc z tại x=250 (z 18…42) và mặt cầu mỏng 0,45 m tại (260,−40) — vùng phẳng đã dò (h=0, không vật cản)
+addSolidSegment(250, 18, 250, 42, 0.25);
+addPlatform(260, -40, 12, 12, 0, 6, 5.55);
+
+check('bước dài (khung 0,7 s chạy nhanh ~7,4 m): không phóng qua tường mỏng 0,5 m hay cả khối nhà sâu 6 m trong MỘT khung', () => {
+  const p = { x: 246, z: 30 };
+  MO.moveFree(p, { dx: 1, dz: 0, sprint: true }, 0.7, BASE);
+  assert.ok(p.x < 249.5, `đã phóng xuyên tường mỏng trong 1 khung: x=${p.x.toFixed(2)}`);
+  assert.ok(!blockedStatic(p.x, p.z), `kết thúc khung phải đứng chỗ không vướng: (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`);
+  const q = { x: BX - 3.6, z: BZ };
+  MO.moveFree(q, { dx: 1, dz: 0, sprint: true }, 0.7, BASE);
+  assert.ok(q.x < BX + 3, `đã phóng xuyên khối nhà sâu 6 m trong 1 khung: x=${q.x.toFixed(2)}`);
+  assert.ok(!blockedStatic(q.x, q.z), 'kết thúc khung phải đứng chỗ không vướng');
+  // chứng minh vật cản thật sự đặc: bước nhỏ bình thường bị chặn trước tường, không qua được
+  const s = { x: 246, z: 30 };
+  for (let i = 0; i < 60; i++) MO.moveFree(s, { dx: 1, dz: 0 }, dt, BASE);
+  assert.ok(s.x < 249.6, `bước nhỏ vẫn phải bị tường chặn: x=${s.x.toFixed(2)}`);
+});
+check('đi chéo đâm mặt tường: trượt dọc theo tường (thành phần song song vẫn tiến), thân không vào trong nhà', () => {
+  const p = { x: BX - 3.8, z: BZ - 2 };
+  let inside = false;
+  for (let i = 0; i < 60; i++) {
+    MO.moveFree(p, { dx: Math.SQRT1_2, dz: Math.SQRT1_2 }, dt, BASE);
+    if (blockedStatic(p.x, p.z)) inside = true;
+  }
+  assert.ok(!inside, 'thân không được vào trong khối nhà khi trượt chéo');
+  assert.ok(p.x < BX - 3.1, `không xuyên mặt tường: x=${p.x.toFixed(2)}`);
+  assert.ok(p.z > BZ - 1, `trượt dọc tường phải tiến được: z=${p.z.toFixed(2)}`);
+});
+check('dt gai khi rơi từ cao: đáp đúng mặt đất / mặt cầu mỏng 0,45 m, không hụt xuyên sàn (kể cả khung 1 s)', () => {
+  const g = { x: 250, z: -30 };
+  for (const big of [1, 1, 0.5]) MO.moveFree(g, idle, big, BASE);
+  assert.equal(g.air, false);
+  assert.ok(Math.abs(g.y3 - T.heightAt(250, -30)) < 1e-6, `đáp đúng đất: y3=${g.y3}`);
+  const d = { x: 260, z: -40, y3: 30, vy: 0 };
+  for (const big of [1, 1, 0.5, 1]) MO.moveFree(d, idle, big, BASE);
+  assert.ok(d.y3 >= 6 - 1e-6, `hụt xuyên mặt cầu mỏng: y3=${d.y3.toFixed(2)}`);
+  assert.ok(Math.abs(d.y3 - 6) < 0.02 && !d.air, `đáp trên mặt cầu: y3=${d.y3.toFixed(2)} air=${d.air}`);
+});
+check('tách tầng Đảo Bay (y = 460) vs mặt đất (y = 0): nhà/khối 2D dưới đất không chặn đảo bay; nhà 3D trên đảo vẫn chặn dù dưới đất có addTall', () => {
+  addSolidOBB(-139, -33, 4, 4, 0); addTall(-139, -33, 4, 4, 0, 12);
+  addBlock(0, 205, 3);
+  addSolidOBB(-170, -40, 5, 5, 0); addTall(-170, -40, 5, 5, 0, 12);
+  addSolid3(-170, -40, 8, 5, 0, T.SKY_Y - 0.5, T.SKY_Y + 16.8);
+  const tDoor = worldToTile(-139, -33), tArr = worldToTile(0, 205), tHall = worldToTile(-170, -40);
+  // Cửa villa_daisanh & SKY_ARRIVE ở y = 460 hoàn toàn thông; mặt đất y = 0 vẫn chặn
+  assert.equal(blockedByBuilding(-139, -33, T.SKY_Y), false);
+  assert.equal(blockedAt(tDoor.x, tDoor.y, { ...tDoor, y3: T.SKY_Y }), false);
+  assert.equal(MO.surfaceAt(-139, -33, T.SKY_Y).solid, false);
+  assert.equal(blockedByBuilding(0, 205, T.SKY_Y), false);
+  assert.equal(blockedAt(tArr.x, tArr.y, { ...tArr, y3: T.SKY_Y }), false);
+  assert.equal(MO.surfaceAt(0, 205, T.SKY_Y).solid, false);
+  assert.equal(blockedByBuilding(-139, -33, 0), true);
+  assert.equal(blockedAt(tDoor.x, tDoor.y, { ...tDoor, y3: 0 }), true);
+  assert.equal(blockedByBuilding(0, 205, 0), true);
+  // Công trình 3D trên đảo bay phải chặn kể cả khi bên dưới có nhà mặt đất addTall = 12
+  assert.equal(blockedByBuilding(-170, -40, T.SKY_Y), true);
+  assert.equal(blockedAt(tHall.x, tHall.y, { ...tHall, y3: T.SKY_Y }), true);
+  const sHall = MO.surfaceAt(-170, -40, T.SKY_Y);
+  assert.ok(sHall.solid && !sHall.onTop, 'addSolid3 trên đảo bay không được bị tall mặt đất biến thành onTop');
+  const p = { x: -160, z: -40, y3: T.SKY_Y, vy: 0, stamina: 100 };
+  run(p, { dx: -1, dz: 0 }, 1);
+  assert.ok(p.x >= -162.1, `người chơi không được đi xuyên công trình đảo bay: x=${p.x.toFixed(2)}`);
 });
 
 console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');

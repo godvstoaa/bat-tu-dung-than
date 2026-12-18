@@ -177,22 +177,23 @@ function hall(styleId, S, b, opt = {}) {
   return out(acc, { kind: tiers === 2 ? 'bale-tumpang' : 'bale', top });
 }
 
-// ---------------------------------------------------------------- THÁP MERU 11 mái ijuk
+// ---------------------------------------------------------------- THÁP MERU 11 mái ijuk trên điện thờ tầng trệt rỗng mở cửa kori +z
 function tower(styleId, S, t) {
-  const acc = new Acc(), k = Math.min(1, t.w / 10), n = 11;
-  // bệ xây hai cấp + bậc trước
-  bataran(acc, { PW: 8.8 * k, PD: 8.8 * k, h: 0.5, statues: false });
-  bataran(acc, { PW: 7.6 * k, PD: 7.6 * k, h: 1.25, cx: 0, cz: 0, statues: false });
-  steps(acc, { x: 0, zTop: 3.8 * k, w: 1.8, h: 1.25, key: 'stepParas' });
-  // buồng thờ (gedong) gạch đỏ + paras, cửa kori son vàng
-  const gy = 1.25, gH = 2.9, ga = 2.4 * k, E = edges(bayList(2 * ga, 1.6, 1.8));
-  for (const f of 'SNEW') { const [nx, nz] = FACE[f]; baliWall(acc, frameM(nx, nz, nx * ga, nz * ga), { L: 2 * ga, E, y0: gy, H: gH, win: false, door: -1 }); }
-  { const m = frameM(0, 1, 0, ga); put(acc, m, 'col', box(1.3, 2.0, 0.12, 0, gy + 1.0, 0.18)); put(acc, m, 'carveGold', box(1.0, 1.7, 0.05, 0, gy + 1.0, 0.26)); put(acc, m, 'carveGold', slabXY([[-0.8, 0], [0.8, 0], [0, 0.6]], 0.1, 0, gy + 2.0, 0.24)); }
-  acc.add('brick', boxB(2 * ga - 0.6, gH, 2 * ga - 0.6, 0, gy, 0));
-  // cột gỗ đen đỏ đỡ chồng mái
-  const y0 = gy + gH + 0.55, a0 = 4.35 * k, aT = 0.95 * k, yTop = Math.min(t.h - 4, 30.5), ht = (yTop - y0 - 1.6) / (n - 1);
-  for (const s of [-1, 1]) for (const q of [-1, 1]) acc.add('colDk', boxB(0.3, y0 - gy - gH, 0.3, s * (ga - 0.2), gy + gH, q * (ga - 0.2)));
-  acc.add('col', boxB(2 * ga + 0.2, 0.3, 2 * ga + 0.2, 0, y0 - 0.55, 0));
+  const acc = new Acc(), W0 = Math.min(t.w, t.d), ga = W0 / 2, k = Math.min(1, W0 / 9.6), n = 11;
+  const gy = 0.54, gH = 3.55;
+  // Bệ bataran cao 0,54 m + bậc trước rộng 3,2 m (khớp estate-tower-levels.js)
+  bataran(acc, { PW: W0 + 1.4, PD: W0 + 1.4, h: gy, sw: 3.2, statues: false });
+  // Buồng thờ (gedong) rỗng 9,6 × 9,6 m bằng 4 vách gạch đỏ + paras chạm, mặt +z mở cửa kori son vàng thông 2,7 × 2,75 m
+  const E = edges(bayList(W0, 3.0, 3.6)), ci = (E.length - 2) / 2;
+  for (const f of 'SNEW') {
+    const [nx, nz] = FACE[f];
+    baliWall(acc, frameM(nx, nz, nx * ga, nz * ga), { L: W0, E, y0: gy, H: gH, win: f !== 'S', door: f === 'S' ? ci : -1, dh: 2.8 });
+  }
+  acc.add('ceilBamboo', boxB(W0 - 0.4, 0.16, W0 - 0.4, 0, gy + gH - 0.16, 0));
+  // Cổ cột đỡ 11 tầng mái ijuk thu dần lên đỉnh
+  const y0 = gy + gH + 0.55, a0 = Math.max(4.6, ga * 1.02), aT = 0.95 * k, yTop = Math.min(t.h - 4, 31.5), ht = (yTop - y0 - 1.6) / (n - 1);
+  for (const s of [-1, 1]) for (const q of [-1, 1]) acc.add('colDk', boxB(0.32, y0 - gy - gH, 0.32, s * (ga * 0.72), gy + gH, q * (ga * 0.72)));
+  acc.add('col', boxB(W0 * 0.78, 0.3, W0 * 0.78, 0, y0 - 0.55, 0));
   let top = 0;
   for (let i = 0; i < n; i++) {
     const a = a0 - ((a0 - aT) * i) / (n - 1), an = i < n - 1 ? a0 - ((a0 - aT) * (i + 1)) / (n - 1) : 0, yE = y0 + i * ht;

@@ -86,21 +86,27 @@ function kinhHall(acc, b) {
     slab(acc, 'slab', ...v, Y(2), ST); parapet(acc, 'wall', v, Y(2), 0.35, { t: 0.2 }); roofSkin(acc, 'roof', ...v, Y(2), 0.25);
     return;
   }
-  // tầng 2: tấm sàn công-xôn 2,2 m ra mặt tiền (ban công lan can kính), kính suốt 4 mặt có gân
-  slab(acc, 'slab', x0 - 0.6, x1 + 0.6, z0 - 0.6, z1 + 2.2, Y(1), ST);
-  gRail(acc, [[x0 - 0.45, z1 + 0.05], [x0 - 0.45, z1 + 2.05], [x1 + 0.45, z1 + 2.05], [x1 + 0.45, z1 + 0.05]], Y(1));
+  // tầng 2 .. n-1: các tầng vách kính suốt có ban công công-xôn lan can kính (đủ mọi tầng 3–5)
   const all = (L, y) => [cw(L, y, y + gH, { m: 1.6 })];
-  storey(acc, [x0, x1, z0, z1], Y(1), Y(1) + gH, { f: all(W, Y(1)), b: all(W, Y(1)), l: all(D, Y(1)), r: all(D, Y(1)) }, { t: 0.3, fin: FIN });
-  curtains(acc, FF.f, drape(W, 7), Y(1) + 0.05, Y(1) + gH - 0.08); curtains(acc, FF.l, drape(D, 1), Y(1) + 0.05, Y(1) + gH - 0.08); curtains(acc, FF.r, drape(D, 4), Y(1) + 0.05, Y(1) + gH - 0.08);
+  const topFull = n < 3 ? n : n - 1;
+  for (let s = 1; s < topFull; s++) {
+    const ys = Y(s), outZ = s === 1 ? 2.2 : 1.3;
+    slab(acc, 'slab', x0 - 0.6, x1 + 0.6, z0 - 0.6, z1 + outZ, ys, ST);
+    gRail(acc, [[x0 - 0.45, z1 + 0.05], [x0 - 0.45, z1 + outZ - 0.15], [x1 + 0.45, z1 + outZ - 0.15], [x1 + 0.45, z1 + 0.05]], ys);
+    storey(acc, [x0, x1, z0, z1], ys, ys + gH, { f: all(W, ys), b: all(W, ys), l: all(D, ys), r: all(D, ys) }, { t: 0.3, fin: FIN });
+    curtains(acc, FF.f, drape(W, 7 + s * 2), ys + 0.05, ys + gH - 0.08);
+    if (s === 1) { curtains(acc, FF.l, drape(D, 1), ys + 0.05, ys + gH - 0.08); curtains(acc, FF.r, drape(D, 4), ys + 0.05, ys + gH - 0.08); }
+  }
   if (n < 3) { slab(acc, 'slab', x0 - 1.4, x1 + 1.4, z0 - 1.4, z1 + 1.4, Y(2), ST); parapet(acc, 'metal', [x0 - 1.4, x1 + 1.4, z0 - 1.4, z1 + 1.4], Y(2), 0.1, { t: 0.06, cop: null }); roofSkin(acc, 'roof', x0, x1, z0, z1, Y(2), 0.3); return; }
-  // tầng 3 lùi: khối kính 2/3 bề ngang, sân thượng phía trước và bên phải; mái tấm mỏng vươn 1,5 m
-  slab(acc, 'slab', x0 - 0.6, x1 + 0.6, z0 - 0.6, z1 + 0.6, Y(2), ST); roofSkin(acc, 'floor', x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3, Y(2), 0);
+  // tầng thượng lùi (tầng thứ n): khối kính 2/3 bề ngang, sân thượng phía trước và bên phải; mái tấm mỏng vươn 1,5 m
+  const yTop = Y(n - 1), yRoof = Y(n);
+  slab(acc, 'slab', x0 - 0.6, x1 + 0.6, z0 - 0.6, z1 + 0.6, yTop, ST); roofSkin(acc, 'floor', x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3, yTop, 0);
   const tp = [x0, x0 + W * 0.64, z0, z1 - Math.min(3.2, D * 0.25)], tL = tp[1] - tp[0], tD = tp[3] - tp[2];
-  gRail(acc, [[tp[1], z0 - 0.45], [x1 + 0.45, z0 - 0.45], [x1 + 0.45, z1 + 0.45], [x0 - 0.45, z1 + 0.45], [x0 - 0.45, tp[3] + 0.1]], Y(2));
-  storey(acc, tp, Y(2), Y(2) + gH, { f: all(tL, Y(2)), b: all(tL, Y(2)), l: all(tD, Y(2)), r: all(tD, Y(2)) }, { t: 0.3, fin: FIN });
-  curtains(acc, F4(...tp).f, drape(tL, 9), Y(2) + 0.05, Y(2) + gH - 0.08);
+  gRail(acc, [[tp[1], z0 - 0.45], [x1 + 0.45, z0 - 0.45], [x1 + 0.45, z1 + 0.45], [x0 - 0.45, z1 + 0.45], [x0 - 0.45, tp[3] + 0.1]], yTop);
+  storey(acc, tp, yTop, yTop + gH, { f: all(tL, yTop), b: all(tL, yTop), l: all(tD, yTop), r: all(tD, yTop) }, { t: 0.3, fin: FIN });
+  curtains(acc, F4(...tp).f, drape(tL, 9), yTop + 0.05, yTop + gH - 0.08);
   const R = [tp[0] - 1.5, tp[1] + 1.5, tp[2] - 1.5, tp[3] + 1.5];
-  slab(acc, 'slab', ...R, Y(3), ST); parapet(acc, 'metal', R, Y(3), 0.1, { t: 0.06, cop: null }); roofSkin(acc, 'roof', ...tp, Y(3), 0.3);
+  slab(acc, 'slab', ...R, yRoof, ST); parapet(acc, 'metal', R, yRoof, 0.1, { t: 0.06, cop: null }); roofSkin(acc, 'roof', ...tp, yRoof, 0.3);
 }
 
 // ================================================================ TỐI GIẢN (Savoye + Ando)
@@ -258,41 +264,48 @@ function nhietdoiHall(acc, b, villa, vr) {
     storey(acc, [x0 + 0.3, x1 - 0.3, z1 - 0.3, z1], yb, yAt(z1), { f: [cw(W - 0.6, yb, yAt(z1), { m: 1.3 })], r: 'none', b: 'none', l: 'none' }, { t: 0.2, fk: 'wood' });  // cửa sổ mái (clerestory)
     return;
   }
-  // ---- biến thể gốc (phủ, nhà phụ, biệt thự 0): ban công sâu, lam đứng tầng 2, tầng 3 ốp gỗ lùi, mái bằng lớn vươn 2,4 m
+  // ---- biến thể gốc (phủ 3–4 tầng, nhà phụ, biệt thự 0): ban công sâu, lam đứng tầng giữa, tầng thượng ốp gỗ lùi, mái bằng lớn vươn 2,4 m
   ndGround(acc, b, Math.min(1.4, W * 0.1));
   if (n < 2) { tropicRoof(acc, [x0 - 2.2, x1 + 2.2, z0 - 2.2, z1 + 2.2], Y(1)); return; }
   const bf = villa ? 1.7 : 2.0, R1 = [x0 - 0.9, x1 + 0.9, z0 - 0.9, z1 + bf];
-  deck(acc, R1, y1);
-  woodRail(acc, [[R1[0] + 0.1, z1], [R1[0] + 0.1, R1[3] - 0.1], [R1[1] - 0.1, R1[3] - 0.1], [R1[1] - 0.1, z1]], y1);
-  storey(acc, [x0, x1, z0, z1], y1, y1 + gH, {
-    f: [cw(W, y1, y1 + gH, { m: 1.2, mar: 0.5, tr: [y1 + 2.7] })],
-    b: [win(W * 0.3, W * 0.3, y1 + 0.9, y1 + 3.0, { kind: 'grid', m: 1.0 }), win(W * 0.72, W * 0.3, y1 + 0.9, y1 + 3.0, { kind: 'grid', m: 1.0 })],
-    l: [win(D * 0.5, D * 0.5, y1 + 0.5, y1 + 3.2, { kind: 'grid', m: 1.0 })],
-    r: [win(D * 0.5, D * 0.5, y1 + 0.5, y1 + 3.2, { kind: 'grid', m: 1.0 })],
-  }, { key: 'wall', t: 0.3, fk: 'wood' });
-  const gap = Math.min(4.4, W * 0.22);
-  louvers(acc, FF.f, 0.5, W / 2 - gap / 2, y1, y1 + gH, { off: 0.4 }); louvers(acc, FF.f, W / 2 + gap / 2, W - 0.5, y1, y1 + gH, { off: 0.4 });
-  curtains(acc, FF.f, [[W / 2 - gap / 2 + 0.2, W / 2 - 0.6]], y1 + 0.05, y1 + gH - 0.1);
-  for (const k of ['l', 'r']) louvers(acc, FF[k], D * 0.25 - 0.1, D * 0.75 + 0.1, y1 + 0.3, y1 + gH - 0.1, { off: 0.25, step: 0.22 });
+  const topMid = n < 3 ? n : n - 1;
+  for (let s = 1; s < topMid; s++) {
+    const ys = Y(s), Rs = s === 1 ? R1 : [x0 - 0.7, x1 + 0.7, z0 - 0.7, z1 + bf - 0.3];
+    deck(acc, Rs, ys);
+    woodRail(acc, [[Rs[0] + 0.1, z1], [Rs[0] + 0.1, Rs[3] - 0.1], [Rs[1] - 0.1, Rs[3] - 0.1], [Rs[1] - 0.1, z1]], ys);
+    storey(acc, [x0, x1, z0, z1], ys, ys + gH, {
+      f: [cw(W, ys, ys + gH, { m: 1.2, mar: 0.5, tr: [ys + 2.7] })],
+      b: [win(W * 0.3, W * 0.3, ys + 0.9, ys + 3.0, { kind: 'grid', m: 1.0 }), win(W * 0.72, W * 0.3, ys + 0.9, ys + 3.0, { kind: 'grid', m: 1.0 })],
+      l: [win(D * 0.5, D * 0.5, ys + 0.5, ys + 3.2, { kind: 'grid', m: 1.0 })],
+      r: [win(D * 0.5, D * 0.5, ys + 0.5, ys + 3.2, { kind: 'grid', m: 1.0 })],
+    }, { key: 'wall', t: 0.3, fk: 'wood' });
+    const gap = Math.min(4.4, W * 0.22);
+    louvers(acc, FF.f, 0.5, W / 2 - gap / 2, ys, ys + gH, { off: 0.4, step: s > 1 ? 0.28 : 0.22 }); louvers(acc, FF.f, W / 2 + gap / 2, W - 0.5, ys, ys + gH, { off: 0.4, step: s > 1 ? 0.28 : 0.22 });
+    if (s === 1) {
+      curtains(acc, FF.f, [[W / 2 - gap / 2 + 0.2, W / 2 - 0.6]], ys + 0.05, ys + gH - 0.1);
+      for (const k of ['l', 'r']) louvers(acc, FF[k], D * 0.25 - 0.1, D * 0.75 + 0.1, ys + 0.3, ys + gH - 0.1, { off: 0.25, step: 0.22 });
+    }
+  }
   if (n < 3) { // nhà phụ: mái bằng vươn 2 m, cột gỗ ở mép ban công
     tropicRoof(acc, [x0 - 2.0, x1 + 2.0, z0 - 1.6, z1 + bf + 0.4], Y(2));
     for (const x of [R1[0] + 0.25, R1[1] - 0.25]) post(acc, 'wood', x, R1[3] - 0.25, 0.2, y1, Y(2) - 0.43);
     return;
   }
-  // tầng 3: khối ốp gỗ lùi sau-trái, sân thượng có mái che; mái bằng lớn vươn 2,4 m trần gỗ, cột gỗ mảnh
+  // tầng thượng (tầng n): khối ốp gỗ lùi sau-trái, sân thượng có mái che; mái bằng lớn vươn 2,4 m trần gỗ, cột gỗ mảnh
+  const yTop = Y(n - 1), yRoof = Y(n);
   const sb = Math.min(2.8, D * 0.22), v2 = [x0, x1 - W * 0.28, z0, z1 - sb], L2 = v2[1] - v2[0], D2 = v2[3] - v2[2];
-  slab(acc, 'slab', x0 - 0.4, x1 + 0.4, z0 - 0.4, z1 + 0.4, y2, 0.4); roofSkin(acc, 'floor', x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, y2, 0);
-  storey(acc, v2, y2, y2 + gH, {
-    f: [cw(L2, y2, y2 + gH, { m: 1.4, mar: 0.8, tr: [y2 + 2.7] })], r: [cw(D2, y2, y2 + gH, { m: 1.4, mar: 0.6, tr: [y2 + 2.7] })],
-    b: [rib(L2, y2 + 1.0, y2 + 2.6, { mar: 1.5, m: 1.2 })], l: [win(D2 * 0.5, 1.2, y2 + 0.6, y2 + 3.2, { kind: 'grid', m: 1.2 })],
+  slab(acc, 'slab', x0 - 0.4, x1 + 0.4, z0 - 0.4, z1 + 0.4, yTop, 0.4); roofSkin(acc, 'floor', x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, yTop, 0);
+  storey(acc, v2, yTop, yTop + gH, {
+    f: [cw(L2, yTop, yTop + gH, { m: 1.4, mar: 0.8, tr: [yTop + 2.7] })], r: [cw(D2, yTop, yTop + gH, { m: 1.4, mar: 0.6, tr: [yTop + 2.7] })],
+    b: [rib(L2, yTop + 1.0, yTop + 2.6, { mar: 1.5, m: 1.2 })], l: [win(D2 * 0.5, 1.2, yTop + 0.6, yTop + 3.2, { kind: 'grid', m: 1.2 })],
   }, { key: 'wood', t: 0.3, fk: 'metal' });
-  curtains(acc, F4(...v2).f, [[0.9, 2.0], [L2 * 0.55, L2 * 0.55 + 1.2]], y2 + 0.05, y2 + gH - 0.1);
-  woodRail(acc, [[x0 + 0.1, v2[3]], [x0 + 0.1, z1 + 0.25], [x1 + 0.25, z1 + 0.25], [x1 + 0.25, z0 - 0.25], [v2[1], z0 - 0.25]], y2);
+  curtains(acc, F4(...v2).f, [[0.9, 2.0], [L2 * 0.55, L2 * 0.55 + 1.2]], yTop + 0.05, yTop + gH - 0.1);
+  woodRail(acc, [[x0 + 0.1, v2[3]], [x0 + 0.1, z1 + 0.25], [x1 + 0.25, z1 + 0.25], [x1 + 0.25, z0 - 0.25], [v2[1], z0 - 0.25]], yTop);
   const R = [x0 - 2.4, x1 + 2.4, z0 - 2.4, z1 + 2.4];
-  tropicRoof(acc, R, Y(3), { t: 0.45 });
-  for (const x of [x0 + 0.3, x0 + W / 3, x0 + (2 * W) / 3, x1 - 0.3]) post(acc, 'wood', x, z1 + 0.15, 0.22, y2, Y(3) - 0.48);
-  post(acc, 'wood', x1 + 0.15, z0 + 0.3, 0.22, y2, Y(3) - 0.48);
-  hLouvers(acc, FF.l, D * 0.15, D * 0.85, y2 + 0.6, y2 + 2.6, { off: 0.0, key: 'lattice' }); // lam ngang hồi trái tầng 3
+  tropicRoof(acc, R, yRoof, { t: 0.45 });
+  for (const x of [x0 + 0.3, x0 + W / 3, x0 + (2 * W) / 3, x1 - 0.3]) post(acc, 'wood', x, z1 + 0.15, 0.22, yTop, yRoof - 0.48);
+  post(acc, 'wood', x1 + 0.15, z0 + 0.3, 0.22, yTop, yRoof - 0.48);
+  hLouvers(acc, FF.l, D * 0.15, D * 0.85, yTop + 0.6, yTop + 2.6, { off: 0.0, key: 'lattice' }); // lam ngang hồi trái tầng thượng
 }
 
 function hall(styleId, S, b, opt = {}) {
@@ -301,11 +314,11 @@ function hall(styleId, S, b, opt = {}) {
   return out(styleId, acc, { kind: `est-modern-${styleId}`, villa, variant: vr }, vr);
 }
 
-// ================================================================ THÁP (~10 × 10, ~36 m)
+// ================================================================ THÁP (9,6 × 9,6 khớp estate-tower-levels.js, ~36 m)
 function tower(styleId, S, t) {
-  const acc = new Acc(), a = Math.min(8.4, t.w * 0.84), q = a / 2;
+  const acc = new Acc(), a = Math.min(t.w, t.d), q = a / 2, pW = a + 1.6, pD = a + 1.6;
   if (styleId === 'kinh') { // tháp kính: sảnh kính 5,4 m, 6 tầng 4,5 m có tấm sàn trắng + ban công công-xôn xoay vòng, vương miện lam kính
-    const h0 = 0.6, yL = h0 + 5.4, hs = Math.max(4.2, (t.h - yL - 3.0) / 6); podium(acc, t.w, t.d, h0, { stairs: [{ side: 1, w: 3.2 }] });
+    const h0 = 0.54, yL = h0 + 5.4, hs = Math.max(4.2, (t.h - yL - 3.0) / 6); podium(acc, pW, pD, h0, { stairs: [{ side: 1, w: 3.2 }] });
     const all = (L, y0, y1, o = {}) => [cw(L, y0, y1, { m: 1.4, ...o })];
     storey(acc, [-q, q, -q, q], h0, yL - 0.4, { f: all(a, h0, yL - 0.4, { tr: [h0 + 3.2], door: DOOR }), r: all(a, h0, yL - 0.4, { tr: [h0 + 3.2] }), b: all(a, h0, yL - 0.4, { tr: [h0 + 3.2] }), l: all(a, h0, yL - 0.4, { tr: [h0 + 3.2] }) }, { fin: 0.14 });
     const sides = ['f', 'r', 'b', 'l'], e = 0.4, ex = 0.75;
@@ -318,13 +331,13 @@ function tower(styleId, S, t) {
     }
     const yc = yL + 6 * hs, c2 = q - 0.9; // vương miện: hộp kính lùi + lam đứng dày, tấm mái mỏng vươn
     storey(acc, [-c2, c2, -c2, c2], yc, yc + 2.6, { f: all(2 * c2, yc, yc + 2.6, { m: 0.6 }), r: all(2 * c2, yc, yc + 2.6, { m: 0.6 }), b: all(2 * c2, yc, yc + 2.6, { m: 0.6 }), l: all(2 * c2, yc, yc + 2.6, { m: 0.6 }) }, { fin: 0.3 });
-    slab(acc, 'slab', -t.w / 2, t.w / 2, -t.d / 2, t.d / 2, yc + 3.0, 0.4); parapet(acc, 'metal', [-t.w / 2, t.w / 2, -t.d / 2, t.d / 2], yc + 3.0, 0.1, { t: 0.06, cop: null }); roofSkin(acc, 'roof', -c2, c2, -c2, c2, yc + 3.0, 0);
+    slab(acc, 'slab', -pW / 2, pW / 2, -pD / 2, pD / 2, yc + 3.0, 0.4); parapet(acc, 'metal', [-pW / 2, pW / 2, -pD / 2, pD / 2], yc + 3.0, 0.1, { t: 0.06, cop: null }); roofSkin(acc, 'roof', -c2, c2, -c2, c2, yc + 3.0, 0);
     acc.add('frame', cylY(0.06, 3.2, 0, yc + 3.0, 0, 8, 0.03));
     return out(styleId, acc, { kind: 'glass-tower' });
   }
   if (styleId === 'toigian') { // 5 khối lập phương trắng xếp lệch (khối đáy bê tông), khe kính lùi giữa các khối, cửa sổ khung hộp
-    const h0 = 0.4; podium(acc, t.w, t.d, h0, { stairs: [{ side: 1, w: 3.2 }] });
-    const C = [{ s: a, h: 7.0, dx: 0, dz: 0 }, { s: a - 0.6, h: 6.4, dx: 0.6, dz: -0.5 }, { s: a - 0.4, h: 6.4, dx: -0.6, dz: 0.55 }, { s: a - 0.8, h: 6.4, dx: 0.55, dz: 0.5 }, { s: a - 1.2, h: 6.0, dx: -0.45, dz: -0.45 }];
+    const h0 = 0.54; podium(acc, pW, pD, h0, { stairs: [{ side: 1, w: 3.2 }] });
+    const C = [{ s: a, h: 7.0, dx: 0, dz: 0 }, { s: a - 0.8, h: 6.4, dx: 0.6, dz: -0.5 }, { s: a - 0.6, h: 6.4, dx: -0.6, dz: 0.55 }, { s: a - 1.0, h: 6.4, dx: 0.55, dz: 0.5 }, { s: a - 1.4, h: 6.0, dx: -0.45, dz: -0.45 }];
     const kinds = ['f', 'r', 'b', 'l'];
     let y = h0;
     C.forEach((c, i) => {
@@ -345,7 +358,7 @@ function tower(styleId, S, t) {
     return out(styleId, acc, { kind: 'cube-tower' });
   }
   // nhietdoi: chân tháp đá 2 tầng, 5 tầng thân kính khung gỗ bọc lam gỗ đứng, tấm sàn vươn 0,6 m, đỉnh sân thượng có mái bằng lớn
-  const h0 = 0.6, yb = h0 + 8.4, hs = Math.max(4.2, (t.h - yb - 3.6) / 5); podium(acc, t.w, t.d, h0, { stairs: [{ side: 1, w: 3.2 }] });
+  const h0 = 0.54, yb = h0 + 8.4, hs = Math.max(4.2, (t.h - yb - 3.6) / 5); podium(acc, pW, pD, h0, { stairs: [{ side: 1, w: 3.2 }] });
   storey(acc, [-q, q, -q, q], h0, yb, {
     f: [cw(a, h0, h0 + 3.6, { mar: a / 2 - 2.1, m: 1.0, door: DOOR, tr: [h0 + DOOR.h] }), win(a / 2, 3.2, h0 + 5.0, h0 + 7.4, { kind: 'grid', m: 1.1 })],
     r: [win(a / 2, 1.1, h0 + 0.9, h0 + 7.4, { kind: 'grid', m: 1.1, tr: [h0 + 4.2] })], l: [win(a / 2, 1.1, h0 + 0.9, h0 + 7.4, { kind: 'grid', m: 1.1, tr: [h0 + 4.2] })],
@@ -363,7 +376,7 @@ function tower(styleId, S, t) {
   woodRail(acc, [[-q - 0.4, -q - 0.4], [-q - 0.4, q + 0.4], [q + 0.4, q + 0.4], [q + 0.4, -q - 0.4], [-q - 0.4, -q - 0.4]], yt);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) post(acc, 'wood', sx * (q - 0.3), sz * (q - 0.3), 0.26, yt, yt + 3.2);
   acc.add('wood', boxB(1.8, 3.2, 2.2, -q + 1.3, yt, -q + 1.5)); // buồng thang lên sân thượng (ốp gỗ)
-  tropicRoof(acc, [-t.w / 2 - 0.6, t.w / 2 + 0.6, -t.d / 2 - 0.6, t.d / 2 + 0.6], yt + 3.65, { t: 0.45 });
+  tropicRoof(acc, [-pW / 2 - 0.5, pW / 2 + 0.5, -pD / 2 - 0.5, pD / 2 + 0.5], yt + 3.65, { t: 0.45 });
   return out(styleId, acc, { kind: 'louver-tower' });
 }
 

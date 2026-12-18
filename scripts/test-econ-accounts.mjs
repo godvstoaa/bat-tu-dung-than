@@ -1,10 +1,16 @@
 // Test tích hợp hai TÀI KHOẢN THỬ (localhost, OTP dev — không dùng dịch vụ thật) qua máy chủ cục bộ:
 // ví chợ có trần, chợ ký gửi giữa hai tài khoản, hôn nhân một vợ một chồng, thầy mệnh lý + trọng tài gọi LLM.
-// Chuẩn bị: `npm run dev:mmo` (cổng 8788) + `node scripts/mock-llm.mjs` (LLM giả cổng 8899) + nạp cấu hình AI cục bộ: (pool chỉ nhận mục khai đúng mô hình game — ai-model.js › GAME_AI_MODEL)
+// Chuẩn bị: TỰ ĐỘNG qua scripts/dev-mmo-harness.mjs khi cổng vắng — `npm run dev:mmo` (cổng 8788, xoá state scratch) + `node scripts/mock-llm.mjs` (LLM giả cổng 8899) + nạp KV cục bộ ai:config (pool chỉ nhận mục khai đúng mô hình game — ai-model.js › GAME_AI_MODEL); máy chủ/mock đã chạy sẵn thì tái dùng
 //   cd <os.tmpdir()>/huyenquan-mmo-dev && node <repo>/node_modules/wrangler/bin/wrangler.js kv key put "ai:config" //     '{"freePool":[{"name":"mock","endpoint":"http://127.0.0.1:8899/v1","model":"glm-5.3-flash","apiKey":"test"}]}' --binding ADMIN_KV --local
 // Chạy: node scripts/test-econ-accounts.mjs
 import { EXAM } from '../src/game/divination.js';
+import { ensureDevServer, ensureMockLlm, stopServers } from './dev-mmo-harness.mjs';
 const B = 'http://127.0.0.1:8788', WS = 'ws://127.0.0.1:8788';
+// cổng QA không dựng máy chủ → harness tự dựng đủ bộ máy chủ dev THẬT khi cổng vắng:
+// wrangler dev (ECONOMY DO) + KV cục bộ ai:config trỏ mock-LLM + mock-LLM cổng 8899 — đúng đường
+// đi chuẩn bị ở dòng trên, KHÔNG mock máy chủ; đã có sẵn thì tái dùng
+await ensureDevServer({ base: B, seedAiConfig: true });
+await ensureMockLlm();
 async function login(email, name) {
   const H = { Origin: B, 'Content-Type': 'application/json' };
   const s = await (await fetch(`${B}/api/auth/otp/send`, { method: 'POST', headers: H, body: JSON.stringify({ kind: 'email', key: email }) })).json();
@@ -36,7 +42,8 @@ const uB = joinB.p?.u || joinB.u;
 // ví chợ: tài khoản trần 5.000 đồng / ngày
 ok((await ask(a, 'deposit', { xu: 400000, k: `da${tag}` })).ok, 'A gửi 4.000 đồng (tài khoản: trần 5.000)');
 ok((await ask(b, 'deposit', { xu: 400000, k: `db${tag}` })).ok, 'B gửi 4.000 đồng');
-ok(/5000|thêm được/.test((await ask(a, 'deposit', { xu: 200000, k: `dx${tag}` })).err || ''), 'vượt trần 5.000 / ngày bị chặn');
+const capResult = await ask(a, 'deposit', { xu: 200000, k: `dx${tag}` });
+ok(!capResult.ok && capResult.err === 'dep-cap' && (await ask(a, 'me')).purse === 400000, 'vượt trần 5.000 / ngày bị chặn và ví không đổi');
 // chợ ký gửi
 const thPrice = (await ask(a, 'th_board')).sell.find((x) => x.id === 'gao').price; // giá tham chiếu đổi theo giao dịch trước đó
 await ask(a, 'th_buy', { id: 'gao', n: 10, k: `g${tag}` });
@@ -91,4 +98,5 @@ a.ws.close(); b.ws.close();
 const log = await (await fetch('http://127.0.0.1:8899/log')).json();
 ok(log.length > 0 && !log.some((l) => l.hasBirth), 'không lời gọi mô hình nào chứa ngày sinh');
 console.log('xong');
+await stopServers(); // chỉ tắt đúng tiến trình harness này dựng
 process.exit(process.exitCode || 0);

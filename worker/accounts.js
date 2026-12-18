@@ -136,7 +136,9 @@ export class Accounts extends DurableObject {
     const m = await this.s.get(`save:${uid}`); if (!m) return null;
     const parts = await this.s.get(Array.from({ length: m.n }, (_, i) => `savec:${uid}:${i}`));
     let text = ''; for (let i = 0; i < m.n; i++) text += parts.get(`savec:${uid}:${i}`) || '';
-    return { rev: m.rev, updated: m.updated, body: text };
+    // [GUARD CORRUPT] mảnh thiếu (sự cố storage) làm body cụt — đối chiếu m.len (putSave ghi) để caller
+    // phân biệt, đừng trả body cụt im lặng rồi để JSON.parse nổ ở mọi đường đọc sau.
+    return { rev: m.rev, updated: m.updated, body: text, corrupt: text.length !== m.len, len: m.len };
   }
   /** ghi bản lưu nếu baseRev khớp (chống hai máy ghi đè nhau); text = JSON đã lọc ngày sinh (Worker kiểm) */
   async putSave(uid, baseRev, text, now = Date.now()) {
@@ -179,6 +181,11 @@ export class Accounts extends DurableObject {
   async exportData(uid) {
     const me = await this.me(uid); if (!me) return null;
     const save = await this.getSave(uid);
-    return { account: me, save: save ? { rev: save.rev, updated: save.updated, state: JSON.parse(save.body || 'null') } : null };
+    // [GUARD CORRUPT] body cụt/garbage: parse lỗi → state null + cờ corrupt thay vì throw
+    // (nếu throw thì GET /api/auth/export 500 LẶP VĨNH VIỄN cho đúng uid tới khi PUT /api/save thành công).
+    // Tiền lệ guard cùng phép parse: ownedOf (worker/quan-room.js).
+    let state = null, corrupt = !!save?.corrupt;
+    if (save?.body) { try { state = JSON.parse(save.body); } catch (e) { state = null; corrupt = true; } }
+    return { account: me, save: save ? { rev: save.rev, updated: save.updated, state, corrupt } : null };
   }
 }

@@ -12,6 +12,7 @@ import * as HH from './huyenhoc.js';
 import * as RL from './realm.js';
 import { levelOf } from './progress.js';
 import { esc } from './stations.js';
+import { getLocale } from './i18n.js';
 
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 const bar = (label, v, cls) => `<div class="hq-vbar ${cls}"><span>${label}</span><i style="--v:${Math.round(v)}%"></i><b>${Math.round(v)}</b></div>`;
@@ -36,7 +37,7 @@ export function vitalsBody(api, L) {
       <li>Kiếm tiền bằng làm việc. Đang mở: <b>gánh nước</b> ở Giếng Đông (hành Thủy — với mệnh bạn là <b>${J.REL[rel].name}</b>: ${esc(J.REL[rel].note)}).</li>
       <li>Phúc Khí, Âm Đức và Ngọc không đổi ra tiền được. Thể lực chạy nhảy bị giới hạn bởi Tỉnh (tối đa ${m.staminaCap}).</li>
       <li>Khí huyết về 0 thì ngất, được khiêng về Y Quán — viện phí 300 đồng (thiếu thì ghi nợ). Ngủ bờ bụi, bơi đêm, đói mệt lâu dễ sinh bệnh; ăn đủ 3 bữa, mặc phẩm phục đúng Dụng thần thì ít ốm.</li>
-      <li>Thoát game khi đang ở chỗ ngủ đã trả tiền = ngủ ngon; thoát giữa đường = ngủ bờ bụi (dễ bị móc túi).</li>
+      <li>Thoát trò chơi khi đang ở chỗ ngủ đã trả tiền = ngủ ngon; thoát giữa đường = ngủ bờ bụi (dễ bị móc túi).</li>
       ${yong?.primary ? `<li>Dụng thần của bạn: <b>${WX_VI[yong.primary]}</b>${yong.accent ? ` · Hỷ thần ${WX_VI[yong.accent]}` : ''}${yong.ji ? ` · Kỵ thần ${WX_VI[yong.ji]}` : ''} — nghề hợp Dụng thần ăn gấp đôi (mở thêm nghề ở bản sau).</li>` : ''}
     </ul>
   </div>`);
@@ -70,13 +71,13 @@ export function vitalsBody(api, L) {
     for (const P of RL.PHAP) {
       const t = RL.phapTier(S0, P.id), c = RL.phapCost(S0, P.id, yw);
       const b = el(`<button class="hq-yc-card" type="button" ${c == null ? 'disabled' : ''}><span class="hq-food-t"><b>${esc(P.name)}</b> <small>${esc(P.branch)} · tầng ${t}/3</small><small>${esc(P.text)}${P.wx?.includes(yw) ? ' · hợp mệnh' : ''}</small></span><span class="hq-price">${c == null ? 'Tối đa' : `${c} PK`}</span></button>`);
-      b.onclick = () => { const r = RL.learn(S0, P.id, { yongWx: yw, realmIdx: idx }); api.toast(r.ok ? `🧘 Học ${P.name} tầng ${r.tier} (−${r.cost} Phúc Khí).` : r.reason); if (r.ok) { api.save?.(); root.replaceWith(vitalsBody(api, L)); } };
+      b.onclick = () => { const r = RL.learn(S0, P.id, { yongWx: yw, realmIdx: idx }); api.toast(r.ok ? `🧘 Học ${P.name} tầng ${r.tier} (−${r.cost} Phúc Khí).` : r.reason); if (r.ok) { api.after?.(0); root.replaceWith(vitalsBody(api, L)); } };
       sec.querySelector('[data-phap]').append(b);
     }
     const bb = sec.querySelector('[data-break]');
-    if (bb) bb.onclick = () => { const r = RL.breakthrough(S0, L, raw, { meditated: api.meditated?.() || 0, reading: api.readingToday?.() }); api.toast(r.ok ? `⚡ Đột phá thành công — bước vào ${r.realm.name}!` : r.tamma ? `😈 Tâm ma quấy nhiễu — đột phá thất bại, mất ${r.lost} Phúc Khí. Sám hối giảm Nghiệp rồi thử lại.` : `Chưa đột phá được: ${r.missing.join(' · ')}.`); api.save?.(); api.refreshHud?.(); root.replaceWith(vitalsBody(api, L)); };
+    if (bb) bb.onclick = () => { const r = RL.breakthrough(S0, L, raw, { meditated: api.meditated?.() || 0, reading: api.readingToday?.() }); api.toast(r.ok ? `⚡ Đột phá thành công — bước vào ${r.realm.name}!` : r.tamma ? `😈 Tâm ma quấy nhiễu — đột phá thất bại, mất ${r.lost} Phúc Khí. Sám hối giảm Nghiệp rồi thử lại.` : `Chưa đột phá được: ${r.missing.join(' · ')}.`); api.after?.(0); api.refreshHud?.(); root.replaceWith(vitalsBody(api, L)); };
     const ab = sec.querySelector('[data-ascend]');
-    if (ab && HH.adLevel(L) >= 4 && HH.ngLevel(L) === 0) ab.onclick = () => { import('./luanhoi.js').then((LH) => { LH.ascend(S0, L); api.toast('🌟 Phi thăng — danh hiệu Chân Nhân vĩnh viễn, tên khắc Bia Đắc Đạo.'); api.save?.(); root.replaceWith(vitalsBody(api, L)); }); };
+    if (ab && HH.adLevel(L) >= 4 && HH.ngLevel(L) === 0) ab.onclick = () => { import('./luanhoi.js').then((LH) => { LH.ascend(S0, L); api.toast('🌟 Phi thăng — danh hiệu Chân Nhân vĩnh viễn, tên khắc Bia Đắc Đạo.'); api.after?.(0); root.replaceWith(vitalsBody(api, L)); }); };
     else if (ab) ab.disabled = true;
     root.querySelector('.hq-life-tips').before(sec);
   }
@@ -138,7 +139,7 @@ export function dormBody(api, L, onSleep) {
       return;
     }
     const g = LIFE.LODGING[bed.kind], left = bed.left ?? LIFE.OFFLINE.maxSleepH;
-    box.append(el(`<p class="hq-note">Đã thuê <b>${esc(g.name)}</b> tới ${new Date(bed.until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · còn ${left} canh giờ ngủ. Tỉnh hồi ${g.wake}/giờ.</p>`));
+    box.append(el(`<p class="hq-note">Đã thuê <b>${esc(g.name)}</b> tới ${new Date(bed.until).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })} · còn ${left} canh giờ ngủ. Tỉnh hồi ${g.wake}/giờ.</p>`));
     const acts = el('<div class="hq-actions"></div>');
     for (const h of [1, 4, 8]) {
       const b = el(`<button class="hq-btn" type="button">Ngủ ${h} giờ</button>`);

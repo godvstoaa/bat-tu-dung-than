@@ -297,7 +297,7 @@ await check('tuổi tài khoản do MÁY CHỦ giữ (Accounts DO): tài khoản
 });
 await check('hộ tịch qua máy chủ: cầu hôn → nhận lời (người cầu hôn trả lễ) → góp quỹ → ly hôn thuận tình chia đúng tỉ lệ', async () => {
   const e = new EconEngine(new MemStore(), { accountCreated: async () => T0 - 60 * D }), now = T0, A = { uid: 'a', name: 'An', now }, B = { uid: 'b', name: 'Bình', now };
-  await e.call('deposit', 'A', { xu: 400000, k: '1' }, A); await e.call('deposit', 'B', { xu: 100000, k: '2' }, B);
+  await e.call('deposit', 'A', { xu: 400000, k: 'g1' }, A); await e.call('deposit', 'B', { xu: 100000, k: 'g2' }, B);
   assert.ok((await e.call('cv_propose', 'A', { to: 'B', tier: 'trungluu' }, A)).ok);
   const ans = await e.call('cv_answer', 'B', { from: 'A', yes: true }, B); assert.ok(ans.ok, ans.err);
   assert.equal((await e.call('cv_propose', 'A', { to: 'C' }, A)).ok, false, 'đã có hôn thú');
@@ -312,7 +312,7 @@ await check('thầy mệnh lý qua máy chủ: sát hạch → ký quỹ → kh�
   let judged = 0;
   const e = new EconEngine(new MemStore(), { accountCreated: async () => T0 - 60 * D, judge: async () => { judged++; return '{"logic":8,"relevance":8,"feasible_in_game":true,"spam":false,"manipulation":false,"real_world_advice":false,"decision":"APPROVE_PAYOUT","reason":"ok"}'; } });
   const now = T0, T = { uid: 't', name: 'Thầy', now }, K = { uid: 'k', name: 'Khách', now };
-  await e.call('deposit', 'T', { xu: 400000, k: '1' }, T); await e.call('deposit', 'K', { xu: 50000, k: '2' }, K);
+  await e.call('deposit', 'T', { xu: 400000, k: 'g1' }, T); await e.call('deposit', 'K', { xu: 50000, k: 'g2' }, K);
   const good = essays();
   assert.ok((await e.call('dv_exam', 'T', { texts: good }, T)).pass);
   assert.ok((await e.call('dv_register', 'T', { fee: 200, level: 12, k: 'r' }, T)).ok);

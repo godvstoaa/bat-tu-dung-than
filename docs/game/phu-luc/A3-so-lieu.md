@@ -43,7 +43,7 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | `LAMP_REWARD` | {"first":10,"daily":3} |
 | `STATION_IDS` | ["thay","compass","xam","huong","lich","tra","sen","trach","duongtrach","dieuhau","thuvien","hophon","tuvi","tuongphap","cachcuc","que","tangy","m_vanxuong","m_daumau","m_laoquan","vanbia","van0","van… |
 
-**`ACHIEVEMENTS`** (12)
+**`ACHIEVEMENTS`** (24)
 
 | id | name | desc |
 |---|---|---|
@@ -59,6 +59,18 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | streak3 | Ba ngày liền | Chuỗi 3 ngày |
 | streak7 | Một tuần thong thả | Chuỗi 7 ngày |
 | walker | Dạo quán | Ghé đủ 34 gian |
+| luyenkhi | Bước vào tu đạo | Đột phá lên Luyện Khí |
+| trucco | Trúc Cơ | Đột phá lên Trúc Cơ |
+| kimdan | Kim Đan | Đột phá lên Kim Đan |
+| nguyenanh | Nguyên Anh | Đột phá lên Nguyên Anh |
+| phaikhoidau | Khai môn | Học tầng đầu một pháp môn |
+| phaidangphong | Đăng phong | Một pháp môn đạt tầng 3 |
+| anca | An cư | Có nhà riêng đầu tiên |
+| kiepdauthai | Kiếp mới | Đầu thai kiếp đầu |
+| bkiep | Ba kiếp người | Đầu thai ba lần |
+| phithang | Phi thăng | Đắc Đạo rồi phi thăng — Chân Nhân |
+| anco8 | Thông Án Cổ | Vượt 8 bộ Án Cổ, mỗi án ≥ 60% |
+| tulap50 | Tự lập | Cả đời kiếm được 50 đồng |
 
 **`CAPS`** (5)
 
@@ -127,7 +139,7 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | y_menh | robe | Bản Mệnh Y | 1 | true | Áo theo Dụng thần, đai theo Hỷ thần — phẩm phục nhập môn. |  |  |  |  |  |  |
 | y_bach | robe | Bạch Y Thư Sinh | 2 |  | Áo trắng đai lam, nhã như thư sinh lên kinh. | {"xu":144000} | {"pri":[0.12,0.06,0.96],"acc":[0.58,0.35,0.6]} |  |  |  |  |
-| y_tu | robe | Tử Y Thượng Khách | 4 |  | Tử khí đông lai — áo tím của khách quý (VIP). | {"ngoc":380} | {"pri":[0.78,0.6,0.55],"acc":[0.12,0.7,0.9]} | {"vip":true} |  |  |  |
+| y_tu | robe | Tử Y Thượng Khách | 4 |  | Tử khí đông lai — áo tím của thượng khách. | {"ngoc":380} | {"pri":[0.78,0.6,0.55],"acc":[0.12,0.7,0.9]} | {"vip":true} |  |  |  |
 | y_moc | robe | Thanh Mộc Tiên Y | 3 |  | Lục tùng thêu lá liễu, đai vàng. | {"ngoc":160} | {"pri":[0.36,0.6,0.6],"acc":[0.12,0.7,0.85]} |  | moc |  |  |
 | y_hoa | robe | Ly Hỏa Chân Bào | 3 |  | Đỏ son như lửa luyện đan. | {"ngoc":160} | {"pri":[0.99,0.82,0.8],"acc":[0.1,0.85,0.95]} |  | hoa |  |  |
 | y_tho | robe | Hậu Thổ Đạo Bào | 3 |  | Hoàng bào đạo sĩ, vững như núi. | {"ngoc":160} | {"pri":[0.1,0.7,0.78],"acc":[0.06,0.6,0.45]} |  | tho |  |  |
@@ -157,7 +169,7 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | tui_vai | back | Túi Vải Hành Trang | 1 |  | Túi vải thô lòi tói buộc miệng — đựng đồ đường dài. | {"xu":66000} |  |  |  |  |  |
 | binh_ruou | back | Bình Rượu Hồ Lô | 2 |  | Hồ lô vàng hổ phách nút gỗ đeo hông — bạn đường khách giang hồ. | {"xu":144000} |  |  |  |  |  |
 | ong_quyen | back | Ống Quyển Trúc Giản | 3 |  | Ống gỗ đựng thư quyến, dây đỏ rủ ngọc ấn. | {"ngoc":150} |  |  | tucien |  |  |
-| quat_giay | hand | Quạt Giấy Thư Pháp | 1 |  | Quạt giấy viết chữ «道». | {"xu":54000} |  |  |  |  |  |
+| quat_giay | hand | Quạt Giấy Thư Pháp | 1 |  | Quạt giấy viết chữ «Đạo». | {"xu":54000} |  |  |  |  |  |
 | phat_tran | hand | Phất Trần Bạch Vĩ | 2 |  | Phất trần lông trắng của đạo sĩ. | {"xu":156000} |  |  |  |  |  |
 | den_long_tay | hand | Đăng Lung Dạ Hành | 2 |  | Đèn lồng cầm tay, sáng thật khi đêm. | {"xu":156000} |  |  |  |  |  |
 | la_ban_tay | hand | La Bàn Tam Hợp | 3 |  | La bàn đồng cầm tay của thầy địa lý. | {"ngoc":130} |  |  |  |  |  |
@@ -183,7 +195,7 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | ho_lo_bay | mount | Hồ Lô Phi Hành | 3 |  | Cưỡi hồ lô tím vàng. | {"ngoc":200} |  |  |  |  |  |
 | dai_sen | mount | Đài Sen Mây | 4 |  | Đứng trên đài sen vàng — nhận bằng tu tập: cấp 6. | {"xu":540000} |  | {"level":6} |  | true |  |
 | duc | mount | Ngũ Hành Dực | 4 |  | Đôi cánh năng lượng theo hành Dụng thần — lơ lửng tự do, bụi sao lấp lánh. | {"ngoc":420} |  |  |  |  |  |
-| hac | mount | Tiên Hạc | 5 |  | Cưỡi hạc trắng sải cánh — VIP. | {"ngoc":780} |  | {"vip":true} |  |  |  |
+| hac | mount | Tiên Hạc | 5 |  | Cưỡi hạc trắng sải cánh — dành cho thượng khách. | {"ngoc":780} |  | {"vip":true} |  |  |  |
 | khung_tron | frame | Khung Mộc | 1 | true | Khung tên mặc định. |  |  |  |  |  |  |
 | khung_may | frame | Tường Vân | 2 |  | Viền mây lành. | {"xu":108000} |  |  |  |  |  |
 | khung_sen | frame | Liên Đài | 3 |  | Viền sen hồng. | {"ngoc":90} |  |  |  |  |  |
@@ -267,6 +279,245 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | ai | true |
 | personaAi | false |
 | gamePersona | true |
+
+### `saga-state.js`
+
+| hằng số | giá trị |
+|---|---|
+| `FORBIDDEN_BIRTH_KEYS` | ["birth","birthdate","birthkey","birthday","day","dob","hour","minute","month","year"] |
+| `MAIN_QUEST_IDS` | ["m01","m02","m03","m04","m05","m06","m07","m08","m09","m10","m11","m12","m13","m14","m15"] |
+| `SAGA_DAILY_PK_CAP` | 20 |
+| `SAGA_DONG_MAX` | 180 |
+| `SAGA_INSCRIPTION_MAX` | 240 |
+| `SAGA_MAX_CLAIMED` | 96 |
+| `SAGA_MAX_ECHOES` | 64 |
+| `SAGA_MAX_FLAGS` | 64 |
+| `SAGA_MAX_INSPECTED` | 96 |
+| `SAGA_MAX_PERKS` | 32 |
+| `SAGA_MOTTO_MAX` | 60 |
+| `SAGA_PK_MAX` | 35 |
+| `SAGA_STATE_VERSION` | 1 |
+| `STEP_BASE_KEYS` | ["boatTrips","casesTotal","classicalCount","craftCount","deskCount","earnedDong","meritScore","mineCount","sitTotalSecs","spentDong","teaMin","waterCarries"] |
+| `VALID_APPROACHES` | ["chinh_phap","thuc_nghe","quyen_bien"] |
+| `VALID_TRACK_KINDS` | ["main","followup","fate","career","tutorial","goal"] |
+
+### `saga-data.js`
+
+| hằng số | giá trị |
+|---|---|
+| `BANNED_VI_WORDS_RE` | /(?&lt;!\p{L})(Online¦Offline¦Email¦WASD¦Esc¦Click¦Panel¦Engine¦Checkpoint¦WebGL¦GPU¦NPC¦VIP¦Travertine¦Bonsai¦Art Deco¦Gothic¦Mughal¦Tudor¦Minaret¦Chhatri)(?!\p{L})/iu |
+| `HANZI_RE` | /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u |
+| `IOS_BANNED_RE` | /xin\s*xăm¦bói¦giải\s*hạn¦đổi\s*vận¦thầy\s*bói¦xem\s*bói¦phúc\s*khí¦sổ\s*mệnh¦đoán\s*mệnh¦cải\s*mệnh¦cúng\s*sao/iu |
+| `MAIN_QUEST_IDS` | ["m01","m02","m03","m04","m05","m06","m07","m08","m09","m10","m11","m12","m13","m14","m15"] |
+| `SAGA_DAILY_PK_CAP` | 20 |
+| `SAGA_DONG_MAX` | 180 |
+| `SAGA_PK_MAX` | 35 |
+| `SAGA_VERSION` | 1 |
+| `SCARE_WORDS_RE` | /đại\s*hung¦đại\s*hạn¦tuyệt\s*mệnh¦tai\s*họa¦tai\s*hoạ¦\bchết\b/iu |
+| `VALID_APPROACHES` | ["chinh_phap","thuc_nghe","quyen_bien"] |
+
+**`ACTS`** (5)
+
+| id | order | title | safeTitle | summary | safeSummary | lead | safeLead | questIds |
+|---|---|---|---|---|---|---|---|---|
+| act1 | 1 | Hồi I · Nhập Môn Sơn Môn | Hồi I · Nhập Môn Học Quán | Định thân qua tứ trụ, phân biệt chính lý với lời đồn Cổng Nam và lập tâm ấn tại Am Vân Cốc… | Định thân qua lịch tiết khí, phân biệt chính lý với lời đồn Cổng Nam và lập tâm ấn tại Am … | Từ bậc thềm Sơn Môn bước lên Hậu Sơn, học cách đọc hoàn cảnh trước khi chọn con đường lập … | Từ bậc thềm Học Quán bước lên Hậu Sơn, học cách đọc hoàn cảnh trước khi chọn con đường lập… | ["m01","m02","m03"] |
+| act2 | 2 | Hồi II · Bát Quái Nhân Gian | Hồi II · Bát Quái Nhân Gian | Trải nghiệm tám phường Huyền Thành: rèn tay nghề, hộ tống đêm hội Ca Đài, vượt sông Huyền … | Trải nghiệm tám phường Huyền Thành: rèn tay nghề, hộ tống đêm hội Ca Đài, vượt sông Huyền … | Học lý phải đi đôi với việc thật giữa phố chợ, bến đò và xưởng thợ. | Học lý phải đi đôi với việc thật giữa phố chợ, bến đò và xưởng thợ. | ["m04","m05","m06","m07","m08"] |
+| act3 | 3 | Hồi III · Lập Nghiệp & Dưỡng Thân | Hồi III · Lập Nghiệp & Dưỡng Thân | Gây dựng mái ấm mùa mưa Bến Nam, điều hòa ngũ tạng nơi Y Quán và cân phân công quá tại sân… | Gây dựng mái ấm mùa mưa Bến Nam, điều hòa nếp sống dưỡng sinh và thẩm định công tâm tại sâ… | Giữ thân khỏe, giữ nhà yên và giữ lòng ngay thẳng trước mọi biến động. | Giữ thân khỏe, giữ nhà yên và giữ lòng ngay thẳng trước mọi biến động. | ["m09","m10","m11"] |
+| act4 | 4 | Hồi IV · Khảo Tâm & Bước Lên Mây | Hồi IV · Khảo Cổ Pháp & Bước Lên Mây | Đi qua chín cổng chuyển giao đời người, tĩnh tọa đột phá đạo cơ rồi bước lên Vân Thang tới… | Ôn luyện cổ pháp tại hai điện tu học, tĩnh tọa đột phá đạo cơ rồi bước lên Vân Thang tới T… | Tâm cảnh vững vàng thì gió tầng cao chẳng làm chao đảo bước chân. | Tâm cảnh vững vàng thì gió tầng cao chẳng làm chao đảo bước chân. | ["m12","m13"] |
+| act5 | 5 | Hồi V · Thiên Bàn & Cửu Trọng Thiên | Hồi V · Thiên Bàn & Cửu Trọng Thiên | Vượt biển mây tứ đảo bằng Hạc Vân Đài, đăng đỉnh Tiên Phủ khắc Minh Văn Tâm Ấn rồi hạ sơn … | Vượt biển mây tứ đảo bằng Hạc Vân Đài, đăng đỉnh Tiên Phủ khắc Minh Văn Tâm Ấn rồi hạ sơn … | Lên chín tầng mây nhìn thấu muôn dặm, lại về chốn nhân gian giữ một chén trà ấm. | Lên chín tầng mây nhìn thấu muôn dặm, lại về chốn nhân gian giữ một chén trà ấm. | ["m14","m15"] |
+
+**`APPROACH_META`** (3)
+
+| khoá | id | icon | name | desc |
+|---|---|---|---|---|
+| chinh_phap | chinh_phap | ☯ | Chính Pháp | Thấu lý cổ học, lịch pháp tiết khí và quy luật phong thủy, nhận thưởng điểm tu dưỡng cao n… |
+| thuc_nghe | thuc_nghe | ⚒ | Thực Nghề | Lấy tay nghề, mồ hôi lao động và nếp sống điều độ làm gốc, nhận thưởng tiền đồng cao nhất … |
+| quyen_bien | quyen_bien | 🧭 | Quyền Biến | Giao hảo nhân tâm, điều phối nguồn lực để mở khóa đặc quyền thế giới bền vững (trà miễn ph… |
+
+**`CAREER_BRIDGE_ARCS`** (4)
+
+| id | title | summary | questIds | mentorNpcId | reward | waypoint |
+|---|---|---|---|---|---|---|
+| t3_bep_khoang | Cụm I · Khói Bếp Khoáng Sơn | Chia định mức chuẩn, tách khu hai bàn khách và tìm đúng khe thông gió bị che ở Bếp Mỏ Đại … | ["q01","q02","q03"] | khong_tiensinh | {"pk":15,"dong":45} | {"x":4842,"y":0,"z":354,"roomKey":"cmine","label":"Bếp Mỏ Khoáng Sơn","layer":"mortal","st… |
+| t3_bon_xuong | Cụm II · Chữ Tín Bốn Xưởng | Đóng ghế sửa được tại Xưởng Mộc Đan Hà, giao ba kiện Bến Nam, chép giữ dị bản và đối soát … | ["q04","q05","q06","q08"] | khong_tiensinh | {"pk":25,"dong":80} | {"x":-158.1,"y":0,"z":1298.2,"label":"Dịch Trạm Bến Nam & Các Xưởng Nghề","layer":"mortal"… |
+| t3_ca_dai | Cụm III · Ánh Đèn Ca Đài Đoài Trạch | Chỉnh đèn cánh gà không gây chói và tập dấu tay chuyển cảnh để khán giả hàng cuối thấy rõ … | ["q07"] | dui_cam | {"pk":18,"dong":55} | {"x":-120,"y":0,"z":10.8,"label":"Sân Ca Đài Đoài Trạch","layer":"mortal","station2D":"tra… |
+| t3_mua_mua | Cụm IV · Hộp Cơm Đường Xa & Người Nối Việc | Đóng hộp giữ ấm hoặc hộp thoáng, giao cơm hai trạm và dìu dắt học việc An trưởng thành qua… | ["q09","q10","q11","q12","q13"] | khong_tiensinh | {"pk":30,"dong":110} | {"x":-158.1,"y":0,"z":1298.2,"label":"Dịch Trạm Mùa Mưa Cùng An","layer":"mortal","station… |
+
+**`MAIN_QUESTS`** (15)
+
+| id | actId | order | giverNpcId | title | safeTitle | summary | safeSummary | lead | safeLead | turnIn | clues | puzzle |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| m01 | act1 | 1 | van_coc | Khắc Trụ Định Thân | Khắc Trụ Định Thân | Khảo sát Bàn Thầy và Bảng Lịch ở Sân Sơn Môn, tổng hợp nhịp sinh hoạt hợp hành rồi lên Am … | Khảo sát Bàn Thầy và Bảng Lịch ở Sân Học Quán, tổng hợp nhịp sinh hoạt hợp tiết khí rồi lê… | Mỗi người bước qua cổng núi đều bắt đầu từ việc hiểu rõ khí chất và nhịp sinh hoạt của chí… | Mỗi người bước qua cổng núi đều bắt đầu từ việc hiểu rõ khí chất và nhịp sinh hoạt của chí… | {"id":"m01_turnin","label":"Am Vân Cốc · Thiền Sư Vân Cốc","x":-52,"y":0,"z":-156.4,"r":8,… | [{"id":"m01_chart","questId":"m01","label":"Khảo sát Bàn Thầy dựng khung tứ trụ","safeLabe… | {"slots":{"focus":["thuan_dung","bo_hy","ep_qua_muc"],"routine":["tra_tinh","lao_tac_dieu_… |
+| m02 | act1 | 2 | dinh_menh_hoi | Lời Đồn Cổng Nam | Lời Đồn Cổng Nam | Thu thập truyền đơn ngoài Cổng Nam, bóc tách nguyên nhân thực tế khỏi lời phao tin trục lợ… | Thu thập truyền đơn ngoài Cổng Nam, bóc tách nguyên nhân thực tế khỏi lời phao tin trục lợ… | Đám đông ngoài Cổng Nam đang xôn xao vì những tờ giấy rao bán sáp niêm giá cao. | Đám đông ngoài Cổng Nam đang xôn xao vì những tờ giấy rao bán sáp niêm giá cao. | {"id":"m02_turnin","label":"Sân Ngoài Cổng Nam","x":10,"y":0,"z":96,"r":8,"layer":"mortal"… | [{"id":"m02_leaf_1","questId":"m02","label":"Tờ ghi chép tiết khí giao mùa ở trụ cổng Đông… | {"poolIds":["m02_leaf_1","m02_leaf_2","m02_leaf_3","m02_rumor_panic"],"required":["m02_lea… |
+| m03 | act1 | 3 | van_coc | Vấn Đạo Am Vân Cốc | Vấn Đạo Am Vân Cốc | Đối thoại giữa Thiền Sư Vân Cốc và Khổng Tiên Sinh trên Hậu Sơn, suy ngẫm công án cổ học v… | Đối thoại giữa Thiền Sư Vân Cốc và Khổng Tiên Sinh trên Hậu Sơn, suy ngẫm công án cổ học v… | Khổng Tiên Sinh đọc sách rất chuẩn, nhưng Vân Cốc hỏi: nếu tự mình đổi nếp sống thì kết cụ… | Khổng Tiên Sinh đọc sách rất chuẩn, nhưng Vân Cốc hỏi: nếu tự mình đổi nếp sống thì kết cụ… | {"id":"m03_turnin","label":"Am Vân Cốc · Thiền Sư Vân Cốc","x":-52,"y":0,"z":-156.4,"r":8,… | [{"id":"m03_stele","questId":"m03","label":"Bia đá khắc lời dạy Liễu Phàm trước Am Vân Cốc… | {"slots":{"reading":["doi_chieu_hai_nguon","xet_hoan_canh_thuc","chap_nhan_phan_ghep"],"ac… |
+| m04 | act2 | 4 | khong_tiensinh | Thuận Khí Lập Thân | Thuận Khí Lập Thân | Xuống các đại lộ Bát Quái Thành khảo sát nhịp nghề theo canh giờ và nhận công việc đầu tay… | Xuống các đại lộ Bát Quái Thành khảo sát nhịp nghề theo canh giờ và nhận công việc đầu tay… | Ra khỏi cổng quán là tám đại lộ rộn ràng tiếng búa, tiếng chèo và khói bếp sớm. | Ra khỏi cổng quán là tám đại lộ rộn ràng tiếng búa, tiếng chèo và khói bếp sớm. | {"id":"m04_turnin","label":"Hậu Sơn · Khổng Tiên Sinh","x":-49.8,"y":0,"z":-150.1,"r":8,"l… | [{"id":"m04_ward_board","questId":"m04","label":"Bảng niêm yết mùa vụ và ca thợ ở đầu phườ… | {"slots":{"shift_window":["sang_som","chieu_on_dinh","khuya_kiet_suc"],"work_style":["dung… |
+| m05 | act2 | 5 | khong_tiensinh | Bàn Tay Giữ Chữ Tín | Bàn Tay Giữ Chữ Tín | Kết nối bốn xưởng Chân Nghề từ Xưởng Mộc Đan Hà, Dịch Trạm Bến Nam tới Thư Phường và Quầy … | Kết nối bốn xưởng Chân Nghề từ Xưởng Mộc Đan Hà, Dịch Trạm Bến Nam tới Thư Phường và Quầy … | Chữ tín không nằm trên lời hứa suông mà nằm ở từng mộng ghế khít, từng kiện gốm nguyên và … | Chữ tín không nằm trên lời hứa suông mà nằm ở từng mộng ghế khít, từng kiện gốm nguyên và … | {"id":"m05_turnin","label":"Dịch Trạm Bến Nam","x":-158.1,"y":0,"z":1298.2,"r":8,"layer":"… | [{"id":"m05_craft_log","questId":"m05","label":"Sổ đối soát giao nhận tại Dịch Trạm Bến Na… | {"poolIds":["m05_craft_log","m05_joint_gauge","m05_weather_blame"],"required":["m05_craft_… |
+| m06 | act2 | 6 | khong_tiensinh | Đêm Hội Ca Đài Đoài Trạch | Đêm Hội Ca Đài Đoài Trạch | Hộ tống Cầm Sư Bạch Vân từ cửa Đoài Duyệt Trà Lâu ra Sân Ca Đài, chỉnh ánh đèn cánh gà và … | Hộ tống Cầm Sư Bạch Vân từ cửa Đoài Duyệt Trà Lâu ra Sân Ca Đài, chỉnh ánh đèn cánh gà và … | Khán giả hàng ghế cuối Ca Đài cần thấy rõ cử chỉ tay người diễn mà không bị đèn rọi chói m… | Khán giả hàng ghế cuối Ca Đài cần thấy rõ cử chỉ tay người diễn mà không bị đèn rọi chói m… | {"id":"m06_turnin","label":"Sân Ca Đài Đoài Trạch","x":-120,"y":0,"z":10.8,"r":8,"layer":"… | [{"id":"m06_stage_check","questId":"m06","label":"Kiểm góc đèn cánh gà và tầm nhìn hàng gh… | {"slots":{"lighting":["den_lech_canh","den_hau_diu","den_roi_thang_khan_gia"],"stage_cue":… |
+| m07 | act2 | 7 | khong_tiensinh | Thủy Kinh Huyền Hà | Thủy Kinh Huyền Hà | Khảo sát hai cột mốc mực nước từ Bến Nam Môn tới Bến Cùng Thông Hồ và thẩm định luồng thuy… | Khảo sát hai cột mốc mực nước từ Bến Nam Môn tới Bến Cùng Thông Hồ và thẩm định luồng thuy… | Dòng Huyền Hà uốn quanh thành lớn; người biết đọc thước nước thì sóng gió hóa đường bằng. | Dòng Huyền Hà uốn quanh thành lớn; người biết đọc thước nước thì sóng gió hóa đường bằng. | {"id":"m07_turnin","label":"Bến Cùng Thông Hồ","x":991.4,"y":0,"z":609.5,"r":8,"layer":"mo… | [{"id":"m07_water_mark_1","questId":"m07","label":"Cột mốc mực nước đá xanh tại Bến Thuyền… | {"poolIds":["m07_water_mark_1","m07_water_mark_2","m07_blind_rush"],"required":["m07_water… |
+| m08 | act2 | 8 | lo_ban_su | Phá Trận Yểm Sư Lỗ Ban | Chỉnh Trang Sa Bàn Dương Trạch Tây Thành | Đối chất Công Thâu Nghiệt tại khu biệt thự Anh Hoa Lý, chỉnh lại sa bàn Dương Trạch đạt ch… | Đối chất Công Thâu Nghiệt tại khu biệt thự Anh Hoa Lý, chỉnh lại sa bàn Dương Trạch đạt ch… | Ngôi nhà ngột ngạt chẳng phải vì lời dọa mơ hồ, mà vì bàn thờ mất điểm tựa, giường chắn th… | Ngôi nhà ngột ngạt chẳng phải vì lời dọa mơ hồ, mà vì bàn thờ mất điểm tựa, giường chắn th… | {"id":"m08_turnin","label":"Biệt Thự Anh Hoa Lý · Công Thâu Nghiệt","x":-1676,"y":0,"z":-5… | [{"id":"m08_beam","questId":"m08","label":"Khảo sát xà ngang và vách hậu sảnh biệt thự mẫu… | {"slots":{"altar":["tua_vach_sau","doi_thang_cua","quay_lung_cua"],"bed":["ke_sat_tuong_do… |
+| m09 | act3 | 9 | khong_tiensinh | Mùa Mưa Bến Nam & Mái Ấm Đầu Đời | Mùa Mưa Bến Nam & Mái Ấm Đầu Đời | Khảo sát Địa Khế Cục, tích lũy tiết kiệm An Cư tại Tiền Trang (150 đồng = 15.000 xu) hoặc … | Khảo sát Địa Khế Cục, tích lũy tiết kiệm An Cư tại Tiền Trang (150 đồng = 15.000 xu) hoặc … | Mưa đầu mùa trút xuống Bến Nam; có chốn đi về khô ráo mới yên lòng giúp người đường xa. | Mưa đầu mùa trút xuống Bến Nam; có chốn đi về khô ráo mới yên lòng giúp người đường xa. | {"id":"m09_turnin","label":"Dịch Trạm Bến Nam","x":-158.1,"y":0,"z":1298.2,"r":8,"layer":"… | [{"id":"m09_land_deed","questId":"m09","label":"Bảng quy hoạch lô đất và sổ tiết kiệm An C… | {"slots":{"budget_plan":["tiet_kiem_tien_trang","mua_nha_vua_suc","vay_no_qua_tay"],"movin… |
+| m10 | act3 | 10 | van_coc | Dưỡng Sinh Ngũ Tạng & Nghĩa Tình Y Quán | Dưỡng Sinh Điều Độ & Nghĩa Tình Y Quán | Vấn đạo Đan Đỉnh Chân Nhân tại Lão Quân Điện và khảo sát Hải Thị Dược Phố để lập nhịp trà … | Vấn đạo Đan Đỉnh Chân Nhân tại Lão Quân Điện và khảo sát Hải Thị Dược Phố để lập nhịp trà … | Đan Đỉnh Chân Nhân cười bảo: cháo gừng nóng và giấc ngủ đúng giờ quý hơn mọi lời đồn đan d… | Đan Đỉnh Chân Nhân cười bảo: cháo gừng nóng và giấc ngủ đúng giờ quý hơn mọi lời đồn đan d… | {"id":"m10_turnin","label":"Hải Thị Dược Phố","x":77.07,"y":0,"z":123.74,"r":8,"layer":"mo… | [{"id":"m10_herb_rack","questId":"m10","label":"Tủ thảo mộc phơi sương tại Hải Thị Dược Ph… | {"slots":{"tea_regimen":["tra_am_duong_ty","nuoc_gung_giu_am","ruou_manh_thuc_dem"],"rest_… |
+| m11 | act3 | 11 | phan_quan | Cân Công Quá Ở Càn Cung | Cân Công Quá Ở Càn Cung | Hội kiến Phán Quan Khảo Công và học trò cũ họ Công Thâu tại sân Càn Cung để thẩm định 3 lá… | Hội kiến Phán Quan Khảo Công và học trò cũ họ Công Thâu tại sân Càn Cung để thẩm định 3 lá… | Sổ Công Quá không do ai viết thay; người giữ lòng trong sạch được ghi nhận ngay và cùng ph… | Sổ Công Quá không do ai viết thay; người giữ lòng trong sạch được ghi nhận ngay và cùng ph… | {"id":"m11_turnin","label":"Sân Càn Cung · Phán Quan Khảo Công","x":-88,"y":0,"z":-112,"r"… | [{"id":"m11_petition_1","questId":"m11","label":"Sổ chấm công thực tế của đội thợ đá Càn C… | {"poolIds":["m11_petition_1","m11_petition_2","m11_petition_3","m11_gossip_scroll"],"requi… |
+| m12 | act4 | 12 | huyen_hu | Chín Cổng Đại Vận & Đột Phá Đạo Cơ | Khảo Cổ Pháp & Đột Phá Đạo Cơ | Đối chiếu bước chuyển đời người tại các điện thờ cùng Huyền Hư Chân Nhân ở hiên Tây Trà Th… | Ôn luyện cổ pháp tại Văn Xương Điện và Lão Quân Điện, tĩnh tọa cùng Huyền Hư Chân Nhân ở h… | Tâm cảnh sáng trong như mặt hồ thu thì đi qua khúc quanh nào cũng giữ được nhịp bước vững … | Tâm cảnh sáng trong như mặt hồ thu thì đi qua khúc quanh nào cũng giữ được nhịp bước vững … | {"id":"m12_turnin","label":"Hiên Tây Trà Thất · Huyền Hư Chân Nhân","x":-46,"y":0,"z":20,"… | [{"id":"m12_gate_scroll","questId":"m12","label":"Bồ đoàn và thẻ trúc điều tức cạnh Huyền … | {"slots":{"attitude":["thuan_thoi_ren_duc","tinh_toa_quan_tam","cuong_cau_dot_chay"],"cult… |
+| m13 | act4 | 13 | maoshan_daonhan | Bước Lên Vân Thang | Bước Lên Vân Thang | Từ Vân Thang Sơn Môn đặt chân lên Thiên Bàn ở độ cao 460 mét, gặp Mao Sơn Đạo Nhân và khảo… | Từ Vân Thang Học Quán đặt chân lên Thiên Bàn ở độ cao 460 mét, gặp Mao Sơn Đạo Nhân và khả… | Trên tầng mây trắng bốn bề lộng gió, mỗi cây cầu nối đảo đều ứng với phương vị sao trời. | Trên tầng mây trắng bốn bề lộng gió, mỗi cây cầu nối đảo đều ứng với phương vị sao trời. | {"id":"m13_turnin","label":"Nam Môn Thiên Bàn · Mao Sơn Đạo Nhân","x":-18,"y":460,"z":185,… | [{"id":"m13_star_dial","questId":"m13","label":"Đài quan sao trung tâm Nam Môn Thiên Bàn",… | {"slots":{"wind_reading":["gio_dong_nam_on_hoa","gio_tay_bac_quang_may","nguoc_loc_giua_vu… |
+| m14 | act5 | 14 | maoshan_daonhan | Vượt Biển Mây Tứ Đảo | Vượt Biển Mây Tứ Đảo | Sử dụng Hạc Vân Đài hai chiều (mở cho cả người dưới Cấp 8) hoặc phi hành sang Thiền Quán Đ… | Sử dụng Hạc Vân Đài hai chiều (mở cho cả người dưới Cấp 8) hoặc phi hành sang Thiền Quán Đ… | Các đảo ngoại nằm tách biệt giữa biển mây; Hạc Vân Đài luôn có chuyến khứ hồi để không ai … | Các đảo ngoại nằm tách biệt giữa biển mây; Hạc Vân Đài luôn có chuyến khứ hồi để không ai … | {"id":"m14_turnin","label":"Nam Môn Thiên Bàn · Mao Sơn Đạo Nhân","x":-18,"y":460,"z":185,… | [{"id":"m14_tieuquan_scroll","questId":"m14","label":"Thẻ gỗ tĩnh quán trước cửa Tiểu Quán… | {"slots":{"wing_route":["tuyen_thuan_chieu_gio","tuyen_neo_tram_trung_chuyen","cat_thang_t… |
+| m15 | act5 | 15 | van_coc | Đăng Đỉnh Cửu Trọng — Vạn Pháp Quy Tâm | Đăng Đỉnh Cửu Trọng — Vạn Pháp Quy Tâm | Qua Thiên Thê lên Vọng Đài Tiên Phủ hợp hành nhận Minh Văn Tâm Ấn cùng Vân Cốc và Huyền Hư… | Qua Thiên Thê lên Vọng Đài Tiên Phủ nhận Minh Văn Tâm Ấn cùng Vân Cốc và Huyền Hư, rồi hạ … | Núi ở trong lòng. Lên chín tầng mây nhìn thấu hành trình đã qua, rồi thong thả xuống núi u… | Núi ở trong lòng. Lên chín tầng mây nhìn thấu hành trình đã qua, rồi thong thả xuống núi u… | {"id":"m15_turnin","label":"Am Vân Cốc · Thiền Sư Trúc Lâm","x":-54.5,"y":0,"z":-154.5,"r"… | [{"id":"m15_summit_seal","questId":"m15","label":"Đài khắc Minh Văn Tâm Ấn trên Vọng Đài T… |  |
+
+**`SAGA_LANDMARKS`** (18)
+
+| id | name | x | y | z | layer | station2D | spotId | buildingCenter | escortFrom |
+|---|---|---|---|---|---|---|---|---|---|
+| am_van_coc | Am Vân Cốc | -52 | 0 | -156.4 | mortal | tra |  |  |  |
+| cong_nam_ngoai | Sân Ngoài Cổng Nam | 10 | 0 | 96 | mortal | an0 |  |  |  |
+| bo_doan_huyen_hu | Bồ Đoàn Hiên Tây Trà Thất | -47.4 | 0 | 20 | mortal | tra | saga:meditate |  |  |
+| hom_gao_nghia_tinh | Hòm Gạo Nghĩa Tình Sơn Môn | 18 | 0 | 68 | mortal | huong | saga:charity_box |  |  |
+| doai_duyet_tra_lau | Đoài Duyệt Trà Lâu | -124 | 0 | 20.5 | mortal | tra |  | {"x":-124,"z":27} |  |
+| san_ca_dai | Sân Ca Đài Đoài Trạch | -120 | 0 | 10.8 | mortal | tra |  |  | {"x":-124,"y":0,"z":20.5} |
+| ben_nam_mon | Bến Thuyền Nam Môn | -168 | 0 | 1297 | mortal | compass |  |  |  |
+| ben_cung_thong_ho | Bến Cùng Thông Hồ | 991.4 | 0 | 609.5 | mortal | compass |  |  |  |
+| biet_thu_anh_hoa | Sa Bàn Biệt Thự Anh Hoa Lý | -1676 | 0 | -52 | mortal | duongtrach | saga:villa_audit |  |  |
+| dich_tram_ben_nam | Dịch Trạm Bến Nam | -158.1 | 0 | 1298.2 | mortal | lich |  |  |  |
+| hai_thi_duoc_pho | Hải Thị Dược Phố | 77.07 | 0 | 123.74 | mortal | m_laoquan |  |  |  |
+| san_can_cung | Sân Khảo Công Càn Cung | -88 | 0 | -112 | mortal | huong |  |  |  |
+| tran_son_bao_thap_san | Sân Trấn Sơn Bảo Tháp | 90 | 0 | -52 | mortal | lich |  |  |  |
+| van_thang | Vân Thang | -72 | 0 | -17 | mortal | compass |  |  |  |
+| hac_van_dai_hub | Đài Hạc Vân Thiên Bàn | 0 | 460 | 205 | sky | compass | saga:crane_hub |  |  |
+| hac_van_dai_thienquan | Hạc Vân Đài Thiền Quán | -628 | 460 | 412 | sky | compass | saga:crane_thienquan |  |  |
+| hac_van_dai_duocvien | Hạc Vân Đài Dược Viên | 1282 | 460 | 64 | sky | compass | saga:crane_duocvien |  |  |
+| thien_the | Thiên Thê Đăng Vân | 78 | 0 | -50 | mortal | door_chinhdien |  |  |  |
+
+**`SAGA_NPCS`** (9)
+
+| id | personaId | name | safeName | aiEnabled | x | y | z | r | layer | hermitIndex | activeQuests | spawnRadius |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| van_coc | van_coc | Thiền Sư Vân Cốc | Thiền Sư Vân Cốc | co | -52 | 0 | -156.4 | 0.55 | mortal | 0 | ["m01","m03","m12","m15"] | 85 |
+| khong_tiensinh | khong_tiensinh | Khổng Tiên Sinh | Khổng Tiên Sinh | co | -49.8 | 0 | -150.1 | 0.55 | mortal | 1 | ["m03","m04","m05","m09","m13"] | 85 |
+| dinh_menh_hoi | dinh_menh_hoi | Người Rao Định Mệnh Hội | Người Rao Tin Đồn Cổng Nam | khong | 10 | 0 | 96 | 0.55 | mortal |  | ["m02"] | 80 |
+| lo_ban_su | lo_ban_su | Công Thâu Nghiệt | Công Thâu Nghiệt | khong | -1676 | 0 | -52 | 0.55 | mortal |  | ["m08"] | 80 |
+| phan_quan | phan_quan | Phán Quan Khảo Công | Phán Quan Khảo Công | co | -88 | 0 | -112 | 0.55 | mortal |  | ["m11"] | 75 |
+| huyen_hu | huyen_hu | Huyền Hư Chân Nhân | Huyền Hư Chân Nhân | co | -46 | 0 | 20 | 0.55 | mortal |  | ["m03","m12","m15"] | 75 |
+| maoshan_daonhan | maoshan_daonhan | Mao Sơn Đạo Nhân | Mao Sơn Đạo Nhân | co | -18 | 460 | 185 | 0.55 | sky |  | ["m13","m14"] | 85 |
+| diatang_su | diatang_su | Sứ Giả Cầm Đèn Chân Nguyên | Sứ Giả Cầm Đèn Chân Nguyên | co | 90 | 0 | -52 | 0.55 | mortal |  | ["m11"] | 75 |
+| truclam_thiensu | truclam_thiensu | Thiền Sư Trúc Lâm | Thiền Sư Trúc Lâm | kichban | -54.5 | 0 | -154.5 | 0.55 | mortal |  | ["m15"] | 75 |
+
+**`SAGA_PERK_META`** (8)
+
+| khoá | id | name | desc |
+|---|---|---|---|
+| vancoc_case_hint | vancoc_case_hint | Nhãn Quan Vân Cốc | Hiển thị gợi ý trọng tâm tiết khí khi phân tích hồ sơ khách ở sân quán. |
+| dmh_wax_seal | dmh_wax_seal | Ấn Sáp Mật Định Mệnh Hội | Mở ngay bằng chứng sổ sách giả khi đối chất Công Thâu Nghiệt ở Hồi II. |
+| tea_free_dui | tea_free_dui | Thẻ Khách Quý Đoài Trà | Mỗi ngày được mời miễn phí 1 tuần trà thảo mộc tại Đoài Duyệt Trà Lâu. |
+| oarsman_stride | oarsman_stride | Nhịp Chèo Thuận Thủy | Giảm tiêu hao sức lực khi đi đò và khảo sát bến sông Huyền Hà. |
+| freeBoatTokens | freeBoatTokens | Thẻ Qua Đò Miễn Phí | Số lượt thuê thuyền miễn phí tại các bến đò Nam Môn và Huyền Hà. |
+| cure_voucher | cure_voucher | Thẻ Thuốc Nghĩa Tình | Đổi miễn phí 1 thang thảo dược hồi phục khi cơ thể nhiễm bệnh. |
+| relief_fund | relief_fund | Công Đức Cứu Trợ Thợ Mỏ | Tâm cảnh thanh thản giúp giảm một nửa thời gian tĩnh tọa khảo tâm ở Hồi IV. |
+| guild_shift_bonus | guild_shift_bonus | Thẻ Thợ Quen Công Hội | Tăng 10% tiền công mỗi tác vụ ca làm Công hội và việc gánh nước sau ca đầu tiên. |
+
+**`TIEN_PHU_BY_ELEMENT`** (5)
+
+| khoá | h | elementVi | name | towerName | deckY | center | gate | anchor | towerWorld |
+|---|---|---|---|---|---|---|---|---|---|
+| Moc | 284 | Mộc | Thương Thiên Phủ | Thiên Thủ Các | 53 | {"x":6426,"z":1750} | {"x":6161.5,"z":1750} | {"x":6186,"y":0,"z":1750} | {"x":6576,"z":1630} |
+| Hoa | 290 | Hỏa | Viêm Thiên Phủ | Điện Các Phương Nam | 52.85 | {"x":5526,"z":2650} | {"x":5526,"z":2385.5} | {"x":5526,"y":0,"z":2410} | {"x":5676,"z":2650} |
+| Tho | 283 | Thổ | Quân Thiên Phủ | Thiên Tượng Lâu | 54.5 | {"x":5526,"z":1750} | {"x":5526,"z":2014.5} | {"x":5526,"y":0,"z":1990} | {"x":5526,"z":1760} |
+| Kim | 288 | Kim | Hạo Thiên Phủ | Thánh Điện Tháp | 52.4 | {"x":4626,"z":1750} | {"x":4890.5,"z":1750} | {"x":4866,"y":0,"z":1750} | {"x":4696,"z":1590} |
+| Thuy | 286 | Thủy | Huyền Thiên Phủ | Tháp Lâu Đài Bắc | 52.5 | {"x":5526,"z":850} | {"x":5526,"z":1114.5} | {"x":5526,"y":0,"z":1090} | {"x":5526,"z":815} |
+
+### `titles-state.js`
+
+| hằng số | giá trị |
+|---|---|
+| `DEFAULT_TITLE_ID` | dh_khach_vang_lai |
+| `FORBIDDEN_BIRTH_KEYS` | ["birth","birthdate","birthkey","birthday","day","dob","hour","minute","month","year"] |
+| `TITLES_KEY_MAX` | 40 |
+| `TITLES_MAX_SEEN` | 128 |
+| `TITLES_MAX_UNLOCKED` | 128 |
+| `TITLES_STATE_VERSION` | 1 |
+
+### `titles-data.js`
+
+| hằng số | giá trị |
+|---|---|
+| `ALL_CAREER_QUEST_IDS` | ["q01","q02","q03","q04","q05","q06","q07","q08","q09","q10","q11","q12","q13"] |
+| `BANNED_VI_WORDS_RE` | /(?&lt;!\p{L})(Online¦Offline¦Email¦WASD¦Esc¦Click¦Panel¦Engine¦Checkpoint¦WebGL¦GPU¦NPC¦VIP¦Travertine¦Bonsai¦Art Deco¦Gothic¦Mughal¦Tudor¦Minaret¦Chhatri)(?!\p{L})/iu |
+| `EIGHT_HALL_IDS` | ["trach","duongtrach","dieuhau","thuvien","hophon","tuvi","tuongphap","cachcuc"] |
+| `HANZI_RE` | /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u |
+| `IOS_BANNED_RE` | /xin\s*xăm¦bói¦giải\s*hạn¦đổi\s*vận¦thầy\s*bói¦xem\s*bói¦đoán\s*mệnh¦cải\s*mệnh¦cúng\s*sao¦phúc\s*khí¦sổ\s*mệnh¦âm\s*đức¦sơn\s*môn¦huyền\s*môn¦cơ\s*duyên¦vượng\s*khí/iu |
+| `SCARE_WORDS_RE` | /đại\s*hung¦đại\s*hạn¦tuyệt\s*mệnh¦tai\s*họa¦tai\s*hoạ¦\bchết\b/iu |
+| `TITLES_DATA_VERSION` | 1 |
+| `TITLE_NAME_MAX_LEN` | 24 |
+
+**`TITLES_CATALOG`** (54)
+
+| order | id | category | name | nameIos | desc | descIos | hint | hintIos | icon | rarity | priority | isLegacyXp |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | dh_khach_vang_lai | dao_hanh | Khách Vãng Lai | Khách Vãng Lai | Người lữ khách mới ghé bước qua thềm quán. | Người lữ khách mới ghé bước qua thềm Học Quán. | Mặc định mở sẵn khi bước vào thế giới. | Mặc định mở sẵn khi bước vào thế giới. | 🍃 | 1 | 10 | true |
+| 2 | dh_khach_quen | dao_hanh | Khách Quen | Khách Quen | Khách quen thường ghé thưởng trà và xem lịch ngày. | Khách quen thường ghé thưởng trà và xem lịch ngày. | Tích lũy đủ 30 Phúc Khí cả đời. | Tích lũy đủ 30 Điểm Tu Học cả đời. | 🍵 | 1 | 12 | true |
+| 3 | dh_mon_sinh | dao_hanh | Môn Sinh | Môn Sinh | Người học trò bắt đầu nắm vững nền tảng cổ pháp. | Người học trò bắt đầu nắm vững nền tảng cổ học. | Tích lũy đủ 100 Phúc Khí cả đời. | Tích lũy đủ 100 Điểm Tu Học cả đời. | 📘 | 2 | 20 | true |
+| 4 | dh_de_tu | dao_hanh | Đệ Tử | Đệ Tử | Đệ tử thân truyền chăm chỉ rèn luyện lễ nghĩa và học thuật. | Đệ tử thân truyền chăm chỉ rèn luyện lễ nghĩa và học thuật. | Tích lũy đủ 250 Phúc Khí cả đời. | Tích lũy đủ 250 Điểm Tu Học cả đời. | 🏮 | 2 | 24 | true |
+| 5 | dh_tri_am | dao_hanh | Tri Âm Huyền Quán | Tri Âm Huyền Quán | Bậc tri âm thấu hiểu nếp tịnh dưỡng nơi hiên trà cổ quán. | Bậc tri âm thấu hiểu nếp tịnh dưỡng nơi hiên trà cổ quán. | Tích lũy đủ 500 Phúc Khí cả đời. | Tích lũy đủ 500 Điểm Tu Học cả đời. | ✦ | 3 | 34 | true |
+| 6 | dh_truong_lao | dao_hanh | Trưởng Lão Sơn Môn | Trưởng Lão Học Quán | Bậc trưởng lão dày công tu tập và dẫn dắt người đến sau. | Bậc trưởng lão dày công tu học và dẫn dắt người đến sau. | Tích lũy đủ 1200 Phúc Khí cả đời. | Tích lũy đủ 1200 Điểm Tu Học cả đời. | 🏔 | 3 | 38 | false |
+| 7 | dh_huyen_mon_dai_su | dao_hanh | Huyền Môn Đại Sư | Cổ Học Đại Sư | Đại sư uyên bác hội thông lý học cùng thực hành nhân sinh. | Đại sư uyên bác hội thông cổ học cùng thực hành nhân sinh. | Tích lũy đủ 2500 Phúc Khí cả đời. | Tích lũy đủ 2500 Điểm Tu Học cả đời. | 👑 | 4 | 44 | false |
+| 8 | ht_hoi_1 | hanh_trinh | Khách Nhập Sơn Môn | Khách Nhập Học Quán | Hoàn thành trọn vẹn ba mốc mở đầu tại Am Vân Cốc. | Hoàn thành trọn vẹn ba mốc mở đầu tại Am Vân Cốc. | Khép lại Hồi một của Hành Trình Liên Hoàn. | Khép lại Hồi một của Hành Trình Liên Hoàn. | ⛰ | 2 | 22 | false |
+| 9 | ht_hoi_2 | hanh_trinh | Người Dạo Tám Phường | Người Dạo Tám Phường | Đi khắp tám phường rèn nghề, xem hội đêm và qua sông lớn. | Đi khắp tám phường rèn nghề, xem hội đêm và qua sông lớn. | Hoàn thành năm mốc Hồi hai của Hành Trình Liên Hoàn. | Hoàn thành năm mốc Hồi hai của Hành Trình Liên Hoàn. | 🏮 | 2 | 26 | false |
+| 10 | ht_hoi_3 | hanh_trinh | Chủ Mái Ấm Bến Nam | Chủ Mái Ấm Bến Nam | Giữ ấm mái nhà mùa mưa, dưỡng thân khỏe và phân định công tâm. | Giữ ấm mái nhà mùa mưa, dưỡng thân khỏe và phân định công tâm. | Hoàn thành ba mốc Hồi ba của Hành Trình Liên Hoàn. | Hoàn thành ba mốc Hồi ba của Hành Trình Liên Hoàn. | 🌧 | 3 | 32 | false |
+| 11 | ht_hoi_4 | hanh_trinh | Khách Bước Lên Mây | Khách Bước Lên Mây | Vững tâm qua kỳ khảo luyện rồi đặt chân lên Vân Thang. | Vững tâm qua kỳ khảo luyện rồi đặt chân lên Vân Thang. | Hoàn thành hai mốc Hồi bốn của Hành Trình Liên Hoàn. | Hoàn thành hai mốc Hồi bốn của Hành Trình Liên Hoàn. | ☁ | 3 | 36 | false |
+| 12 | ht_vien_man | hanh_trinh | Lữ Khách Cửu Trọng | Lữ Khách Cửu Trọng | Đi trọn mười lăm mốc từ thềm núi lên chín tầng mây rồi về thưởng trà. | Đi trọn mười lăm mốc từ thềm quán lên chín tầng mây rồi về thưởng trà. | Hoàn thành toàn bộ 15 mốc chính tuyến Vân Cốc Kỳ Ngộ. | Hoàn thành toàn bộ 15 mốc chính tuyến Vân Cốc Kỳ Ngộ. | 🌅 | 5 | 54 | false |
+| 13 | ht_tam_an | hanh_trinh | Chủ Nhân Tâm Ấn | Chủ Nhân Tâm Ấn | Khắc câu tâm niệm riêng lên bia đá lưu dấu hành trình. | Khắc câu tâm niệm riêng lên bia đá lưu dấu hành trình. | Lập Minh Văn Tâm Ấn hoặc châm ngôn hành trình. | Lập Minh Văn Tâm Ấn hoặc châm ngôn hành trình. | 🪨 | 4 | 46 | false |
+| 14 | ht_chinh_phap | hanh_trinh | Bậc Sáng Chính Pháp | Bậc Sáng Chính Pháp | Kiên định lấy lý học chuẩn mực và tiết khí làm kim chỉ nam. | Kiên định lấy lý học chuẩn mực và tiết khí làm kim chỉ nam. | Hoàn thành ít nhất 5 mốc hành trình theo hướng Chính Pháp. | Hoàn thành ít nhất 5 mốc hành trình theo hướng Chính Pháp. | ☯ | 4 | 43 | false |
+| 15 | ht_thuc_nghe | hanh_trinh | Người Giữ Thực Nghề | Người Giữ Thực Nghề | Lấy công sức lao động và tay nghề chân thực để giải quyết việc khó. | Lấy công sức lao động và tay nghề chân thực để giải quyết việc khó. | Hoàn thành ít nhất 5 mốc hành trình theo hướng Thực Nghề. | Hoàn thành ít nhất 5 mốc hành trình theo hướng Thực Nghề. | ⚒ | 4 | 43 | false |
+| 16 | ht_quyen_bien | hanh_trinh | Tri Kỷ Quyền Biến | Tri Kỷ Quyền Biến | Khéo léo lắng nghe hai phía và điều hòa nhân tâm êm đẹp. | Khéo léo lắng nghe hai phía và điều hòa nhân tâm êm đẹp. | Hoàn thành ít nhất 5 mốc hành trình theo hướng Quyền Biến. | Hoàn thành ít nhất 5 mốc hành trình theo hướng Quyền Biến. | 🧭 | 4 | 43 | false |
+| 17 | ht_khach_quen_t1 | hanh_trinh | Người Giữ Chữ Tín | Người Giữ Chữ Tín | Được vị khách cũ quay lại báo tin lành và tặng chén trà cảm tạ. | Được vị khách cũ quay lại báo tin lành và tặng chén trà cảm tạ. | Hoàn thành một lượt gặp lại khách quen trong Sổ Nhiệm Vụ. | Hoàn thành một lượt gặp lại khách quen trong Sổ Nhiệm Vụ. | 🤝 | 3 | 31 | false |
+| 18 | ht_tiet_khi_t2 | hanh_trinh | Bạn Cùng Tiết Khí | Bạn Cùng Tiết Khí | Sống hòa nhịp cùng hai mươi bốn mùa tiết khí chuyển vần. | Sống hòa nhịp cùng hai mươi bốn mùa tiết khí chuyển vần. | Nhận thưởng một kỳ Nhịp Tiết Khí trong mạch phụ hành trình. | Nhận thưởng một kỳ Nhịp Tiết Khí trong mạch phụ hành trình. | 🌿 | 2 | 21 | false |
+| 19 | ht_quan_tra_t4 | hanh_trinh | Tri Âm Hiên Trà | Tri Âm Hiên Trà | Thong thả ngồi bên hiên trà lắng nghe chuyện nghề phố phường. | Thong thả ngồi bên hiên trà lắng nghe chuyện nghề phố phường. | Hoàn thành một lượt chuyện trò quán trà trong mạch phụ. | Hoàn thành một lượt chuyện trò quán trà trong mạch phụ. | 🫖 | 2 | 21 | false |
+| 20 | cn_khoi_nghe | chan_nghe | Thợ Mới Vào Nghề | Thợ Mới Vào Nghề | Tự tay hoàn tất đơn rèn nghề đầu tiên ngoài công xưởng. | Tự tay hoàn tất đơn rèn nghề đầu tiên ngoài công xưởng. | Hoàn thành ít nhất 1 đơn trong Xưởng Chân Nghề. | Hoàn thành ít nhất 1 đơn trong Xưởng Chân Nghề. | 🪵 | 1 | 15 | false |
+| 21 | cn_bep_duong_xa | chan_nghe | Bậc Thầy Bếp Ấm | Bậc Thầy Bếp Ấm | Giữ trọn lửa ấm bếp mỏ và những hộp cơm giao xa đúng hẹn. | Giữ trọn lửa ấm bếp mỏ và những hộp cơm giao xa đúng hẹn. | Hoàn thành đủ 5 đơn bếp mỏ và hộp cơm đường xa. | Hoàn thành đủ 5 đơn bếp mỏ và hộp cơm đường xa. | 🍱 | 3 | 33 | false |
+| 22 | cn_moc_thu_so | chan_nghe | Chủ Thước Mực Chuẩn | Chủ Thước Mực Chuẩn | Chuẩn xác từng mộng gỗ, bản chép thư họa và con dấu đối soát. | Chuẩn xác từng mộng gỗ, bản chép thư họa và con dấu đối soát. | Hoàn thành đủ 3 đơn xưởng mộc, thư họa và bàn đối soát. | Hoàn thành đủ 3 đơn xưởng mộc, thư họa và bàn đối soát. | 📐 | 3 | 34 | false |
+| 23 | cn_ca_dai | chan_nghe | Người Thắp Đèn Đài | Người Thắp Đèn Đài | Điều phối ánh đèn cánh gà và nhịp chuyển cảnh trọn năm màn diễn. | Điều phối ánh đèn cánh gà và nhịp chuyển cảnh trọn năm màn diễn. | Hoàn thành đơn sân tập Ca Đài tại phường Đoài. | Hoàn thành đơn sân tập Ca Đài tại phường Đoài. | 🎭 | 3 | 35 | false |
+| 24 | cn_mua_mua_an | chan_nghe | Người Dìu Dắt Nghề | Người Dìu Dắt Nghề | Kiên nhẫn hướng dẫn người học việc trẻ vững tay qua mùa mưa. | Kiên nhẫn hướng dẫn người học việc trẻ vững tay qua mùa mưa. | Hoàn thành trọn 3 đơn đồng hành cùng học việc An. | Hoàn thành trọn 3 đơn đồng hành cùng học việc An. | 🌱 | 4 | 45 | false |
+| 25 | cn_dai_su_nghe | chan_nghe | Đại Sư Chân Nghề | Đại Sư Chân Nghề | Tinh thông mười ba công đoạn thực chứng từ bếp lửa tới ca đài. | Tinh thông mười ba công đoạn thực chứng từ bếp lửa tới ca đài. | Hoàn thành toàn bộ 13 đơn trong Xưởng Chân Nghề. | Hoàn thành toàn bộ 13 đơn trong Xưởng Chân Nghề. | 🏆 | 5 | 55 | false |
+| 26 | tt_nhap_thanh | tan_thu | Tân Khoa Nhập Thành | Tân Khoa Nhập Thành | Nắm rõ đường đi nước bước khắp các khu phố và cửa tiệm. | Nắm rõ đường đi nước bước khắp các khu phố và cửa tiệm. | Hoàn tất trọn vẹn 8 bước hướng dẫn nhập môn. | Hoàn tất trọn vẹn 8 bước hướng dẫn nhập môn. | 🧭 | 1 | 14 | false |
+| 27 | tt_viec_ngay | tan_thu | Người Chăm Việc Quán | Người Chăm Việc Quán | Hoàn tất gọn gàng ba việc thường nhật đầu tiên tại sân quán. | Hoàn tất gọn gàng ba việc thường nhật đầu tiên tại Học Quán. | Hoàn thành đủ 3 việc hằng ngày trong một ngày. | Hoàn thành đủ 3 việc hằng ngày trong một ngày. | 📋 | 1 | 13 | false |
+| 28 | tt_chuoi_3 | tan_thu | Ba Ngày Chuyên Cần | Ba Ngày Chuyên Cần | Giữ nhịp ghé quán đều đặn suốt ba ngày liên tiếp. | Giữ nhịp ghé Học Quán đều đặn suốt ba ngày liên tiếp. | Đạt chuỗi 3 ngày liên tiếp làm việc ngày hoặc điểm danh. | Đạt chuỗi 3 ngày liên tiếp làm việc ngày hoặc điểm danh. | 🕯 | 2 | 21 | false |
+| 29 | tt_chuoi_7 | tan_thu | Bảy Ngày Bền Chí | Bảy Ngày Bền Chí | Một tuần trọn vẹn giữ nếp chuyên cần không ngơi nghỉ. | Một tuần trọn vẹn giữ nếp chuyên cần không ngơi nghỉ. | Đạt chuỗi 7 ngày liên tiếp làm việc ngày hoặc điểm danh. | Đạt chuỗi 7 ngày liên tiếp làm việc ngày hoặc điểm danh. | 🔥 | 3 | 31 | false |
+| 30 | tt_chuoi_14 | tan_thu | Mười Bốn Ngày Tĩnh | Mười Bốn Ngày Tĩnh | Hai tuần lễ bền lòng giữ nhịp sinh hoạt điều độ và tĩnh tại. | Hai tuần lễ bền lòng giữ nhịp sinh hoạt điều độ và tĩnh tại. | Đạt chuỗi 14 ngày liên tiếp chuyên cần hoặc dưỡng sinh. | Đạt chuỗi 14 ngày liên tiếp chuyên cần hoặc dưỡng sinh. | 🌟 | 4 | 42 | false |
+| 31 | ga_khach_dau | giai_an | Người Lắng Nghe Khách | Người Lắng Nghe Khách | Tận tâm phân tích và tháo gỡ khúc mắc cho vị khách đầu tiên. | Tận tâm phân tích và tháo gỡ khúc mắc cho vị khách đầu tiên. | Hoàn thành ít nhất 1 hồ sơ khách tại sân quán. | Hoàn thành ít nhất 1 hồ sơ khách tại sân Học Quán. | 📖 | 2 | 20 | false |
+| 32 | ga_san_quan_10 | giai_an | Bạn Hiền Sân Quán | Bạn Hiền Học Quán | Người bạn đồng hành tin cậy của nhiều lữ khách ghé qua quán. | Người bạn đồng hành tin cậy của nhiều lữ khách ghé Học Quán. | Tích lũy 10 hồ sơ đã luận giải trong nhật ký án. | Tích lũy 10 hồ sơ đã luận giải trong nhật ký án. | 🪶 | 3 | 31 | false |
+| 33 | ga_bat_sanh | giai_an | Thông Thạo Tám Sảnh | Thông Thạo Tám Sảnh | Đi qua đủ tám sảnh chuyên môn và đều đạt kết quả chuẩn xác. | Đi qua đủ tám sảnh cổ học và đều đạt kết quả chuẩn xác. | Đạt từ 60% trở lên tại cả 8 sảnh chuyên môn trong thành. | Đạt từ 60% trở lên tại cả 8 sảnh cổ học trong thành. | 🏛 | 4 | 44 | false |
+| 34 | ga_an_co_3 | giai_an | Học Trò Sách Cổ | Học Trò Sách Cổ | Đối chiếu thành thạo các tiền lệ kinh điển trong thư tịch xưa. | Đối chiếu thành thạo các tiền lệ kinh điển trong thư tịch xưa. | Vượt qua ít nhất 3 bộ Án Cổ với điểm từ 60% trở lên. | Vượt qua ít nhất 3 bộ Án Cổ với điểm từ 60% trở lên. | 📜 | 3 | 33 | false |
+| 35 | ga_an_co_8 | giai_an | Bậc Thầy Án Cổ | Bậc Thầy Án Cổ | Thấu triệt tám bộ hồ sơ cổ điển với nhãn quan sắc bén. | Thấu triệt tám bộ hồ sơ cổ điển với nhãn quan sắc bén. | Vượt qua đủ 8 bộ Án Cổ với điểm mỗi bộ từ 60% trở lên. | Vượt qua đủ 8 bộ Án Cổ với điểm mỗi bộ từ 60% trở lên. | 🎓 | 4 | 46 | false |
+| 36 | cd_co_duyen_dau | co_duyen_viec_lam | Người Gặp Cơ Duyên | Người Thuận Canh Giờ | Biết chọn đúng canh giờ và đại lộ tương hợp để nhận việc quý. | Biết chọn đúng canh giờ và đại lộ tương hợp để nhận việc quý. | Hoàn thành ít nhất 1 việc làm hợp hành theo canh giờ. | Hoàn thành ít nhất 1 việc làm hợp tiết theo canh giờ. | ✨ | 2 | 23 | false |
+| 37 | cd_chuoi_hanh_7 | co_duyen_viec_lam | Thuận Khí Bảy Ngày | Thuận Khí Bảy Ngày | Bảy ngày liền giữ nhịp làm việc đúng thời khắc tương hợp. | Bảy ngày liền giữ nhịp làm việc đúng thời khắc tương hợp. | Đạt chuỗi 7 ngày liên tiếp hoàn thành việc theo canh giờ. | Đạt chuỗi 7 ngày liên tiếp hoàn thành việc theo canh giờ. | 🌟 | 4 | 45 | false |
+| 38 | cd_tu_lap_50 | co_duyen_viec_lam | Đôi Tay Tự Lập | Đôi Tay Tự Lập | Tự sức lao động chân chính tạo dựng khoản tích lũy đầu đời. | Tự sức lao động chân chính tạo dựng khoản tích lũy đầu đời. | Tích lũy tổng thu nhập lao động đạt từ 50 đồng trở lên. | Tích lũy tổng thu nhập lao động đạt từ 50 đồng trở lên. | 🪙 | 2 | 22 | false |
+| 39 | cd_cong_hoi_3 | co_duyen_viec_lam | Thợ Quen Công Hội | Thợ Quen Công Hội | Gương mặt chăm chỉ quen thuộc tại bảng chiêu công các phường. | Gương mặt chăm chỉ quen thuộc tại bảng chiêu công các phường. | Hoàn thành ít nhất 3 ca làm việc thuộc Công Hội. | Hoàn thành ít nhất 3 ca làm việc thuộc Công Hội. | 🧰 | 2 | 24 | false |
+| 40 | cd_cong_hoi_10 | co_duyen_viec_lam | Trụ Cột Bách Phường | Trụ Cột Bách Phường | Người thợ lành nghề góp sức giữ nhịp phồn vinh khắp phố chợ. | Người thợ lành nghề góp sức giữ nhịp phồn vinh khắp phố chợ. | Hoàn thành từ 10 ca làm việc thuộc Công Hội trở lên. | Hoàn thành từ 10 ca làm việc thuộc Công Hội trở lên. | 🏛 | 3 | 35 | false |
+| 41 | th_tam_lanh | thien_hanh_an_cu | Người Giữ Tâm Lành | Người Giữ Tâm Lành | Sống điều độ và bền bỉ gieo việc thiện lành giữa đời thường. | Sống điều độ và bền bỉ gieo việc thiện lành giữa đời thường. | Đạt 15 điểm thiện đức hoặc giữ chuỗi 8 ngày sinh hoạt điều độ. | Đạt 15 điểm thiện đức hoặc giữ chuỗi 8 ngày sinh hoạt điều độ. | 🕊 | 3 | 32 | false |
+| 42 | th_dai_thien_duc | thien_hanh_an_cu | Bậc Dày Thiện Đức | Bậc Dày Thiện Đức | Công đức sâu dày che chở thân tâm bình an trước mọi sóng gió. | Thiện đức sâu dày che chở thân tâm bình an trước mọi sóng gió. | Đạt 40 điểm thiện đức hoặc chuỗi 15 ngày sinh hoạt điều độ. | Đạt 40 điểm thiện đức hoặc chuỗi 15 ngày sinh hoạt điều độ. | 🪷 | 4 | 44 | false |
+| 43 | th_an_cu | thien_hanh_an_cu | Gia Chủ An Cư | Gia Chủ An Cư | Gây dựng mái nhà riêng đầu tiên giữa lòng Bát Quái Thành. | Gây dựng mái nhà riêng đầu tiên giữa lòng Bát Quái Thành. | Sở hữu căn nhà riêng đầu tiên của bạn. | Sở hữu căn nhà riêng đầu tiên của bạn. | 🏡 | 2 | 25 | false |
+| 44 | th_minh_duong_75 | thien_hanh_an_cu | Chủ Nhà Vượng Khí | Chủ Nhà Sáng Thoáng | Bài trí không gian sống hài hòa, lối đi thông thoáng và ấm cúng. | Bài trí không gian sống hài hòa, lối đi thông thoáng và ấm cúng. | Sở hữu nhà riêng có điểm bài trí đạt từ 75 trên 100 trở lên. | Sở hữu nhà riêng có điểm bài trí đạt từ 75 trên 100 trở lên. | 🏮 | 3 | 36 | false |
+| 45 | th_biet_phu | thien_hanh_an_cu | Chủ Nhân Biệt Phủ | Chủ Nhân Biệt Phủ | Làm chủ một trong mười sáu tòa đại biệt phủ bề thế vòng ngoài. | Làm chủ một trong mười sáu tòa đại biệt phủ bề thế vòng ngoài. | Sở hữu một tòa Biệt Phủ danh gia (lô 0 đến 15). | Sở hữu một tòa Biệt Phủ danh gia (lô 0 đến 15). | 🏯 | 4 | 48 | false |
+| 46 | th_tien_phu | thien_hanh_an_cu | Tiên Chủ Cửu Trọng | Tiên Chủ Cửu Trọng | Tọa trấn dinh cơ uy nghi giữa biển mây Cửu Trọng Thiên. | Tọa trấn dinh cơ uy nghi giữa biển mây Cửu Trọng Thiên. | Sở hữu một trong chín tòa Tiên Phủ trên Cửu Trọng Thiên. | Sở hữu một trong chín tòa Tiên Phủ trên Cửu Trọng Thiên. | ☁ | 5 | 58 | false |
+| 47 | tl_luyen_khi | tu_luyen | Đạo Hữu Luyện Khí | Học Giả Luyện Khí | Điều hòa hơi thở nội tức, mở cánh cửa đầu tiên của đường tu. | Điều hòa hơi thở nội tức, mở cánh cửa đầu tiên của đường rèn tâm. | Đột phá lên cảnh giới Luyện Khí. | Đột phá lên cảnh giới Luyện Khí. | 💨 | 2 | 24 | false |
+| 48 | tl_truc_co | tu_luyen | Tu Sĩ Trúc Cơ | Tu Sĩ Trúc Cơ | Đắp nền đạo cơ vững chãi như rễ trúc bám sâu vách đá. | Đắp nền đạo cơ vững chãi như rễ trúc bám sâu vách đá. | Đột phá lên cảnh giới Trúc Cơ. | Đột phá lên cảnh giới Trúc Cơ. | 🎋 | 3 | 33 | false |
+| 49 | tl_kim_dan | tu_luyen | Chân Tử Kim Đan | Chân Tử Kim Đan | Ngưng tụ tinh hoa nội lực thành viên kim đan sáng trong. | Ngưng tụ tinh hoa nội lực thành viên kim đan sáng trong. | Đột phá lên cảnh giới Kim Đan. | Đột phá lên cảnh giới Kim Đan. | 🌕 | 3 | 39 | false |
+| 50 | tl_nguyen_anh | tu_luyen | Tôn Giả Nguyên Anh | Tôn Giả Nguyên Anh | Tâm thần thông suốt, tự tại lướt gió giữa trời mây rộng lớn. | Tâm thần thông suốt, tự tại lướt gió giữa trời mây rộng lớn. | Đột phá lên cảnh giới Nguyên Anh. | Đột phá lên cảnh giới Nguyên Anh. | ⚡ | 4 | 47 | false |
+| 51 | tl_hoa_than | tu_luyen | Đại Năng Hóa Thần | Đại Năng Hóa Thần | Thần thức hòa cùng thiên địa, một niệm thấu suốt muôn phương. | Thần thức hòa cùng thiên địa, một niệm thấu suốt muôn phương. | Đột phá lên cảnh giới Hóa Thần. | Đột phá lên cảnh giới Hóa Thần. | 🌌 | 5 | 53 | false |
+| 52 | tl_phap_mon | tu_luyen | Thông Huyền Pháp Môn | Thông Huyền Pháp Môn | Luyện thành tầng cao nhất của ba môn tuyệt kỹ hộ thân. | Luyện thành tầng cao nhất của ba môn tuyệt kỹ hộ thân. | Đạt tầng 3 tối đa ở ít nhất 3 pháp môn khác nhau. | Đạt tầng 3 tối đa ở ít nhất 3 pháp môn khác nhau. | 📿 | 4 | 44 | false |
+| 53 | tl_luan_hoi | tu_luyen | Khách Qua Luân Hồi | Khách Qua Luân Hồi | Đi qua một kiếp nhân sinh trọn vẹn để bước sang khởi đầu mới. | Đi qua một kiếp nhân sinh trọn vẹn để bước sang khởi đầu mới. | Hoàn thành ít nhất 1 lần chuyển kiếp luân hồi. | Hoàn thành ít nhất 1 lần chuyển kiếp luân hồi. | ☸ | 4 | 46 | false |
+| 54 | tl_phi_thang | tu_luyen | Chân Nhân Phi Thăng | Chân Nhân Phi Thăng | Viên mãn đạo quả, vượt cổng trời thành bậc Chân Nhân tiêu dao. | Viên mãn đạo quả, vượt cổng trời thành bậc Chân Nhân tiêu dao. | Đạt cảnh giới Đắc Đạo và hoàn thành lễ Phi Thăng. | Đạt cảnh giới Đắc Đạo và hoàn thành lễ Phi Thăng. | 🕊 | 5 | 60 | false |
+
+**`TITLE_CATEGORIES`** (8)
+
+| id | order | icon | name | nameIos | desc | descIos |
+|---|---|---|---|---|---|---|
+| dao_hanh | 1 | ✦ | Đạo Hạnh | Bậc Tu Học | Cấp bậc tích lũy Phúc Khí qua năm tháng gắn bó tại quán. | Cấp bậc tích lũy Điểm Tu Học qua năm tháng gắn bó tại quán. |
+| hanh_trinh | 2 | 📜 | Hành Trình | Hành Trình | Năm hồi Vân Cốc Kỳ Ngộ, Tâm Ấn và các mạch chuyện đồng hành. | Năm hồi Vân Cốc Kỳ Ngộ, Tâm Ấn và các mạch chuyện đồng hành. |
+| chan_nghe | 3 | ⚒ | Chân Nghề | Chân Nghề | Mười ba đơn rèn tay nghề thực chứng tại các xưởng trong thành. | Mười ba đơn rèn tay nghề thực chứng tại các xưởng trong thành. |
+| tan_thu | 4 | 🔥 | Chuyên Cần | Chuyên Cần | Nhập môn tám bước, việc hằng ngày và chuỗi ngày bền bỉ. | Nhập môn tám bước, việc hằng ngày và chuỗi ngày bền bỉ. |
+| giai_an | 5 | ⚖ | Giải Án | Luận Án | Hồ sơ khách sân quán, tám sảnh chuyên sâu và các bộ Án Cổ. | Hồ sơ khách sân quán, tám sảnh cổ học và các bộ Án Cổ. |
+| co_duyen_viec_lam | 6 | 🧭 | Cơ Duyên & Nghề | Thời Tiết & Nghề | Việc hợp hành theo canh giờ, đôi tay tự lập và ca làm Công Hội. | Việc hợp tiết theo canh giờ, đôi tay tự lập và ca làm Công Hội. |
+| thien_hanh_an_cu | 7 | 🏡 | Thiện Hành & An Cư | Thiện Hành & An Cư | Thiện đức dưỡng tâm, bài trí nhà riêng, Biệt Phủ và Tiên Phủ. | Thiện đức dưỡng tâm, bài trí nhà riêng, Biệt Phủ và Tiên Phủ. |
+| tu_luyen | 8 | 🪷 | Tu Luyện | Tu Luyện | Đột phá cảnh giới, rèn pháp môn, luân hồi và phi thăng. | Đột phá cảnh giới, rèn pháp môn, luân hồi và phi thăng. |
 
 **Phúc Khí tích lũy cần cho từng cấp** (`progress.xpFor`)
 
@@ -961,7 +1212,7 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | tuhop | Tứ Hợp Viện | 18 | 14 | 5.5 | {"xu":1200000} | {"ngoc":300} |  |
 | bietphu | Biệt Phủ | 100 | 100 | 8 | {"xu":30000000} | {"ngoc":2000} | true |
 | bietthu | Biệt Thự | 19 | 22 | 6 | {"xu":5000000} | {"ngoc":480} | true |
-| tienphu | Tiên Phủ | 88 | 84 | 9 | {"xu":100000000} | {"ngoc":6000} | true |
+| tienphu | Tiên Phủ | 520 | 520 | 9 | {"xu":100000000} | {"ngoc":6000} | true |
 
 ### `estate-layout.js`
 
@@ -977,43 +1228,43 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 
 | style | W | D |
 |---|---|---|
-| cungdinh | 100 | 100 |
-| moorish | 80 | 80 |
-| hue | 90 | 90 |
-| tuscan | 75 | 80 |
-| nhatban | 90 | 95 |
-| kinh | 70 | 70 |
-| palladian | 100 | 95 |
-| chateau | 85 | 95 |
-| giangnam | 95 | 90 |
-| toigian | 65 | 70 |
-| hanok | 85 | 85 |
-| tudor | 75 | 80 |
-| thai | 85 | 90 |
-| nhietdoi | 70 | 75 |
-| mughal | 100 | 90 |
-| bali | 80 | 80 |
+| cungdinh | 144 | 112 |
+| moorish | 116 | 104 |
+| hue | 128 | 106 |
+| tuscan | 112 | 102 |
+| nhatban | 132 | 108 |
+| kinh | 110 | 98 |
+| palladian | 138 | 110 |
+| chateau | 130 | 110 |
+| giangnam | 136 | 108 |
+| toigian | 104 | 96 |
+| hanok | 124 | 104 |
+| tudor | 118 | 102 |
+| thai | 126 | 106 |
+| nhietdoi | 114 | 100 |
+| mughal | 140 | 110 |
+| bali | 120 | 102 |
 
 **`STYLES`** (28)
 
 | khoá | name | fam | roof | roofCol | wall | trim | water | fence | trees | sig | wings | floors |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | cungdinh | Cung Đình Trung Hoa | asian | curved | #6f9a64 | #9a3324 | #d9a441 | pond | redwall | ["pine","ginkgo","peach","willow","plum","osmanthus"] | pagoda9 | true | 1 |
-| moorish | Tây Ban Nha – Moorish | western | flat | #b5562e | #f1e9da | #2f6b8a | canal | stucco | ["palm","cypress","olive","jacaranda","frangi"] | minaret |  | 2 |
+| moorish | Tây Ban Nha Cổ | western | flat | #b5562e | #f1e9da | #2f6b8a | canal | stucco | ["palm","cypress","olive","jacaranda","frangi"] | minaret |  | 2 |
 | hue | Phủ Đệ Huế | asian | vn | #7a4a32 | #6b3e26 | #c9a24a | lotus | brick | ["palm","frangi","banyan","plum","bamboo"] | bell | true | 1 |
-| tuscan | Biệt Thự Tuscan | western | hip | #b8613a | #e2c48e | #6b4a2a | parterre | stone | ["cypress","olive","magnolia","hedge","jacaranda"] | campanile |  | 2 |
+| tuscan | Biệt Thự Ý Cổ | western | hip | #b8613a | #e2c48e | #6b4a2a | parterre | stone | ["cypress","olive","magnolia","hedge","jacaranda"] | campanile |  | 2 |
 | nhatban | Dinh Thự Nhật Bản | asian | irimoya | #3a3d42 | #ece6d6 | #3b2a1e | zen | bamboo | ["sakura","maple","pine","bamboo","wisteria"] | tenshu |  | 1 |
 | kinh | Hiện Đại Kính | modern | flat | #e8e8e4 | #f2f2ef | #2a2d31 | pool | modern | ["birch","maple","olive","hedge","ginkgo"] | glass |  | 2 |
-| palladian | Tân Cổ Điển Palladio | western | hip | #5c6168 | #ece3cf | #ffffff | parterre | iron | ["cypress","magnolia","hedge","olive","birch"] | rotunda |  | 2 |
+| palladian | Tân Cổ Điển Ý | western | hip | #5c6168 | #ece3cf | #ffffff | parterre | iron | ["cypress","magnolia","hedge","olive","birch"] | rotunda |  | 2 |
 | chateau | Lâu Đài Pháp | western | mansard | #3e4a5a | #ddd6c6 | #f5f2ea | parterre | iron | ["hedge","cypress","maple","magnolia","wisteria"] | donjon |  | 3 |
 | giangnam | Viên Lâm Giang Nam | asian | curved | #3e434a | #ece8de | #3b2a1e | pond | whitewall | ["willow","bamboo","plum","osmanthus","ginkgo"] | pagoda7 | true | 2 |
 | toigian | Tối Giản Hiện Đại | modern | flat | #ffffff | #fbfbf8 | #8a8f96 | pool | modern | ["olive","birch","hedge","jacaranda","maple"] | cube |  | 2 |
-| hanok | Hanok Hàn Quốc | asian | curved | #4a4e55 | #efe9da | #6b4a2a | pond | stonewall | ["pine","maple","sakura","ginkgo","camellia"] | bellhanok | true | 1 |
-| tudor | Trang Viên Tudor | western | gable | #4a3a34 | #efe6d2 | #3a2a20 | lawn | hedge | ["maple","birch","hedge","pine","magnolia"] | clock |  | 2 |
+| hanok | Nhà Cổ Hàn Quốc | asian | curved | #4a4e55 | #efe9da | #6b4a2a | pond | stonewall | ["pine","maple","sakura","ginkgo","camellia"] | bellhanok | true | 1 |
+| tudor | Trang Viên Anh Cổ | western | gable | #4a3a34 | #efe6d2 | #3a2a20 | lawn | hedge | ["maple","birch","hedge","pine","magnolia"] | clock |  | 2 |
 | thai | Cung Điện Thái Lan | asian | thai | #a8322a | #f3eee2 | #e0b040 | lotus | whitewall | ["palm","frangi","banyan","jacaranda","camellia"] | stupa |  | 1 |
 | nhietdoi | Nhiệt Đới Hiện Đại | modern | flat | #6a5a46 | #e6dccb | #7a5a3a | pool | modern | ["palm","frangi","banyan","jacaranda","bamboo"] | wood |  | 2 |
-| mughal | Cung Điện Mughal | mughal | onion | #f4f1ea | #f4f1ea | #b0503a | canal | redstone | ["cypress","palm","jacaranda","camellia","osmanthus"] | minaret2 |  | 2 |
-| bali | Biệt Viện Bali | asian | thatch | #8a6a3a | #d8c8a8 | #5a4630 | pool | stone | ["palm","frangi","banyan","camellia","bamboo"] | meru |  | 1 |
+| mughal | Cung Điện Ấn – Ba Tư | mughal | onion | #f4f1ea | #f4f1ea | #b0503a | canal | redstone | ["cypress","palm","jacaranda","camellia","osmanthus"] | minaret2 |  | 2 |
+| bali | Biệt Viện Đảo Nam | asian | thatch | #8a6a3a | #d8c8a8 | #5a4630 | pool | stone | ["palm","frangi","banyan","camellia","bamboo"] | meru |  | 1 |
 | diatrunghai | Địa Trung Hải | western | hip | #c0653b | #f6f1e6 | #2f6b8a | pool | stucco | ["olive","cypress","palm"] |  |  | 2 |
 | nhavuon | Nhà Vườn Huế | asian | vn | #7a4a32 | #7a4a2e | #c9a24a | lotus | brick | ["palm","frangi","peach"] |  |  | 1 |
 | phap | Biệt Thự Pháp | western | mansard | #4a5566 | #f0e3c4 | #ffffff | parterre | iron | ["hedge","maple","cypress"] |  |  | 2 |
@@ -1031,15 +1282,15 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 
 | id | name | dir | g | roofCol | W | D | style |
 |---|---|---|---|---|---|---|---|
-| quan | Quân Thiên | [0,0] | kun | #e2b444 | 100 | 100 | thien_quan |
-| thuong | Thương Thiên | [1,0] | zhen | #3f8a64 | 88 | 84 | thien_thuong |
-| bien | Biến Thiên | [1,-1] | gen | #6a9a7a | 84 | 84 | thien_bien |
-| huyen | Huyền Thiên | [0,-1] | kan | #2e3a58 | 88 | 84 | thien_huyen |
-| u | U Thiên | [-1,-1] | qian | #4a3f6a | 84 | 84 | thien_u |
-| hao | Hạo Thiên | [-1,0] | dui | #d8d6cc | 88 | 84 | thien_hao |
-| chu | Chu Thiên | [-1,1] | kun | #c23a2a | 84 | 84 | thien_chu |
-| viem | Viêm Thiên | [0,1] | li | #d0522a | 88 | 84 | thien_viem |
-| duong | Dương Thiên | [1,1] | xun | #e08a3a | 84 | 84 | thien_duong |
+| quan | Quân Thiên | [0,0] | kun | #e2b444 | 520 | 520 | thien_quan |
+| thuong | Thương Thiên | [1,0] | zhen | #3f8a64 | 520 | 520 | thien_thuong |
+| bien | Biến Thiên | [1,-1] | gen | #6a9a7a | 520 | 520 | thien_bien |
+| huyen | Huyền Thiên | [0,-1] | kan | #2e3a58 | 520 | 520 | thien_huyen |
+| u | U Thiên | [-1,-1] | qian | #4a3f6a | 520 | 520 | thien_u |
+| hao | Hạo Thiên | [-1,0] | dui | #d8d6cc | 520 | 520 | thien_hao |
+| chu | Chu Thiên | [-1,1] | kun | #c23a2a | 520 | 520 | thien_chu |
+| viem | Viêm Thiên | [0,1] | li | #d0522a | 520 | 520 | thien_viem |
+| duong | Dương Thiên | [1,1] | xun | #e08a3a | 520 | 520 | thien_duong |
 
 ### `items.js`
 
@@ -1047,60 +1298,88 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 |---|---|
 | `COUPLETS` | [["Phúc như Đông Hải","Thọ tỷ Nam Sơn"],["Thiên tăng tuế nguyệt","Nhân tăng thọ"],["Gia hòa vạn sự hưng","Nhân an bách phúc lai"],["Sơn thanh thủy tú","Nhân kiệt địa linh"],["Tích thiện chi gia","Tất … |
 
-**`ITEMS`** (50)
+**`ITEMS`** (78)
 
-| id | name | cat | wx | price | foot | kind | place | h | model | desc | use | rare |
+| id | name | cat | wx | price | foot | kind | place | h | model | icon | desc | use |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ghe_tanh | Ghế Thái Sư | moc | 木 | {"xu":24000} | [0.8,0.8] | decor | floor | 1.15 | pr_chair | Ghế gỗ trắc tựa cao, chỗ ngồi của chủ nhà. |  |  |
-| ghe_son | Ghế Sơn Son | moc | 火 | {"xu":33000} | [0.8,0.8] | decor | floor | 1.05 | pr_chair_red | Ghế bành sơn son thếp vàng. |  |  |
-| ban_tron | Bàn Tròn Chạm Hoa | moc | 木 | {"xu":54000} | [1.8,1.8] | decor | floor | 0.85 | pr_table_round | Bàn tròn ăn cơm cả nhà, chạm hoa mẫu đơn. |  |  |
-| ban_tra | Bàn Trà Thấp | moc | 木 | {"xu":42000} | [1.2,1.2] | decor | floor | 0.5 | pr_table_long | Pha trà ngay tại nhà (cần lá trà). | teatable |  |
-| an_thu | Án Thư | moc | 木 | {"xu":51000} | [2.2,0.8] | decor | floor | 0.9 | scholar_desk | Bàn viết của người đọc sách. Đặt lưng tựa tường, nhìn ra cửa thì tốt. | desk |  |
-| ban_tho | Bàn Thờ Gia Tiên | moc | 火 | {"xu":96000} | [2,0.7] | decor | floor | 1.1 | pr_table_ming | Thắp hương mỗi ngày (cần hương). Nên tựa vách sau. | altar |  |
-| giuong | Giường Lục Trụ | moc | 木 | {"xu":132000} | [2.2,2.2] | decor | floor | 2.4 | pr_bed | Nghỉ ở đây thì lần sau vào game thức dậy tại nhà. | bed |  |
-| tu_cham | Tủ Chạm Sơn Mài | moc | 金 | {"xu":78000} | [1.2,0.65] | decor | floor | 1.9 | pr_cabinet | Tủ sơn mài khảm hoa. |  |  |
-| tu_hoa | Tủ Hoa Điểu | moc | 木 | {"xu":90000} | [1.2,0.9] | decor | floor | 1.9 | pr_cabinet2 | Tủ vẽ hoa điểu, hợp phòng khách. |  |  |
-| ke_sach | Kệ Sách | moc | 木 | {"xu":72000} | [1.4,0.6] | decor | floor | 2.6 | lib_bookshelf | Mỗi ngày đọc một đoạn cổ văn. | books |  |
-| binh_phong | Bình Phong Cổ | moc | 木 | {"xu":66000} | [2.4,0.35] | decor | floor | 1.9 | pr_screen_antique | Che chắn khí xung từ cửa thẳng vào nhà. |  |  |
-| binh_phong_hoa | Bình Phong Xuân Hoa | moc | 木 | {"ngoc":30} | [2.4,0.75] | decor | floor | 1.9 | pr_screen_blossom | Bình phong vẽ hoa xuân — hàng quý. |  | true |
-| binh_minh | Bình Hoa Lam Minh | gom | 土 | {"xu":27000} | [0.6,0.6] | decor | floor | 1.2 | pr_vase_ming | Bình men lam vẽ rồng mây. |  |  |
-| chum_su | Chum Sứ Nhân Vật | gom | 土 | {"xu":36000} | [0.7,0.7] | decor | floor | 1 | pr_jar_porcelain | Chum sứ vẽ tích cổ. |  |  |
-| binh_ngoc | Bình Men Ngọc | gom | 水 | {"xu":30000} | [0.5,0.5] | decor | floor | 0.9 | pr_vase_celadon | Men ngọc xanh như nước hồ thu. |  |  |
-| am_chen | Bộ Ấm Chén Khay Tròn | gom | 土 | {"xu":21000} | [0.7,0.7] | decor | floor | 0.35 | pr_teaset | Đặt cạnh bàn trà cho đủ lễ. |  |  |
-| chum_nuoc | Chum Nước Sân Nhà | gom | 水 | {"xu":24000} | [0.9,0.9] | decor | floor | 0.9 |  | Chum đựng nước mưa — tụ thủy. |  |  |
-| den_long_do | Đèn Lồng Đỏ | den | 火 | {"xu":15000} | [0.6,0.6] | decor | floor | 1.8 |  | Đèn đứng thắp sáng một góc nhà. | light |  |
-| den_long_vang | Đèn Lồng Vàng | den | 火 | {"xu":18000} | [0.6,0.6] | decor | floor | 1.8 |  | Ánh vàng ấm, hợp phương Nam. | light |  |
-| den_da | Đèn Đá | den | 土 | {"xu":39000} | [0.7,0.6] | decor | floor | 1.4 | pr_stonelantern | Thạch đăng — đèn đá sân vườn. | light |  |
-| den_cung | Cung Đăng Lục Giác | den | 火 | {"ngoc":25} | [0.6,0.6] | decor | floor | 2.1 |  | Đèn cung đình sáu cạnh — hàng quý. | light | true |
-| tranh_son_thuy | Tranh Sơn Thủy | thuhoa | 水 | {"xu":36000} | [1.6,0.1] | decor | wall | 1.1 |  | Núi xa nước gần — treo vách sau tốt cho tựa sơn. |  |  |
-| tranh_mai | Tranh Mai Lan | thuhoa | 木 | {"xu":33000} | [1,0.1] | decor | wall | 1.6 |  | Tranh thủy mặc cành mai. |  |  |
-| hoanh_phi | Hoành Phi «Phúc Mãn Đường» | thuhoa | 金 | {"xu":48000} | [2,0.1] | decor | wall | 0.5 |  | Biển gỗ chữ vàng — treo trên bàn thờ. |  |  |
-| cau_doi | Câu Đối Gỗ | thuhoa | 木 | {"xu":42000} | [1.6,0.1] | decor | wall | 2 |  | Cặp câu đối khắc gỗ (chọn câu khi treo). |  |  |
-| chu_phuc | Chữ «Phúc» Thư Pháp | thuhoa | 火 | {"xu":21000} | [0.8,0.1] | decor | wall | 0.8 |  | Một chữ Phúc viết tay. |  |  |
-| bonsai | Chậu Tùng Bonsai | hoavien | 木 | {"xu":30000} | [0.8,0.8] | decor | floor | 1 | lib_bonsai | Tưới mỗi ngày, cây lớn dần. | plant |  |
-| chau_truc | Chậu Trúc Phú Quý | hoavien | 木 | {"xu":21000} | [0.6,0.6] | decor | floor | 1.6 |  | Trúc xanh — hợp phương Đông. | plant |  |
-| chau_lan | Chậu Lan | hoavien | 木 | {"xu":18000} | [0.5,0.5] | decor | floor | 0.7 |  | Lan thanh nhã. | plant |  |
-| be_ca | Bể Cá Cảnh | hoavien | 水 | {"xu":84000} | [1,1] | decor | floor | 0.9 | pr_fishbowl | Cho cá ăn mỗi ngày. Đặt phương Bắc / Đông / Đông Nam thì vượng. | fish |  |
-| ty_huu | Tỳ Hưu Ngọc | phongthuy | 金 | {"xu":72000} | [0.5,0.85] | decor | floor | 0.8 | pr_pixiu | Giữ của — quay đầu ra cửa. |  |  |
-| thiem_thu | Thiềm Thừ Ngậm Tiền | phongthuy | 金 | {"xu":60000} | [0.6,0.75] | decor | floor | 0.5 | pr_toad | Cóc ba chân chiêu tài. |  |  |
-| la_ban | Giá La Bàn | phongthuy | 土 | {"xu":90000} | [1,1] | decor | floor | 1.2 | luopan_stand | Xem phong thủy căn nhà bất cứ lúc nào. | compass |  |
-| chuong_gio | Chuông Gió Đồng | phongthuy | 金 | {"xu":27000} | [0.4,0.4] | decor | floor | 1.9 |  | Hóa giải khí xấu, nghe vui tai. |  |  |
-| cau_thach_anh | Cầu Thạch Anh | phongthuy | 土 | {"xu":45000} | [0.5,0.5] | decor | floor | 0.7 |  | Tụ khí — đặt giữa nhà. |  |  |
-| ky_lan | Sư Tử Đá Trấn Trạch | phongthuy | 土 | {"ngoc":40} | [1,1] | decor | floor | 1 | bq_lion | Trấn trạch — hàng quý. |  | true |
-| tuong_lao_quan | Tượng Thái Thượng Lão Quân | huong | 土 | {"ngoc":60} | [1,0.8] | decor | floor | 1.6 | deity_daode | Đặt cạnh bàn thờ — hàng quý. |  | true |
-| lu_dong | Lư Đồng Ba Chân | huong | 金 | {"xu":42000} | [0.8,0.8] | decor | floor | 0.9 | cauldron | Lư hương đồng đặt trước bàn thờ. |  |  |
-| huong_thuong | Hương Thường (bó) | huong |  | {"xu":1200} |  | use |  |  |  | Thắp ở bàn thờ trong nhà: +5 Phúc Khí/ngày. | incense |  |
-| huong_tram | Trầm Hương | huong |  | {"xu":4000} |  | use |  |  |  | Thắp ở bàn thờ: +8 Phúc Khí/ngày. | incense |  |
-| huong_kynam | Kỳ Nam Hương | huong |  | {"ngoc":3} |  | use |  |  |  | Thắp ở bàn thờ: +12 Phúc Khí/ngày. | incense |  |
-| tra_longtinh | Trà Long Tỉnh | tra |  | {"xu":2400} |  | use |  |  |  | Pha ở bàn trà trong nhà hoặc Trà Thất: nước xanh cốm. | tea |  |
-| tra_thietquanam | Trà Thiết Quan Âm | tra |  | {"xu":3200} |  | use |  |  |  | Nước vàng óng, hương lan. | tea |  |
-| tra_phonhi | Trà Phổ Nhĩ | tra |  | {"xu":4000} |  | use |  |  |  | Nước nâu đỏ, đậm đà. | tea |  |
-| tra_bach | Bạch Trà | tra |  | {"xu":4800} |  | use |  |  |  | Nước vàng nhạt, thanh tao. | tea |  |
-| tochanh | Tốc Hành Tán | duoc |  | {"xu":6000} |  | use |  |  |  | Đi nhanh gấp 1,6 lần trong 10 phút. | buff_speed |  |
-| thanhtam | Thanh Tâm Đan | duoc |  | {"xu":10000} |  | use |  |  |  | Phúc Khí từ giải án hôm nay +25% (mỗi ngày dùng một viên). | buff_case |  |
-| thucan_ca | Thức Ăn Cá | duoc |  | {"xu":800} |  | use |  |  |  | Cho cá trong bể ăn. | fishfood |  |
-| kiem_treo | Kiếm Treo Tường | loren | 金 | {"xu":54000} | [1.4,0.1] | decor | wall | 0.4 |  | Thanh kiếm thép rèn, treo trấn trạch. |  |  |
-| gia_binh_khi | Giá Binh Khí | loren | 金 | {"xu":66000} | [1.8,0.6] | decor | floor | 1.8 | bq_weapon_rack | Giá bày đao kiếm thương. |  |  |
+| ghe_tanh | Ghế Thái Sư | moc | 木 | {"xu":24000} | [0.8,0.8] | decor | floor | 1.15 | pr_chair | 🪑 | Ghế gỗ trắc tựa cao, chỗ ngồi của chủ nhà. |  |
+| ghe_son | Ghế Sơn Son | moc | 火 | {"xu":33000} | [0.8,0.8] | decor | floor | 1.05 | pr_chair_red | 🪑 | Ghế bành sơn son thếp vàng. |  |
+| ban_tron | Bàn Tròn Chạm Hoa | moc | 木 | {"xu":54000} | [1.8,1.8] | decor | floor | 0.85 | pr_table_round | 🪵 | Bàn tròn ăn cơm cả nhà, chạm hoa mẫu đơn. |  |
+| ban_tra | Bàn Trà Thấp | moc | 木 | {"xu":42000} | [1.2,1.2] | decor | floor | 0.5 | pr_table_long | 🍵 | Pha trà ngay tại nhà (cần lá trà). | teatable |
+| an_thu | Án Thư | moc | 木 | {"xu":51000} | [2.2,0.8] | decor | floor | 0.9 | scholar_desk | 🖋️ | Bàn viết của người đọc sách. Đặt lưng tựa tường, nhìn ra cửa thì tốt. | desk |
+| ban_tho | Bàn Thờ Gia Tiên | moc | 火 | {"xu":96000} | [2,0.7] | decor | floor | 1.1 | pr_table_ming | ⛩️ | Thắp hương mỗi ngày (cần hương). Nên tựa vách sau. | altar |
+| giuong | Giường Lục Trụ | moc | 木 | {"xu":132000} | [2.2,2.2] | decor | floor | 2.4 | pr_bed | 🛏️ | Nghỉ ở đây thì lần sau vào quán sẽ thức dậy tại nhà. | bed |
+| tu_cham | Tủ Chạm Sơn Mài | moc | 金 | {"xu":78000} | [1.2,0.65] | decor | floor | 1.9 | pr_cabinet | 🗄️ | Tủ sơn mài khảm hoa. |  |
+| tu_hoa | Tủ Hoa Điểu | moc | 木 | {"xu":90000} | [1.2,0.9] | decor | floor | 1.9 | pr_cabinet2 | 🗄️ | Tủ vẽ hoa điểu, hợp phòng khách. |  |
+| ke_sach | Kệ Sách | moc | 木 | {"xu":72000} | [1.4,0.6] | decor | floor | 2.6 | lib_bookshelf | 📚 | Mỗi ngày đọc một đoạn cổ văn. | books |
+| binh_phong | Bình Phong Cổ | moc | 木 | {"xu":66000} | [2.4,0.35] | decor | floor | 1.9 | pr_screen_antique | 🪟 | Che chắn khí xung từ cửa thẳng vào nhà. |  |
+| binh_phong_hoa | Bình Phong Xuân Hoa | moc | 木 | {"ngoc":30} | [2.4,0.75] | decor | floor | 1.9 | pr_screen_blossom | 🌸 | Bình phong vẽ hoa xuân — hàng quý. |  |
+| binh_minh | Bình Hoa Lam Minh | gom | 土 | {"xu":27000} | [0.6,0.6] | decor | floor | 1.2 | pr_vase_ming | 🏺 | Bình men lam vẽ rồng mây. |  |
+| chum_su | Chum Sứ Nhân Vật | gom | 土 | {"xu":36000} | [0.7,0.7] | decor | floor | 1 | pr_jar_porcelain | ⚱️ | Chum sứ vẽ tích cổ. |  |
+| binh_ngoc | Bình Men Ngọc | gom | 水 | {"xu":30000} | [0.5,0.5] | decor | floor | 0.9 | pr_vase_celadon | 🏺 | Men ngọc xanh như nước hồ thu. |  |
+| am_chen | Bộ Ấm Chén Khay Tròn | gom | 土 | {"xu":21000} | [0.7,0.7] | decor | floor | 0.35 | pr_teaset | 🫖 | Đặt cạnh bàn trà cho đủ lễ. |  |
+| chum_nuoc | Chum Nước Sân Nhà | gom | 水 | {"xu":24000} | [0.9,0.9] | decor | floor | 0.9 |  | 🪣 | Chum đựng nước mưa — tụ thủy. |  |
+| den_long_do | Đèn Lồng Đỏ | den | 火 | {"xu":15000} | [0.6,0.6] | decor | floor | 1.8 |  | 🏮 | Đèn đứng thắp sáng một góc nhà. | light |
+| den_long_vang | Đèn Lồng Vàng | den | 火 | {"xu":18000} | [0.6,0.6] | decor | floor | 1.8 |  | 🪔 | Ánh vàng ấm, hợp phương Nam. | light |
+| den_da | Đèn Đá | den | 土 | {"xu":39000} | [0.7,0.6] | decor | floor | 1.4 | pr_stonelantern | 🪨 | Thạch đăng — đèn đá sân vườn. | light |
+| den_cung | Cung Đăng Lục Giác | den | 火 | {"ngoc":25} | [0.6,0.6] | decor | floor | 2.1 |  | ✨ | Đèn cung đình sáu cạnh — hàng quý. | light |
+| tranh_son_thuy | Tranh Sơn Thủy | thuhoa | 水 | {"xu":36000} | [1.6,0.1] | decor | wall | 1.1 |  | 🏞️ | Núi xa nước gần — treo vách sau tốt cho tựa sơn. |  |
+| tranh_mai | Tranh Mai Lan | thuhoa | 木 | {"xu":33000} | [1,0.1] | decor | wall | 1.6 |  | 🖼️ | Tranh thủy mặc cành mai. |  |
+| hoanh_phi | Hoành Phi «Phúc Mãn Đường» | thuhoa | 金 | {"xu":48000} | [2,0.1] | decor | wall | 0.5 |  | 🪧 | Biển gỗ chữ vàng — treo trên bàn thờ. |  |
+| cau_doi | Câu Đối Gỗ | thuhoa | 木 | {"xu":42000} | [1.6,0.1] | decor | wall | 2 |  | 🧧 | Cặp câu đối khắc gỗ (chọn câu khi treo). |  |
+| chu_phuc | Chữ «Phúc» Thư Pháp | thuhoa | 火 | {"xu":21000} | [0.8,0.1] | decor | wall | 0.8 |  | 🖋️ | Một chữ Phúc viết tay. |  |
+| bonsai | Chậu Tùng Cảnh | hoavien | 木 | {"xu":30000} | [0.8,0.8] | decor | floor | 1 | lib_bonsai | 🌲 | Tưới mỗi ngày, cây lớn dần. | plant |
+| chau_truc | Chậu Trúc Phú Quý | hoavien | 木 | {"xu":21000} | [0.6,0.6] | decor | floor | 1.6 |  | 🎋 | Trúc xanh — hợp phương Đông. | plant |
+| chau_lan | Chậu Lan | hoavien | 木 | {"xu":18000} | [0.5,0.5] | decor | floor | 0.7 |  | 🌺 | Lan thanh nhã. | plant |
+| be_ca | Bể Cá Cảnh | hoavien | 水 | {"xu":84000} | [1,1] | decor | floor | 0.9 | pr_fishbowl | 🐠 | Cho cá ăn mỗi ngày. Đặt phương Bắc / Đông / Đông Nam thì vượng. | fish |
+| ty_huu | Tỳ Hưu Ngọc | phongthuy | 金 | {"xu":72000} | [0.5,0.85] | decor | floor | 0.8 | pr_pixiu | 🦁 | Giữ của — quay đầu ra cửa. |  |
+| thiem_thu | Thiềm Thừ Ngậm Tiền | phongthuy | 金 | {"xu":60000} | [0.6,0.75] | decor | floor | 0.5 | pr_toad | 🐸 | Cóc ba chân chiêu tài. |  |
+| la_ban | Giá La Bàn | phongthuy | 土 | {"xu":90000} | [1,1] | decor | floor | 1.2 | luopan_stand | 🧭 | Xem phong thủy căn nhà bất cứ lúc nào. | compass |
+| chuong_gio | Chuông Gió Đồng | phongthuy | 金 | {"xu":27000} | [0.4,0.4] | decor | floor | 1.9 |  | 🎐 | Hóa giải khí xấu, nghe vui tai. |  |
+| cau_thach_anh | Cầu Thạch Anh | phongthuy | 土 | {"xu":45000} | [0.5,0.5] | decor | floor | 0.7 |  | 🔮 | Tụ khí — đặt giữa nhà. |  |
+| ky_lan | Sư Tử Đá Trấn Trạch | phongthuy | 土 | {"ngoc":40} | [1,1] | decor | floor | 1 | bq_lion | 🗿 | Trấn trạch — hàng quý. |  |
+| tuong_lao_quan | Tượng Thái Thượng Lão Quân | huong | 土 | {"ngoc":60} | [1,0.8] | decor | floor | 1.6 | deity_daode | 🗽 | Đặt cạnh bàn thờ — hàng quý. |  |
+| lu_dong | Lư Đồng Ba Chân | huong | 金 | {"xu":42000} | [0.8,0.8] | decor | floor | 0.9 | cauldron | 🪔 | Lư hương đồng đặt trước bàn thờ. |  |
+| huong_thuong | Hương Thường (bó) | huong |  | {"xu":1200} |  | use |  |  |  | 🕯️ | Thắp ở bàn thờ trong nhà: +5 Phúc Khí/ngày. | incense |
+| huong_tram | Trầm Hương | huong |  | {"xu":4000} |  | use |  |  |  | 🪵 | Thắp ở bàn thờ: +8 Phúc Khí/ngày. | incense |
+| huong_kynam | Kỳ Nam Hương | huong |  | {"ngoc":3} |  | use |  |  |  | ✨ | Thắp ở bàn thờ: +12 Phúc Khí/ngày. | incense |
+| tra_longtinh | Trà Long Tỉnh | tra |  | {"xu":2400} |  | use |  |  |  | 🍃 | Pha ở bàn trà trong nhà hoặc Trà Thất: nước xanh cốm. | tea |
+| tra_thietquanam | Trà Thiết Quan Âm | tra |  | {"xu":3200} |  | use |  |  |  | 🍵 | Nước vàng óng, hương lan. | tea |
+| tra_phonhi | Trà Phổ Nhĩ | tra |  | {"xu":4000} |  | use |  |  |  | 🫖 | Nước nâu đỏ, đậm đà. | tea |
+| tra_bach | Bạch Trà | tra |  | {"xu":4800} |  | use |  |  |  | 🌸 | Nước vàng nhạt, thanh tao. | tea |
+| tochanh | Tốc Hành Tán | duoc |  | {"xu":6000} |  | use |  |  |  | 💨 | Đi nhanh gấp 1,6 lần trong 10 phút. | buff_speed |
+| thanhtam | Thanh Tâm Đan | duoc |  | {"xu":10000} |  | use |  |  |  | 💊 | Phúc Khí từ giải án hôm nay +25% (mỗi ngày dùng một viên). | buff_case |
+| thucan_ca | Thức Ăn Cá | duoc |  | {"xu":800} |  | use |  |  |  | 🐟 | Cho cá trong bể ăn. | fishfood |
+| kiem_treo | Kiếm Treo Tường | loren | 金 | {"xu":54000} | [1.4,0.1] | decor | wall | 0.4 |  | ⚔️ | Thanh kiếm thép rèn, treo trấn trạch. |  |
+| gia_binh_khi | Giá Binh Khí | loren | 金 | {"xu":66000} | [1.8,0.6] | decor | floor | 1.8 | bq_weapon_rack | 🛡️ | Giá bày đao kiếm thương. |  |
+| loren_dao_bep | Bộ Đao Cụ Rèn Tay | loren | 金 | {"xu":33000} | [0.9,0.45] | decor | floor | 0.85 |  | 🔪 | Thép tôi rèn thủ công, sắc bền dài lâu. |  |
+| loren_chuong_dong | Chuông Đồng Thủ Công | loren | 金 | {"xu":39000} | [0.68,0.38] | decor | floor | 0.84 |  | 🔔 | Đồng đỏ đúc khuôn đất, tiếng ngân ấm vang. |  |
+| moc_khay_go | Khay Gỗ Khảm Trắc | moc | 木 | {"xu":27000} | [0.74,0.46] | decor | floor | 0.5 |  | 🪵 | Khay gỗ quý đánh sáp ong kèm tiểu bình phong chạm hoa. |  |
+| gom_chen_men | Bộ Chén Gốm Thủ Công | gom | 土 | {"xu":25200} | [0.76,0.48] | decor | floor | 0.58 |  | 🍵 | Men nung củi thông bóng mịn, bình ngọc và chén sứ thanh tao. |  |
+| den_treo_lua | Đèn Lụa Lục Giác | den | 火 | {"xu":28800} | [0.58,0.58] | decor | floor | 0.92 |  | 🏮 | Lồng đèn khung gỗ bọc lụa thủ công, ánh vàng ấm. | light |
+| thuhoa_but_nghien | Ống Cuộn & Bút Nghiên | thuhoa | 木 | {"xu":31200} | [0.52,0.52] | decor | floor | 0.92 |  | 🖌️ | Ống sứ đựng tranh cuộn và bộ văn phòng tứ bảo. | books |
+| hoa_chau_mai | Kệ Hoa Cảnh Bốn Mùa | hoavien | 木 | {"xu":37200} | [1.15,0.58] | decor | floor | 1.35 |  | 🌸 | Tùng cảnh, địa lan và mai đỏ ghép tầng tinh tế. | plant |
+| pt_ngoc_boi | Khay Ngọc Bội Trấn Trạch | phongthuy | 金 | {"xu":43200} | [0.68,0.45] | decor | floor | 0.36 |  | 🔮 | Ngọc bích, cầu thạch anh và phù đồng bày trên khay sơn son. |  |
+| tra_hop_su | Bộ Hũ Sứ Đựng Danh Trà | tra | 木 | {"xu":27600} | [0.75,0.49] | decor | floor | 0.42 |  | 🫖 | Hộp gấm đỏ đựng ba hũ sứ men ngọc và bánh trà Phổ Nhĩ. |  |
+| duoc_bo_khi | Bổ Khí Thảo Dược Hoàn | duoc |  | {"xu":4800} |  | use |  |  |  | 🌿 | Bồi bổ nguyên khí — hồi phục 18 Tỉnh táo và 10 No bụng ngay. | buff_energy |
+| duoc_ho_lo | Hồ Lô Đồng & Lọ Dược Cổ | duoc | 木 | {"xu":28800} | [0.7,0.42] | decor | floor | 0.58 |  | 🧪 | Hồ lô đồng nguyên khối kèm ba lọ sứ đựng bảo đan. |  |
+| ruou_nu_nhi | Vò Rượu Cổ Hạ Thổ | tuu |  | {"xu":5600} |  | use |  |  |  | 🍶 | Rượu ủ lâu năm hương nồng ấm — hồi 16 No và 14 Tỉnh táo. | buff_energy |
+| ruou_vo_su | Bộ Ba Vò Rượu Hạ Thổ | tuu | 水 | {"xu":46800} | [0.82,0.54] | decor | floor | 0.62 |  | 🏺 | Ba vò rượu sành niêm giấy đỏ kèm chén gốm bày phòng tiệc. |  |
+| banh_que_hoa | Hộp Bánh Quế Hoa Trà Lâu | tralau |  | {"xu":3200} |  | use |  |  |  | 🥮 | Điểm tâm tinh xảo dùng kèm trà — hồi 20 No và 12 Tỉnh táo. | buff_energy |
+| tra_lau_hop | Hộp Danh Trà Bản Lâu | tralau |  | {"xu":4000} |  | use |  |  |  | 🍵 | Trà sao thủ công của trà sư bản lâu, pha tại bàn trà nhà. | tea |
+| tralau_binh_tra | Bộ Trà Cụ Phòng Khách | tralau | 木 | {"xu":33600} | [0.76,0.48] | decor | floor | 0.58 |  | 🫖 | Bộ ấm chén men ngọc và bình sứ bày sẵn, pha trà ngay tại nhà. | teatable |
+| tram_luong_kho | Lương Khô Kỵ Sĩ Quan Đạo | dichtram |  | {"xu":4000} |  | use |  |  |  | 🎒 | Khẩu phần hành quân gọn nhẹ — đi nhanh gấp 1,6 lần trong 8 phút. | buff_speed |
+| tram_den_bao | Bộ Đèn Bão & Hành Trang | dichtram | 火 | {"xu":31200} | [0.8,0.48] | decor | floor | 0.52 |  | 🪔 | Đèn gió đồng thau, bình nước da và cuộn lộ đồ treo sảnh nhà. | light |
+| tram_ban_do | Ống Bản Đồ Bát Quái Thành | dichtram | 土 | {"xu":38400} | [0.52,0.52] | decor | floor | 0.92 |  | 🗺️ | Cuộn lộ đồ tám cung vẽ tay trên giấy dó bền màu. | books |
+| namon_hop_an | Hộp Ấn Triện Chu Sa | namon | 土 | {"xu":40800} | [0.62,0.44] | decor | floor | 0.36 |  | 🔏 | Ấn triện ngọc bích, hộp mực son và cuộn khế ước đặt án thư. |  |
+| namon_so_gia | Tập Kinh Địa Lý Kinh Thành | namon | 木 | {"xu":34800} | [0.52,0.52] | decor | floor | 0.92 |  | 📜 | Sổ sách ghi chép địa mạch tám phường, đọc mỗi ngày tăng trí. | books |
+| namon_khanh_da | Bảo Bình Trấn Trạch Nha Môn | namon | 土 | {"xu":49200} | [0.83,0.77] | decor | floor | 1.3 |  | 🏛️ | Báu vật trấn trạch của Nha Môn giúp căn nhà thêm vững chãi. |  |
+| tien_ban_tinh | Bàn Tính & Cân Đồng Tiền Trang | tientrang | 金 | {"xu":39600} | [0.74,0.44] | decor | floor | 0.44 |  | 🧮 | Bàn tính gỗ trắc kèm cân tiểu ly đồng, biểu trưng chiêu tài tụ lộc. |  |
+| tien_ruong_dong | Rương Sắt Bọc Gỗ Giữ Của | tientrang | 金 | {"xu":57600} | [1.35,0.65] | decor | floor | 1.05 |  | 🧰 | Rương kho báu đai sắt khóa đồng đặt thư phòng. |  |
+| tien_thoi_bac | Khay Nguyên Bảo Cát Tường | tientrang | 金 | {"xu":44400} | [0.74,0.44] | decor | floor | 0.44 |  | 🪙 | Khay nguyên bảo sáng bóng tượng trưng phú quý đủ đầy. |  |
+| may_tam_lua | Bộ Cuộn Lụa Gấm Thêu Hoa | may | 木 | {"xu":32400} | [0.76,0.52] | decor | floor | 0.36 |  | 👘 | Gấm lụa nhuộm thảo mộc tự nhiên, xếp trưng phòng khách. |  |
+| may_goi_gam | Bộ Gối Gấm & Khăn Án Thêu Tay | may | 火 | {"xu":28800} | [0.74,0.5] | decor | floor | 0.44 |  | 🛋️ | Gối tựa và chồng lụa gấm thêu chỉ tơ vàng thủ công. |  |
+| may_tranh_theu | Tranh Lụa Thêu Tứ Quý | may | 木 | {"xu":51600} | [0.74,0.46] | decor | floor | 0.5 |  | 🧵 | Bình phong thêu lụa ba cánh tinh xảo từ xưởng may kinh thành. |  |
 
 **`WX_NAME`** (5)
 
@@ -1132,12 +1411,12 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | tratrang | Trà Trang | bq_teashop | Chủ Trà Trang | hero_f | #d6ccb2 | wood | ["tra"] |  |
 | duoc | Dược Phòng | bq_apothecary | Lang Trung | master | #c9b993 | wood | ["duoc"] | ["thuoc","yquan"] |
 | loren | Lò Rèn | bq_forge | Thợ Rèn | hero_m | #5a4a3e | stone | ["loren"] |  |
-| tuu | Tửu Lâu | bq_tavern | Chưởng Quầy | npc_merchant | #c9b993 | wood | [] | ["tindon","bep","beptruong"] |
-| tralau | Trà Lâu | bq_teahouse | Trà Sư | master | #d6ccb2 | wood | [] | ["thuyetthu","uongtra"] |
-| dichtram | Dịch Trạm | bq_inn | Trạm Trưởng | hero_m | #c9b48e | stone | [] | ["thuengua","tientrang","cho"] |
-| namon | Nha Môn Địa Ốc | bq_yamen | Quan Địa Ốc | master | #8a2a1c | stone | [] | ["diaoc","tientrang","ruong","matbang","hotich"] |
-| tientrang | Tiền Trang | bq_yamen | Chưởng Quỹ | master | #8a6a3a | stone | [] | ["tientrang","cho"] |
-| may | Tiệm May Tàng Y | bq_shop_lantern | Thợ May | hero_f | #e3dccb | wood | [] | ["may"] |
+| tuu | Tửu Lâu | bq_tavern | Chưởng Quầy | npc_merchant | #c9b993 | wood | ["tuu"] | ["tindon","bep","beptruong"] |
+| tralau | Trà Lâu | bq_teahouse | Trà Sư | master | #d6ccb2 | wood | ["tralau"] | ["thuyetthu","uongtra"] |
+| dichtram | Dịch Trạm | bq_inn | Trạm Trưởng | hero_m | #c9b48e | stone | ["dichtram"] | ["thuengua","tientrang","cho"] |
+| namon | Nha Môn Địa Ốc | bq_yamen | Quan Địa Ốc | master | #8a2a1c | stone | ["namon"] | ["diaoc","tientrang","ruong","matbang","hotich"] |
+| tientrang | Tiền Trang | bq_yamen | Chưởng Quỹ | master | #8a6a3a | stone | ["tientrang"] | ["tientrang","cho"] |
+| may | Tiệm May Tàng Y | bq_shop_lantern | Thợ May | hero_f | #e3dccb | wood | ["may"] | ["may"] |
 
 ### `shop-data.js`
 
@@ -1301,7 +1580,7 @@ Mỗi mục là một mô-đun: bảng hai cột cho hằng số, rồi mỗi b�
 | {"base":"idle","lean":0.05,"bones":[["RightArm","RightForeArm",[0.3,-0.7,-0.4]],["LeftArm"… | {"base":"idle","lean":0,"bones":[["RightArm","RightForeArm",[0.25,-0.75,-0.55]],["RightFor… | {"base":"idle","lean":0.12,"bones":[["RightArm","RightForeArm",[0.3,-0.8,-0.45]],["LeftArm… | {"base":"idle","lean":0.3,"bones":[["RightArm","RightForeArm",[0.2,-0.2,0.95]],["RightFore… | {"base":"idle","lean":-0.05,"bones":[["RightArm","RightForeArm",[0.45,-0.6,0.1]],["LeftArm… | kiem |
 | {"base":"idle","seat":"calm","lean":0,"bones":[]} | {"base":"idle","seat":"calm","lean":0,"bones":[["RightForeArm","RightHand",[-0.5,0.1,0.85]… | {"base":"idle","seat":"calm","lean":0.05,"bones":[["RightForeArm","RightHand",[-0.45,0.3,0… | {"base":"idle","seat":"calm","lean":0.12,"bones":[["RightArm","RightForeArm",[0.2,-0.5,0.8… | {"base":"idle","seat":"calm","lean":-0.04,"bones":[["LeftForeArm","LeftHand",[-0.35,-0.3,0… | dai_sen |
 | {"base":"sit","seat":"tea","lean":-0.1,"bones":[["LeftArm","LeftForeArm",[0.6,-0.5,0.2]]]} | {"base":"sit","seat":"tea","lean":-0.15,"bones":[["LeftArm","LeftForeArm",[0.7,-0.6,-0.1]]… | {"base":"sit","seat":"tea","lean":-0.05,"bones":[["LeftArm","LeftForeArm",[0.5,-0.4,0.5]]]… | {"base":"sit","seat":"tea","lean":0.2,"bones":[["LeftArm","LeftForeArm",[0.3,0.1,0.9]]]} | {"base":"sit","seat":"tea","lean":-0.2,"bones":[["LeftArm","LeftForeArm",[0.8,-0.3,0.2]]]} | ho_lo_bay |
-| {"base":"idle","lean":0.02,"bones":[["LeftArm","LeftForeArm",[0.8,-0.5,0.1]],["LeftForeArm… | {"base":"idle","lean":0,"bones":[["LeftArm","LeftForeArm",[0.85,-0.45,0]],["LeftForeArm","… | {"base":"idle","lean":0.1,"bones":[["LeftArm","LeftForeArm",[0.85,-0.45,0]],["RightArm","R… | {"base":"idle","lean":0.28,"bones":[["LeftArm","LeftForeArm",[0.6,-0.6,-0.45]],["RightArm"… | {"base":"idle","lean":-0.06,"bones":[["LeftArm","LeftForeArm",[0.7,-0.7,0.1]],["RightArm",… | may |
+| {"base":"idle","lean":0.02,"bones":[["LeftArm","LeftForeArm",[0.8,-0.5,0.1]],["LeftForeArm… | {"base":"idle","lean":0,"contact":"Right","bones":[["LeftArm","LeftForeArm",[0.85,-0.45,0]… | {"base":"idle","lean":0.1,"contact":"Right","bones":[["LeftArm","LeftForeArm",[0.85,-0.45,… | {"base":"idle","lean":0.28,"bones":[["LeftArm","LeftForeArm",[0.6,-0.6,-0.45]],["RightArm"… | {"base":"idle","lean":-0.06,"bones":[["LeftArm","LeftForeArm",[0.7,-0.7,0.1]],["RightArm",… | may |
 | {"base":"sit","lean":0.1,"bones":[["RightArm","RightForeArm",[0.25,-0.45,0.85]],["LeftArm"… | {"base":"sit","lean":0,"bones":[["RightArm","RightForeArm",[0.3,-0.7,0.6]],["RightForeArm"… | {"base":"sit","lean":0.05,"bones":[["RightArm","RightForeArm",[0.25,-0.55,0.8]],["LeftArm"… | {"base":"sit","lean":0.55,"bones":[["RightArm","RightForeArm",[0.1,-0.3,0.95]],["RightFore… | {"base":"sit","lean":-0.1,"bones":[["RightArm","RightForeArm",[0.35,-0.6,0.7]],["LeftArm",… | hac |
 | {"base":"idle","lean":0.08,"bones":[["RightArm","RightForeArm",[0.75,-0.55,-0.3]],["LeftAr… | {"base":"idle","lean":0,"bones":[["RightArm","RightForeArm",[0.6,-0.75,0.2]],["LeftArm","L… | {"base":"idle","lean":0.35,"bones":[["RightArm","RightForeArm",[0.55,-0.6,-0.55]],["LeftAr… | {"base":"idle","lean":0.7,"bones":[["RightArm","RightForeArm",[0.2,-0.3,-0.93]],["LeftArm"… | {"base":"idle","lean":-0.1,"bones":[["RightArm","RightForeArm",[0.9,-0.4,0.1]],["LeftArm",… | duc |
 

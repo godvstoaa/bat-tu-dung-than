@@ -3,6 +3,7 @@
 //  Không dùng file ảnh. Mỗi hàm trả THREE.CanvasTexture (sRGB) đã cấu hình.
 // ============================================================================
 import * as THREE from 'three';
+import { tx, fmtShan, fmtZhi, fmtTrigram, fmtGanZhi, registerCanvasRedraw } from './i18n.js';
 
 export const PAL = {
   lacquer: '#120d10', son: '#9e1b14', son2: '#7a140f', canhGian: '#5a2a14', gold: '#d9a441', gold2: '#b8862f',
@@ -145,33 +146,35 @@ function ringText(g, cx, cy, radius, items, font, color, offset = 0) {
 export function luopanTex({ transparent = false } = {}) {
   const S = 1024, cx = S / 2;
   const [c, g] = canvas(S);
-  if (!transparent) {
-    g.fillStyle = PAL.lacquer; g.beginPath(); g.arc(cx, cx, cx, 0, Math.PI * 2); g.fill();
-  }
-  const ring = (r, w = 3) => { g.strokeStyle = PAL.gold; g.lineWidth = w; g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke(); };
-  [500, 470, 380, 290, 200, 110].forEach((r, i) => ring(r, i === 0 ? 8 : 3));
-  // vạch độ
-  g.strokeStyle = PAL.gold; g.lineWidth = 2;
-  for (let i = 0; i < 120; i++) {
-    const a = (i / 120) * Math.PI * 2; const r0 = i % 5 ? 482 : 474;
-    g.beginPath(); g.moveTo(cx + Math.sin(a) * r0, cx - Math.cos(a) * r0); g.lineTo(cx + Math.sin(a) * 498, cx - Math.cos(a) * 498); g.stroke();
-  }
-  // vạch chia 24 / 12 / 8
-  const spokes = (n, r0, r1, off = 0) => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2 + off; g.beginPath(); g.moveTo(cx + Math.sin(a) * r0, cx - Math.cos(a) * r0); g.lineTo(cx + Math.sin(a) * r1, cx - Math.cos(a) * r1); g.stroke(); } };
-  spokes(24, 380, 470); spokes(12, 290, 380); spokes(8, 200, 290); spokes(8, 110, 200);
-  ringText(g, cx, cx, 425, SHAN24, 'bold 46px serif', PAL.gold);
-  ringText(g, cx, cx, 335, [...ZHI12], 'bold 50px serif', PAL.egg);
-  ringText(g, cx, cx, 245, BAGUA, '60px serif', PAL.gold);
-  ringText(g, cx, cx, 155, ['坎', '艮', '震', '巽', '離', '坤', '兌', '乾'].reverse(), 'bold 40px serif', PAL.egg, Math.PI);
-  // Thái cực
-  g.fillStyle = PAL.egg; g.beginPath(); g.arc(cx, cx, 70, -Math.PI / 2, Math.PI / 2); g.fill();
-  g.fillStyle = PAL.son; g.beginPath(); g.arc(cx, cx, 70, Math.PI / 2, Math.PI * 1.5); g.fill();
-  g.fillStyle = PAL.egg; g.beginPath(); g.arc(cx, cx - 35, 35, 0, Math.PI * 2); g.fill();
-  g.fillStyle = PAL.son; g.beginPath(); g.arc(cx, cx + 35, 35, 0, Math.PI * 2); g.fill();
-  g.fillStyle = PAL.son; g.beginPath(); g.arc(cx, cx - 35, 10, 0, Math.PI * 2); g.fill();
-  g.fillStyle = PAL.egg; g.beginPath(); g.arc(cx, cx + 35, 10, 0, Math.PI * 2); g.fill();
   const t = tex(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  const TRIGRAMS_REV = ['坎', '艮', '震', '巽', '離', '坤', '兌', '乾'].reverse();
+  registerCanvasRedraw(t, (lang) => {
+    g.clearRect(0, 0, S, S);
+    if (!transparent) {
+      g.fillStyle = PAL.lacquer; g.beginPath(); g.arc(cx, cx, cx, 0, Math.PI * 2); g.fill();
+    }
+    const ring = (r, w = 3) => { g.strokeStyle = PAL.gold; g.lineWidth = w; g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke(); };
+    [500, 470, 380, 290, 200, 110].forEach((r, i) => ring(r, i === 0 ? 8 : 3));
+    g.strokeStyle = PAL.gold; g.lineWidth = 2;
+    for (let i = 0; i < 120; i++) {
+      const a = (i / 120) * Math.PI * 2; const r0 = i % 5 ? 482 : 474;
+      g.beginPath(); g.moveTo(cx + Math.sin(a) * r0, cx - Math.cos(a) * r0); g.lineTo(cx + Math.sin(a) * 498, cx - Math.cos(a) * 498); g.stroke();
+    }
+    const spokes = (n, r0, r1, off = 0) => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2 + off; g.beginPath(); g.moveTo(cx + Math.sin(a) * r0, cx - Math.cos(a) * r0); g.lineTo(cx + Math.sin(a) * r1, cx - Math.cos(a) * r1); g.stroke(); } };
+    spokes(24, 380, 470); spokes(12, 290, 380); spokes(8, 200, 290); spokes(8, 110, 200);
+    const isZh = lang === 'zh';
+    ringText(g, cx, cx, 425, SHAN24.map((s) => fmtShan(s, lang)), `bold ${isZh ? 46 : 24}px serif`, PAL.gold);
+    ringText(g, cx, cx, 335, [...ZHI12].map((z) => fmtZhi(z, lang)), `bold ${isZh ? 50 : 28}px serif`, PAL.egg);
+    ringText(g, cx, cx, 245, BAGUA, '60px serif', PAL.gold);
+    ringText(g, cx, cx, 155, TRIGRAMS_REV.map((q) => fmtTrigram(q, lang)), `bold ${isZh ? 40 : 24}px serif`, PAL.egg, Math.PI);
+    g.fillStyle = PAL.egg; g.beginPath(); g.arc(cx, cx, 70, -Math.PI / 2, Math.PI / 2); g.fill();
+    g.fillStyle = PAL.son; g.beginPath(); g.arc(cx, cx, 70, Math.PI / 2, Math.PI * 1.5); g.fill();
+    g.fillStyle = PAL.egg; g.beginPath(); g.arc(cx, cx - 35, 35, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.son; g.beginPath(); g.arc(cx, cx + 35, 35, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.son; g.beginPath(); g.arc(cx, cx - 35, 10, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.egg; g.beginPath(); g.arc(cx, cx + 35, 10, 0, Math.PI * 2); g.fill();
+  });
   return t;
 }
 
@@ -179,43 +182,58 @@ export function luopanTex({ transparent = false } = {}) {
 export function skyRingTex(items, { font = 'bold 64px serif', color = PAL.gold } = {}) {
   const S = 1024, cx = S / 2;
   const [c, g] = canvas(S);
-  g.strokeStyle = color; g.lineWidth = 6;
-  for (const r of [500, 410]) { g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke(); }
-  ringText(g, cx, cx, 455, items, font, color);
   const t = tex(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  registerCanvasRedraw(t, (lang) => {
+    g.clearRect(0, 0, S, S);
+    g.strokeStyle = color; g.lineWidth = 6;
+    for (const r of [500, 410]) { g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke(); }
+    const mapped = items.map((x) => (BAGUA.includes(x) ? x : fmtShan(x, lang)));
+    const useFont = lang === 'zh' || BAGUA.includes(items[0]) ? font : 'bold 30px serif';
+    ringText(g, cx, cx, 455, mapped, useFont, color);
+  });
   return t;
 }
 export const SKY_RINGS = { shan: SHAN24, zhi: [...ZHI12], bagua: BAGUA };
 
-// Biển hiệu 玄館: nền sơn đen, chữ vàng, viền son.
-export function signTex(text = '玄 館') {
+// Biển hiệu Huyền Quán: nền sơn đen, chữ vàng, viền son.
+export function signTex(text = 'HUYỀN QUÁN') {
   const [c, g] = canvas(512, 192);
-  g.fillStyle = PAL.lacquer; g.fillRect(0, 0, 512, 192);
-  g.strokeStyle = PAL.gold; g.lineWidth = 8; g.strokeRect(10, 10, 492, 172);
-  g.strokeStyle = PAL.son; g.lineWidth = 4; g.strokeRect(22, 22, 468, 148);
-  g.fillStyle = PAL.gold; g.font = 'bold 120px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 256, 100);
   const t = tex(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  registerCanvasRedraw(t, (lang) => {
+    const label = tx(text, lang);
+    g.fillStyle = PAL.lacquer; g.fillRect(0, 0, 512, 192);
+    g.strokeStyle = PAL.gold; g.lineWidth = 8; g.strokeRect(10, 10, 492, 172);
+    g.strokeStyle = PAL.son; g.lineWidth = 4; g.strokeRect(22, 22, 468, 148);
+    g.fillStyle = PAL.gold; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const sz = Math.min(110, Math.max(36, Math.floor(440 / Math.max(2, label.length * 0.62))));
+    g.font = `bold ${sz}px serif`;
+    g.fillText(label, 256, 100, 444);
+  });
   return t;
 }
 
-// Tờ lịch: vẽ lại khi đổi ngày.
+// Tờ lịch: vẽ lại khi đổi ngày hoặc đổi ngôn ngữ.
 export function calendarCanvas() {
   const [c, g] = canvas(256, 320);
   const t = tex(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  function draw({ day, month, year, lunar, gz }) {
+  let lastData = null;
+  function draw(data, langOverride) {
+    lastData = data;
+    const { day, month, year, lunar, gz } = data;
+    const lg = langOverride;
     g.fillStyle = '#a3170f'; g.fillRect(0, 0, 256, 320);
     g.strokeStyle = PAL.gold; g.lineWidth = 6; g.strokeRect(8, 8, 240, 304);
     g.fillStyle = PAL.egg; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 26px sans-serif'; g.fillText(`Tháng ${month} · ${year}`, 128, 44);
-    g.font = 'bold 130px serif'; g.fillText(String(day), 128, 140);
-    g.font = '24px sans-serif'; g.fillText(lunar || '', 128, 228);
-    g.fillStyle = PAL.gold; g.font = 'bold 40px serif'; g.fillText(gz || '', 128, 274);
+    g.font = 'bold 24px sans-serif'; g.fillText(tx(`Tháng ${month} · ${year}`, lg), 128, 44, 224);
+    g.font = 'bold 124px serif'; g.fillText(String(day), 128, 140);
+    g.font = '21px sans-serif'; g.fillText(tx(lunar || '', lg), 128, 228, 224);
+    g.fillStyle = PAL.gold; g.font = 'bold 30px serif'; g.fillText(fmtGanZhi(gz || '', lg), 128, 274, 224);
     t.needsUpdate = true;
   }
+  registerCanvasRedraw(t, (lang) => { if (lastData) draw(lastData, lang); });
   return { texture: t, draw };
 }
 

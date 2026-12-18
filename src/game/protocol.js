@@ -5,13 +5,13 @@
 //
 //  Client → server                         Server → client
 //   hello {name, robe, acc, cos, title, pid, tok?}     welcome {you, room, players[], seats}
-//   cos   {c}  (đổi trang bị)                  cos {id, c}
+//   cos   {c} · title {title}                  cos {id, c} · title {id, title}
 //   mv    {x, y, h, s, a, w?, b?}            join {p} · leave {id} · count {n}
 //         w: 0 khô · 1 lội · 2 bơi · 3 trên thuyền (b = loại thuyền 0 đò · 1 thuyền hoa · 2 thuyền buồm)
 //   tp    {x, y}  (nhảy đổi phòng/xe ngựa)     mv {id, x, y, h, s}
 //   emo   {e, to?}
 //   say   {k}                               emo {id, e, to?} · say {id, k}
-//   sit   {}  /  stand {}                   seat {i|-1} · seats {taken[]}
+//   sit   {key?, cap?, slot?} / stand {}    seat {i|-1} · seats {taken[]} · seat_res {key,slot,ok,full?,cap} · seat_locks {locks[]}
 //   report {id, why}                        full {} (đóng 4001) · err {m}
 //   ── P3 ──
 //   solve {slot, date, ans}                 graded {slot, total, results, points, season, me}
@@ -21,9 +21,9 @@
 //   coop_ans {step, ans, hints}             coop_step {step, by, ans, result} · coop_done {total, points} · coop_end {why}
 //   ── Nhà riêng Thành Bát Quái (Estate DO) — q = số hỏi để client ghép câu trả lời ──
 //   est_list {q}                            est_res {q, ok, list:[[h,name,likes]], mine}
-//   est_get {q,h} · est_claim {q,h}         est_res {q, ok, err?, it?, c?, name?, likes?}
+//   est_get {q,h} · est_claim {q,h}         est_res {q, ok, err?, it?, c?, o?, k?, name?, likes?}
 //   est_release {q,h} · est_like {q,h}      est_up {h, name|null, likes, layout?} (phát cả shard)
-//   est_save {q,h,it,c,o}  (≤ 12600 ký tự; o: tuỳ biến tiên phủ ≤ 64)
+//   est_save {q,h,it,c,o,k}  (≤ 13200 ký tự; o: tuỳ biến ≤ 64; k: đổi chủng loại đồ trong thành ≤ 512)
 //   ── Phá hủy công trình ngoài thành (law.js) ──
 //   raze {id, x, y}                         razed {id, by} (phát cả shard) · welcome.razed [[id, tuổi ms]]
 //   ── Việc làm (Guild DO, P2) — máy chủ chấm lương, vị trí lấy từ gói mv / tp đã kiểm ──
@@ -36,19 +36,15 @@
 
 import { HALF, ROOM_X0, ROOM_X1, cityOctDist } from './terrain.js';
 import { cleanCos } from './cosmetics.js';
-import { TITLES, titleFor } from './state.js';
-import { LISTING_COUNT, roomOfH, decodeLayout, validLayout } from './estate-core.js';
+import { serverVerifyTitle } from './titles-core.js';
+import { LISTING_COUNT, STREET_H0, roomOfH, decodeLayout, validLayout } from './estate-core.js';
+import { validEstateOptions, validEstateKinds } from './estate-decor.js';
 import { decodeOpts } from './tienphu/custom.js';
 import { COUPLETS } from './items.js';
 
-/** Danh hiệu máy chủ chấp nhận (VC-037): chỉ tên trong state.TITLES; có xp (tài khoản đăng nhập,
- *  đọc từ bản lưu mây) thì không cao hơn bậc xp đạt được — vượt thì hạ về bậc đúng. */
-export function allowedTitle(title, xp = null) {
-  const i = TITLES.findIndex((t) => t.name === title);
-  if (xp == null) return i >= 0 ? title : TITLES[0].name;
-  const own = titleFor(Math.max(0, Number(xp) || 0));
-  return i >= 0 && TITLES[i].min <= own.min ? title : own.name;
-}
+export { titleMetaByName } from './titles-data.js';
+/** Danh hiệu máy chủ chấp nhận (VC-037): tương thích ngược null / number(xp) và xác thực nhiệm vụ qua { xp, save } | save. */
+export function allowedTitle(title, xpOrSave = null) { return serverVerifyTitle(cleanTitle(title), xpOrSave); }
 
 export const VERSION = 1;
 export const ROOM_CAP = 60;                 // người / shard
@@ -79,6 +75,9 @@ export function pickBurner(list, now = Date.now()) {
   return best;
 }
 export const SEATS = [{ x: -16.5, y: 22.71875 }, { x: -15, y: 22.71875 }, { x: -13.5, y: 22.71875 }]; // = court.js › TEA_SEATS (test-game-state kiểm)
+export const SEAT_KEY_MAX = 64;
+export const SEAT_CAP_MAX = 24;
+export const SEAT_KEY_RE = /^[a-zA-Z0-9_:.-]{1,64}$/;
 
 export const EMOTES = {
   bow: { icon: '🙇', text: 'cúi chào' },
@@ -107,7 +106,7 @@ export const PHAI = { tubinh: 'Tử Bình', manh: 'Manh Phái', trichthien: 'Tr�
 export const COOP_MAX = 4;
 export const STEPS = ['pillars', 'wx', 'strength', 'yong', 'timing', 'advice'];
 
-export const REPORT_REASONS = { name: 'Tên không phù hợp', spam: 'Làm phiền / spam', other: 'Lý do khác' };
+export const REPORT_REASONS = { name: 'Tên không phù hợp', spam: 'Làm phiền / gửi tin rác', other: 'Lý do khác' };
 
 // Lọc tên: bỏ ký tự điều khiển/zero-width, gộp khoảng trắng, ≤ 24 ký tự, chặn từ thô tục cơ bản.
 const BAD = ['địt', 'dit me', 'đụ', 'lồn', 'cặc', 'buồi', 'đéo', 'fuck', 'shit', 'bitch', 'dm ', 'đm ', 'vcl', 'clm', 'cc '];
@@ -136,12 +135,15 @@ export function sanityMv(a, x, y) {
 }
 
 // Kiểm/chuẩn hoá một gói client gửi lên. Trả gói sạch hoặc null (bỏ qua).
-export const EST_SAVE_MAX = 12600; // biệt phủ: tới 240 món (estate-core.LAYOUT_MAX_LEN 12000) + vỏ gói
+export const EST_SAVE_MAX = 13200; // biệt phủ: tới 240 món (estate-core.LAYOUT_MAX_LEN 12000) + o (64) + k (512) + vỏ gói
 const estH = (h) => Number.isInteger(h) && h >= 0 && h < LISTING_COUNT;
 const estQ = (q) => (Number.isInteger(q) && q > 0 && q < 1e9 ? q : 0);
 /** gói kinh tế: tên thao tác + giới hạn độ dài (lời luận thầy mệnh lý ≤ 4.000 ký tự × 3 bài sát hạch) */
 export const EC_MAX = 16000;
-export const EC_OP = /^(me|deposit|withdraw|set_tc|cellar_in|cellar_out|ice|drop|th_board|th_buy|th_sell|mk_board|mk_post|mk_cancel|mk_buy|plot_rent|plot_extend|plant|water|fert|harvest|butcher|mill|compost|fish|cook|eat|chef_greet|chef_join|vn_list|vn_rent|vn_fund|vn_take|vn_stock|vn_unstock|vn_menu|vn_open|vn_close|vn_buy|cv_propose|cv_answer|cv_view|cv_fund|cv_take|cv_divorce|cv_agree|cv_withdraw|dv_exam|dv_register|dv_list|dv_book|dv_mine|dv_deliver|dv_rate)$/;
+export const EC_OP = /^(me|deposit|withdraw|transfer|set_tc|cellar_in|cellar_out|ice|drop|th_board|th_buy|th_sell|mk_board|mk_post|mk_cancel|mk_buy|plot_rent|plot_extend|plant|water|fert|harvest|butcher|mill|compost|fish|cook|eat|chef_greet|chef_join|vn_list|vn_rent|vn_fund|vn_take|vn_stock|vn_unstock|vn_menu|vn_open|vn_close|vn_buy|cv_propose|cv_answer|cv_view|cv_fund|cv_take|cv_divorce|cv_agree|cv_withdraw|dv_exam|dv_register|dv_list|dv_book|dv_mine|dv_deliver|dv_rate)$/;
+// Giữ khóa client cũ; op transfer mới kiểm tra đầy đủ payload tại Economy.
+const EC_K_OP = /^(deposit|withdraw)$/;
+export const EC_K_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function parseClient(text) {
   if (typeof text !== 'string' || text.length > (text.startsWith('{"t":"est_save"') ? EST_SAVE_MAX : text.startsWith('{"t":"ec"') ? EC_MAX : 1024)) return null;
   let m;
@@ -168,7 +170,7 @@ export function parseClient(text) {
     }
     case 'mv':
       if (!num(m.x) || !num(m.y) || m.x < WORLD_TILES.minX || m.y < WORLD_TILES.minY || m.x > WORLD_TILES.maxX || m.y > WORLD_TILES.maxY) return null;
-      return { t: 'mv', x: round2(m.x), y: round2(m.y), h: num(m.h) ? round2(m.h) : 0, s: m.s ? 1 : 0, a: num(m.a) ? Math.max(0, Math.min(420, Math.round(m.a))) : 0, ay: num(m.ay) ? Math.max(0, Math.min(1000, Math.round(m.ay))) : null, w: [1, 2, 3, 4, 5, 6, 7].includes(m.w) ? m.w : 0, b: [3, 4, 5].includes(m.w) && [0, 1, 2].includes(m.b) ? m.b : 0, fs: Number.isInteger(m.fs) && m.fs >= 0 && m.fs <= 5 ? m.fs : 0 }; // fs: trạng thái bay (P15) · ay: CAO ĐỘ TUYỆT ĐỐI y3 (m, 0–1000) — «a» tương đối kẹp ≤420 không bao giờ chạm nền đảo bay (bot 455, terrain dưới đảo < 34 m) nên người đứng/trên đảo bị vẽ sai; client cũ không gửi → null, máy nhận cũ bỏ qua được
+      return { t: 'mv', x: round2(m.x), y: round2(m.y), h: num(m.h) ? round2(m.h) : 0, s: m.s === 2 ? 2 : (m.s === 1 || m.s === true ? 1 : 0), a: num(m.a) ? Math.max(0, Math.min(420, Math.round(m.a))) : 0, ay: num(m.ay) ? Math.max(0, Math.min(1000, Math.round(m.ay))) : null, w: [1, 2, 3, 4, 5, 6, 7].includes(m.w) ? m.w : 0, b: [3, 4, 5].includes(m.w) && [0, 1, 2].includes(m.b) ? m.b : 0, fs: Number.isInteger(m.fs) && m.fs >= 0 && m.fs <= 5 ? m.fs : 0 }; // s: 0 đứng · 1 bồ đoàn/trà · 2 ghế đơn/ghế dài · fs: trạng thái bay (P15) · ay: CAO ĐỘ TUYỆT ĐỐI y3 (m, 0–1000) — «a» tương đối kẹp ≤420 không bao giờ chạm nền đảo bay (bot 455, terrain dưới đảo < 34 m) nên người đứng/trên đảo bị vẽ sai; client cũ không gửi → null, máy nhận cũ bỏ qua được
     case 'tp':
       // Nhảy xa hợp lệ do client chủ động (đổi phòng qua cửa điện, lên xe ngựa/đò sang
       // sảnh nghề): chỉ kiểm biên thế giới như mv — không kiểm bước nhảy vì cú nhảy là chủ đích.
@@ -180,7 +182,12 @@ export function parseClient(text) {
     case 'say':
       return PHRASES[m.k] ? { t: 'say', k: m.k } : null;
     case 'cos': return typeof m.c === 'string' ? { t: 'cos', c: cleanCos(m.c) } : null;
-    case 'sit': return { t: 'sit' };
+    case 'title': return typeof m.title === 'string' ? { t: 'title', title: cleanTitle(m.title) } : null;
+    case 'sit': {
+      if (m.key == null) return { t: 'sit' };
+      if (typeof m.key !== 'string' || !SEAT_KEY_RE.test(m.key)) return null;
+      return { t: 'sit', key: m.key, cap: clampInt(m.cap, 1, SEAT_CAP_MAX, 1), slot: clampInt(m.slot, -1, SEAT_CAP_MAX - 1, -1) };
+    }
     case 'inc': return { t: 'inc' };
     case 'cung': return typeof m.to === 'string' ? { t: 'cung', to: m.to.slice(0, 16) } : null; // cúng cô hồn cho người đang ở cõi Ngạ quỷ (P21)
     case 'stand': return { t: 'stand' };
@@ -205,9 +212,11 @@ export function parseClient(text) {
       if (!estH(m.h) || typeof m.it !== 'string' || !Number.isInteger(m.c) || m.c < 0 || m.c >= COUPLETS.length) return null;
       const items = decodeLayout(m.it);
       if (!items || !validLayout(roomOfH(m.h), items)) return null;
-      // o: tuỳ biến tiên phủ (tienphu/custom.js — chuỗi ≤ 64 ký tự [a-z0-9]); thiếu = không đổi gì
-      if (m.o != null && (typeof m.o !== 'string' || !decodeOpts(m.o))) return null;
-      return { t: 'est_save', h: m.h, it: m.it, c: m.c, o: typeof m.o === 'string' ? m.o : '', q: estQ(m.q) };
+      // o: đồ chuẩn theo vị trí (trong thành) hoặc mã tuỳ biến Tiên Phủ. Cả hai dùng ngăn lưu cũ ≤ 64 ký tự.
+      if (m.o != null && (typeof m.o !== 'string' || !(m.h < STREET_H0 && m.o.startsWith('p') ? validEstateOptions(m.o) : decodeOpts(m.o)))) return null;
+      // k: đổi chủng loại đồ chuẩn theo ô (chỉ căn trong thành h < STREET_H0, ≤ 512 ký tự)
+      if (m.k != null && (typeof m.k !== 'string' || (m.k !== '' && !(m.h < STREET_H0 && validEstateKinds(m.k))))) return null;
+      return { t: 'est_save', h: m.h, it: m.it, c: m.c, o: typeof m.o === 'string' ? m.o : '', k: typeof m.k === 'string' ? m.k : '', q: estQ(m.q) };
     }
     case 'job_me': case 'job_renew': case 'job_quit': case 'job_end': case 'job_claim': case 'job_ores': case 'job_log':
       return { t: m.t, q: estQ(m.q) };
@@ -221,9 +230,10 @@ export function parseClient(text) {
       return { t: m.t, job: m.job, k: m.k ?? null, y: jobYong(m.y), q: estQ(m.q) };
     case 'job_task':
       if (!Number.isInteger(m.seed) || m.seed <= 0 || !num(m.sc)) return null;
-      return { t: m.t, seed: m.seed, sc: Math.max(0, Math.min(1, m.sc)), node: typeof m.node === 'string' && /^c\d{1,2}$/.test(m.node) ? m.node : null, wl: !!m.wl, wl30: !!m.wl30, sk: !!m.sk, ad: Number.isInteger(m.ad) ? Math.max(0, Math.min(4, m.ad)) : 0, q: estQ(m.q) };
+      return { t: m.t, seed: m.seed, sc: Math.max(0, Math.min(1, m.sc)), node: typeof m.node === 'string' && /^c\d{1,2}$/.test(m.node) ? m.node : null, wl: !!m.wl, wl30: !!m.wl30, sk: !!m.sk, ad: Number.isInteger(m.ad) ? Math.max(0, Math.min(4, m.ad)) : 0, bn: m.bn === 1.1 ? 1.1 : 1, q: estQ(m.q) };
     case 'ec': // kinh tế Phần II (P8–P13): op + tham số; Economy DO tự kiểm từng tham số
       if (typeof m.op !== 'string' || !EC_OP.test(m.op) || (m.a != null && (typeof m.a !== 'object' || Array.isArray(m.a)))) return null;
+      if (EC_K_OP.test(m.op) && (typeof m.a?.k !== 'string' || !EC_K_RE.test(m.a.k))) return null; // k BẮT BUỘC — kể cả THIẾU k (M15/F2.6)
       return { t: 'ec', op: m.op, a: m.a || {}, q: estQ(m.q) };
     case 'raze': {
       // id = law.structId (mét làm tròn) — phải khớp toạ độ ô gửi kèm, ngoài tường thành, trong biên thế giới
@@ -252,6 +262,10 @@ export const RAZE_KEEP = 400;        // tối đa số công trình nhớ đang 
 export { RESPAWN_MS } from "./law.js";
 
 function round2(v) { return Math.round(v * 100) / 100; }
+function clampInt(v, lo, hi, fallback) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(lo, Math.min(hi, Math.trunc(v)));
+}
 
 // Bộ đếm tốc độ cửa sổ trượt 1 giây.
 export function rateGate(limit = MSG_PER_SEC) {

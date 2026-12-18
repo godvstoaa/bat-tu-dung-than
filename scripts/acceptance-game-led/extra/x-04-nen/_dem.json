@@ -1,0 +1,145 @@
+{
+ "ghiLuc": "2026-12-16T16:12:55.681Z",
+ "commit": "ca6db5d",
+ "script": "x-04",
+ "phuongPhap": "đêm 22 h (setDebugHour), đứng Sảnh Trạch Nhật nhìn phủ 288 (~3,5 km), quay đi 75 s rồi nhìn lại; so ảnh (a-03) + số tam giác (frameStats)",
+ "plot": {
+  "h": 288,
+  "x": 4626,
+  "z": 1750
+ },
+ "stand": {
+  "name": "Sanh Trach Nhat",
+  "x": 1318.6,
+  "z": 19,
+  "pos": [
+   1319,
+   19
+  ],
+  "py": 0
+ },
+ "dist": 3732.6411560716624,
+ "nightHour": 22,
+ "awayMs": 75000,
+ "trisBefore": 2164190,
+ "trisAfter": 2164190,
+ "settleMs": 4079,
+ "w": 1055,
+ "h": 383,
+ "states": [
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  },
+  {
+   "degrade": 0,
+   "dynPR": 1
+  }
+ ],
+ "floor": {
+  "sizeMismatch": null,
+  "w": 1055,
+  "h": 191,
+  "cmp": 0.9996426887670281,
+  "movA": 0.0002878340487829086,
+  "movB": 0.00022828217662092753,
+  "lum": 0.000011829785006878142,
+  "sd": 0.000005764740375392489,
+  "chroma": 0.000008732199169430501,
+  "lap": 0.00009147625703026123,
+  "hf": 0.000025017197793321697,
+  "g": {
+   "A": {
+    "lum": 49.96182011899302,
+    "sd": 21.86589087647986,
+    "chroma": 25.574258703257982,
+    "lap": 19.12780381837666,
+    "hf": 8.84459194069418
+   },
+   "B": {
+    "lum": 49.96241115658358,
+    "sd": 21.86576482529588,
+    "chroma": 25.57448202277859,
+    "lap": 19.129553558275173,
+    "hf": 8.844370673788198
+   }
+  },
+  "mad": 0.008270740146847835,
+  "p40": 0.0004964429860052723,
+  "w40": 1,
+  "w40cap": 4800,
+  "wmean": 0.2769727013821991
+ }
+}

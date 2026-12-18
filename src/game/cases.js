@@ -77,9 +77,9 @@ export function buildCase(npc, nowYear = new Date().getFullYear()) {
       advice: { good: [R.yong.primary, R.yong.secondary || R.yong.xi].filter(Boolean), bad: R.yong.avoid || [] },
     },
     cite: {
-      pillars: `Năm tính từ tiết Lập Xuân, tháng theo tiết khí (tiết trước: ${R.chart.jieqi?.prev?.name || '—'}), giờ theo 12 canh hai tiếng (Ngũ Thử Độn). Ngày ${pillars.day} (${gzVi(pillars.day)}) tra lịch vạn niên.`,
+      pillars: `Năm tính từ tiết Lập Xuân, tháng theo tiết khí (tiết trước: ${R.chart.jieqi?.prev?.name || '—'}), giờ theo 12 canh hai tiếng (Ngũ Thử Độn). Ngày ${gzVi(pillars.day)} tra lịch vạn niên.`,
       strength: maxims.length ? maxims[hashSeed(npc.key) % maxims.length] : '',
-      yong: qt ? `Cùng Thông Bảo Giám (穷通宝鉴) — ${dm.gan} tháng ${qt.month}${qt.season ? ' (cùng mùa)' : ''}: ${qt.text}` : '',
+      yong: qt ? `Cùng Thông Bảo Giám — ${GAN[dm.gan]?.vi || dm.gan} tháng ${ZHI[qt.month]?.vi || qt.month}${qt.season ? ' (cùng mùa)' : ''}: ${qt.text}` : '',
     },
     explain: {
       strength: `${st.level || ''} · ${st.deLenh ? 'đắc lệnh' : 'thất lệnh'} · ${st.deDia ? 'đắc địa (có gốc)' : 'không gốc vững'} · lực trợ ${(+st.support).toFixed(1)} / khắc-tiết ${(+st.oppose).toFixed(1)}.`,

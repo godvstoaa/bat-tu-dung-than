@@ -6,6 +6,7 @@
 //  Trục: X ngang, Y lên, mặt tiền +Z; gốc giữa đáy.
 // ============================================================================
 import * as THREE from 'three';
+import { tx, registerCanvasRedraw } from '../i18n.js';
 import { Acc, boxB, slabXY } from '../tienphu/arch/kit.js';
 import { cnRoof, dougongRow, cnMats } from '../tienphu/arch/cn.js';
 import { retex, archMats, consolidate } from './mats.js';
@@ -41,12 +42,17 @@ function extrudeXY(pts, d, z0 = 0) {
 function plaque(text, w, h) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
   const g = c.getContext('2d'), H = c.height;
-  g.fillStyle = '#1f3a52'; g.fillRect(0, 0, 1024, H);
-  g.strokeStyle = '#d9a441'; g.lineWidth = 26; g.strokeRect(13, 13, 1024 - 26, H - 26);
-  g.strokeStyle = '#8a5a1a'; g.lineWidth = 6; g.strokeRect(40, 40, 1024 - 80, H - 80);
-  g.fillStyle = '#e8c165'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${Math.round(H * 0.6)}px "KaiTi","STKaiti","SimSun",serif`;
-  g.fillText(text, 512, H * 0.53);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  registerCanvasRedraw(t, (lang) => {
+    const label = tx(text, lang);
+    g.fillStyle = '#1f3a52'; g.fillRect(0, 0, 1024, H);
+    g.strokeStyle = '#d9a441'; g.lineWidth = 26; g.strokeRect(13, 13, 1024 - 26, H - 26);
+    g.strokeStyle = '#8a5a1a'; g.lineWidth = 6; g.strokeRect(40, 40, 1024 - 80, H - 80);
+    g.fillStyle = '#e8c165'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const sz = Math.min(Math.round(H * 0.56), Math.round(920 / Math.max(2, label.length * 0.62)));
+    g.font = `bold ${sz}px "Noto Serif","Georgia","KaiTi","SimSun",serif`;
+    g.fillText(label, 512, H * 0.53, 910);
+  });
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.16), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }) : new THREE.MeshStandardMaterial({ color: '#d9a441', roughness: 0.4, metalness: 0.5 }))));
   m.castShadow = true; m.name = 'plaque';
   return m;
@@ -56,7 +62,7 @@ function plaque(text, w, h) {
  * Sơn môn 3 vòm (nguyên mẫu Bạch Vân Quán). W rộng thân xây, D sâu; vòm giữa w × h, vòm bên ws × hs.
  * Trả { group, info: { W, D, H, arches } } — H = đỉnh vẫn thú.
  */
-export function shanmen({ W = 22, D = 7, Hb = 7.2, mid = [4.6, 5.8], side = [3.2, 4.5], title = '玄 觀', tile = 'Green' } = {}) {
+export function shanmen({ W = 22, D = 7, Hb = 7.2, mid = [4.6, 5.8], side = [3.2, 4.5], title = 'HUYỀN QUÁN', tile = 'Green' } = {}) {
   const acc = new Acc();
   const sx = W * 0.3, arches = [{ cx: 0, w: mid[0], h: mid[1] }, { cx: -sx, w: side[0], h: side[1] }, { cx: sx, w: side[0], h: side[1] }];
   // nền đá + bậc trước / sau ở 3 vòm
@@ -94,7 +100,12 @@ export function shanmen({ W = 22, D = 7, Hb = 7.2, mid = [4.6, 5.8], side = [3.2
   const ph = Math.min(1.15, Hb - mid[1] - 0.55), pw = ph * 3.1;
   for (const sz of [1, -1]) { const p = plaque(title, pw, ph); p.position.set(0, P + mid[1] + 0.45 + ph / 2, sz * (D / 2 + 0.2)); if (sz < 0) p.rotation.y = Math.PI; group.add(p); }
   group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { group, info: { W, D, H: top, Hb: P + Hb, arches: arches.map((a) => ({ ...a })) } };
+  const sorted = [...arches].sort((p, q) => p.cx - q.cx);
+  const piers = [];
+  let px = -W / 2;
+  for (const a of sorted) { piers.push([px, a.cx - a.w / 2]); px = a.cx + a.w / 2; }
+  piers.push([px, W / 2]);
+  return { group, info: { W, D, H: top, Hb: P + Hb, P, arches: sorted.map((a) => ({ ...a })), piers } };
 }
 
 /**

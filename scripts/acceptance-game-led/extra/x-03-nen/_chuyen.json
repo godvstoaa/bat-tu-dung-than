@@ -1,0 +1,232 @@
+{
+ "ghiLuc": "2026-12-16T15:56:09.439Z",
+ "commit": "ca6db5d",
+ "script": "x-03",
+ "phuongPhap": "3 chuyến đi thẳng liên tiếp (Anh Hoa Lý → Trạch Nhật → Thư Lâu), mỗi chuyến đo từ lệnh đi tới lượng vẽ đứng yên; __perf qua táp (extra/_x-lib.mjs)",
+ "rows": [
+  {
+   "k": 1,
+   "dest": {
+    "name": "Anh Hoa Ly",
+    "x": -1679,
+    "z": -81
+   },
+   "from": [
+    3,
+    43
+   ],
+   "hopFar": 1687,
+   "ok": true,
+   "arrived": true,
+   "settleMs": 7870,
+   "stable": true,
+   "tris": 1724321,
+   "calls": 352,
+   "maxAny": 291,
+   "maxLoop": 237,
+   "n200": 1,
+   "n500": 0,
+   "total": 8315,
+   "lines": 425,
+   "top": [
+    {
+     "n": "render",
+     "count": 216,
+     "total": 3285,
+     "max": 42
+    },
+    {
+     "n": "loop",
+     "count": 150,
+     "total": 3024,
+     "max": 237
+    },
+    {
+     "n": "frame:js",
+     "count": 15,
+     "total": 543,
+     "max": 127
+    },
+    {
+     "n": "f:mansions",
+     "count": 11,
+     "total": 379,
+     "max": 110
+    },
+    {
+     "n": "render:+2 shader :2083/132099 :1027/134147",
+     "count": 1,
+     "total": 291,
+     "max": 291
+    },
+    {
+     "n": "render:+1 shader :33/134147",
+     "count": 1,
+     "total": 229,
+     "max": 229
+    },
+    {
+     "n": "render:+1 tex",
+     "count": 8,
+     "total": 119,
+     "max": 16
+    },
+    {
+     "n": "render:+2 shader :1/142432 :7/1027",
+     "count": 1,
+     "total": 108,
+     "max": 108
+    }
+   ]
+  },
+  {
+   "k": 2,
+   "dest": {
+    "name": "Sanh Trach Nhat",
+    "x": 1318.6,
+    "z": 19
+   },
+   "from": [
+    -1679,
+    -81
+   ],
+   "hopFar": 2999,
+   "ok": true,
+   "arrived": true,
+   "settleMs": 8670,
+   "stable": true,
+   "tris": 3415965,
+   "calls": 395,
+   "maxAny": 237,
+   "maxLoop": 23,
+   "n200": 0,
+   "n500": 0,
+   "total": 8285,
+   "lines": 499,
+   "top": [
+    {
+     "n": "render",
+     "count": 289,
+     "total": 4332,
+     "max": 227
+    },
+    {
+     "n": "loop",
+     "count": 182,
+     "total": 3210,
+     "max": 23
+    },
+    {
+     "n": "frame:js",
+     "count": 11,
+     "total": 241,
+     "max": 40
+    },
+    {
+     "n": "render:+1 shader material:167/132099",
+     "count": 1,
+     "total": 237,
+     "max": 237
+    },
+    {
+     "n": "f:landmarks",
+     "count": 5,
+     "total": 119,
+     "max": 30
+    },
+    {
+     "n": "f:mansions",
+     "count": 3,
+     "total": 75,
+     "max": 37
+    },
+    {
+     "n": "forest:update",
+     "count": 5,
+     "total": 41,
+     "max": 9
+    },
+    {
+     "n": "f:world",
+     "count": 3,
+     "total": 30,
+     "max": 12
+    }
+   ]
+  },
+  {
+   "k": 3,
+   "dest": {
+    "name": "Thu Lau",
+    "x": 19,
+    "z": -1318.6
+   },
+   "from": [
+    1318.6,
+    19
+   ],
+   "hopFar": 1865,
+   "ok": true,
+   "arrived": true,
+   "settleMs": 8369,
+   "stable": true,
+   "tris": 2840164,
+   "calls": 351,
+   "maxAny": 26,
+   "maxLoop": 21,
+   "n200": 0,
+   "n500": 0,
+   "total": 7871,
+   "lines": 569,
+   "top": [
+    {
+     "n": "render",
+     "count": 333,
+     "total": 4193,
+     "max": 17
+    },
+    {
+     "n": "loop",
+     "count": 220,
+     "total": 3403,
+     "max": 21
+    },
+    {
+     "n": "frame:js",
+     "count": 6,
+     "total": 108,
+     "max": 26
+    },
+    {
+     "n": "f:landmarks",
+     "count": 5,
+     "total": 101,
+     "max": 24
+    },
+    {
+     "n": "f:mansions",
+     "count": 2,
+     "total": 38,
+     "max": 19
+    },
+    {
+     "n": "forest:update",
+     "count": 2,
+     "total": 16,
+     "max": 8
+    },
+    {
+     "n": "f:world",
+     "count": 1,
+     "total": 12,
+     "max": 12
+    }
+   ]
+  }
+ ],
+ "totalSeqMs": 28540,
+ "nguong": {
+  "baseRel": 1.1,
+  "baseAddMs": 20
+ }
+}

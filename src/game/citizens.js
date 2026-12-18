@@ -9,6 +9,7 @@ import { citizenList, toWorld, guaById } from './batquai.js';
 import { createCharacter, WX_HSV } from './characters.js';
 import { rng, hashSeed } from './npc.js';
 import { blockedStatic } from './obstacles.js';
+import { advanceNpc, settleNpc } from './npc-navigation.js';
 
 const NEAR = 70, NEAR_PHO = 55, TALK = 4.5, GREET = 4.5, LABEL = 24;
 let MAX_ACTIVE = 24; // tối đa nhân vật có xương cùng lúc (máy yếu: 16 — setCitizenCap); v5.1: người đi đường rải dày quanh phố có tiệm
@@ -29,7 +30,8 @@ export function createCitizens({ scene, layer, groundY, extra = [] }) {
     // nhãn + bong bóng DOM dựng lười (lần đầu hiện) — ~800 người đi đường không còn ~1.600 nút DOM thường trực
     return {
       ...c, ry: rest, rest, ch: null, loading: false, active: false, label: null, bub: null,
-      tint: { primary: WX_HSV[c.wx] || WX_HSV.土, accent: hsvOf(g.color) },
+      tint: c.tint || { primary: WX_HSV[c.wx] || WX_HSV.土, accent: hsvOf(g.color) },
+      speed: c.walkSpeed ?? c.speed ?? 1.05,
       seg: 0, dirn: 1, t: 0, wait: 2 + (hashSeed(c.id) % 40) / 10, moving: false,
       greeted: false, bark: null, round: 0, nextAt: 0,
       near: c.near ?? (c.indoor ? 16 : c.id.startsWith('pho_') ? NEAR_PHO : NEAR), // dân phố Ngoại Thành: dựng gần hơn · người trong nhà: chỉ khi ở trong phòng
@@ -61,7 +63,14 @@ export function createCitizens({ scene, layer, groundY, extra = [] }) {
   function spawn(n) {
     if (n.ch || n.loading) return;
     n.loading = true;
-    createCharacter(n.look, { height: n.height || undefined, tint: n.tint }).then((ch) => {
+    createCharacter(n.look, {
+      height: n.height || undefined,
+      tint: n.tint,
+      build: n.build || undefined,
+      gear: n.gear || undefined,
+      walkClip: n.walkClip || undefined,
+      rate: n.animRate || undefined,
+    }).then((ch) => {
       n.loading = false;
       if (!ch) return;
       if (n.removed) { ch.dispose?.(); return; }
@@ -76,17 +85,14 @@ export function createCitizens({ scene, layer, groundY, extra = [] }) {
   // KHÔNG ĐỨNG / ĐI XUYÊN VẬT (TIEN-PHU-MANIFEST §9b): NPC ngoài trời tự kiểm chỗ đứng bằng lớp vật cản thật
   // (đặc 2D + voxel theo tầng — lớp voxel tiên phủ nạp SAU khi NPC đã hiện, nên kiểm lại mỗi giây chứ không chỉ lúc dựng).
   // Đứng trong cột / vách → dời ra chỗ trống gần nhất (≤ 4 m, cùng mặt nền ± 0,6 m). Khách ngồi / người trong phòng: giữ chỗ.
-  const free = (x, z) => { const y = groundY(x, z); return blockedStatic(x, z, y) ? null : y; };
-  function settle(n) {
-    const y0 = groundY(n.x, n.z);
-    n.inSolid = blockedStatic(n.x, n.z, y0);
-    if (!n.inSolid) return;
-    for (let r = 0.5; r <= 4; r += 0.5) for (let k = 0; k < 16; k++) {
-      const a = (k * Math.PI) / 8, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r, y = free(x, z);
-      if (y != null && Math.abs(y - y0) < 0.6) { n.x = x; n.z = z; n.inSolid = false; n.moved = (n.moved || 0) + 1; return; }
-    }
-  }
   const outdoor = (n) => (n.outdoor || !n.indoor) && n.pose !== 'sit'; // add() gắn indoor cho cả gia nhân phủ / tiên → họ mang outdoor: true
+  const navigation = (n) => ({
+    // mansionNpcs supplies exact padded OBB + lot bounds; runtime static checks
+    // also catch furniture / voxels loaded after its route was generated.
+    blocked: n.navBlocked ? (x, z, y) => n.navBlocked(x, z, y) || blockedStatic(x, z, y) : blockedStatic,
+    ground: groundY, segmentClear: n.navSegmentClear,
+  });
+  function settle(n) { return settleNpc(n, navigation(n)); }
 
   const actors = [];
   /** Mỗi khung: w = vị trí người chơi (mét). Trả danh sách vòng chặn (actors) của NPC đang hiện. */
@@ -98,10 +104,10 @@ export function createCitizens({ scene, layer, groundY, extra = [] }) {
     for (const n of cand) {
       if (n.removed) continue;
       const d = Math.hypot(w.x - n.x, w.z - n.z);
-      if (!n.active && d < n.near && act < MAX_ACTIVE) { n.active = true; act++; dom(n); spawn(n); if (n.ch) scene.add(n.ch.obj); }
+      if (!n.active && d < n.near && act < MAX_ACTIVE) { if (outdoor(n)) { settle(n); n.chkAt = t + 1; } n.active = true; act++; dom(n); spawn(n); if (n.ch) scene.add(n.ch.obj); }
       else if (n.active && d > n.near + 15) { n.active = false; act--; if (n.ch) scene.remove(n.ch.obj); n.bark = null; hideDom(n); }
       if (!n.active) continue;
-      if (outdoor(n) && !n.moving && t >= (n.chkAt || 0)) { n.chkAt = t + 1; settle(n); }
+      if (outdoor(n) && t >= (n.chkAt || 0)) { n.chkAt = t + 1; settle(n); }
       // đi lại: qua lại giữa các điểm lộ trình, nghỉ 3–6 s ở đầu mút; khách đứng chắn trước mặt thì dừng
       let goal = n.rest;
       if (n.path && n.path.length > 1) {
@@ -115,13 +121,18 @@ export function createCitizens({ scene, layer, groundY, extra = [] }) {
             if (n.seg <= 0 || n.seg >= n.path.length - 1) { n.dirn = -n.dirn; n.wait = 3 + (hashSeed(n.id + n.round++) % 30) / 10; }
             n.moving = false;
           } else if (!ahead) {
-            const step = Math.min(L, dt * 1.05), nx = n.x + (dx / L) * step, nz = n.z + (dz / L) * step;
-            // bước kế đâm vào cột / vách / gốc cây → quay đầu về điểm vừa rời (không lách xuyên).
-            // Nhìn trước 0,45 m, kiểm mỗi 0,2 s (đi 1,05 m/s → ≤ 0,21 m giữa hai lần kiểm < tầm nhìn trước)
-            const look = n.x + (dx / L) * 0.45, lookZ = n.z + (dz / L) * 0.45;
-            if (outdoor(n) && t >= (n.stepAt || 0) && (n.stepAt = t + 0.2) && blockedStatic(look, lookZ, groundY(look, lookZ)) && !blockedStatic(n.x, n.z, groundY(n.x, n.z))) {
-              n.seg += n.dirn; n.dirn = -n.dirn; n.wait = 1.5; n.moving = false; n.bumped = (n.bumped || 0) + 1;
-            } else { n.x = nx; n.z = nz; n.moving = true; goal = Math.atan2(dx, dz); }
+            if (outdoor(n)) {
+              const x = n.x, z = n.z;
+              const step = advanceNpc(n, to, dt, t, navigation(n));
+              n.moving = step.moved;
+              if (step.moved) goal = Math.atan2(n.x - x, n.z - z);
+              if (step.blocked) n.bumped = (n.bumped || 0) + 1;
+              // An unreachable target idles until the bounded replan cooldown;
+              // never change route direction merely because a wall was hit.
+            } else {
+              const step = Math.min(L, dt * (n.walkSpeed || n.speed || 1.05));
+              n.x += (dx / L) * step; n.z += (dz / L) * step; n.moving = true; goal = Math.atan2(dx, dz);
+            }
           } else n.moving = false;
         }
         if (!n.moving && d < GREET + 1) goal = Math.atan2(w.x - n.x, w.z - n.z);
@@ -131,7 +142,11 @@ export function createCitizens({ scene, layer, groundY, extra = [] }) {
       n.ry += angDiff(n.ry, goal) * Math.min(1, dt * (n.moving ? 8 : 3));
       if (n.ch) {
         n.ch.setBase(n.pose === 'sit' && n.ch.has('sit') ? 'sit' : n.moving ? 'walk' : 'idle');
-        if (d < GREET && !n.greeted && n.pose !== 'sit') { n.greeted = true; n.ch.play(n.ch.has('wave') ? 'wave' : 'bow'); }
+        if (d < GREET && !n.greeted && n.pose !== 'sit') {
+          n.greeted = true;
+          const gClip = n.greetClip && n.ch.has(n.greetClip) ? n.greetClip : (n.ch.has('wave') ? 'wave' : 'bow');
+          n.ch.play(gClip);
+        }
         if (d > GREET + 2) n.greeted = false;
         // xa > 30 m: tính hoạt ảnh 1 / 3 khung (gộp thời gian — nhịp đi vẫn đúng), đỡ CPU khi phố đông người
         n.animAcc = (n.animAcc || 0) + dt;

@@ -27,9 +27,10 @@ export function playerChart(state) {
 export function fortuneBody(api, masterId, { extras = [] } = {}) {
   const M = MASTERS[masterId] || MASTERS.tubinh;
   const wrap = el('<div class="hq-fortune"></div>');
-  if (extras.length) {
+  const allExtras = [...extras, ...(api?.sagaExtrasForMaster?.(masterId) || [])];
+  if (allExtras.length) {
     const row = el('<div class="hq-actions hq-fortune-extra"></div>');
-    for (const x of extras) { const b = el(`<button class="hq-btn" type="button">${esc(x.label)}</button>`); b.onclick = x.onClick; row.append(b); }
+    for (const x of allExtras) { const b = el(`<button class="hq-btn" type="button">${esc(x.label)}</button>`); b.onclick = x.onClick; row.append(b); }
     wrap.append(row);
   }
   const R = playerChart(api.state);
@@ -47,7 +48,7 @@ export function fortuneBody(api, masterId, { extras = [] } = {}) {
     if (!box.isConnected && !wrap.isConnected) return;
     const fictional = !!chartSource(api.state)?.fictional;
     box.replaceWith(m.masterChatBody(api, {
-      R, who: api.state.player?.name || 'Bạn', masterName: M.name,
+      R, who: api.state.player?.name || 'Bạn', masterName: M.name, masterId,
       greet: M.greet + (fictional ? ' (Đang xem lá số kiếp này.)' : ''),
       starters: M.starters, persona: M.persona, personaForce: !!FEATURES.gamePersona,
       frame: (q) => framedQuestion(masterId, q),

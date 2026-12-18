@@ -11,7 +11,7 @@
 // (bờ kè đá thẳng đứng, waterways.js). Núi / cao nguyên tông môn đẩy ra ngoài tường (~2.600–3.300) làm cảnh nền.
 // Biển mây từ ~3.800. Địa hình tự nhiên giữ "nét" bản v3 (nhiễu ở toạ độ x/1,6), vùng đặt thẳng ở toạ độ mới.
 // (Bản v3: thủy đạo Bát Môn canals.js khắc vào thành — v4 bỏ, thành mới không còn hào / kênh cũ.)
-import { riverCarve, RIVER_CTRL, WATER_LEVEL, CITY_WALL_A, CITY_FLAT_A, LAKE, lakeBed, octMax } from './waterways.js';
+import { riverCarve, RIVER_CTRL, WATER_LEVEL, CITY_WALL_A, CITY_FLAT_A, LAKE, lakeBed, octMax, riverNear } from './waterways.js';
 export const SCALE = 1.6;          // tỉ lệ nhiễu so với bản 2048 m gốc (giữ nét đồi núi)
 export const WORLD = 8192;         // 32 chunk × 256 m (terrain-mesh.CHUNK)
 export const HALF = WORLD / 2;     // 4096
@@ -216,4 +216,21 @@ export function treeDensity(x, z) {
   const s = slopeAt(x, z);
   if (s > 0.9) return 0;
   return Math.max(0, 0.55 + 0.6 * fbm(x / 160 + 40, z / 160 - 11, 3)) * (1 - smooth(0.5, 0.9, s));
+}
+
+// Loài cây lib_* theo chỗ đứng (docs/GAME-SIEU-THUC-THIET-KE.md §4.1 «vùng loài» — chọn theo
+// cao độ / dốc / nước / vùng, đều là hàm có sẵn): liễu rủ ven sông–hồ, đào thế thung lũng Manh
+// Phái, thông Hoàng Sơn núi cao / dốc, tán rộng thung lũng mặc định. Thuần JS (world3d rừng lib_
+// + test Node dùng chung). Chỉ gọi cho ĐIỂM CÓ CÂY của treeDensity — không tự kiểm mật độ.
+export function treeKindAt(x, z) {
+  const h = heightAt(x, z);
+  { // liễu rủ ven sông / hồ: theo KHOẢNG CÁCH NGANG tới mép nước (bờ ngoài thành cao / dốc —
+    // không kẹp theo cao độ; treeDensity đã tự đảm bảo đất đủ cao khỏi mặt nước)
+    const rv = riverNear(x, z);
+    if ((rv && Math.abs(rv.o) - rv.w < 26) || Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r < 26) return 'willow';
+  }
+  const g = regionAt(x, z);
+  if (g && g.kind === 'valley' && h < 200) return 'peach';
+  if (h > 140 || slopeAt(x, z) > 0.35) return 'pine';
+  return 'broad';
 }

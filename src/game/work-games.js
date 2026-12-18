@@ -7,6 +7,7 @@
 //   ore   — Thợ mỏ: 3 nhát búa, đánh khi lực rơi vào điểm ngọt
 //  Điều khiển: chạm / nhấp, hoặc phím Space. Esc / nút «Thôi» = huỷ (không tính việc).
 // ============================================================================
+import { getLang, tx } from './i18n.js';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 export function rng(seed) {
@@ -69,13 +70,13 @@ export function play(kind, seed, opts = {}) {
 }
 
 function bar(g, x, y, w, h, bg = '#2a1e16') { g.fillStyle = bg; g.fillRect(x, y, w, h); }
-function txt(g, s, x, y, size = 15, col = '#f3e4c4', align = 'center') { g.font = `600 ${size}px serif`; g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y); }
+function txt(g, s, x, y, size = 15, col = '#f3e4c4', align = 'center') { g.font = `600 ${size}px serif`; g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(tx(s, getLang()), x, y); }
 
 const GAMES = {
   // ---------------- Đầu bếp: canh lửa ----------------
   fire: {
     title: '🍳 Canh lửa · Đầu bếp tửu lâu', button: 'Giữ để quạt lửa',
-    hint: 'Giữ nút (hoặc Space) để quạt lửa lên, buông ra lửa hạ. Giữ kim nhiệt trong vùng xanh của từng món.',
+    hint: 'Giữ nút (hoặc phím Cách) để quạt lửa lên, buông ra lửa hạ. Giữ kim nhiệt trong vùng xanh của từng món.',
     init(R, env = {}) {
       const DISH = Array.isArray(env.opts?.items) && env.opts.items.length ? env.opts.items : DISHES; // nghề khác (P7)
       const dishes = Array.from({ length: 3 }, () => ({ name: DISH[Math.floor(R() * DISH.length)], lo: 18 + R() * 52, w: 18 + R() * 8 }));

@@ -4,6 +4,9 @@
 // ============================================================================
 import { COLS, ROWS, TILE, STATIONS, PROPS } from './world.js';
 import { incenseState } from './state.js';
+import { FEATURES } from './features.js';
+import { titleMetaByName, displayPeerTitle } from './titles-data.js';
+import { getLang, tx, fmtGanZhi, t as tCore } from './i18n.js';
 
 const T = TILE;
 export const ROBE = { 木: '#3f8a4f', 火: '#b3261e', 土: '#b0843a', 金: '#d9d4c7', 水: '#2c4f8a' };
@@ -65,8 +68,8 @@ function drawHall(ctx, t, scene) {
   rect(ctx, x + 4, y + 30, 6 * T - 8, 2 * T + 2, C.wood);
   for (let i = 0; i < 5; i++) rect(ctx, x + 10 + i * 44, y + 40, 26, 50, i === 2 ? '#3b2416' : C.wood2);
   rect(ctx, x + 6 * T / 2 - 22, y + 34, 44, 10, C.paper);
-  ctx.fillStyle = C.son; ctx.font = 'bold 8px serif'; ctx.textAlign = 'center';
-  ctx.fillText('玄 館', x + 3 * T, y + 42);
+  ctx.fillStyle = C.son; ctx.font = 'bold 7px serif'; ctx.textAlign = 'center';
+  ctx.fillText(tCore('sign.huyenquan', null, getLang()), x + 3 * T, y + 42, 42);
   for (const cx of [x + 6, x + 6 * T - 12]) rect(ctx, cx, y + 26, 6, 2 * T + 6, C.son);
   drawRoof(ctx, x, y - 2, 6 * T, 30);
   // thầy ngồi sau bàn
@@ -93,9 +96,9 @@ function drawTea(ctx, scene) {
   rect(ctx, 3 * T - 10, 2 * T + 6, 2 * T - 12, 12, C.wood);
   rect(ctx, 3 * T + 4, 2 * T, 10, 8, '#7a4b33');
   rect(ctx, 3 * T + 18, 2 * T + 3, 5, 4, scene.teaColor || '#c9b46a');
-  // bồ đoàn
-  for (const cx of [2, 3, 4, 5]) {
-    ctx.fillStyle = '#8c6a2f'; ctx.beginPath(); ctx.ellipse(cx * T - 8, 3 * T + 12, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // bồ đoàn (3 chỗ khớp SEATS.length === 3)
+  for (const cx of [2.5, 3.5, 4.5]) {
+    ctx.fillStyle = '#8c6a2f'; ctx.beginPath(); ctx.ellipse(cx * T, 3 * T + 12, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
   }
 }
 
@@ -153,7 +156,7 @@ function drawLich(ctx, scene) {
   rect(ctx, x + 8, y + 2 * T - 10, 4, 10, C.wood); rect(ctx, x + 2 * T - 12, y + 2 * T - 10, 4, 10, C.wood);
   ctx.fillStyle = C.paper; ctx.textAlign = 'center';
   ctx.font = 'bold 16px serif'; ctx.fillText(String(scene.now.getDate()), x + T, y + 28);
-  ctx.font = '8px serif'; ctx.fillText(scene.dayGanZhi || '', x + T, y + 40);
+  ctx.font = '7px serif'; ctx.fillText(fmtGanZhi(scene.dayGanZhi || '', getLang()), x + T, y + 40, 2 * T - 18);
 }
 
 function drawPond(ctx, t, scene) {
@@ -231,18 +234,34 @@ export function drawPlayer(ctx, p, t, isSelf = true) {
   ctx.fillStyle = 'rgba(15,12,20,0.7)'; ctx.fillRect(x - w / 2, top - 8, w, 10);
   ctx.fillStyle = isSelf && p.gold ? C.gold : '#f3e7cf';
   ctx.fillText(label, x, top);
+  if (p.title && (!isSelf || p.showTitle !== false)) {
+    const lg = getLang(), dv = !!FEATURES.divination;
+    if (p._tRaw !== p.title || p._tLang !== lg || p._tDiv !== dv || p._tColIn !== p.titleColor) {
+      const m = titleMetaByName(p.title, dv), safe = displayPeerTitle(p.title, dv);
+      p._tRaw = p.title; p._tLang = lg; p._tDiv = dv; p._tColIn = p.titleColor;
+      p._tTxt = safe ? tx(safe, lg) : ''; p._tColor = p.titleColor || m?.color || '#b9b2a4';
+    }
+    if (p._tTxt) {
+      ctx.font = '6px sans-serif';
+      const bw = ctx.measureText(p._tTxt).width + 8, by = top - 11;
+      ctx.fillStyle = 'rgba(20,16,26,0.84)'; ctx.fillRect(x - bw / 2, by - 7, bw, 8);
+      ctx.fillStyle = p._tColor; ctx.fillText(p._tTxt, x, by - 1);
+    }
+  }
 }
 
 function drawLabels(ctx, scene) {
   ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center';
+  const lg = getLang();
   for (const st of STATIONS) {
     const near = scene.near && scene.near.id === st.id;
     const lx = st.label.x * T, ly = st.label.y * T;
-    const w = ctx.measureText(st.name).width + 10;
+    const label = tx(st.name, lg);
+    const w = ctx.measureText(label).width + 10;
     ctx.fillStyle = near ? 'rgba(179,38,30,0.9)' : 'rgba(15,12,20,0.55)';
     ctx.fillRect(lx - w / 2, ly - 8, w, 11);
     ctx.fillStyle = near ? '#fff4dc' : 'rgba(243,231,207,0.8)';
-    ctx.fillText(st.name, lx, ly);
+    ctx.fillText(label, lx, ly);
   }
 }
 

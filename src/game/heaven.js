@@ -11,7 +11,7 @@
 import { ROOM_X0 } from './terrain.js';
 import { TIEN_PLAN } from './estate-layout.js';
 import { TIEN_H0 } from './estate-core.js';
-import { addPlatform, addSolidOBB, addOpenZone, addTall } from './obstacles.js';
+import { addPlatform, addSolidOBB, addSolidCircle, addOpenZone, addTall } from './obstacles.js';
 import { addDryZone } from './water.js';
 import { setOpenSpots } from './rooms.js';
 import { TP_W, TP_D } from './tienphu/plan.js';
@@ -93,14 +93,41 @@ function railSegments(islands, bridges, gate) {
   return out;
 }
 
+/** toạ độ 4 đèn đá quảng trường Nam Thiên Môn (heaven3d dựng + registerHeaven gắn va chạm) */
+export function plazaLanterns(gate) {
+  const out = [];
+  for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) out.push({ x: gate.x + sx * 9, y: 0, z: gate.z - 7 - k * 10, ry: 0, s: 2.2 });
+  return out;
+}
+
 let done = false;
-/** nền đi được (đảo base + cầu) + lan can chặn + vùng mở / khô + điểm «Hạ phàm» — gọi một lần lúc dựng cảnh */
+/** nền đi được (đảo base + cầu) + lan can chặn + cổng / đèn / Thiên Thê + vùng mở / khô + điểm «Hạ phàm» — gọi một lần lúc dựng cảnh */
 export function registerHeaven() {
   if (done) return; done = true;
   const L = heavenLayout(), { cx, cz, half } = HEAVEN;
   for (const s of L.islands) addPlatform(s.x, s.z, s.hw * 2, s.hd * 2, s.ry, 0, -Infinity, false, true); // base: lòng hồ tiên phủ khoét qua
   for (const b of L.bridges) addPlatform(b.x, b.z, b.w, b.len + 6, b.ry, 0);
   for (const r of L.rails) { const len = Math.hypot(r.bx - r.ax, r.bz - r.az); const ry = Math.atan2(-(r.bz - r.az), r.bx - r.ax); addSolidOBB((r.ax + r.bx) / 2, (r.az + r.bz) / 2, len / 2, 0.3, ry); addTall((r.ax + r.bx) / 2, (r.az + r.bz) / 2, len / 2, 0.3, ry, 1.15); }
+  // Nam Thiên Môn (sect_gate_grand w=15, d=8.7, h=9.6 tại gate.z − 1,5): hai trụ lớn hai bên, chừa vòm giữa rộng 5,2 m (|dx| < 2,6)
+  for (const sx of [-1, 1]) {
+    addSolidOBB(L.gate.x + sx * 5.05, L.gate.z - 1.5, 2.45, 3.8, 0);
+    addTall(L.gate.x + sx * 5.05, L.gate.z - 1.5, 2.45, 3.8, 0, 9.6);
+  }
+  // 4 đèn đá quảng trường Nam Thiên Môn (pr_stonelantern s=2,2, r=0,85 m)
+  for (const l of plazaLanterns(L.gate)) {
+    addSolidCircle(l.x, l.z, 0.85);
+    addTall(l.x, l.z, 0.85, 0.85, 0, 2.3);
+  }
+  // Thiên Thê (Hậu Sơn): bài lâu lib_paifang rộng 8 m tại (THIEN_THE.x, THIEN_THE.z + 1) — hai trụ ngoài |dx| ∈ [2, 4], chừa vòm giữa 4 m mở
+  for (const sx of [-1, 1]) {
+    addSolidOBB(THIEN_THE.x + sx * 3.0, THIEN_THE.z + 1, 1.0, 1.1, 0);
+    addTall(THIEN_THE.x + sx * 3.0, THIEN_THE.z + 1, 1.0, 1.1, 0, 3.6);
+  }
+  // 18 bậc ngọc xoắn của Thiên Thê (mỗi bậc có bot = top − 0,35 nên đi bên dưới vòng xoắn trên không bị nhấc lên)
+  for (let k = 0; k < 18; k++) {
+    const a = k * 0.42, r = 3.2 + k * 0.12, topY = 0.49 + k * 1.55;
+    addPlatform(THIEN_THE.x + Math.sin(a) * r, THIEN_THE.z - 2.5 - Math.cos(a) * r, 2.2, 2.2, a, topY, topY - 0.35);
+  }
   addOpenZone(cx - half, cz - half, cx + half, cz + half);
   addDryZone(cx - half - 40, cz - half - 40, cx + half + 40, cz + half + 40);
   setOpenSpots(HEAVEN.key, [

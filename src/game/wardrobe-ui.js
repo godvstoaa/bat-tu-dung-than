@@ -7,6 +7,7 @@ import { fmt as fmtCoin } from './coins.js';
 import { walletXu } from './life.js';
 import { WX_VI } from '../engine/constants.js';
 import { IOS } from './features.js';
+import { titlesBody } from './titles-ui.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -22,15 +23,16 @@ const ICON = {
 };
 const priceTxt = (p) => (p?.ngoc ? `💎 ${p.ngoc}` : p?.xu ? `💰 ${fmtCoin(p.xu)}` : '');
 
-export function wardrobeBody(api) {
+export function wardrobeBody(api, opts = {}) {
   const s = api.state; C.wardrobe(s);
-  let tab = 'sets';
+  let tab = opts?.initialTab || 'sets';
   const root = el(`<div class="hq-yc">
     <div class="hq-yc-head" data-role="head"></div>
     <div class="hq-tabs hq-yc-tabs" role="tablist">
       <button class="hq-tab" data-k="sets" type="button">🀄 Bộ</button>
+      <button class="hq-tab" data-k="titles" type="button">🎖 Danh hiệu</button>
       ${C.SLOTS.map((x) => `<button class="hq-tab" data-k="${x.id}" type="button">${x.icon} ${esc(x.name)}</button>`).join('')}
-      <button class="hq-tab" data-k="vip" type="button">👑 VIP</button>
+      <button class="hq-tab" data-k="vip" type="button">👑 Chân Nhân</button>
     </div>
     <div data-role="body"></div>
   </div>`);
@@ -40,7 +42,7 @@ export function wardrobeBody(api) {
   function head() {
     const w = C.wardrobe(s), today = C.checkedIn(s), st = w.checkin.streak || 0;
     const day = today ? ((st - 1) % 7) + 1 : (st % 7) + 1;
-    $('head').innerHTML = `<div class="hq-yc-bal"><span>💰 ${fmtCoin(walletXu(s))}</span><span>💎 ${w.ngoc} Ngọc</span><span>${api.vip() ? '👑 Chân Nhân' : 'Chưa VIP'}</span></div>
+    $('head').innerHTML = `<div class="hq-yc-bal"><span>💰 ${fmtCoin(walletXu(s))}</span><span>💎 ${w.ngoc} Ngọc</span><span>${api.vip() ? '👑 Chân Nhân' : 'Khách thường'}</span></div>
       <div class="hq-yc-checkin">${C.CHECKIN.map((n, i) => `<span class="${i < (today ? day : day - 1) ? 'got' : ''}${i === day - 1 && !today ? ' next' : ''}">N${i + 1}</span>`).join('')}</div>
       <p class="hq-note">Điểm danh giữ chuỗi ngày (mở vài món theo chuỗi) — không còn tặng Ngọc. Ngọc chỉ có khi nạp.</p>
       <div class="hq-actions"><button class="hq-btn hq-primary" data-a="ci" type="button" ${today ? 'disabled' : ''}>${today ? `Đã điểm danh ✓ · chuỗi ${st} ngày` : '📅 Điểm danh giữ chuỗi'}</button>
@@ -56,8 +58,9 @@ export function wardrobeBody(api) {
     const R = C.RARITY[it.rarity];
     const sw = it.look ? `<i class="hq-yc-sw" style="background:linear-gradient(135deg,${hsl(it.look.pri)} 60%,${hsl(it.look.acc)} 60%)"></i>` : `<i class="hq-yc-ic">${ICON[it.slot]?.[it.id] || C.SLOTS.find((x) => x.id === it.slot).icon}</i>`;
     const c = owned ? { ok: true } : C.canBuy(s, it.id, ctx());
+    const reason = (c.reason || '').replace(/\bVIP\b/g, 'Thượng Khách');
     const u = it.unlock || {};
-    const lock = [u.vip ? 'VIP' : '', u.level ? `cấp ${u.level}` : '', u.streak ? `điểm danh ${u.streak} ngày` : ''].filter(Boolean).join(' · ');
+    const lock = [u.vip ? 'Thượng Khách' : '', u.level ? `cấp ${u.level}` : '', u.streak ? `điểm danh ${u.streak} ngày` : ''].filter(Boolean).join(' · ');
     const node = el(`<div class="hq-yc-card r${it.rarity}${on ? ' on' : ''}" style="--rc:${R.color}">
       ${sw}<div><b>${esc(it.name)}</b> <small class="hq-yc-r">${R.name}</small>${it.set ? ` <small class="hq-yc-set">bộ ${esc(C.SETS.find((x) => x.id === it.set).name)}</small>` : ''}
       <p>${esc(it.desc)}</p>${lock && !owned ? `<p class="hq-yc-lock">🔒 ${esc(lock)}</p>` : ''}</div>
@@ -67,8 +70,8 @@ export function wardrobeBody(api) {
       if (on) act.innerHTML = `<span class="hq-yc-on">Đang mặc ✓</span>${C.DEFAULT_EQUIP[it.slot] !== it.id ? '<button class="hq-btn" data-a="off" type="button">Tháo</button>' : ''}`;
       else act.innerHTML = '<button class="hq-btn hq-primary" data-a="on" type="button">Mặc</button>';
     } else {
-      act.innerHTML = `<button class="hq-btn hq-primary" data-a="buy" type="button" ${c.ok ? '' : 'disabled'} title="${esc(c.reason || '')}">${priceTxt(it.price)}</button>
-        <button class="hq-btn" data-a="try" type="button">Thử 20s</button>${c.ok ? '' : `<small class="hq-yc-why">${esc(c.reason)}</small>`}`;
+      act.innerHTML = `<button class="hq-btn hq-primary" data-a="buy" type="button" ${c.ok ? '' : 'disabled'} title="${esc(reason)}">${priceTxt(it.price)}</button>
+        <button class="hq-btn" data-a="try" type="button">Thử 20 giây</button>${c.ok ? '' : `<small class="hq-yc-why">${esc(reason)}</small>`}`;
     }
     act.querySelector('[data-a=on]')?.addEventListener('click', () => { C.equip(s, it.id, api.yong()); api.cosChanged(); refresh(); });
     act.querySelector('[data-a=off]')?.addEventListener('click', () => { C.unequip(s, it.slot, api.yong()); api.cosChanged(); refresh(); });
@@ -104,14 +107,14 @@ export function wardrobeBody(api) {
   function vipView() {
     const v = api.vip();
     const n = el(`<div class="hq-yc-vip">
-      <h4>👑 Chân Nhân (VIP)</h4>
+      <h4>👑 Chân Nhân</h4>
       <ul class="hq-plain">
         <li>🗡️ Ngự kiếm phi hành ngay, không chờ cấp 8</li>
         <li>✨ Mở sớm hào quang, linh khí, vệt bước</li>
-        <li>👘 Đồ độc quyền: Tử Y Chân Nhân, Liên Hoa Quan, Bát Quái Pháp Luân, Tiên Hạc</li>
+        <li>👘 Đồ độc quyền: Tử Y Thượng Khách, Liên Hoa Quan, Bát Quái Kim Hoàn, Tiên Hạc</li>
       </ul>
       <p>${v ? 'Bạn đang là Chân Nhân. Đa tạ đã ủng hộ quán.' : 'Bạn chưa là Chân Nhân.'}</p>
-      ${IOS ? '' : '<h4>💎 Nạp Ngọc</h4><div class="hq-yc-packs">' + [[60, '22.000đ'], [330, '109.000đ'], [700, '219.000đ'], [1600, '449.000đ']].map(([g, p]) => `<button class="hq-btn" type="button" disabled>💎 ${g}<br><small>${p}</small></button>`).join('') + '</div><p class="hq-note">Cổng thanh toán đang được chuẩn bị — mở sẽ báo trong quán. Hiện Ngọc nhận qua điểm danh, lên cấp và VIP.</p>'}
+      ${IOS ? '' : '<h4>💎 Nạp Ngọc</h4><div class="hq-yc-packs">' + [[60, '22.000đ'], [330, '109.000đ'], [700, '219.000đ'], [1600, '449.000đ']].map(([g, p]) => `<button class="hq-btn" type="button" disabled>💎 ${g}<br><small>${p}</small></button>`).join('') + '</div><p class="hq-note">Cổng thanh toán đang được chuẩn bị — mở sẽ báo trong quán.</p>'}
     </div>`);
     return n;
   }
@@ -120,6 +123,7 @@ export function wardrobeBody(api) {
   function body() {
     const b = $('body'); b.innerHTML = '';
     if (tab === 'sets') b.append(setsView());
+    else if (tab === 'titles') b.append(titlesBody(api, { embedded: true, doc: root.ownerDocument || document }));
     else if (tab === 'vip') b.append(vipView());
     else { const g = el('<div class="hq-yc-grid"></div>'); for (const it of C.ITEMS.filter((x) => x.slot === tab).sort((a, c) => a.rarity - c.rarity)) g.append(card(it)); b.append(g); }
   }

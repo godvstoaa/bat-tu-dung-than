@@ -8,7 +8,8 @@
 //  Khung cục bộ như batquai.js: u theo trục cung (tâm → cổng), v ngang. Trong hình nêm cung
 //  (|v| ≤ u·tan 22,5°) điểm ở trong bát giác trung đoạn a ⇔ u ≤ a.
 // ============================================================================
-import { GUA, OCT_A, TAN8, toWorld, gateWidth, faceDir } from './batquai.js';
+import { GUA, OCT_A, TAN8, toWorld, gateWidth, faceDir, citizenList } from './batquai.js';
+import { getWorldVariety } from './npc-variety.js';
 import { inCanal, aveHalf, AVE_CANAL } from './canals.js';
 import { PHU_PLAN, VILLA_STYLES, VILLAS_PER_DISTRICT, VILLA_W, VILLA_D } from './estate-layout.js';
 
@@ -377,30 +378,60 @@ const ROLE_LINES = {
 };
 const COMMON_LINES = ['Thành Bát Quái to quá, đi cả ngày chưa hết một cung.', 'Khách từ phương xa tới à?', 'Vào Nội Thành thì đi thẳng đại lộ này.', 'Trời hôm nay đẹp, đi dạo phố thôi.'];
 const LOOKS = ['npc_villager', 'npc_merchant', 'hero_f', 'hero_m', 'npc_lao', 'npc_ba', 'npc_nu', 'npc_nu']; // + dân Meshy cộng đồng (docs/NHAN-VAT-MESHY-MANIFEST.md)
-function makeWalkers() {
+let WALKERS_CACHE = null;
+export function makeWalkers() {
+  if (WALKERS_CACHE) return WALKERS_CACHE;
+  citizenList(); // đăng ký dân Nội Thành trước để không trùng tên & tránh lặp mẫu 36 m
+  const dir = getWorldVariety();
   const out = [];
   for (const g of GUA) {
     const r = rand(5000 + GUA.indexOf(g) * 104729);
-    const nm = () => `${SURNAME[Math.floor(r() * SURNAME.length)]} ${GIVEN[Math.floor(r() * GIVEN.length)]}`;
     const lines = [...ROLE_LINES[g.id], COMMON_LINES[Math.floor(r() * COMMON_LINES.length)]];
     const W = (u, v) => { const w = toWorld(g, u, v); return { x: w.x, z: w.z }; };
     const id = (k) => `pho_${g.id}_${k}`;
     // đi dọc đại lộ (lệch tâm 3 m, hai chiều — đại lộ có kênh: đi trên đường hai bờ v ±15) và hai ngõ dọc v = ±46
     const av = AVE_CANAL.gua.includes(g.id) ? 15 : 3, u0 = RINGS[0].a + 4;
-    out.push({ id: id(0), name: nm(), role: 'Người đi đường', look: LOOKS[Math.floor(r() * LOOKS.length)], gua: g.id, wx: g.wx, lines, path: [W(u0, av), W(394, av)] });
-    out.push({ id: id(1), name: nm(), role: 'Người đi đường', look: LOOKS[Math.floor(r() * LOOKS.length)], gua: g.id, wx: g.wx, lines, path: [W(390, -av), W(u0 + 4, -av)] });
-    out.push({ id: id(2), name: nm(), role: 'Dân phố', look: LOOKS[Math.floor(r() * LOOKS.length)], gua: g.id, wx: g.wx, lines, path: [W(214, LANES_V[0]), W(402, LANES_V[0])] });
-    out.push({ id: id(3), name: nm(), role: 'Dân phố', look: LOOKS[Math.floor(r() * LOOKS.length)], gua: g.id, wx: g.wx, lines, path: [W(398, -LANES_V[0]), W(214, -LANES_V[0])] });
-    // đi vòng trên vành giữa (một đoạn trong cung)
-    out.push({ id: id(4), name: nm(), role: 'Phu khuân vác', look: 'npc_lao', gua: g.id, wx: g.wx, lines, path: [W(MID_A, -100), W(MID_A, 100)] });
+    const rawItems = [
+      { id: id(0), role: 'Người đi đường', gender: r() < 0.5 ? 'nam' : 'nữ', gua: g.id, wx: g.wx, lines, path: [W(u0, av), W(394, av)], assignName: true },
+      { id: id(1), role: 'Người đi đường', gender: r() < 0.5 ? 'nữ' : 'nam', gua: g.id, wx: g.wx, lines, path: [W(390, -av), W(u0 + 4, -av)], assignName: true },
+      { id: id(2), role: 'Dân phố', gender: r() < 0.5 ? 'nam' : 'nữ', gua: g.id, wx: g.wx, lines, path: [W(214, LANES_V[0]), W(402, LANES_V[0])], assignName: true },
+      { id: id(3), role: 'Dân phố', gender: r() < 0.5 ? 'nữ' : 'nam', gua: g.id, wx: g.wx, lines, path: [W(398, -LANES_V[0]), W(214, -LANES_V[0])], assignName: true },
+      // đi vòng trên vành giữa (một đoạn trong cung)
+      { id: id(4), role: 'Phu khuân vác', gender: 'nam', gua: g.id, wx: g.wx, lines, path: [W(MID_A, -100), W(MID_A, 100)], assignName: true, namePrefix: 'Phu', nameStyle: 'two' },
+    ];
     // người bán đứng trước cửa hàng đại lộ (mép đại lộ, giữa hai cột đèn)
     const mv = AVE_CANAL.gua.includes(g.id) ? 18 : 6;
-    for (const [k, u] of [[5, 236], [6, 344]]) out.push({ id: id(k), name: nm(), role: 'Người bán hàng', look: 'npc_merchant', gua: g.id, wx: g.wx, lines: ['Mời khách xem hàng!', ...lines.slice(0, 2)], x: W(u, k === 5 ? mv : -mv).x, z: W(u, k === 5 ? mv : -mv).z, path: null });
-    // lính gác cổng ngoài
-    for (const [k, sv] of [[7, 5], [8, -5]]) { const p = W(OUTER_A - OUTER_GATE_D / 2 - 8, AVE_CANAL.gua.includes(g.id) ? sv * 3.4 : sv); out.push({ id: id(k), name: `Lính ${g.gate.replace('Môn', 'Ngoại')}`, role: 'Thủ thành Ngoại Thành', look: 'hero_m', gua: g.id, wx: g.wx, lines: [`Đây là cổng ngoài hướng ${g.name} — ${g.gate}.`, 'Ra khỏi cổng là đường lên tông môn.'], x: p.x, z: p.z, path: null }); }
+    for (const [k, u] of [[5, 236], [6, 344]]) {
+      const p = W(u, k === 5 ? mv : -mv);
+      rawItems.push({ id: id(k), role: 'Người bán hàng', gender: k === 5 ? 'nam' : 'nữ', gua: g.id, wx: g.wx, lines: ['Mời khách xem hàng!', ...lines.slice(0, 2)], x: p.x, z: p.z, path: null, assignName: true });
+    }
+    // lính gác cổng ngoài — tên riêng khác biệt hoàn toàn giữa hai bên cổng & giữa 8 cổng
+    for (const [k, sv] of [[7, 5], [8, -5]]) {
+      const p = W(OUTER_A - OUTER_GATE_D / 2 - 8, AVE_CANAL.gua.includes(g.id) ? sv * 3.4 : sv);
+      rawItems.push({
+        id: id(k),
+        role: 'Thủ thành Ngoại Thành',
+        gender: 'nam',
+        gua: g.id,
+        wx: g.wx,
+        lines: [`Đây là cổng ngoài hướng ${g.name} — ${g.gate}.`, 'Ra khỏi cổng là đường lên tông môn.'],
+        x: p.x,
+        z: p.z,
+        path: null,
+        assignName: true,
+        namePrefix: k === 7 ? 'Giáp Sĩ' : 'Tuần Vệ',
+        nameStyle: 'two',
+        keepLines: true,
+      });
+    }
+    for (const item of rawItems) {
+      const { assignName, namePrefix, nameStyle, keepLines, ...npc } = item;
+      if (npc.path) { npc.x = npc.path[0].x; npc.z = npc.path[0].z; }
+      out.push(dir.enrichNpc(npc, { seed: npc.id, assignName, namePrefix, nameStyle, keepLines }));
+    }
   }
-  for (const n of out) if (n.path) { n.x = n.path[0].x; n.z = n.path[0].z; }
-  return out;
+  WALKERS_CACHE = out;
+  return WALKERS_CACHE;
 }
 
 /** Cổng ngoài của cung g (thế giới) — đường tới sảnh nghề bắt đầu ngay ngoài cổng */

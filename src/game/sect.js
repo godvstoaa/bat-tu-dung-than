@@ -23,8 +23,8 @@ import { polyRoof, roofProfile } from './tienphu/arch/kit.js';
 const MDM = MD.materials();
 
 // sơn môn Nam (cổng chính, 3 vòm) + Hậu Môn (nhỏ hơn) — docs/CONG-TRINH-LAM-LAI-MANIFEST.md §3.1
-const SM_S = { W: 22, D: 7, Hb: 7.2, mid: [4.6, 5.8], side: [3.2, 4.5], title: '玄 觀' };
-const SM_N = { W: 15, D: 6, Hb: 6.2, mid: [3.6, 4.8], side: [2.4, 3.6], title: '後 山', tile: 'Gray' };
+const SM_S = { W: 22, D: 7, Hb: 7.2, mid: [4.6, 5.8], side: [3.2, 4.5], title: 'HUYỀN QUÁN' };
+const SM_N = { W: 15, D: 6, Hb: 6.2, mid: [3.6, 4.8], side: [2.4, 3.6], title: 'HẬU SƠN', tile: 'Gray' };
 
 const mk = (geo, mat, x, y, z, g, { ry = 0, rx = 0, shadow = true } = {}) => {
   const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, 0);
@@ -234,15 +234,19 @@ export function buildSect(scene, { ripple, onBig = null }) {
     // giữ nguyên = lối đi 6,8 m thông suốt (CHỐT gạch 5 của duyệt).
     const big = (r) => { if (r?.obj && bigHook) bigHook(r.obj); return r; };
     // §3.1 (2026-11-19): sơn môn dựng thủ tục thay gate_sect Meshy (14 × 8,2 m, 36 px/m) — Nam 22 × ~13 m, Hậu Môn 15 m
-    for (const [S, z, ry, keepX] of [[SM_S, COURT.z1 + T / 2, 0, SM_S.mid[0] / 2 - 0.2], [SM_N, COURT.z0 - T / 2, Math.PI, SM_N.mid[0] / 2 - 0.2]]) {
-      const { group } = shanmen(S); group.position.set(0, 0, z); group.rotation.y = ry; root.add(group);
-      addFootprint(group, { keep: (x) => Math.abs(x) > keepX });
+    // Cắt lát trên nền đá (lo > P) và giữ mở cả 3 vòm (giữa + hai vòm bên) — 4 trụ đã đăng ký chắc trong court.js
+    for (const [S, z, ry] of [[SM_S, COURT.z1 + T / 2, 0], [SM_N, COURT.z0 - T / 2, Math.PI]]) {
+      const { group, info } = shanmen(S); group.position.set(0, 0, z); group.rotation.y = ry; root.add(group);
+      addFootprint(group, {
+        lo: info.P + 0.15,
+        keep: (x) => !info.arches.some((a) => Math.abs(x - a.cx) < a.w / 2 - 0.15),
+      });
       if (bigHook) bigHook(group);
     }
     // (2026-11-19, docs/CONG-TRINH-LAM-LAI-MANIFEST.md goal 2) công trình sân dựng thủ tục (archcity/temple.js) thay Meshy mờ:
     //   Chính Đường 9 gian ngói vàng · điện phụ 5 gian · chung / cổ lâu 2 tầng · tháp bát giác 5 tầng (Bắc) / vuông 3 tầng (Nam) · đình Tàng Y
     const put = (id, x, y, z, ry, opts = {}) => { const o = templeGroup(id).clone(); o.position.set(x, y, z); o.rotation.y = ry; root.add(o); addFootprint(o, opts); return o; };
-    big({ obj: put('main', MAIN_HALL.x, 4, MAIN_HALL.z, 0, { base: 4 }) });
+    big({ obj: put('main', MAIN_HALL.x, 4, MAIN_HALL.z, 0, { base: 4, keep: (x, z) => z <= MAIN_HALL.z + 9.45 }) });
     put('kiosk', TANGY.x, 0, TANGY.z - 1.6, 0);
     // Đại Đỉnh giữa sân
     await solid(await placeModel(root, 'cauldron', { fit: { height: 5.5 }, at: { x: 0, y: 0, z: 27.5, ry: 0 } }));

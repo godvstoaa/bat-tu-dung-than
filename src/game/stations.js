@@ -12,6 +12,7 @@ import { qiuqian, zhiJiao } from '../engine/qiuqian.js';
 import { GAN, ZHI, WX_VI } from '../engine/constants.js';
 import { YI_VI, JI_VI } from '../engine/daily-guide.js';
 import * as S from './state.js';
+import { goalsBody } from './goals-ui.js';
 import { CALM_LINES, randomName } from './names.js';
 // [G2 — NPC-AI] (docs/npc-ai/15 §15.11 — thứ tự import: dữ liệu → chuyện → bark → consumer)
 import { pickBark } from './bark-pool.js'; // MỘT NGUỒN pool bark (persona + khach_* + trạm — audit F1/F2)
@@ -20,6 +21,7 @@ import { ROBE } from './render.js';
 import { TEXT, FEATURES } from './features.js';
 import { MASTER_OF_STATION } from './fortune-npc.js';
 import { buzz } from './haptics.js';
+import { getLang, getLocale, createLangPicker, fmtGan, fmtZhi, fmtGanZhi, fmtJieQi, fmtAlmanac, fmtZhaiGua, cleanVi, tx, registerCanvasRedraw, t as tCore } from './i18n.js';
 
 const NOTE = 'Để tham khảo và chiêm nghiệm, không thay quyết định của bạn.';
 
@@ -113,10 +115,11 @@ export { barkOf };
 // ---------------------------------------------------------------------------
 function pillarCard(p, label, isDay) {
   const g = GAN[p.gan], z = ZHI[p.zhi];
+  const lg = getLang();
   return `<div class="hq-pillar${isDay ? ' is-day' : ''}">
     <div class="hq-pl-label">${label}</div>
-    <div class="hq-pl-char ${WX_CLASS[g.wx]}">${p.gan}</div><div class="hq-pl-vi">${g.vi} · ${WX_VI[g.wx]}</div>
-    <div class="hq-pl-char ${WX_CLASS[z.wx]}">${p.zhi}</div><div class="hq-pl-vi">${z.vi} · ${z.con}</div>
+    <div class="hq-pl-char ${WX_CLASS[g.wx]}">${esc(fmtGan(p.gan, lg))}</div><div class="hq-pl-vi">${WX_VI[g.wx]}</div>
+    <div class="hq-pl-char ${WX_CLASS[z.wx]}">${esc(fmtZhi(p.zhi, lg))}</div><div class="hq-pl-vi">${z.con}</div>
   </div>`;
 }
 
@@ -144,15 +147,15 @@ function chartResult(api, prof, R, ritual) {
       <p><b>Dụng thần:</b> ${WX_VI[y.primary]}${y.secondary ? `, phụ ${WX_VI[y.secondary]}` : ''} — màu ${luck.color}, hướng ${luck.dir}, số ${luck.num}.</p>
       ${y.avoid?.length ? `<p><b>Nên tiết chế:</b> ${y.avoid.map((w) => WX_VI[w]).join(', ')}.</p>` : ''}
       ${R.pattern?.vi ? `<p><b>Cách cục:</b> ${esc(R.pattern.vi)}.</p>` : ''}
-      ${ln ? `<p><b>Năm ${year} (${ln.ganZhi} · ${gzVi(ln.ganZhi)}):</b> ${softRating(ln.rating)}.</p>` : ''}
-      ${dy ? `<p><b>Đại vận hiện tại:</b> ${dy.ganZhi} · ${gzVi(dy.ganZhi)} (từ ${dy.startYear}) — ${softRating(dy.rating)}.</p>` : ''}
+      ${ln ? `<p><b>Năm ${year} (${esc(fmtGanZhi(ln.ganZhi, getLang()))}):</b> ${softRating(ln.rating)}.</p>` : ''}
+      ${dy ? `<p><b>Đại vận hiện tại:</b> ${esc(fmtGanZhi(dy.ganZhi, getLang()))} (từ ${dy.startYear}) — ${softRating(dy.rating)}.</p>` : ''}
       ${prof.hour == null ? '<p class="hq-warn">Không rõ giờ sinh → thầy tạm lấy giờ Ngọ; trụ Giờ chỉ để tham khảo.</p>' : ''}
       <p class="hq-note">${NOTE}</p>
     </div>
     <div class="hq-actions">
       <button class="hq-btn" data-role="skip">Xem ngay</button>
       ${FEATURES.ai ? '<button class="hq-btn hq-primary" data-role="ask">🎙 Hỏi Thầy về lá số này</button>' : ''}
-      <a class="hq-btn" href="/" target="_blank" rel="noopener">Luận sâu trong app chính →</a>
+      <a class="hq-btn" href="/" target="_blank" rel="noopener">Luận sâu trong bản chính →</a>
       <button class="hq-btn hq-primary" data-role="back">Về sân</button>
     </div>
   </div>`);
@@ -194,7 +197,7 @@ function thayBook(api) {
       <label>Ngày sinh (dương lịch) <input class="hq-input" type="date" name="date" min="1900-01-01" max="2100-12-31" required></label>
       <label>Giờ sinh <input class="hq-input" type="time" name="time" value="12:00"></label>
       <label class="hq-check"><input type="checkbox" name="nohour"> Không rõ giờ sinh</label>
-      <div class="hq-radio"><label><input type="radio" name="gender" value="nam" checked> Nam</label><label><input type="radio" name="gender" value="nữ"> Nữ</label></div>
+      <div class="hq-radio"><label><input type="radio" name="gender" value="nam" checked> <span data-hq-key="gender.male">Nam</span></label><label><input type="radio" name="gender" value="nữ"> <span data-hq-key="gender.female">Nữ</span></label></div>
       <p class="hq-error" data-role="err" role="alert"></p>
       <button class="hq-btn hq-primary" type="submit">Xin thầy lập lá số</button>
     </form>` : '<p class="hq-sub">Sổ Mệnh đã đủ 5 người — xoá bớt trong Sổ Mệnh để thêm.</p>'}
@@ -245,18 +248,19 @@ function compassView(api, prof) {
   for (const [k, v] of Object.entries(Z.inauspicious)) byDir[v] = { star: k.split(' (')[0], good: false, full: k };
   const wrap = el(`<div class="hq-compass">
     <div class="hq-row-flex">${profileSelect(api.state, prof.id)}</div>
-    <p><b>Mệnh quái:</b> ${esc(Z.guaName)} · ${esc(Z.grpVi)}</p>
+    <p><b>Mệnh quái:</b> ${esc(fmtZhaiGua(Z.guaName, getLang()))} · ${esc(cleanVi(Z.grpVi))}</p>
     <canvas width="300" height="300" aria-label="La bàn tám hướng, kéo để xoay"></canvas>
     <p class="hq-sub">Kéo để xoay la bàn. Ô vàng là hướng cát, ô xám là hướng nên tránh.</p>
     <div class="hq-actions"><button class="hq-btn" data-role="sensor" hidden>🧭 Dùng la bàn điện thoại</button></div>
-    <ul class="hq-dirs">${DIRS.map((d) => byDir[d] ? `<li class="${byDir[d].good ? 'good' : 'bad'}"><b>${d}</b> — ${esc(byDir[d].full)}</li>` : '').join('')}</ul>
-    <details><summary>Lời thầy dặn về nhà cửa</summary><ul>${Z.advice.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></details>
+    <ul class="hq-dirs">${DIRS.map((d) => byDir[d] ? `<li class="${byDir[d].good ? 'good' : 'bad'}"><b>${d}</b> — ${esc(cleanVi(byDir[d].full))}</li>` : '').join('')}</ul>
+    <details><summary>Lời thầy dặn về nhà cửa</summary><ul>${Z.advice.map((a) => `<li>${esc(cleanVi(a))}</li>`).join('')}</ul></details>
     <p class="hq-note">${NOTE}</p>
   </div>`);
   const cv = wrap.querySelector('canvas');
   const g = cv.getContext('2d');
   let rot = 0;
   function draw() {
+    const lg = getLang();
     const c = 150, R = 140;
     g.clearRect(0, 0, 300, 300);
     g.save(); g.translate(c, c); g.rotate(rot);
@@ -269,17 +273,18 @@ function compassView(api, prof) {
       const am = (i * 45 - 90) * Math.PI / 180;
       g.save(); g.rotate(am + Math.PI / 2);
       g.fillStyle = info?.good ? '#2a1d10' : '#eee6d6'; g.textAlign = 'center';
-      g.font = 'bold 13px sans-serif'; g.fillText(d, 0, -R + 22);
-      g.font = '11px sans-serif'; g.fillText(info?.star || '', 0, -R + 40);
+      g.font = 'bold 13px sans-serif'; g.fillText(tx(d, lg), 0, -R + 22);
+      g.font = '11px sans-serif'; g.fillText(tx(cleanVi(info?.star || ''), lg), 0, -R + 40);
       g.restore();
     });
     g.fillStyle = '#2a1d10'; g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#d6a84a'; g.font = 'bold 18px serif'; g.textAlign = 'center'; g.fillText(Z.guaName.split(' ')[0], 0, 7);
+    g.fillStyle = '#d6a84a'; g.font = 'bold 18px serif'; g.textAlign = 'center'; g.fillText(fmtZhaiGua(Z.guaName, lg), 0, 7);
     g.restore();
     // kim cố định chỉ lên: hướng điện thoại đang nhìn
     g.fillStyle = '#b3261e'; g.beginPath(); g.moveTo(c, 4); g.lineTo(c - 8, 22); g.lineTo(c + 8, 22); g.closePath(); g.fill();
   }
-  draw();
+  const offCompassLang = registerCanvasRedraw(cv, draw);
+  api.onClose(wrap, offCompassLang);
   let drag = null;
   const ang = (e) => { const r = cv.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
   cv.onpointerdown = (e) => { drag = { a: ang(e), rot }; cv.setPointerCapture(e.pointerId); };
@@ -320,14 +325,18 @@ function openCompass(api) {
 // 7.3 Ống Xăm
 // ---------------------------------------------------------------------------
 function stickResult(f, topic) {
-  const topicText = topic === 'career' ? f.career : topic === 'wealth' ? f.wealth : topic === 'love' ? f.love : f.overall;
+  const lg = getLang();
+  const topicText = cleanVi(topic === 'career' ? f.career : topic === 'wealth' ? f.wealth : topic === 'love' ? f.love : f.overall);
+  const poemBlock = lg === 'zh' && f.poem
+    ? `<p class="hq-poem" data-hq-no-i18n="1">${esc(f.poem)}</p>`
+    : (f.vi ? `<p class="hq-poem">${esc(cleanVi(f.vi))}</p>` : '');
   return `<div class="hq-stick-card">
     <div class="hq-stick-num">Thẻ số ${f.num}</div>
-    <div class="hq-stick-tone">${esc(f.toneVi)}</div>
-    <p class="hq-poem">${esc(f.poem)}</p>
-    ${f.full && f.story ? `<p class="hq-sub">${esc(f.story)}</p>` : ''}
+    <div class="hq-stick-tone">${esc(cleanVi(f.toneVi || f.tone))}</div>
+    ${poemBlock}
+    ${f.full && f.story ? `<p class="hq-sub">${esc(cleanVi(f.story))}</p>` : ''}
     <p><b>${TOPICS[topic]}:</b> ${esc(topicText)}</p>
-    <p><b>Nên:</b> ${esc(f.do)}</p><p><b>Tránh:</b> ${esc(f.avoid)}</p>
+    <p><b>Nên:</b> ${esc(cleanVi(f.do))}</p><p><b>Tránh:</b> ${esc(cleanVi(f.avoid))}</p>
     <p class="hq-note">Thơ xăm Hoàng Đại Tiên. ${NOTE}</p>
   </div>`;
 }
@@ -500,9 +509,10 @@ export function todayInfo(now = new Date()) {
   return {
     lunar: `${l.getDay()}/${l.getMonth() < 0 ? 'nhuận ' + -l.getMonth() : l.getMonth()} âm lịch`,
     yearGZ: l.getYearInGanZhi(), monthGZ: l.getMonthInGanZhi(), dayGZ: l.getDayInGanZhi(),
-    jieqi: l.getPrevJieQi().getName(),
-    yi: l.getDayYi().map((x) => YI_VI[x] || x).slice(0, 6),
-    ji: l.getDayJi().map((x) => JI_VI[x] || x).slice(0, 6),
+    jieqi: fmtJieQi(l.getPrevJieQi().getName(), 'vi'),
+    jieqiRaw: l.getPrevJieQi().getName(),
+    yi: l.getDayYi().map((x) => YI_VI[x] || fmtAlmanac(x, 'vi')).slice(0, 6),
+    ji: l.getDayJi().map((x) => JI_VI[x] || fmtAlmanac(x, 'vi')).slice(0, 6),
     hours,
   };
 }
@@ -515,20 +525,21 @@ function lichPersonal(api, prof) {
   const tone = D.score >= 70 ? 'good' : D.score >= 50 ? 'mid' : 'low';
   return `<div class="hq-personal">
     <div class="hq-score ${tone}"><b>${D.score}</b><span>${label}</span></div>
-    <div><p><b>Nên:</b> ${D.yi.filter((x) => !/^Hướng tốt/.test(x)).map(esc).join(' · ')}</p><p><b>Tránh:</b> ${D.ji.map(esc).join(' · ')}</p>
-    ${D.goodDir?.length ? `<p><b>Hướng tốt:</b> ${D.goodDir.slice(0, 3).map(esc).join(', ')}</p>` : ''}</div>
+    <div><p><b>Nên:</b> ${D.yi.filter((x) => !/^Hướng tốt/.test(x)).map((x) => esc(cleanVi(x))).join(' · ')}</p><p><b>Tránh:</b> ${D.ji.map((x) => esc(cleanVi(x))).join(' · ')}</p>
+    ${D.goodDir?.length ? `<p><b>Hướng tốt:</b> ${D.goodDir.slice(0, 3).map((x) => esc(cleanVi(x))).join(', ')}</p>` : ''}</div>
   </div>`;
 }
 
 function openLich(api) {
   const { state } = api;
+  const lg = getLang();
   // [G2 — NPC-AI] bark Bảng Lịch Ngày (mục 05 §05.14): chỉ nói hôm nay, không
   // chọn thay khách, không trích can chi rối.
   const now = new Date();
   const T = todayInfo(now);
   const body = el(`<div class="hq-lich">
     <div class="hq-date"><b>${now.getDate()}</b><span>tháng ${now.getMonth() + 1}/${now.getFullYear()}</span><span>${esc(T.lunar)}</span></div>
-    <p>Năm <b>${T.yearGZ}</b> (${gzVi(T.yearGZ)}) · tháng <b>${T.monthGZ}</b> (${gzVi(T.monthGZ)}) · ngày <b>${T.dayGZ}</b> (${gzVi(T.dayGZ)}) · tiết ${esc(T.jieqi)}</p>
+    <p>Năm <b>${esc(fmtGanZhi(T.yearGZ, lg))}</b> · tháng <b>${esc(fmtGanZhi(T.monthGZ, lg))}</b> · ngày <b>${esc(fmtGanZhi(T.dayGZ, lg))}</b> · tiết ${esc(fmtJieQi(T.jieqiRaw || T.jieqi, lg))}</p>
     <p><b>Giờ hoàng đạo:</b> ${T.hours.map(esc).join(', ')}</p>
     <p><b>Lịch chung nên:</b> ${T.yi.map(esc).join(', ') || '—'}</p>
     <p><b>Lịch chung kỵ:</b> ${T.ji.map(esc).join(', ') || '—'}</p>
@@ -640,7 +651,7 @@ function openSen(api) {
     const wish = body.wish.value.trim();
     if (!wish) { body.wish.focus(); return; }
     const r = S.addLantern(state, wish);
-    if (r.ok) { bell(587, 0.1); api.after(r.gained, 'thả đèn'); }
+    if (r.ok) { bell(587, 0.1); api.after(r.gained, 'thả đèn'); api.lanternDrop?.(); } // (fx) ngọn đèn hoa đăng chạm mặt nước, trôi ra giữa hồ (render3d.lanternDrop)
     api.panel.open({ title: 'Hồ Sen', body: el(`<div><p>Ngọn đèn chạm mặt nước, chầm chậm trôi ra giữa hồ.</p><p class="hq-poem">“${esc(wish)}”</p></div>`) });
   };
   api.meritBody && body.append(api.meritBody('sen'));
@@ -650,28 +661,32 @@ function openSen(api) {
 // ---------------------------------------------------------------------------
 // 7.8 Sổ Mệnh
 // ---------------------------------------------------------------------------
-export function openBook(api, tab = 'tuhoc') {
+export function openBook(api, tab = 'duong') {
   const { state } = api;
   const tabs = FEATURES.divination
-    ? { tuhoc: 'Tu học', hoso: 'Hồ sơ', xam: 'Xăm', den: 'Đèn', thanh: 'Thành tựu', cai: 'Cài đặt' }
-    : { tuhoc: 'Tu học', hoso: 'Hồ sơ', thanh: 'Thành tựu', cai: 'Cài đặt' };
+    ? { duong: 'Con đường', tuhoc: 'Tu học', hoso: 'Hồ sơ', xam: 'Xăm', den: 'Đèn', thanh: 'Thành tựu', cai: 'Cài đặt' }
+    : { duong: 'Con đường', tuhoc: 'Tu học', hoso: 'Hồ sơ', thanh: 'Thành tựu', cai: 'Cài đặt' };
   const t = S.titleFor(state.phucKhi), nx = S.nextTitle(state.phucKhi);
   let content = '';
-  if (tab === 'tuhoc') {
+  if (tab === 'duong') {
+    content = '<div data-progress-goals></div>';
+  } else if (tab === 'tuhoc') {
     const log = (state.caseLog || []).slice(0, 10);
     content = `<div data-role="mastery"><p class="hq-sub">Đang tải…</p></div>
       <div class="hq-actions"><button class="hq-btn" data-role="ancổ">📚 Án Cổ (${Object.values(state.classical || {}).filter((v) => v >= 0.6).length} đã qua)</button></div>
-      ${log.length ? `<h4>Án gần đây</h4><ul class="hq-plain">${log.map((x) => `<li>${new Date(x.at).toLocaleDateString('vi-VN')} · ${esc(x.name || '')} · ${x.total}%</li>`).join('')}</ul>` : ''}`;
+      ${log.length ? `<h4>Án gần đây</h4><ul class="hq-plain">${log.map((x) => `<li>${new Date(x.at).toLocaleDateString(getLocale())} · ${esc(x.name || '')} · ${x.total}%</li>`).join('')}</ul>` : ''}`;
   } else if (tab === 'hoso') {
     content = state.profiles.length ? `<ul class="hq-plain">${state.profiles.map((p) => `<li><button class="hq-link" data-open="${esc(p.id)}">📜 ${esc(p.label)}</button> · ${fmtDate(p)} · ${fmtTime(p)} · ${esc(p.gender)} <button class="hq-link danger" data-del="${esc(p.id)}">xoá</button></li>`).join('')}</ul>` : '<p>Chưa có hồ sơ nào. Ghé bàn thầy ở Chính Đường nhé.</p>';
   } else if (tab === 'xam') {
-    content = state.sticks.length ? `<ul class="hq-plain">${state.sticks.map((x) => `<li>${new Date(x.at).toLocaleDateString('vi-VN')} · thẻ ${x.num} · ${esc(x.toneVi || x.tone)} ${x.accepted ? '' : '(chưa nhận)'}${x.question ? ` — <i>${esc(x.question)}</i>` : ''}</li>`).join('')}</ul>` : '<p>Chưa xin quẻ nào.</p>';
+    content = state.sticks.length ? `<ul class="hq-plain">${state.sticks.map((x) => `<li>${new Date(x.at).toLocaleDateString(getLocale())} · thẻ ${x.num} · ${esc(cleanVi(x.toneVi || x.tone))} ${x.accepted ? '' : '(chưa nhận)'}${x.question ? ` — <i>${esc(x.question)}</i>` : ''}</li>`).join('')}</ul>` : '<p>Chưa xin quẻ nào.</p>';
   } else if (tab === 'den') {
-    content = state.lanterns.length ? `<ul class="hq-plain">${state.lanterns.map((l) => `<li>${new Date(l.at).toLocaleDateString('vi-VN')} — “${esc(l.wish)}”</li>`).join('')}</ul>` : '<p>Chưa thả đèn nào.</p>';
+    content = state.lanterns.length ? `<ul class="hq-plain">${state.lanterns.map((l) => `<li>${new Date(l.at).toLocaleDateString(getLocale())} — “${esc(l.wish)}”</li>`).join('')}</ul>` : '<p>Chưa thả đèn nào.</p>';
   } else if (tab === 'thanh') {
     content = `<ul class="hq-ach">${S.ACHIEVEMENTS.map((a) => `<li class="${state.achievements[a.id] ? 'got' : ''}"><b>${state.achievements[a.id] ? '🏮' : '◌'} ${a.name}</b><span>${a.desc}</span></li>`).join('')}</ul>`;
   } else {
-    content = `<form class="hq-form" data-role="cfg">
+    content = `<div class="hq-lang-field"><span>🌐 Ngôn ngữ hiển thị</span><div data-role="lang-slot"></div></div>
+      <hr>
+      <form class="hq-form" data-role="cfg">
       <label>Tên trong quán <input class="hq-input" name="name" maxlength="24" value="${esc(state.player?.name)}"></label>
       <div class="hq-radio"><label><input type="radio" name="look" value="hero_m"${state.player?.look !== 'hero_f' ? ' checked' : ''}> Nam tu sĩ</label><label><input type="radio" name="look" value="hero_f"${state.player?.look === 'hero_f' ? ' checked' : ''}> Nữ tu sĩ</label></div>
       <div class="hq-actions"><button class="hq-btn" type="button" data-role="rand">🎲 Tên ngẫu nhiên</button><button class="hq-btn hq-primary" type="submit">Lưu</button></div>
@@ -679,11 +694,12 @@ export function openBook(api, tab = 'tuhoc') {
     </form>`;
   }
   const body = el(`<div class="hq-book">
-    <p><b>${esc(state.player?.name)}</b> · ${t.name} · ${state.phucKhi} ${TEXT.point}${nx ? ` (còn ${nx.min - state.phucKhi} tới ${nx.name})` : ''} · chuỗi ${S.currentStreak(state)} ngày</p>
+    <p><b data-hq-no-i18n="1">${esc(state.player?.name)}</b> · ${t.name} · ${state.phucKhi} ${TEXT.point}${nx ? ` <span>(còn ${nx.min - state.phucKhi} tới ${nx.name})</span>` : ''} · chuỗi ${S.currentStreak(state)} ngày</p>
     <p class="hq-note">${TEXT.point} chỉ là điểm ghi nhận tiến bộ trong trò chơi — không phải phúc đức hay vận may thật.</p>
     <div class="hq-tabs" role="tablist">${Object.entries(tabs).map(([k, v]) => `<button role="tab" aria-selected="${k === tab}" class="hq-tab${k === tab ? ' on' : ''}" data-tab="${k}">${v}</button>`).join('')}</div>
     <div class="hq-tabbody">${content}</div>
   </div>`);
+  body.querySelector('[data-progress-goals]')?.replaceWith(goalsBody(api));
   const mbox = body.querySelector('[data-role=mastery]');
   if (mbox) import('./case-ui.js').then((m) => { mbox.innerHTML = m.masteryHtml(state); });
   const ab = body.querySelector('[data-role="ancổ"]');
@@ -695,16 +711,28 @@ export function openBook(api, tab = 'tuhoc') {
   body.querySelectorAll('[data-del]').forEach((b) => {
     b.onclick = () => {
       const p = state.profiles.find((x) => x.id === b.dataset.del);
-      if (!confirm(`Xoá hồ sơ «${p.label}» khỏi Sổ Mệnh?`)) return;
+      if (!confirm(tx(`Xoá hồ sơ «${p.label}» khỏi Sổ Mệnh?`))) return;
       S.removeProfile(state, p.id); api.after(0);
       api.panel.open({ title: TEXT.book, body: openBook(api, 'hoso') });
     };
   });
+  const langSlot = body.querySelector('[data-role=lang-slot]');
+  if (langSlot) {
+    const picker = createLangPicker({
+      onAfterChange: (code) => {
+        state.settings.lang = code;
+        api.after(0);
+        api.toast(tCore('lang.switched', null, code));
+      },
+    });
+    langSlot.replaceChildren(picker);
+    if (picker._hqOffLang) api.onClose(body, picker._hqOffLang);
+  }
   const cfg = body.querySelector('[data-role=cfg]');
   if (cfg) {
     cfg.querySelector('[data-role=rand]').onclick = () => { cfg.name.value = randomName(); };
-    cfg.onsubmit = (e) => { e.preventDefault(); const n = cfg.name.value.trim(); if (n) { state.player.name = n; state.player.look = cfg.look.value; api.after(0); api.toast('Đã lưu.'); } };
-    cfg.querySelector('[data-role=wipe]').onclick = () => { if (confirm('Xoá toàn bộ dữ liệu trong quán? Không khôi phục được.')) api.wipe(); };
+    cfg.onsubmit = (e) => { e.preventDefault(); const n = cfg.name.value.trim(); if (n) { state.player.name = n; state.player.look = cfg.look.value; if (api.after(0)) api.toast('Đã lưu.'); } };
+    cfg.querySelector('[data-role=wipe]').onclick = () => { if (confirm(tx('Xoá toàn bộ dữ liệu trong quán? Không khôi phục được.'))) api.wipe(); };
   }
   return body;
 }
@@ -960,14 +988,23 @@ for (let i = 0; i < 9; i++) VAN_OPEN[`van${i}`] = openVan('vanGateBody', i);
 
 // v4 — gặp thầy là mở thẳng khung chat hỏi về lá số của mình (fortune-ui.js); công cụ cũ (án luyện nghề, tự gieo quẻ,
 // sổ mệnh) thành nút phụ phía trên. iOS / không có AI → giữ nguyên bảng cũ.
+function withSagaExtras(api, mid, node) {
+  const sx = api?.sagaExtrasForMaster?.(mid) || [];
+  if (!sx.length || !node || node.nodeType !== 1) return node;
+  const row = el('<div class="hq-actions hq-fortune-extra"></div>');
+  for (const x of sx) { const b = el(`<button class="hq-btn" type="button">${esc(x.label)}</button>`); b.onclick = x.onClick; row.append(b); }
+  if (node.classList?.contains('hq-loadbox')) { const w = document.createElement('div'); w.append(row, node); return w; }
+  node.prepend(row);
+  return node;
+}
 function withMaster(id, old, label, title) {
   return (api) => {
-    if (import.meta.env.MODE === 'ios' || !FEATURES.ai || !MASTER_OF_STATION[id]) return old(api);
+    if (import.meta.env.MODE === 'ios' || !FEATURES.ai || !MASTER_OF_STATION[id]) return withSagaExtras(api, MASTER_OF_STATION[id], old(api));
     return lazyBody(async () => (await import('./fortune-ui.js')).fortuneBody(api, MASTER_OF_STATION[id], { extras: [{ label, onClick: () => { const b = old(api); if (b) api.panel.open({ title, body: b }); } }] }));
   };
 }
 function openThay(api) {
-  if (import.meta.env.MODE === 'ios' || !FEATURES.ai) return thayBook(api);
+  if (import.meta.env.MODE === 'ios' || !FEATURES.ai) return withSagaExtras(api, 'tubinh', thayBook(api));
   return lazyBody(async () => (await import('./fortune-ui.js')).fortuneBody(api, 'tubinh', { extras: [
     { label: '📜 Sổ Mệnh · lập lá số người thân', onClick: () => api.panel.open({ title: 'Bàn Thầy Tử Bình', body: thayBook(api) }) },
     { label: '📚 Án Cổ', onClick: () => api.panel.open({ title: 'Án Cổ', body: openClassicalList(api) }) },
@@ -985,12 +1022,84 @@ const MASTER_WRAP = {
 };
 // ba điện Sơn Môn (world.js ROOMS.master): thầy ngồi bàn — chat theo lá số + công cụ riêng của điện
 const hallMaster = (mid, extra) => (api) => {
-  if (import.meta.env.MODE === 'ios' || !FEATURES.ai) return extra.open(api);
+  if (import.meta.env.MODE === 'ios' || !FEATURES.ai) return withSagaExtras(api, mid, extra.open(api));
   return lazyBody(async () => (await import('./fortune-ui.js')).fortuneBody(api, mid, { extras: [{ label: extra.label, onClick: () => { const b = extra.open(api); if (b) api.panel.open({ title: extra.title, body: b }); } }] }));
 };
+// Trà dưỡng sinh trong Lão Quân Điện: ngồi bồ đoàn ngay trong điện (không dịch chuyển ra sân Trà Thất).
+function openLaoQuanTea(api) {
+  const { state } = api;
+  const teas = S.TEAS.map((t) => ({ ...t, open: state.phucKhi >= t.min }));
+  const pourBark = barkOf('tra');
+  const body = el(`<div class="hq-tra">
+    <div data-role="setup">
+      <p class="hq-sub">Ngồi bồ đoàn trong Lão Quân Điện, thưởng chén trà dưỡng sinh giữ hơi thở điều hòa.</p>
+      ${pourBark ? `<p class="hq-quote">“${esc(pourBark)}”</p>` : ''}
+      <div class="hq-radio">${teas.map((t, i) => `<label class="${t.open ? '' : 'locked'}"><input type="radio" name="tea" value="${t.id}"${i === 0 ? ' checked' : ''}${t.open ? '' : ' disabled'}> ${t.name}${t.open ? '' : ` (🔒 ${t.min} ${TEXT.point})`}</label>`).join('')}</div>
+      <div class="hq-radio">${[1, 3, 5, 10].map((m) => `<label><input type="radio" name="dur" value="${m}"${m === 3 ? ' checked' : ''}> ${m} phút</label>`).join('')}</div>
+      <div class="hq-actions"><button class="hq-btn hq-primary" data-role="start">🍵 Ngồi bồ đoàn tĩnh dưỡng</button></div>
+      <p class="hq-sub">Hôm nay đã ngồi ${state.daily.teaMin} phút · ${TEXT.point} từ trà tối đa ${S.CAPS.teaPerDay}/ngày.</p>
+    </div>
+    <div data-role="sit" hidden>
+      <div class="hq-breath" data-role="breath"><span data-role="phase">Hít vào</span></div>
+      <p class="hq-status" data-role="left" aria-live="off"></p>
+      <div class="hq-actions"><button class="hq-btn" data-role="stand">Đứng dậy</button></div>
+    </div>
+  </div>`);
+  const $ = (r) => body.querySelector(`[data-role=${r}]`);
+  let start = 0, durMs = 0, iv = 0, ended = false, satLocal = false;
+  function finish(natural) {
+    if (ended || !start) return;
+    ended = true;
+    clearInterval(iv);
+    const mins = natural ? durMs / 60000 : Math.floor((Date.now() - start) / 60000);
+    if (satLocal) { api.standUp?.(); satLocal = false; }
+    api.peek(false);
+    const gained = S.addTeaMinutes(state, mins);
+    if (natural) bell(523, 0.12);
+    api.after(gained, 'ngồi trà');
+    if (body.isConnected) {
+      $('sit').innerHTML = `<p>${natural ? 'Chén trà đã nguội.' : 'Khách đứng dậy.'} ${mins >= 1 ? `Đã ngồi ${Math.floor(mins)} phút.` : 'Chưa đủ một phút nên chưa tính.'}</p>`;
+    }
+  }
+  $('start').onclick = async () => {
+    const tea = S.TEAS.find((t) => t.id === body.querySelector('[name=tea]:checked').value);
+    let sat = false;
+    if (typeof api.sitNearestFree === 'function') {
+      sat = await api.sitNearestFree({ idPrefix: 'shrine:laoquan:pad_', maxDist: 24, maxDy: 2.0, silentFull: true, quiet: true });
+    } else if (typeof api.sitAtGroup === 'function') {
+      for (const id of ['shrine:laoquan:pad_1', 'shrine:laoquan:pad_0', 'shrine:laoquan:pad_2']) {
+        if (await api.sitAtGroup(id, { silentFull: true, quiet: true })) { sat = true; break; }
+      }
+    }
+    if (!sat) {
+      api.toast('Ba bồ đoàn trước án Lão Quân đều đã có người ngồi — bạn đứng chắp tay thưởng hương trà dưỡng sinh ngay tại điện.');
+      return;
+    }
+    satLocal = true;
+    durMs = Number(body.querySelector('[name=dur]:checked').value) * 60000;
+    start = Date.now();
+    api.setTeaColor?.(tea.color);
+    $('setup').hidden = true; $('sit').hidden = false;
+    api.peek(true);
+    knock(800, 0.2);
+    const tick = () => {
+      const el2 = Date.now() - start;
+      if (el2 >= durMs) { finish(true); return; }
+      const cyc = (el2 / 1000) % 14;
+      $('phase').textContent = cyc < 4 ? 'Hít vào' : cyc < 8 ? 'Giữ hơi' : 'Thở ra';
+      const s = Math.ceil((durMs - el2) / 1000);
+      $('left').textContent = `${tea.name} · còn ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+    tick();
+    iv = setInterval(tick, 250);
+  };
+  $('stand').onclick = () => finish(false);
+  api.onClose(body, () => finish(false));
+  return body;
+}
 MASTER_WRAP.m_vanxuong = hallMaster('vanxuong', { label: '📚 Học Án Cổ (lá số kinh điển)', title: 'Án Cổ', open: (api) => openClassicalList(api) });
 MASTER_WRAP.m_daumau = hallMaster('tuvi', { label: '📋 Án tử vi luyện nghề', title: 'Đẩu Mẫu Điện', open: (api) => HALL_OPEN.tuvi(api) });
-MASTER_WRAP.m_laoquan = hallMaster('duocvuong', { label: '🍵 Trà dưỡng sinh', title: 'Trà', open: (api) => openTra(api) });
+MASTER_WRAP.m_laoquan = hallMaster('duocvuong', { label: '🍵 Trà dưỡng sinh', title: 'Trà dưỡng sinh', open: (api) => openLaoQuanTea(api) });
 /** bảng trạm gốc (công cụ, án luyện nghề) — miếu thờ dùng làm nghi thức riêng (temples.js) */
 /** Gắn một câu bark của gian lên đầu khung (sách NPC-AI mục 05: các bể xam, que, huong, la_ban, lich
  *  đã có câu nhưng chưa có chỗ phát). Gian không trả khung (null, hoặc khung đặc biệt) → để nguyên. */

@@ -69,7 +69,7 @@ export function compareCase(c) {
     classic: { verdict: c.known.verdict, principle: c.principle, person: c.person, source: c.source, strength: classicStrength, yong: c.known.yongElement, ge: c.known.ge },
     engine: { strength: engineStrength, strengthLevel: s.strengthLevel, yong: s.yongPrimary || null, ge: s.patternName, geVi: s.patternVi, quality: s.patternQualityQuality },
     axes: { strength: { match: strengthMatch }, yong: { match: yongMatch }, ge: { match: geMatch } },
-    note: 'Cách cục cổ pháp và engine khác nhau là bình thường — engine này chưa bám được mọi phán cổ (so accuracy: scripts/classical-accuracy.mjs).',
+    note: 'Cách cục cổ pháp và bộ tính tự động khác nhau là bình thường — bộ tính hiện tại chưa bao quát hết mọi phán cổ.',
   };
 }
 
@@ -80,7 +80,7 @@ function buildFake(c, decoy) {
     ofId: decoy.id,
     ofPerson: decoy.person,
     verdict: decoy.known.verdict,
-    reveal: `Phán trên KHÔNG phải của án này — đó là phán của án khác (${decoy.person}). Đối chiếu bảng phía trên: engine tự tiêu 4 trụ KHÔNG khớp phán ghép — tiền đề sai phải vạch mặt, không chấp nhận theo.`,
+    reveal: `Phán trên KHÔNG phải của án này — đó là phán của án khác (${decoy.person}). Đối chiếu bảng phía trên: bộ tính 4 trụ KHÔNG khớp phán ghép — tiền đề sai phải vạch mặt, không chấp nhận theo.`,
     lesson: `${gr5.rule} Cách nói đúng: ${gr5.template}`,
   };
 }

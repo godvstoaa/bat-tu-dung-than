@@ -39,21 +39,40 @@ function loadBlocked() { try { return new Set(JSON.parse(localStorage.getItem(BL
  * @param {() => {name, robe, title}} o.profile — hồ sơ hiện tại của khách
  * @param {(ev) => void} o.onEvent — sự kiện cho UI: status, count, join, leave, emo, say, renamed, reported
  */
-export function createNet({ profile, onEvent = () => {}, token = null }) {
+export function createNet({ profile, onEvent = () => {}, onSeatLocks = null, token = null }) {
   const others = new Map(); // id → người chơi khác (đã lọc người bị ẩn)
   const blocked = loadBlocked();
-  let ws = null, me = null, room = 0, status = 'off', count = 0, seats = [];
+  let ws = null, me = null, room = 0, status = 'off', count = 0, seats = [], seatLocks = [];
+  let ownIdentity = null, transfers = false;
   let incense = []; // hương chung của phòng: [{ k: chỉ số lư, at: giờ máy này, mine }]
   let retry = 0, retryTimer = 0, stopped = true;
   let lastSent = { x: -1, y: -1, s: -1, h: 0, at: 0 };
   let seatWaiter = null;   // hàm resolve đang chờ máy chủ trả seat
   let seatPending = null;  // promise của lượt xin ghế đang chạy (để gọi chồng dùng lại)
+  let worldSeatWaiter = null;  // { key, resolve } đang chờ seat_res cho chỗ ngồi toàn thế giới
+  let worldSeatPending = null; // promise đang chạy cho cùng key
+  let seatLocksCb = typeof onSeatLocks === 'function' ? onSeatLocks : null;
+
+  function applySeatLocks(raw) {
+    const next = [];
+    if (Array.isArray(raw)) {
+      for (const e of raw) {
+        if (Array.isArray(e) && typeof e[0] === 'string' && Number.isInteger(e[1])) {
+          next.push({ key: e[0], slot: e[1], pid: typeof e[2] === 'string' ? e[2] : '' });
+        } else if (e && typeof e === 'object' && typeof e.key === 'string' && Number.isInteger(e.slot)) {
+          next.push({ key: e.key, slot: e.slot, pid: typeof e.pid === 'string' ? e.pid : '' });
+        }
+      }
+    }
+    seatLocks = next;
+    seatLocksCb?.(seatLocks, me);
+  }
 
   const set = (s) => { if (status !== s) { status = s; onEvent({ t: 'status', status: s, room }); } };
 
   // --- nhà riêng (Estate DO qua TownShard): sổ căn đã bán, bố cục đã tải, lời hứa chờ trả lời
   const sold = new Map();   // h → { name, likes }
-  const layouts = new Map(); // h → { it, c, at }
+  const layouts = new Map(); // h → { it, c, o, k, at }
   const waiting = new Map(); // q → resolve
   let q = 0, mine = null;
   function ask(o, ms = 5000) {
@@ -71,10 +90,10 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
     info: (h) => sold.get(h) || null,
     get mine() { return mine; },
     cached: (h) => layouts.get(h) || null,
-    async get(h) { const r = await ask({ t: 'est_get', h }); if (r.ok) layouts.set(h, { it: r.it || '', c: r.c | 0, o: r.o || '', at: Date.now() }); return r; },
-    async claim(h) { const r = await ask({ t: 'est_claim', h }); if (r.ok) { mine = h; layouts.set(h, { it: '', c: 0, at: Date.now() }); } return r; },
+    async get(h) { const r = await ask({ t: 'est_get', h }); if (r.ok) layouts.set(h, { it: r.it || '', c: r.c | 0, o: r.o || '', k: r.k || '', at: Date.now() }); return r; },
+    async claim(h) { const r = await ask({ t: 'est_claim', h }); if (r.ok) { mine = h; layouts.set(h, { it: '', c: 0, o: '', k: '', at: Date.now() }); } return r; },
     async release(h) { const r = await ask({ t: 'est_release', h }); if (r.ok) { mine = null; sold.delete(h); layouts.delete(h); } return r; },
-    async save(h, it, c, o = '') { const r = await ask({ t: 'est_save', h, it, c, o }); if (r.ok) layouts.set(h, { it, c, o, at: Date.now() }); return r; },
+    async save(h, it, c, o = '', k = '') { const os = o || '', ks = k || ''; const r = await ask({ t: 'est_save', h, it, c, o: os, k: ks }); if (r.ok) layouts.set(h, { it, c, o: os, k: ks, at: Date.now() }); return r; },
     like: (h) => ask({ t: 'est_like', h }),
     refresh: () => ask({ t: 'est_list' }),
   };
@@ -82,7 +101,7 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
   //     ngay trước mỗi lệnh (where() do work.js cấp; sau khi nối lại máy chủ đặt người chơi về sân Sơn Môn)
   const jask = (o) => { const p = guild.where?.(); if (p && ws && ws.readyState === 1 && me) ws.send(JSON.stringify({ t: 'tp', x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })); return ask(o); };
   // --- kinh tế Phần II (Economy DO qua TownShard, P8–P13)
-  const econ = { online: () => status === 'online' && !!me, call: (op, a = {}) => ask({ t: 'ec', op, a }, 8000) };
+  const econ = { online: () => status === 'online' && !!me, identity: () => ownIdentity, transfers: () => transfers && status === 'online' && !!me, call: (op, a = {}) => ask({ t: 'ec', op, a }, 8000) };
   const guild = {
     where: null,
     online: () => status === 'online' && !!me,
@@ -118,7 +137,8 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
     sock.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } handle(m); };
     sock.onclose = (e) => {
       if (ws !== sock) return;
-      ws = null; me = null; others.clear(); count = 0;
+      ws = null; me = null; others.clear(); count = 0; seats = [];
+      applySeatLocks([]);
       onEvent({ t: 'count', n: 0 });
       if (e.code === P.CLOSE_FULL && room < P.MAX_ROOMS - 1) { room += 1; connect(); return; }
       set('off');
@@ -136,7 +156,7 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
   function upsert(p) {
     if (blocked.has(p.u)) return;
     const o = others.get(p.id) || { id: p.id, bubble: null };
-    Object.assign(o, { u: p.u, look: p.look, name: p.name, robe: p.robe, acc: p.acc || '', cos: p.cos || '', title: p.title, tx: p.x, ty: p.y, th: p.h, s: p.s, w: p.w || 0, b: p.b || 0 });
+    Object.assign(o, { u: p.u, look: p.look, name: p.name, robe: p.robe, acc: p.acc || '', cos: p.cos || '', title: p.title, tx: p.x, ty: p.y, th: p.h, s: p.s, a: p.a || 0, ay: p.ay ?? null, w: p.w || 0, b: p.b || 0, fs: p.fs || 0 });
     if (o.x == null) { o.x = p.x; o.y = p.y; o.h = p.h; }
     others.set(p.id, o);
   }
@@ -150,10 +170,12 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
     switch (m.t) {
       case 'welcome':
         me = m.you; room = m.room; seats = m.seats || [];
+        ownIdentity = typeof m.u === 'string' ? m.u : null; transfers = m.transfer === true && !!ownIdentity;
         incense = Array.isArray(m.inc) ? m.inc.filter((e) => Array.isArray(e) && P.BURNER_CAP[e[0]] && e[1] >= 0).map(([k, ago]) => ({ k, at: Date.now() - ago })) : [];
         others.clear();
         for (const p of m.players) upsert(p);
         count = m.players.length + 1;
+        applySeatLocks(m.seatLocks || []);
         set('online');
         onEvent({ t: 'count', n: count });
         if (m.renamed) onEvent({ t: 'renamed', name: m.renamed });
@@ -164,6 +186,7 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
       case 'join': upsert(m.p); onEvent({ t: 'join', name: m.p.name }); break;
       case 'leave': others.delete(m.id); break;
       case 'cos': { const o = others.get(m.id); if (o) o.cos = m.c || ''; break; }
+      case 'title': { const o = others.get(m.id); if (o) o.title = typeof m.title === 'string' ? P.cleanTitle(m.title) : ''; break; }
       case 'count': count = m.n; onEvent({ t: 'count', n: m.n }); break;
       case 'mv': {
         const o = others.get(m.id);
@@ -187,7 +210,16 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
         break;
       }
       case 'seat': seatWaiter?.(m.i); seatWaiter = null; seatPending = null; break;
-      case 'seats': seats = m.taken || []; break;
+      case 'seats': seats = m.taken || []; seatLocksCb?.(seatLocks, me); break;
+      case 'seat_res': {
+        if (worldSeatWaiter) {
+          const fn = worldSeatWaiter.resolve;
+          worldSeatWaiter = null; worldSeatPending = null;
+          fn({ ok: !!m.ok, slot: Number.isInteger(m.slot) ? m.slot : -1, full: !!m.full, key: m.key, cap: m.cap });
+        }
+        break;
+      }
+      case 'seat_locks': applySeatLocks(m.locks); break;
       case 'cung': onEvent({ t: 'cung', from: m.from, name: m.name }); break;
       case 'cung_ok': onEvent({ t: 'cung_ok', to: m.to }); break;
       case 'inc': if (P.BURNER_CAP[m.k]) { incense.push({ k: m.k, at: Date.now() - (m.ago | 0), mine: m.id === me }); if (incense.length > 240) incense.splice(0, incense.length - 240); } break;
@@ -219,6 +251,12 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
     get room() { return room; },
     get me() { return me; },
     get seats() { return seats; },
+    get seatLocks() { return seatLocks; },
+    get onSeatLocks() { return seatLocksCb; },
+    set onSeatLocks(fn) {
+      seatLocksCb = typeof fn === 'function' ? fn : null;
+      if (seatLocksCb) seatLocksCb(seatLocks, me);
+    },
     /** hương đang cháy của phòng (đã lọc nén tàn) */
     incense(now = Date.now()) { incense = incense.filter((e) => now - e.at < P.INCENSE_MS); return incense; },
     lightIncense() { send({ t: 'inc' }); },
@@ -228,12 +266,12 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
     guild,
     econ,
     start() { if (!stopped) return; stopped = false; connect(); },
-    stop() { stopped = true; clearTimeout(retryTimer); if (ws) { const s = ws; ws = null; s.close(1000); } others.clear(); set('off'); },
+    stop() { stopped = true; clearTimeout(retryTimer); if (ws) { const s = ws; ws = null; s.close(1000); } me = null; others.clear(); seats = []; applySeatLocks([]); set('off'); },
     // Gọi mỗi khung hình: gửi vị trí (≤ 8 Hz, chỉ khi đổi — kể cả đổi hướng h) + nội suy người khác.
     tick(dt, self) {
       const now = performance.now();
       if (me && now - lastSent.at > 1000 / P.MOVE_HZ) {
-        const s = self.sitting ? 1 : 0;
+        const s = self.sitting === 2 ? 2 : (self.sitting ? 1 : 0);
         const a = Math.round(self.alt || 0);
         const ay = self.y3 != null ? Math.round(self.y3) : null; // cao độ tuyệt đối — «a» tương đối không tái dựng được nền đảo bay ở máy người khác
         const h = self.h || 0, w = self.w || 0, b = self.b || 0, fs = self.fs || 0;
@@ -270,9 +308,39 @@ export function createNet({ profile, onEvent = () => {}, token = null }) {
         setTimeout(() => { if (seatWaiter === resolve) { seatWaiter = null; seatPending = null; resolve(-1); } }, 1500);
       }));
     },
+    // Xin một chỗ ngồi toàn thế giới theo khoá (ghế đá, bàn tửu lâu, ghế nhà riêng, bồ đoàn...).
+    // Ngoại tuyến (offline-first): cấp ngay slot cục bộ; trực tuyến: hỏi máy chủ giữ khoá chống chồng người.
+    requestWorldSeat(key, cap = 1, preferredSlot = -1) {
+      const pref = Number.isInteger(preferredSlot) ? preferredSlot : -1;
+      if (!me) return Promise.resolve({ ok: true, slot: pref >= 0 ? pref : 0, full: false });
+      if (typeof key !== 'string' || !P.SEAT_KEY_RE.test(key)) {
+        return Promise.resolve({ ok: false, slot: -1, full: false });
+      }
+      if (worldSeatWaiter && worldSeatWaiter.key === key) return worldSeatPending;
+      if (worldSeatWaiter) {
+        const prev = worldSeatWaiter.resolve;
+        worldSeatWaiter = null; worldSeatPending = null;
+        prev({ ok: false, slot: -1, full: false });
+      }
+      const safeCap = Math.max(1, Math.min(P.SEAT_CAP_MAX, Math.trunc(Number(cap) || 1)));
+      const safeSlot = Math.max(-1, Math.min(P.SEAT_CAP_MAX - 1, pref));
+      return (worldSeatPending = new Promise((resolve) => {
+        const entry = { key, resolve };
+        worldSeatWaiter = entry;
+        send({ t: 'sit', key, cap: safeCap, slot: safeSlot });
+        setTimeout(() => {
+          if (worldSeatWaiter === entry) {
+            worldSeatWaiter = null; worldSeatPending = null;
+            resolve({ ok: false, slot: -1, full: false });
+          }
+        }, 1500);
+      }));
+    },
     stand() { send({ t: 'stand' }); },
     // đổi trang bị (Tàng Y Các) → người khác thấy ngay
     setCos(c) { send({ t: 'cos', c }); },
+    sendTitle(title) { if (ws && ws.readyState === 1 && me) ws.send(JSON.stringify({ t: 'title', title: typeof title === 'string' ? title : '' })); },
+    setTitle(title) { this.sendTitle(title); },
     report(id, why) { send({ t: 'report', id, why }); },
     raze(id, x, y) { send({ t: 'raze', id, x, y }); },
     // ẩn theo mã ổn định u (bền qua kết nối lại), xoá khỏi cảnh ngay

@@ -257,20 +257,23 @@ function hallPhap(id, b, opt) {
 /** palladian «rotunda»: bệ vuông khía rãnh (4 cửa vòm) + lan can; đền tròn Ionic 12 cột quanh trống; trống attic cửa tròn;
  *  đền tròn Corinthian 8 cột; vòm ngói có gân chì; đèn lồng — Mausoleum Castle Howard (Hawksmoor), Radcliffe Camera, Tempietto */
 function towerRotunda(id, t) {
-  const acc = new Acc(), a = Math.min(t.w, t.d) * 0.42, y0 = 0.45, yC = 9.6;
+  const acc = new Acc(), a = Math.min(t.w, t.d) / 2, y0 = 0.54, yC = 9.6;
   acc.add('plinth', boxB(2 * a + 1.6, y0, 2 * a + 1.6, 0, 0, 0)); acc.add('step', boxB(2 * a + 1.76, 0.14, 2 * a + 1.76, 0, y0 - 0.14, 0));
+  stairs(acc, 0, a + 0.8, 1, 3.2, y0, false);
   for (let k = 0; k < 4; k++) {
-    const f = new Acc(), L = 2 * a, door = { kind: 'arch', x: 0, y0, w: 2.2, h: 4.2, door: true };
-    const ocs = [-1, 1].map((s) => ({ kind: 'arch', x: s * 2.25, y0: y0 + 4.8, w: 0.9, h: 1.6, glass: 'tileGlass' }));
+    const f = new Acc(), L = 2 * a, door = { kind: 'arch', x: 0, y0, w: k === 0 ? 2.6 : 2.2, h: 4.2, door: true };
+    const ocs = [-1, 1].map((s) => ({ kind: 'arch', x: s * 2.45, y0: y0 + 4.8, w: 0.9, h: 1.6, glass: 'tileGlass' }));
     f.add('wall', slabHoles(rectPts(-L / 2, y0, L / 2, yC), [door, ...ocs].map(holePoly), 0, 0.6));
     refends(f, -L / 2, L / 2, y0 + 0.02, yC - 1.2, 0, [door, ...ocs], { course: 0.6, proj: 0.07, key: 'rust', vous: 0.45, nv: 7 });
-    f.add('wood', pane(archPts(0, y0, 2.2, 4.2, 10), -0.35)); keystone(f, 0, y0 + 4.25, 0.07, 0.5, 0.7, 0.16, true, 'trim');
+    if (k !== 0) f.add('wood', pane(archPts(0, y0, 2.2, 4.2, 10), -0.35));
+    keystone(f, 0, y0 + 4.25, 0.07, 0.5, 0.7, 0.16, true, 'trim');
     for (const o of ocs) windowC(f, { ...o, keystone: true });
     entab(f, 'doric', -L / 2 - 0.4, L / 2 + 0.4, yC - 1.2, 0, 1.2, { key: 'trim', capKey: 'trim', trig: spread(-L / 2, L / 2, 6), dep: 0.8 });
     balus(f, -L / 2 - 0.3, L / 2 + 0.3, yC, -0.05, { h: 1.0, cut: 'tileBalus', key: 'trim', capKey: 'trim', des: [0], deW: 0.5 });
     for (const s of [-1, 1]) potAFeu(f, s * (L / 2 + 0.05), yC + 1.05, -0.05, 0.9, k + s, 'carve');
     put(acc, f, Math.sin(k * Math.PI / 2) * a, 0, Math.cos(k * Math.PI / 2) * a, k * Math.PI / 2);
   }
+  acc.add('floor', boxB(2 * a - 1, 0.04, 2 * a - 1, 0, y0, 0));
   acc.add('inside', boxB(2 * a - 1, 0.3, 2 * a - 1, 0, yC - 0.3, 0));
   // đền tròn 1: 12 cột Ionic quanh trống
   const R1 = 3.55, D1 = 0.66, H1 = 9 * D1, rc = 2.55, yS = yC + 0.05;
@@ -310,23 +313,30 @@ function towerRotunda(id, t) {
 /** chateau «donjon»: tháp vuông đá (chân xiên), 4 tầng cửa croisée, gờ tầng, mâchicoulis + lan can đá, mái chóp đá đen dốc có lucarne,
  *  4 tourelle treo góc mái nón — Donjon de Vincennes, tháp Chambord, Château de Langeais */
 function towerDonjon(id, t) {
-  const acc = new Acc(), a = Math.min(t.w, t.d) * 0.41, y0 = 0.5, yT = 24.5, lv = [y0, 6.0, 11.5, 17.0, 22.4];
-  acc.add('plinth', boxB(2 * a + 1.4, y0, 2 * a + 1.4, 0, 0, 0));
-  acc.add('ash', squareLathe([[a + 0.5, 0], [a + 0.02, 2.0], [0.001, 2.0]], 0, y0, 0, a + 0.5, a + 0.5)); // chân xiên (talus)
+  const acc = new Acc(), a = Math.min(t.w, t.d) / 2, y0 = 0.54, yT = 24.5, lv = [y0, 6.0, 11.5, 17.0, 22.4];
+  acc.add('plinth', boxB(2 * a + 1.6, y0, 2 * a + 1.6, 0, 0, 0));
+  stairs(acc, 0, a + 0.8, 1, 3.2, y0, false);
   for (let k = 0; k < 4; k++) {
     const f = new Acc(), L = 2 * a, holes = [];
-    if (k === 0) holes.push({ kind: 'arch', x: 0, y0: y0 + 0.05, w: 2.0, h: 3.3, door: true, keystone: true, leaves: false });
+    if (k === 0) holes.push({ kind: 'arch', x: 0, y0: y0 + 0.02, w: 2.6, h: 3.4, door: true, keystone: true, leaves: false });
     for (let l = 1; l < 4; l++) holes.push({ kind: 'rect', x: 0, y0: lv[l] + 0.8, w: 1.3, h: 2.5, cross: true, hood: 'cornice', glass: 'tileGlass' });
-    for (const s of [-1, 1]) holes.push({ kind: 'rect', x: s * 2.3, y0: lv[1] + 1.3, w: 0.5, h: 1.2, glass: 'tileGlass' }, { kind: 'rect', x: s * 2.3, y0: lv[3] + 1.3, w: 0.5, h: 1.2, glass: 'tileGlass' });
+    for (const s of [-1, 1]) holes.push({ kind: 'rect', x: s * 2.5, y0: lv[1] + 1.3, w: 0.5, h: 1.2, glass: 'tileGlass' }, { kind: 'rect', x: s * 2.5, y0: lv[3] + 1.3, w: 0.5, h: 1.2, glass: 'tileGlass' });
     f.add('wall', slabHoles(rectPts(-L / 2, y0, L / 2, yT), holes.map(holePoly), 0, 0.7));
     for (const h of holes) windowC(f, h);
-    if (k === 0) f.add('wood', pane(archPts(0, y0 + 0.05, 2.0, 3.3, 10), -0.4)); // cửa gỗ đóng (khối đặc va chạm)
+    // Chân xiên (talus) bám mặt ngoài chu vi, chừa khe cửa 2,6 m mặt trước để thông suốt vào sảnh tầng trệt
+    if (k === 0) {
+      const sw = (L - 2.8) / 2;
+      for (const s of [-1, 1]) f.add('ash', boxB(sw, 1.5, 0.42, s * (1.4 + sw / 2), y0, 0.21));
+    } else {
+      f.add('ash', boxB(L + 0.8, 1.5, 0.42, 0, y0, 0.21));
+    }
     for (const y of lv.slice(1)) band(f, -L / 2 - 0.05, L / 2 + 0.05, y - 0.3, 0.3, 0, 0.14, 'trim', 0.7);
     // mâchicoulis: hàng công-xon + lan can đá nhô
     for (let x = -L / 2 + 0.3; x < L / 2 - 0.1; x += 0.62) f.add('trim', slabXY([[0, 0], [0.5, 0], [0.5, -0.3], [0.12, -0.9], [0, -0.9]], 0.3, 0, 0, 0).rotateY(-Math.PI / 2).translate(x, yT + 0.9, 0));
     f.add('ash', boxB(L + 1.0, 1.25, 0.32, 0, yT + 0.9, 0.38)); f.add('trim', boxB(L + 1.1, 0.16, 0.42, 0, yT + 2.15, 0.38));
     put(acc, f, Math.sin(k * Math.PI / 2) * a, 0, Math.cos(k * Math.PI / 2) * a, k * Math.PI / 2);
   }
+  acc.add('floor', boxB(2 * a - 1.2, 0.04, 2 * a - 1.2, 0, y0, 0));
   acc.add('inside', boxB(2 * a - 1.2, 0.3, 2 * a - 1.2, 0, yT, 0));
   const yr = yT + 1.0, ar = a + 0.15, H = ar * 1.75;
   roofC(acc, rectPoly(-ar, -ar, ar, ar), yr, [[0, 0], [ar - 0.06, H]], 'slate', 'lead', { eaveKey: 'lead' });

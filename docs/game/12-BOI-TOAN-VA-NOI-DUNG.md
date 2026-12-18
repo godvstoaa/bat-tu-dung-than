@@ -26,6 +26,8 @@
 
 - **Mười ba thầy** (`MASTERS`), mỗi thầy một chuyên môn, một lời chào và vài câu gợi ý (tám thầy có giọng persona riêng, năm thầy dùng giọng chung — §21.2): Tử Bình, Tử Vi, phong thủy, trạch nhật, gieo quẻ, và thầy giữ các miếu.
 - **Luồng:** lại gần thầy → bấm → ô chat mở ngay. Câu hỏi được đóng khung theo chuyên môn của thầy (`framedQuestion`) rồi gửi cho AI của app kèm lá số đang dùng. AI có bộ công cụ tra cứu của app.
+- **Lịch sử bền:** `[ĐÃ CÓ]` (25/11, đã deploy 26/11). Khung hỏi lưu vào kho trên máy (`chat-store.js`, một khoá mỗi chủ: khách / mỗi tài khoản), tách theo thầy và theo lá số; tải lại trang vẫn còn lịch sử. Chỉ cặp hỏi–đáp trọn vẹn trong 24 giờ mới được gửi cho mô hình ở câu sau.
+- **Lượt chạy nền:** `[ĐÃ CÓ]` (25/11, đã deploy 26/11). Đóng bảng giữa lúc thầy đang viết **không** làm mất lượt: lượt chạy tiếp ở nền, mở lại thấy phần đã viết và nút «Dừng»; xong khi bảng đang đóng thì báo lên HUD. Đang trả lời mà tải lại trang thì phần đã viết được giữ, gắn nhãn «bị đứt» kèm nút «Hỏi lại câu này». Thiết kế: [AI-CHAT-LICH-SU-VA-DO-TRE-2026-11-25](../designs/AI-CHAT-LICH-SU-VA-DO-TRE-2026-11-25.md).
 - **Lá số nào:** kiếp đầu dùng lá số thật trên máy; sau khi đầu thai dùng lá số hư cấu của kiếp đó (`chartSource`).
 - **Hạn mức:** khách chưa đăng nhập có số câu mỗi ngày (`GUEST_DAILY`).
 - **Ở đâu:** Bàn Thầy và các gian Sơn Môn (`MASTER_OF_STATION`), ba điện có thầy ngồi bàn, miếu phường, và **Phố Thầy Bói** Nội Thành với 289 quầy.

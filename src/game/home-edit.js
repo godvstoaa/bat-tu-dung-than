@@ -9,6 +9,7 @@
 import * as I from './items.js';
 import * as E from './estate.js';
 import { scoreHome } from './homefs.js';
+import { getLang, tx } from './i18n.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -122,7 +123,7 @@ export function homeEditBody(api, h, zk = null) {
       const [mx, mz] = toPx(m.x, m.z), dir = [[0, 1], [1, 0], [0, -1], [-1, 0]][m.r & 3];
       g.strokeStyle = '#1e120c'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, mz); g.lineTo(mx + dir[0] * f.w * K * 0.4, mz + dir[1] * f.d * K * 0.4); g.stroke();
       if (on) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(px - 2, pz - 2, f.w * K + 4, f.d * K + 4); }
-      g.fillStyle = '#fff'; g.fillText(it.name.split(' ').slice(0, 2).join(' '), mx, mz);
+      g.fillStyle = '#fff'; g.fillText(tx(it.name, getLang()).split(' ').slice(0, 2).join(' '), mx, mz);
     }
   }
   function render() {

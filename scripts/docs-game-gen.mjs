@@ -76,24 +76,26 @@ async function modSection(file, { skip = [], only, cols = {}, max = {}, force = 
 
 // ---------- A1 · bản đồ mã ----------
 const CH = [
-  [/^(main|mount|perf|gen|gen\.worker|assets|collide|obstacles|render3d|render|world3d|terrain-mesh|lights|models|textures|ground-tex|grass|trees|forest|lotus|water3d|archkit|archkit-style|interior-build|fx-foliage)\.js$/, '30', 'Client/3D'],
-  [/^(characters|accessories|effects)\.js$/, '11', 'Client/3D'],
-  [/^(markup|map-ui|places-ui|audio|haptics)\.js$|^game\.css$/, '22', 'Client/UI'],
-  [/^(net|protocol|account|account-ui|auth-core)\.js$/, '31', 'Backend + Client'],
-  [/^(terrain|world|court|sect|batquai|batquai3d|cityblocks|cityblocks3d|citylayout|city4|citylook|cityident3d|citydress3d|innerfill|streets|landmarks|roads|canals|waterways|bridges|river3d|heaven|heaven3d|rooms|roomgrid|homes|shops|spawn|season|mansions|mansion3d|estate-layout|lifeplaces|lifeplaces3d|jobplaces|jobplaces3d|incense3d|interior)\.js$/, '10', 'Thiết kế game + Client/3D'],
-  [/^(state|progress|cosmetics|wardrobe-ui|tutorial|features)\.js$/, '11', 'Thiết kế game + Client/UI'],
+  [/^(main|mount|perf|gen|gen\.worker|assets|collide|obstacles|render3d|render|world3d|terrain-mesh|lights|sky-aaa|models|textures|tex-idle|ground-tex|grass|trees|forest|lotus|water3d|archkit|archkit-style|interior-build|shop-interiors|fx-foliage|fx-creatures|fx-juice|crashlog|lean|ground-tile|fast-geometry)\.js$/, '30', 'Client/3D'],
+  [/^(characters|accessories|npc-gear3d|effects)\.js$/, '11', 'Client/3D'],
+  [/^(markup|map-ui|places-ui|saga-waypoint|saga-ui|titles-ui|audio|haptics|i18n)\.js$|^(game|saga|titles|hud-narrow)\.css$/, '22', 'Client/UI'],
+  [/^(net|protocol|account|account-ui|auth-core|save-health)\.js$/, '31', 'Backend + Client'],
+  [/^(terrain|world|court|sect|batquai|batquai3d|cityblocks|cityblocks3d|citylayout|city4|citylook|cityident3d|citydress3d|innerfill|streets|street-quarter-plan|street-quarter3d|landmarks|roads|canals|waterways|bridges|river3d|heaven|heaven3d|rooms|roomgrid|homes|shops|spawn|season|mansions|mansion3d|estate-layout|lifeplaces|lifeplaces3d|jobplaces|jobplaces3d|incense3d|interior|seating)\.js$/, '10', 'Thiết kế game + Client/3D'],
+  [/^(state|progress|cosmetics|wardrobe-ui|tutorial|features|goals|goals-ui|saga-state|saga-data|saga-core|titles-state|titles-data|titles-core)\.js$/, '11', 'Thiết kế game + Client/UI'],
   [/^(stations|cases|case-ui|halls|dz-case|zheri-case|que-ui|gu-gongan|namhan|kinh-tu|vanmenh|vanmenh-ui|thaitue|master-ui|fortune-npc|fortune-ui|temples|divination|map-rating|npc-deep)\.js$/, '12', 'Thiết kế game + Nội dung'],
   [/^(coins|life|life-ui|illness)\.js$/, '13', 'Thiết kế game'],
   [/^(jobs|work|work-games|guild-core|jobzones|fatequest)\.js$/, '14', 'Thiết kế game + Backend'],
-  [/^(estate|estate-core|home-edit|homefs|vehicles|items|shop-ui|shop-data)\.js$/, '15', 'Thiết kế game + Backend'],
+  [/^(estate|estate-core|estate-decor|estate-level-physics|estate-levels|estate-sites|estate-tower-levels|estate-walk-ui|home-edit|homefs|vehicles|items|shop-catalog|shop-ui|shop-data)\.js$/, '15', 'Thiết kế game + Backend'],
   [/^(motion|movement|water|boats|boats3d|boat-ui|flight|flight-poses)\.js$/, '16', 'Thiết kế game + Client/3D'],
-  [/^(econ-core|econ-data|econ-client|econ-ui|inventory|production|market|cuisine|venue)\.js$/, '17', 'Thiết kế game + Backend'],
+  [/^(econ-core|econ-data|econ-client|econ-ui|inventory|production|market|cuisine|venue|transfer)\.js$/, '17', 'Thiết kế game + Backend'],
   [/^(huyenhoc|realm|luanhoi|amduc)\.js$/, '18', 'Thiết kế game'],
   [/^(law|law-ui|raze|prison|prison3d)\.js$/, '19', 'Thiết kế game'],
   [/^(civil)\.js$/, '20', 'Thiết kế game + Backend'],
-  [/^(npc|npc-personas|persona-data|bark-pool|story-gen|citizens|npc-chat-core|npc-chat-ui|names|crisis-ui|ai-model)\.js$/, '21', 'AI/NPC + Nội dung'],
+  [/^(npc|npc-variety|npc-personas|persona-data|bark-pool|story-gen|citizens|shop-cast|npc-chat-core|npc-chat-ui|npc-navigation|saga-world|names|crisis-ui|ai-model|chat-store)\.js$/, '21', 'AI/NPC + Nội dung'],
+  // mô-đun lồng nhau: chỉ nêu rõ từng thư mục (career), không quét toàn cây con
+  [/^career\//, '14', 'Thiết kế game + Client/UI'],
 ];
-const WCH = { 'index.js': ['31', 'Backend'], 'quan-room.js': ['31', 'Backend'], 'accounts.js': ['31', 'Backend'], 'auth.js': ['31', 'Backend'], 'estate.js': ['31', 'Backend'], 'guild.js': ['31', 'Backend'], 'economy.js': ['31', 'Backend'], 'npc-chat.js': ['21', 'AI/NPC + Backend'], 'llm.js': ['21', 'AI/NPC + Backend'], 'admin.js': ['32', 'Vận hành'] };
+const WCH = { 'index.js': ['31', 'Backend'], 'quan-room.js': ['31', 'Backend'], 'accounts.js': ['31', 'Backend'], 'auth.js': ['31', 'Backend'], 'estate.js': ['31', 'Backend'], 'guild.js': ['31', 'Backend'], 'economy.js': ['31', 'Backend'], 'kv-safe.js': ['31', 'Backend'], 'npc-chat.js': ['21', 'AI/NPC + Backend'], 'llm.js': ['21', 'AI/NPC + Backend'], 'admin.js': ['32', 'Vận hành'], 'admin-ui.js': ['32', 'Vận hành'], 'crashlog.js': ['32', 'Vận hành'], 'log.js': ['32', 'Vận hành'] };
 const CH_NAME = { 10: 'Thế giới', 11: 'Mệnh và nhân vật', 12: 'Bói toán và nội dung', 13: 'Đời sống', 14: 'Việc làm', 15: 'Nhà ở và phương tiện', 16: 'Di chuyển', 17: 'Sản xuất, ẩm thực, kinh doanh', 18: 'Huyền học, tu luyện, luân hồi', 19: 'Luật và hình phạt', 20: 'Xã hội', 21: 'NPC và AI', 22: 'Giao diện, điều khiển', 30: 'Kỹ thuật client', 31: 'Máy chủ, mạng, dữ liệu', 32: 'Kiểm thử, triển khai' };
 const chOf = (f) => { for (const [re, ch, dept] of CH) if (re.test(f)) return [ch, dept]; return ['??', '??']; };
 const headerOf = (src) => {
@@ -113,7 +115,7 @@ const testsByModule = () => {
   const map = {};
   for (const t of testFiles()) {
     const src = rd('scripts/' + t);
-    for (const x of new Set([...src.matchAll(/(game|worker)\/([a-z0-9.-]+?\.js)/g)].map((y) => y[1] + '/' + y[2]))) (map[x] ??= []).push(t.replace(/^test-|\.mjs$/g, ''));
+    for (const x of new Set([...src.matchAll(/(game|worker)\/([a-z0-9./-]+?\.(?:js|css))/g)].map((y) => y[1] + '/' + y[2]))) (map[x] ??= []).push(t.replace(/^test-|\.mjs$/g, ''));
   }
   return map;
 };
@@ -122,7 +124,10 @@ function a1() {
   const tests = testsByModule();
   const rows = [], perCh = {};
   let total = 0, unassigned = 0;
-  for (const f of ls('src/game').filter((x) => /\.(js|css)$/.test(x))) {
+  const careerDir = 'src/game/career'; // thư mục lồng nêu rõ từng cái — không quét toàn cây con
+  const gameFiles = ls('src/game').filter((x) => /\.(js|css)$/.test(x))
+    .concat(fs.existsSync(path.join(ROOT, careerDir)) ? ls(careerDir).filter((x) => /\.(js|css)$/.test(x)).map((x) => 'career/' + x) : []);
+  for (const f of gameFiles) {
     const src = rd('src/game/' + f); const n = src.split('\n').length; total += n;
     const [ch, dept] = chOf(f); if (ch === '??') unassigned++;
     (perCh[ch] ??= { tệp: 0, dòng: 0 }).tệp++; perCh[ch].dòng += n;
@@ -149,7 +154,7 @@ function a2() {
   const rows = testFiles().map((f) => {
     const src = rd('scripts/' + f);
     const inS = Object.entries(pkg.scripts).filter(([, v]) => v.includes('scripts/' + f)).map(([k]) => '`' + k + '`').join(', ');
-    const mods = [...new Set([...src.matchAll(/(?:game|worker)\/([a-z0-9.-]+?)\.js/g)].map((y) => y[1]))];
+    const mods = [...new Set([...src.matchAll(/(?:game|worker)\/([a-z0-9./-]+?)\.js/g)].map((y) => y[1]))];
     return { tệp: '`scripts/' + f + '`', dòng: src.split('\n').length, 'trong lệnh npm': inS || '**không**', 'cần máy chủ dev': /dev:mmo|8788|localhost|127\.0\.0\.1/.test(src) ? 'có' : '', 'phạm vi (đầu tệp)': headerOf(src), 'mô-đun được nhắc': mods.slice(0, 8).join(', ') + (mods.length > 8 ? ', …' : '') };
   });
   const missing = [];
@@ -164,7 +169,7 @@ function a2() {
 
 // ---------- A3 · số liệu hệ thống ----------
 const A3 = [
-  ['11 · Mệnh và nhân vật', [['progress.js'], ['state.js'], ['cosmetics.js', { skip: ['ITEM'] }], ['tutorial.js'], ['spawn.js'], ['features.js', { skip: ['TEXT'] }]]],
+  ['11 · Mệnh và nhân vật', [['progress.js'], ['state.js'], ['cosmetics.js', { skip: ['ITEM'] }], ['tutorial.js'], ['spawn.js'], ['features.js', { skip: ['TEXT'] }], ['saga-state.js'], ['saga-data.js', { skip: ['QUEST_BY_ID', 'SAGA_BARKS', 'RECURRING_NPC_ARCS', 'CLIENT_FOLLOWUP_TEMPLATES', 'SOLAR_TERMS_VI', 'TEA_HOUSE_LEADS'] }], ['titles-state.js'], ['titles-data.js', { skip: ['TITLE_RARITY', 'CATEGORY_BY_ID', 'TITLE_BY_ID', 'TITLE_BY_NAME', 'LEGACY_XP_TITLES'] }]]],
   ['12 · Bói toán và nội dung', [['fortune-npc.js'], ['temples.js'], ['homes.js'], ['map-rating.js'], ['divination.js'], ['cases.js', { only: ['STEP_ORDER', 'STEP_TITLE', 'STEP_WEIGHTS', 'SKILL_VI', 'COOP_STEP_POINTS'] }], ['dz-case.js', { only: ['DZ_STEPS', 'DZ_TITLE'] }], ['zheri-case.js', { only: ['ZHERI_STEPS', 'ZHERI_TITLE', 'JOB_VI'] }], ['vanmenh.js'], ['namhan.js']]],
   ['13 · Đời sống: tiền và sinh tồn', [['coins.js'], ['life.js'], ['illness.js'], ['lifeplaces.js']]],
   ['14 · Việc làm', [['jobs.js'], ['guild-core.js', { skip: ['ORE_NODES'] }], ['fatequest.js'], ['work-games.js']]],
@@ -238,7 +243,7 @@ async function a5() {
     await tryc('nhà rao bán — `estate-core.LISTING_COUNT`', async () => (await G('estate-core.js')).LISTING_COUNT),
   ];
   s += '## A5.1 Số lượng đếm từ bộ sinh\n\n' + kv(counts, 700) + '\n';
-  const mods = [['terrain.js', { skip: ['RIVER'] }], ['citylayout.js'], ['batquai.js', { skip: ['CITIZENS'] }], ['citylook.js'], ['cityblocks.js'], ['court.js'], ['world.js', { skip: ['PROPS'], max: { STATIONS: 200 } }], ['heaven.js'], ['waterways.js', { skip: ['RIVER_CTRL'] }], ['canals.js', { skip: ['EXT_IN', 'EXT_OUT', 'EXT_PATHS', 'LINK'] }], ['bridges.js'], ['prison.js', { skip: ['ORES'] }], ['jobplaces.js', { skip: ['ORE_NODES'] }], ['mansions.js'], ['streets.js'], ['season.js']];
+  const mods = [['terrain.js', { skip: ['RIVER'] }], ['citylayout.js'], ['batquai.js', { skip: ['CITIZENS'] }], ['citylook.js'], ['cityblocks.js'], ['court.js'], ['world.js', { skip: ['PROPS'], max: { STATIONS: 200 } }], ['heaven.js'], ['saga-waypoint.js', { only: ['PORTALS', 'FIXED_ROOM_PORTALS', 'SKY_CRANE_SHUTTLES', 'TIEN_PHU_COURTYARD_ANCHORS'] }], ['waterways.js', { skip: ['RIVER_CTRL'] }], ['canals.js', { skip: ['EXT_IN', 'EXT_OUT', 'EXT_PATHS', 'LINK'] }], ['bridges.js'], ['prison.js', { skip: ['ORES'] }], ['jobplaces.js', { skip: ['ORE_NODES'] }], ['mansions.js'], ['streets.js'], ['season.js']];
   s += '## A5.2 Theo mô-đun\n\n';
   for (const [f, o] of mods) s += await modSection(f, o);
   return s;
@@ -269,7 +274,9 @@ function a7() {
   main.split('\n').forEach((l) => { for (const m of l.matchAll(/e\.code === '(\w+)'|e\.key === '(\w+)'/g)) { const k = m[1] ?? m[2]; (keys[k] ??= []).push(l.trim().slice(0, 150)); } });
   const ids = [...new Set([...rd('src/game/markup.js').matchAll(/id="(hq-[a-z0-9-]+)"/g)].map((x) => x[1]))].sort();
   const store = {};
-  for (const f of ls('src/game').filter((x) => x.endsWith('.js'))) for (const m of rd('src/game/' + f).matchAll(/['"`]((?:huyenquan|hq)[:_][a-zA-Z0-9:_.-]+)/g)) (store[m[1]] ??= new Set()).add(f);
+  const storeFiles = ls('src/game').filter((x) => x.endsWith('.js'))
+    .concat(fs.existsSync(path.join(ROOT, 'src/game/career')) ? ls('src/game/career').filter((x) => x.endsWith('.js')).map((x) => 'career/' + x) : []);
+  for (const f of storeFiles) for (const m of rd('src/game/' + f).matchAll(/['"`]((?:huyenquan|hq)[:_][a-zA-Z0-9:_.-]+)/g)) (store[m[1]] ??= new Set()).add(f);
   return head('A7 · Phím, phần tử HUD, khoá lưu trên máy')
     + '## A7.1 Phím bàn phím có trong `main.js`\n\nBảng này chỉ chứng minh phím **có** trong mã; ý nghĩa từng phím xem chương 22.\n\n' + table(Object.entries(keys).sort().map(([k, v]) => ({ phím: '`' + k + '`', 'số chỗ dùng': v.length, 'dòng mã đầu tiên': '`' + v[0] + '`' })), { n: 170 }) + '\n'
     + `## A7.2 Phần tử HUD trong \`markup.js\` (${ids.length})\n\n\`${ids.join('` · `')}\`\n\n`

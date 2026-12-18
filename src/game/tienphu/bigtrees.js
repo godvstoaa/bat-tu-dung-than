@@ -86,7 +86,10 @@ function windify(m, key) {
 /** ẢNH XA (impostor) — 2 tấm chéo, mỗi tấm một hướng chụp sẵn từ bản near (scripts/bake-tree-impostors.mjs): 4 tam giác / cây,
  *  không vỡ hình như bản giản lược 1,6k (đã thấy dẻ ngựa thành mảnh vụn, đoạn mất thân). S = cạnh ô theo cao cây = 1. */
 function impostor(id, S) {
-  const png = () => { const t = new THREE.TextureLoader().load(new URL(`models/${id}.imp.png`, document.baseURI).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const impSrc = (ext) => new URL(`models/${id}.imp.${ext}`, document.baseURI).href;
+  const png = () => { const t = new THREE.TextureLoader().load(impSrc('png')); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  // máy tính / Android: ảnh WebP (≈ 8 % byte của PNG — việc «tốc độ vào game» đợt 2, 27/11); thiếu / lỗi WebP → PNG như cũ
+  const webp = () => { const t = new THREE.TextureLoader().load(impSrc('webp'), undefined, undefined, () => { const p = png(); mat.map = mat.emissiveMap = p; t.dispose(); }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   // iPhone (docs/IOS-DICH-CHUYEN-MANIFEST.md §19): <id>.imp.ktx2 (UASTC → ASTC, ¼ bộ nhớ, đã lật dọc lúc đóng gói vì texture nén không lật
   // được khi nạp). Trong lúc chờ: điểm ảnh trong suốt (alphaTest → tấm ẩn); lỗi / thiếu tệp → PNG như cũ.
   const k2 = useKtx2(loader); let tex;
@@ -94,7 +97,7 @@ function impostor(id, S) {
     tex = new THREE.DataTexture(new Uint8Array(4), 1, 1); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
     const put = (t) => { mat.map = mat.emissiveMap = t; tex.dispose(); };
     k2.load(new URL(`models/${id}.imp.ktx2`, document.baseURI).href, (t) => { t.anisotropy = 4; put(t); }, undefined, () => put(png()));
-  } else tex = png();
+  } else tex = webp();
   const h = S / 2, n0 = new THREE.Vector3(0, 0.9, 0.44).normalize(), n1 = new THREE.Vector3(0.44, 0.9, 0).normalize(); // hướng lên trời: tấm không đen khi nắng sau lưng
   const yt = 0.72, pos = [-h, 0, 0, h, 0, 0, h, S, 0, -h, S, 0, 0, 0, h, 0, 0, -h, 0, S, -h, 0, S, h, -h, yt, h, h, yt, h, h, yt, -h, -h, yt, -h]; // tấm 3 nằm ngang trong tán: ảnh nhìn từ trên
   const t = 1 / 3, uv = [0, 0, t, 0, t, 1, 0, 1, t, 0, 2 * t, 0, 2 * t, 1, t, 1, 2 * t, 0, 1, 0, 1, 1, 2 * t, 1];

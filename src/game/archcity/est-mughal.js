@@ -43,7 +43,7 @@ function over() {
 }
 const matsOf = () => { const M = mgMats(); return { ...M, carveB: M.black, carveC: M.callig, carveP: M.pdura, carveD: M.dado, carveG: M.gold, ...over() }; };
 const post = (g) => { retex(g, over()); return consolidate(g); };
-const done = (acc, info) => { finishUV(acc); return { acc: rekey(acc), mats: matsOf(), post, info }; };
+const done = (acc, info) => { finishUV(acc); return { acc: rekey(acc), mats: matsOf(), post, midDrop: /^(carve|jali|gold|inlay|pdura|callig|dado)/i, info }; };
 
 // ---------------------------------------------------------------- cấu kiện nhỏ
 /** bậc thang (mỗi bậc một mặt đi được) + hai má bậc; trả chiều dài chạy */
@@ -56,7 +56,7 @@ function steps(acc, key, { x, z, nx, nz, w, h, tread = 0.32, cheek = 'plinthR' }
 /** biên dạng (z, y) đùn dọc x từ x0 tới x1 trong mặt F */
 function alongX(F, key, prof, x0, x1) { const g = extXY(prof, [], x1 - x0); g.rotateY(-Math.PI / 2); g.translate(x0, 0, 0); F.add(key, g); }
 /** chhajja thẳng (mái đua đá dốc trên consol) dọc mặt F từ x0 tới x1, mép trong ở cao y, vươn out */
-function chRun(F, key, keyC, x0, x1, y, out, { th = 0.13, step = 1.15, cons = true } = {}) {
+function chRun(F, key, keyC, x0, x1, y, out, { th = 0.13, step = 1.65, cons = true } = {}) {
   const drop = out * 0.36;
   alongX(F, key, [[-0.12, y], [out, y - drop], [out, y - drop - th], [-0.12, y - th * 1.8]], x0, x1);
   if (!cons) return;
@@ -79,22 +79,22 @@ function cornerTurret(acc, K, { x, z, a, y0, y1, rings = [], chh, cap = false })
 }
 /** trống + vòm bầu + sen + finial (vòm nhà ở: trống thấp có ô vòm mù) */
 function domeOn(acc, K, { x = 0, z = 0, y, rd, hd, R, H, fin, panels = 12 }) {
-  acc.add(K.trim, lathe2([[0.001, 0], [rd + 0.4, 0], [rd + 0.4, 0.35], [rd, 0.45], [0.001, 0.45]], 24, 0, x, y, z));
-  acc.add(K.wall, lathe2([[0.001, 0], [rd, 0], [rd, hd], [0.001, hd]], 24, 0, x, y + 0.45, z));
+  acc.add(K.trim, lathe2([[0.001, 0], [rd + 0.4, 0], [rd + 0.4, 0.35], [rd, 0.45], [0.001, 0.45]], 18, 0, x, y, z));
+  acc.add(K.wall, lathe2([[0.001, 0], [rd, 0], [rd, hd], [0.001, hd]], 18, 0, x, y + 0.45, z));
   for (let i = 0; i < panels; i++) {
     const phi = ((i + 0.5) * 2 * Math.PI) / panels, F = Face.at(acc, x + Math.sin(phi) * rd, 0, z + Math.cos(phi) * rd, Math.sin(phi), Math.cos(phi)), w = ((2 * Math.PI * rd) / panels) * 0.5, ys = y + 0.85;
     const poly = [[-w / 2, ys], [w / 2, ys], [w / 2, ys + hd - 1.2 - w * 0.5], ...archCurve(0, ys + hd - 1.2 - w * 0.5, w / 2, w * 0.5).slice(1, -1), [-w / 2, ys + hd - 1.2 - w * 0.5]];
     const g = extXY(poly, [], 0.1); g.translate(0, 0, 0.04); F.add(K.shade, g);
   }
-  acc.add(K.trim, lathe2([[0.001, 0], [rd + 0.05, 0], [rd + 0.32, 0.22], [rd + 0.32, 0.42], [0.001, 0.42]], 24, 0, x, y + 0.45 + hd, z));
+  acc.add(K.trim, lathe2([[0.001, 0], [rd + 0.05, 0], [rd + 0.32, 0.22], [rd + 0.32, 0.42], [0.001, 0.42]], 18, 0, x, y + 0.45 + hd, z));
   const yb = y + 0.87 + hd, bp = bulbProf(rd * 0.96, R, H, { mx: 0.3, rTop: R * 0.1 });
-  acc.add(K.dome, lathe2(bp, 24, 0, x, yb, z));
-  return lotusFinial(acc, { x, y: yb + H * 0.975, z, rCap: profR(bp, H * 0.975), rAt: (yy) => profR(bp, yy - yb), petalL: R * 0.38, n: 14, fin, keyPetal: K.dome, seg: 10 });
+  acc.add(K.dome, lathe2(bp, 18, 0, x, yb, z));
+  return lotusFinial(acc, { x, y: yb + H * 0.975, z, rCap: profR(bp, H * 0.975), rAt: (yy) => profR(bp, yy - yb), petalL: R * 0.38, n: 12, fin, keyPetal: K.dome, seg: 8 });
 }
 
 /** một dải mặt đứng x0..x1 (mặt F) chia nb gian × n tầng: mỗi gian một ô vòm (tầng trệt vòm nhiều múi + jali, tầng trên cửa sổ
  *  jharokha jali), khung panel khảm, gờ tầng; chhajja trên tầng trệt và ở diềm mái */
-function facadeRun(F, K, { x0, x1, P, n, sh, t = 0.9, bayW = 3.9, low = 'jali', cuspsLow = 5 }) {
+function facadeRun(F, K, { x0, x1, P, n, sh, t = 0.9, bayW = 5.2, low = 'jali', cuspsLow = 3 }) {
   const L = x1 - x0; if (L < 0.8) return;
   const nb = Math.max(1, Math.round(L / bayW)), bw = L / nb;
   for (let i = 0; i < n; i++) {
@@ -182,20 +182,25 @@ function hall(styleId, S, b, opt = {}) {
   return done(acc, { kind: 'est-mughal', top, wP, ow, storeys: n });
 }
 
-// ============================================================================ THÁP: minaret Taj trên bệ bát giác
+// ============================================================================ THÁP: minaret Taj trên bệ bát giác rỗng tầng trệt mở cửa +z
 function tower(styleId, S, t) {
-  const acc = new Acc(), K = KR, a = Math.min(t.w, t.d) * 0.42, hb = 3.2;
-  // bệ bát giác sa thạch đỏ: mỗi mặt một hốc vòm mù trong khung trắng, cửa vào mặt trước; gờ, lan can jali
+  const acc = new Acc(), K = KR, a = Math.min(t.w, t.d) / 2, ph = 0.54, hb = 4.2;
+  // Đế bát giác cao 0,54 m + bậc trước rộng 3,2 m khớp estate-tower-levels.js
+  acc.add('plinthR', oct([[0.001, 0], [a + 0.9, 0], [a + 0.9, ph], [0.001, ph]]));
+  steps(acc, 'stepR', { x: 0, z: a + 0.9, nx: 0, nz: 1, w: 3.2, h: ph });
+  // Bệ bát giác sa thạch đỏ rỗng: mặt +z mở vòm cửa 2,6 × 2,8 m thông suốt vào sảnh tầng trệt, 7 mặt còn lại hốc vòm mù
   const side = 2 * a * Math.tan(Math.PI / 8);
   for (let k = 0; k < 8; k++) {
     const th = (2 * Math.PI * k) / 8, nx = Math.sin(th), nz = Math.cos(th), F = Face.at(acc, nx * a, 0, nz * a, nx, nz), L = side / 2 + 0.42;
-    const op = k === 0 ? { cx: 0, y: 0, w: 1.4, hs: 1.75, rise: 0.7, kind: 'door' } : { cx: 0, y: 0.5, w: side * 0.5, hs: hb - 1.3 - side * 0.25, rise: side * 0.25, kind: 'niche', d: 0.5, cusps: 5 };
-    wall(F, K.wall, { x0: -L, x1: L, y0: 0, y1: hb, t: 0.9, ops: [op], shade: K.shade, rim: 0.18 });
+    const op = k === 0
+      ? { cx: 0, y: ph, w: 2.6, hs: 1.9, rise: 0.95, kind: 'open' }
+      : { cx: 0, y: ph + 0.5, w: side * 0.5, hs: hb - ph - 1.3 - side * 0.25, rise: side * 0.25, kind: 'niche', d: 0.14, cusps: 5 };
+    wall(F, K.wall, { x0: -L, x1: L, y0: ph, y1: hb, t: 0.34, ops: [op], shade: K.shade, rim: 0.16 });
     archDress(F, op, { frame: K.frame, spand: K.spand2 });
   }
-  acc.add(K.wall, oct([[0.001, 0], [a - 0.6, 0], [a - 0.6, hb], [0.001, hb]]));
+  acc.add(K.floor, slabXZ(ngon(8, a - 0.1), ph + 0.02, 0.04));
   chhajja(acc, K.trim, ngon(8, a), hb, 0.55, { step: 0.9 });
-  acc.add(K.floor, slabXZ(ngon(8, a - 0.05), hb + 0.04, 0.06));
+  acc.add(K.floor, slabXZ(ngon(8, a - 0.05), hb + 0.04, 0.18));
   parapet(acc, K.wall, ngon(8, a - 0.15), hb, 0.85, 0.25, { panel: K.jali });
   // minaret: thân cẩm thạch ghép khối viền đen, 3 ban công trên consol, chhatri đỉnh
   const H = t.h - hb - 2.6, Dm = clamp(H / 7.6, 3.4, 4.6);

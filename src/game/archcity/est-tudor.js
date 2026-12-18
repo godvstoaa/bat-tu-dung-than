@@ -96,7 +96,7 @@ function timberWall(F, acc, { u0, u1, y0, y1, t = 0.3, wins = [], sill, low = 's
         for (let k = 0; k < m; k++) {
           const c0 = a + (L * k) / m, c1 = a + (L * (k + 1)) / m, cu = (c0 + c1) / 2, cy = (ya + yb) / 2, r = Math.min(c1 - c0, yb - ya) * 0.46;
           if (k) T('timber', c0 - 0.08, c0 + 0.08, ya, yb);
-          if (low === 'quatre' && r > 0.18) F.add(acc, 'carveT', ext(foil(cu, cy, r, 4, 0.34, 24), [foil(cu, cy, r * 0.74, 4, 0.34, 24)], 0.1, wf));
+          if (low === 'quatre' && r > 0.18) F.add(acc, 'carveT', ext(foil(cu, cy, r, 4, 0.34, 12), [foil(cu, cy, r * 0.74, 4, 0.34, 12)], 0.1, wf));
           else for (const s of [-1, 1]) F.add(acc, 'carveT', beam(V(cu, ya + 0.02, tw - 0.05), V(cu + s * (c1 - c0) * 0.45, yb - 0.02, tw - 0.05), 0.1, 0.13));
         }
       }
@@ -258,7 +258,7 @@ function hall(styleId, S, b, opt = {}) {
       if (top) { const m = Math.max(3, Math.round((2 * hw - 1.6) / 2.35)); for (let i = 0; i < m; i++) { const u = -hw + 0.8 + ((2 * hw - 1.6) * (i + 0.5)) / m; if (!(sz > 0 && porch && Math.abs(u) < pw / 2 + 0.2)) wins.push({ u, w: 1.7, h: wh }); } }
       else for (const k of [-1, 1]) for (const u of sideU) wins.push({ u: k * u, w: u > hw - 2.4 ? 1.4 : Math.abs(u - (bayU ?? -9)) < 1e-6 ? 2.4 : 1.9, h: wh });
       if (!(sz > 0 && porch) && !top) wins.push({ u: 0, w: 1.6, h: wh });
-      timberWall(F, acc, { u0: -hw - jet(s) * 0, u1: hw, y0, y1, t: tT, wins, sill, low: top ? 'chev' : (main ? 'quatre' : 'stud') });
+      timberWall(F, acc, { u0: -hw - jet(s) * 0, u1: hw, y0, y1, t: tT, wins, sill, low: top ? 'chev' : (main ? 'quatre' : 'stud'), studs: main ? 0.74 : 0.55 });
       jetty(F, acc, { u0: -hw, u1: hw, y: y0, w0: tT / 2 - jet(s) + jet(s - 1), w1: tT / 2 });
     }
     for (const sx of [-1, 1]) {
@@ -317,19 +317,20 @@ function ogeeCap(acc, key, x, y, z, r, h) {
   return y + h + 1.3;
 }
 function tower(styleId, S, t) {
-  const acc = new Acc(), s = Math.min(t.w, t.d) * 0.34, ta = 0.85, yB = Math.max(20, t.h - 12), tB = 0.8, cr = { mw: 1.1, cw: 0.45, mh: 0.7, bh: 0.85, pt: 0.4 };
-  acc.add('plinthS', boxB(2 * s + 1.2, 0.4, 2 * s + 1.2, 0, 0, 0)); acc.plat({ x: 0, z: 0, w: 2 * s + 1.2, d: 2 * s + 1.2, top: 0.4 });
-  const stages = [0.4, 5.6, 10.8, 16.0, yB];
+  const acc = new Acc(), s = Math.min(t.w, t.d) / 2, ta = 0.85, ph0 = 0.54, yB = Math.max(20, t.h - 12), tB = 0.8, cr = { mw: 1.1, cw: 0.45, mh: 0.7, bh: 0.85, pt: 0.4 };
+  acc.add('plinthS', boxB(2 * s + 1.4, ph0, 2 * s + 1.4, 0, 0, 0)); acc.plat({ x: 0, z: 0, w: 2 * s + 1.4, d: 2 * s + 1.4, top: ph0 });
+  for (let i = 0; i < 3; i++) { const top = (ph0 * (i + 1)) / 3, cz = s + 0.7 + 0.32 * (3 - i - 0.5); acc.add('stepS', box(3.2, top, 0.33, 0, top / 2, cz)); }
+  const stages = [ph0, 5.6, 10.8, 16.0, yB];
   for (let k = 0; k < 4; k++) {
     const ry = (k * PI) / 2, F = Fr.at(Math.sin(ry) * (s - tB / 2), Math.cos(ry) * (s - tB / 2), ry), holes = [], wins = [];
-    if (k === 0) holes.push(tudorHole({ u: 0, w: 2.0, y0: 0.4, ys: 2.6 }));
+    if (k === 0) holes.push(tudorHole({ u: 0, w: 2.6, y0: ph0, ys: ph0 + 2.25 }));
     else wins.push({ u: 0, w: 1.3, y0: 2.0, h: 1.8, n: 2, transom: false });
     wins.push({ u: 0, w: 1.6, y0: 7.2, h: 2.2, n: 2 });
     if (k % 2 === 0) wins.push({ u: 0, w: 2.0, y0: 11.9, h: 2.6, n: 3 }); else wins.push({ u: 0, w: 1.3, y0: 12.2, h: 2.2, n: 2 });
     if (k % 2) wins.push({ u: 0, w: 1.3, y0: yB - 4.2, h: 2.4, n: 2 });
-    F.add(acc, 'brick', ext(rect(-s, 0.4, s, yB), [...holes, ...wins.map((o) => rect(o.u - o.w / 2, o.y0, o.u + o.w / 2, o.y0 + o.h))], tB, -tB / 2));
+    F.add(acc, 'brick', ext(rect(-s, ph0, s, yB), [...holes, ...wins.map((o) => rect(o.u - o.w / 2, o.y0, o.u + o.w / 2, o.y0 + o.h))], tB, -tB / 2));
     for (const o of wins) stoneWin(F, acc, o, tB);
-    if (k === 0) tudorDoor(F, acc, { w: 2.0, y0: 0.4, ys: 2.6 }, tB, false), F.add(acc, 'door', boxB(2.0, 2.9, 0.1, 0, 0.4, -0.2));
+    if (k === 0) tudorDoor(F, acc, { w: 2.6, y0: ph0, ys: ph0 + 2.25 }, tB, true);
     for (const y of stages.slice(1)) bx(F, acc, 'dress', -s, s, y - 0.3, y, tB / 2 - 0.05, tB / 2 + 0.16);
     // mặt đồng hồ (trước / sau): mặt số xanh lam, vành + 12 vạch + kim mạ vàng, khung đá vuông
     if (k % 2 === 0) {
@@ -341,7 +342,7 @@ function tower(styleId, S, t) {
       for (const [L, a] of [[R * 0.55, 0.9], [R * 0.78, -0.6]]) { const g = box(0.09, L, 0.04, 0, L / 2, 0); g.rotateZ(a); g.translate(0, cy, w + 0.16); F.add(acc, 'gold', g); }
     }
   }
-  acc.add('floorS', boxB(2 * s - 0.6, 0.05, 2 * s - 0.6, 0, 0.4, 0));
+  acc.add('floorS', boxB(2 * s - 0.6, 0.05, 2 * s - 0.6, 0, ph0, 0));
   acc.add('lead', boxB(2 * s, 0.3, 2 * s, 0, yB - 0.3, 0));
   // lan can răng cưa giữa các tháp góc
   for (let k = 0; k < 4; k++) { const ry = (k * PI) / 2, F = Fr.at(Math.sin(ry) * (s - cr.pt / 2), Math.cos(ry) * (s - cr.pt / 2), ry); crenelRun(F, acc, 'brick', 'dress', { u0: -s + ta, u1: s - ta, y: yB, c: cr, slits: false }); }

@@ -2,10 +2,10 @@
 
 > **Trạng thái:** `[ĐÃ CÓ]`; ngoại lệ ghi ở §14.4
 > **Bộ phận chủ trì:** Thiết kế game (nghề, cân bằng) · Backend (sổ việc làm)
-> **Nguồn sự thật trong mã:** `src/game/jobs.js`, `src/game/guild-core.js`, `src/game/jobzones.js`, `src/game/work.js`, `src/game/work-games.js`, `src/game/fatequest.js`, `worker/guild.js`; số liệu ở [A3](phu-luc/A3-so-lieu.md) mục 14
-> **Test:** `scripts/test-game-jobs.mjs`, `scripts/test-game-fate.mjs`, `scripts/test-quan-mmo.mjs` (phần Guild, cần máy chủ)
+> **Nguồn sự thật trong mã:** `src/game/jobs.js`, `src/game/guild-core.js`, `src/game/jobzones.js`, `src/game/work.js`, `src/game/work-games.js`, `src/game/fatequest.js`, `worker/guild.js`; nhiệm vụ nghề Chân Nghề ở `src/game/career/` (§14.5); số liệu ở [A3](phu-luc/A3-so-lieu.md) mục 14
+> **Test:** `scripts/test-game-jobs.mjs`, `scripts/test-game-fate.mjs`, `scripts/test-quan-mmo.mjs` (phần Guild, cần máy chủ), `scripts/test-career-core.mjs`, `scripts/test-career-integration.mjs`, `scripts/test-career-locations.mjs`, `scripts/test-career-store.mjs`, `scripts/test-career-finale.mjs`
 > **Thay thế:** `GAME-SINH-TON-KINH-TE-DAC-TA` §4, §5
-> **Kiểm với mã ngày:** 2026-11-16
+> **Kiểm với mã ngày:** 2026-11-19
 
 ## 14.0 Mục đích, phạm vi, tóm tắt
 
@@ -18,6 +18,7 @@ Việc làm là nơi lá số chạm vào túi tiền rõ nhất: cùng một ng
 | Chỗ làm | mỗi tiệm có số suất cố định theo bậc; máy chủ giữ | §14.2.1 |
 | Ca | tối đa 8 việc trong 30 phút, 3 ca mỗi ngày | §14.2.2, §14.2.4 |
 | Nhiệm vụ mệnh | 15 việc, chỉ người đúng Dụng thần, đúng giờ, đúng chỗ mới thấy | §14.1.6, §14.3 |
+| Chân Nghề | 8 nhiệm vụ nghề Q01–Q08, 18 đường, 6 họ; chạy bản máy, chưa có tiền | §14.5 |
 
 ## 14.1 Việc làm theo mệnh
 
@@ -223,7 +224,20 @@ career { u, job, skill, rank, rep, fines, shifts }
 - **Thay thế NPC, tiệm do người chơi làm chủ tự đặt lương** (§14.2.2): tiệm người chơi đang đi qua mặt bằng ở §17.4; chưa có luồng «chủ tiệm tuyển người chơi» → theo dõi cùng `VC-027`.
 - **Lý lịch nghề được NPC chủ tiệm đọc** (§14.1.7): trí nhớ NPC có ở §21.3.3; cần kiểm nó có nhận sự kiện bỏ ca không.
 
-## 14.5 Liên kết với hệ khác
+## 14.5 Chân Nghề — nhiệm vụ nghề đã làm (Q01–Q08)
+
+> **Trạng thái:** `[ĐÃ CÓ]` — đã có mã và test. Khác phần trên (§14.1–§14.2 còn ở mức đặc tả hoặc làm một phần): mục này **đã hiện thực**, nhưng chạy bản máy và chưa nối tiền, chưa có máy chủ.
+
+Nhiệm vụ nghề dạng truyện tương tác: **8 nhiệm vụ, 18 đường làm, 6 họ** — bếp `kitchen`, mộc `joinery`, giao nhận `delivery`, thư họa `scribe`, gánh hát `stage`, đối chiếu `ledger` (`src/game/career/content.js`, `CONTENT_VERSION` 1; số đếm từ mã). Mỗi bước chọn cách làm, có đường hỗ trợ (`assist`) và chấm độ thành thạo. Sân làm việc 3D theo họ dựng từ `src/game/career/props.js`; hồi kết `q07` (gánh hát) có cảnh diễn trên sân từ `src/game/career/finale.js`. Đặc tả hiện thực: [CAREER-IMPLEMENTED-2026-11-19](../designs/CAREER-IMPLEMENTED-2026-11-19.md).
+
+| Điểm | Trạng thái |
+|---|---|
+| Mã | `src/game/career/` — 11 tệp (content, core, controller, finale, locations, profile, props, scene, store, ui, `career.css`); không có tệp máy chủ |
+| Tài sản | 8 model `cq_*` sinh bằng Blender (`scripts/blender/career-quests/generate.py`); 6 gắn vào scene, `cq_documents` và `cq_stage` dựng thủ tục trong mã |
+| Lưu trữ | chỉ máy, khoá `huyenquan:career-local:v1:*` (`career/store.js`); không ghi qua bản lưu game/mây, không ví, không vật phẩm đổi được |
+| Kiểm runtime (19/11, main session) | 8 biến thể A qua locator đọc + snapshot (bản máy trong trình duyệt, **không phải thiết bị thật**); boot hồ sơ developer không có tiền; `q07` với mốc cũ: phục hồi setup qua `api.rideTo` |
+
+## 14.6 Liên kết với hệ khác
 
 | Hệ | Trao đổi | Chương |
 |---|---|---|
@@ -235,12 +249,13 @@ career { u, job, skill, rank, rep, fines, shifts }
 | Huyền học | ca trọn sinh Âm Đức; bỏ ca, gian lận sinh Nghiệp Lực | §18.1 |
 | Pháp môn | Bách Nghệ tăng tay nghề nghề hợp mệnh | §18.4.2 |
 
-## 14.6 Kiểm thử và nghiệm thu
+## 14.7 Kiểm thử và nghiệm thu
 
+- `test-career-core` (45), `test-career-integration` (12), `test-career-locations` (20), `test-career-store` (29), `test-career-finale` (11): luật bước và hỗ trợ, cả luồng nhiệm vụ, vị trí workbench, lưu bản máy, hồi kết sân khấu — 117 ca đạt khi chạy lẻ (đo 19/11).
 - `test-game-jobs` (18 ca): hệ số mệnh, trần chỗ, luật ca, chống treo máy, cân bằng hai ca ≈ một ngày sống.
 - `test-game-fate` (6 ca): chỉ người đúng mệnh, đúng giờ, đúng chỗ mới thấy.
 - Thêm một nghề: thêm vào `jobs.js`, gắn loại tiệm hoặc khu, thêm ca kiểm cân bằng; lương cơ sở không vượt mức trần đang dùng cho mọi nghề.
 
-## 14.7 Việc còn mở
+## 14.8 Việc còn mở
 
 `VC-014` · `VC-027` · `VC-013` (lương vào ví trên máy chủ).

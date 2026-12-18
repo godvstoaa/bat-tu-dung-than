@@ -5,10 +5,13 @@
   --wx-moc: #4fa463; --wx-hoa: #e0533f; --wx-tho: #c99a4a; --wx-kim: #cfc8b8; --wx-thuy: #4b7cc7;
 }
 /* Mọi quy tắc gói trong .hq-root — game được nhúng vào vỏ iOS, không được rò ra ngoài. */
-body.hq { margin: 0; min-height: 100%; background: var(--hq-night); }
-.hq-root { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--hq-paper); background: var(--hq-night); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-.hq-root input, .hq-root textarea { -webkit-user-select: text; user-select: text; }
-.hq-root, .hq-root * { box-sizing: border-box; }
+/* Khóa zoom khung trình duyệt khi nhấn đúp trên điện thoại; giữ nguyên touch-action: none bên trong màn game (#hq-canvas) và bản đồ. */
+html:has(body.hq), html:has(body.hq-overlay-open) { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body.hq { margin: 0; min-height: 100%; background: var(--hq-night); overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body.hq-overlay-open { overscroll-behavior: none; touch-action: manipulation; }
+.hq-root { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--hq-paper); background: var(--hq-night); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.hq-root input, .hq-root textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.hq-root, .hq-root * { box-sizing: border-box; touch-action: manipulation; }
 .hq-root [hidden] { display: none !important; }
 .hq-root a { color: var(--hq-gold); }
 .hq-root kbd { font: 12px/1 ui-monospace, monospace; border: 1px solid var(--hq-line); border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; background: #2b2430; color: var(--hq-paper); }
@@ -28,6 +31,17 @@ body.hq { margin: 0; min-height: 100%; background: var(--hq-night); }
 select.hq-input { width: auto; max-width: 100%; }
 .hq-link { font: inherit; background: none; border: 0; padding: 0; color: var(--hq-gold); cursor: pointer; text-decoration: underline; }
 .hq-sub { color: var(--hq-dim); font-size: 14px; }
+/* Trạng thái lưu bền và mục tiêu: nằm trong luồng, nội dung dài tự xuống dòng. */
+.hq-save-status { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 6px 10px; padding: 8px 10px; border: 1px solid var(--hq-gold); border-radius: 10px; background: var(--hq-card); color: var(--hq-paper); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.hq-save-status > p, .hq-save-status > span { flex: 1 1 220px; min-width: 0; margin: 0; }
+.hq-save-status .hq-actions { margin-top: 0; gap: 6px; }
+.hq-save-status .hq-btn, .hq-goals .hq-btn { min-height: 44px; max-width: 100%; font-size: 13px; line-height: 1.4; white-space: normal; justify-content: center; }
+.hq-goals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; list-style: none; margin: 10px 0; padding: 0; font-size: 14px; }
+.hq-goals > li { display: grid; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--hq-line); border-radius: 10px; background: var(--hq-ink); overflow-wrap: anywhere; }
+.hq-goals > li > b, .hq-goals > li > strong { color: var(--hq-gold); }
+.hq-goals p { margin: 0; }
+.hq-goals small { color: var(--hq-dim); font-size: 13px; }
+.hq-goals .hq-actions { margin-top: 4px; }
 .hq-note, .hq-fine { color: #8e8170; font-size: 12.5px; font-style: italic; }
 .hq-warn { color: #f1b05c; }
 .hq-error { color: #ff8f86; min-height: 1.2em; margin: 4px 0; }
@@ -49,6 +63,8 @@ select.hq-input { width: auto; max-width: 100%; }
 .hq-gate-card { width: min(440px, 100%); background: var(--hq-card); border: 1px solid var(--hq-line); border-radius: 18px; padding: 26px 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); text-align: center; }
 .hq-gate-card .hq-form { text-align: left; margin-top: 16px; }
 .hq-gate-han { font: 700 40px/1 "Noto Serif SC", "Songti SC", serif; color: var(--hq-son); letter-spacing: 12px; margin: 0; }
+:root[data-hq-lang="vi"] .hq-gate-han { font-size: 32px; letter-spacing: 6px; }
+:root[data-hq-lang="en"] .hq-gate-han { font-size: 28px; letter-spacing: 5px; }
 .hq-gate-card h1 { margin: 6px 0 4px; font-size: 30px; color: var(--hq-gold); }
 .hq-welcome { font-size: 18px; margin-top: 18px; }
 .hq-robes { border: 0; padding: 0; margin: 0; display: flex; gap: 10px; flex-wrap: wrap; }
@@ -61,7 +77,7 @@ select.hq-input { width: auto; max-width: 100%; }
 
 /* Màn chơi — mobile-first, màn dọc: HUD trên · cảnh giữa · dock đáy (vùng ngón cái) */
 .hq-root { min-height: 100dvh; overscroll-behavior: none; }
-.hq-game { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding-top: env(safe-area-inset-top); }
+.hq-game { position: relative; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding-top: env(safe-area-inset-top); }
 .hq-hud { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex: none; }
 .hq-id { display: grid; gap: 3px; min-width: 0; flex: 1; }
 .hq-who { font-weight: 600; color: var(--hq-gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
@@ -74,10 +90,11 @@ select.hq-input { width: auto; max-width: 100%; }
 #hq-canvas:active { cursor: grabbing; }
 .hq-game:not(.is3d) #hq-canvas { height: auto; max-height: 100%; aspect-ratio: 640 / 448; image-rendering: pixelated; margin: auto; cursor: pointer; }
 .hq-game:not(.is3d) .hq-stage { display: grid; place-items: center; }
-.hq-dock { flex: none; display: flex; justify-content: space-around; gap: 6px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); background: #17121b; border-top: 1px solid var(--hq-line); }
-.hq-dbtn { font: inherit; color: var(--hq-paper); background: none; border: 0; border-radius: 12px; min-width: 76px; min-height: 48px; display: grid; justify-items: center; align-content: center; gap: 2px; cursor: pointer; padding: 4px 8px; }
+/* Khi thiếu chỗ, giữ đầu hàng trong tầm nhìn; Tab tự cuộn tới từng công cụ. */
+.hq-dock { flex: none; display: flex; justify-content: flex-start; gap: 6px; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 10px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); background: #17121b; border-top: 1px solid var(--hq-line); }
+.hq-dbtn { flex: 1 0 76px; font: inherit; color: var(--hq-paper); background: none; border: 0; border-radius: 12px; min-width: 76px; min-height: 48px; display: grid; justify-items: center; align-content: center; gap: 2px; cursor: pointer; padding: 4px 8px; }
 .hq-dbtn b { font-size: 19px; line-height: 1; font-weight: 400; }
-.hq-dbtn span { font-size: 12px; color: var(--hq-dim); }
+.hq-dbtn span { font-size: 13px; color: var(--hq-dim); }
 .hq-dbtn:active { background: #2b2430; }
 .hq-dbtn:focus-visible { outline: 2px solid var(--hq-gold); }
 .hq-help { color: #8e8170; font-size: 12px; text-align: center; margin: 0; padding: 4px 8px 6px; flex: none; background: #17121b; }
@@ -85,6 +102,7 @@ select.hq-input { width: auto; max-width: 100%; }
 /* Nút hành động: desktop = thẻ giữa đáy; cảm ứng = nút tròn bên phải (vùng ngón cái) */
 .hq-act { z-index: 3; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font: inherit; font-weight: 600; color: #fff8ea; background: rgba(158,27,20,0.95); border: 1px solid #e05a50; border-radius: 99px; padding: 9px 18px; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.45); white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
 .hq-act b { font-weight: 400; }
+.hq-act.hq-seat-full { background: rgba(62,52,48,0.88); border-color: rgba(217,164,65,0.42); color: rgba(255,248,234,0.84); opacity: 0.88; }
 /* Joystick ảo */
 .hq-stick { display: none; z-index: 3; position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(18,13,16,0.25), rgba(18,13,16,0.55)); border: 2px solid rgba(217,164,65,0.45); touch-action: none; }
 .hq-stick-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f0c46a, #a8742a); box-shadow: 0 3px 10px rgba(0,0,0,0.5); pointer-events: none; }
@@ -94,6 +112,10 @@ select.hq-input { width: auto; max-width: 100%; }
   .hq-act { left: auto; right: 18px; bottom: 24px; transform: none; width: 92px; height: 92px; border-radius: 50%; padding: 6px; white-space: normal; flex-direction: column; justify-content: center; gap: 2px; text-align: center; font-size: 11.5px; line-height: 1.2; }
   .hq-act b { font-size: 26px; line-height: 1; }
   .hq-act kbd { display: none; }
+  /* Ngăn iOS Safari tự zoom khung trang khi chạm vào ô nhập liệu (<16px) */
+  .hq-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .hq-root select,
+  .hq-root textarea { font-size: 16px; }
 }
 
 /* Bảng */
@@ -519,7 +541,7 @@ select.hq-input { width: auto; max-width: 100%; }
 .hq-mg-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .hq-mg-x { font: inherit; font-size: 13px; color: var(--hq-dim); background: none; border: 1px solid var(--hq-line); border-radius: 8px; padding: 3px 10px; cursor: pointer; }
 .hq-mg-hint { margin: 0; font-size: 13px; color: var(--hq-dim); }
-.hq-mg canvas { width: 100%; height: auto; border-radius: 10px; background: #1c140f; display: block; }
+.hq-mg canvas { width: 100%; height: auto; border-radius: 10px; background: #1c140f; display: block; touch-action: none; }
 .hq-mg-go { font: 600 16px/1 inherit; color: #fff8ea; background: var(--hq-son); border: 1px solid #d2463c; border-radius: 12px; min-height: 52px; cursor: pointer; touch-action: none; user-select: none; }
 .hq-mg-go:active { filter: brightness(1.2); }
 .hq-mg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -595,16 +617,18 @@ select.hq-input { width: auto; max-width: 100%; }
 .hq-fortune-extra .hq-btn { font-size: 13px; padding: 5px 10px; }
 @keyframes hq-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .pop { animation: hq-pop .35s ease-out; }
-/* v4: thẻ hướng dẫn tân thủ (tutorial.js) */
-.hq-tut { position: absolute; left: 10px; top: calc(118px + env(safe-area-inset-top)); z-index: 12; max-width: min(78vw, 320px); background: rgba(34,28,39,0.93); border: 1px solid var(--hq-gold); color: var(--hq-paper); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
-.hq-tut b { color: var(--hq-gold); display: block; }
-.hq-tut p { margin: 4px 0 6px; line-height: 1.35; }
-.hq-tut .hq-btn { font-size: 12.5px; padding: 4px 9px; }
+/* v4: thẻ hướng dẫn tân thủ (tutorial.js). Chừa 150px cho bản đồ/ghim + lề và khoảng cách. */
+.hq-tut { position: absolute; left: 10px; top: calc(118px + env(safe-area-inset-top)); z-index: 12; width: min(320px, calc(100% - 178px)); max-height: max(80px, calc(100% - 214px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; background: rgba(34,28,39,0.93); border: 1px solid var(--hq-gold); color: var(--hq-paper); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+.hq-tut > b, .hq-tut-title { display: flex; align-items: center; width: 100%; min-width: 0; min-height: 38px; margin: 0; padding: 4px 0; font: inherit; font-weight: 700; line-height: 1.4; text-align: left; color: var(--hq-gold); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.hq-tut > b:focus-visible, .hq-tut-title:focus-visible { outline: 2px solid var(--hq-gold); outline-offset: 2px; }
+.hq-tut p { margin: 4px 0 6px; line-height: 1.4; }
+.hq-tut .hq-actions { gap: 6px; margin-top: 8px; }
+.hq-tut .hq-btn { min-width: 0; min-height: 44px; max-width: 100%; font-size: 13px; line-height: 1.4; padding: 6px 9px; justify-content: center; white-space: normal; }
 .hq-spawn { display: grid; gap: 4px; margin: 8px 0 10px; text-align: left; }
 .hq-tut.mini p, .hq-tut.mini [data-a=skip] { display: none; }
 .hq-tut.mini { padding: 5px 9px; }
 .hq-tut.mini .hq-actions { margin-top: 4px; }
-.hq-tut b { cursor: pointer; }
+@media (max-width: 480px) { .hq-tut .hq-actions .hq-btn { width: 100%; } }
 .hq-3dfail { max-width: 420px; margin: 0 auto; padding: 16px; text-align: center; line-height: 1.45; }
 .hq-3dfail b { color: var(--hq-gold); display: block; margin-bottom: 6px; }
 /* v4 BẢN ĐỒ (map-ui.js) */
@@ -612,7 +636,7 @@ select.hq-input { width: auto; max-width: 100%; }
 .hq-minimap-wrap .hq-minimap { position: static; width: 112px; height: 112px; }
 .hq-pin-txt { max-width: 150px; font-size: 11.5px; color: #ffe6a0; background: rgba(24,18,12,0.85); border: 1px solid rgba(217,164,65,0.5); border-radius: 8px; padding: 2px 6px; text-align: center; pointer-events: none; }
 .hq-mapfull { position: fixed; inset: 0; z-index: 60; background: #1a1410; touch-action: none; }
-.hq-mapfull canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+.hq-mapfull canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .hq-mapfull canvas:active { cursor: grabbing; }
 .hq-map-top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; z-index: 2; }
 .hq-map-top .hq-input { flex: 1; max-width: 420px; }
@@ -677,3 +701,16 @@ select.hq-input { width: auto; max-width: 100%; }
 .hq-crisis-block { white-space: pre-wrap; }
 .hq-crisis-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .hq-crisis-strip { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: rgba(90,168,255,.12); border: 1px solid rgba(90,168,255,.35); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+
+/* Bộ chọn 3 ngôn ngữ (Tiếng Việt · English · 中文) */
+.hq-gate-lang { display: flex; justify-content: center; margin: 0 0 10px; }
+.hq-lang-bar { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255, 240, 200, .06); border: 1px solid rgba(212, 169, 90, .35); }
+.hq-lang-opt { appearance: none; border: 0; background: transparent; color: #d8ccb4; font: 600 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 7px 12px; border-radius: 999px; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease; white-space: nowrap; }
+.hq-lang-opt:hover { color: #fff4d6; background: rgba(212, 169, 90, .14); }
+.hq-lang-opt.on { background: linear-gradient(180deg, #e5be6a, #b98932); color: #1a1208; box-shadow: 0 1px 6px rgba(212, 169, 90, .35); }
+.hq-lang-btn { font: 600 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 0 10px; min-width: 44px; width: auto; letter-spacing: .02em; }
+.hq-lang-field { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.hq-lang-field > span { font-size: 13px; color: #d8ccb4; font-weight: 600; }
+.hq-lang-modal-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 6px 0; }
+.hq-lang-modal-wrap .hq-lang-bar { padding: 5px; gap: 6px; }
+.hq-lang-modal-wrap .hq-lang-opt { padding: 10px 18px; font-size: 14px; }

@@ -53,7 +53,7 @@ const odd = (n) => (n % 2 ? n : n + 1);
 // ---------------------------------------------------------------- NHÀ: Phra Thinang 2 tầng, mukh giữa mặt tiền
 export function thaiHall(styleId, S, b) {
   const acc = new Acc(), main = b.id === 'main', W = b.w, D = b.d, hd = D / 2, ph = b.plinth, H = b.h, T = 0.45;
-  const set = 1.1, zF = hd - set, zB = b.back ? -(hd - set) : -hd, zc = (zF + zB) / 2, Db = zF - zB;            // tường lùi 1,1 m: hiên cột ngoài chu vi
+  const set = 0.55, zF = hd - set, zB = b.back ? -(hd - set) : -hd, zc = (zF + zB) / 2, Db = zF - zB;            // tường sát chu vi, giữ 100% mặt sàn trống bên trong
   const h1 = +(H * 0.53).toFixed(2), h2 = +(H - h1).toFixed(2), yW = ph + H;
   // ---- bệ chân sư tử + băng Garuda (chính điện) + bậc Naga + lan can trắng búp sen quanh mép bệ
   const sw = Math.min(6, W * 0.3), stairs = [{ side: 1, c: 0, w: sw }]; if (b.back) stairs.push({ side: -1, c: 0, w: sw });
@@ -112,23 +112,38 @@ export function thaiHall(styleId, S, b) {
   return out(acc, S, { W, D, ph, top: R.yR + (main ? 2.1 : 1.6), kind: 'thai-phrathinang' });
 }
 
-// ---------------------------------------------------------------- THÁP: chedi chuông vàng (Phra Si Rattana Chedi)
+// ---------------------------------------------------------------- THÁP: chedi chuông vàng trên điện thờ rỗng tầng trệt mở cửa +z
 export function thaiTower(styleId, S, t) {
-  const acc = new Acc(), A = Math.min(t.w, t.d) / 2 - 0.25, Htop = Math.min(36, t.h - 1);
-  let y = 0;
-  // 3 bệ 12 góc lõm trắng viền vàng (gờ sư tử / gờ bát)
-  for (const [k, h] of [[1, 1.3], [0.86, 1.15], [0.74, 1.0]]) {
+  const acc = new Acc(), W0 = Math.min(t.w, t.d), A = W0 / 2, Htop = Math.min(36, t.h - 1);
+  const ph = 0.54, chamberH = 3.55, T = 0.48, doorW = 2.6, doorH = 2.8;
+  // Bệ chân sư tử + bậc trước rộng 3,2 m (cao 0,54 m khớp estate-tower-levels.js)
+  thPlinth(acc, { W: W0 + 1.4, D: W0 + 1.4, h: ph, key: 'plinth', stairs: [{ side: 1, c: 0, w: 3.2 }] });
+  acc.add('floor', boxB(W0 - 0.3, 0.03, W0 - 0.3, 0, ph, 0));
+  // Tầng 0 rỗng: 4 vách điện thờ trắng viền vàng, mặt +z mở cửa khung sum 2,6 × 2,8 m thông suốt
+  const frontRun = (a) => {
+    wallRun(a, { L: W0, y0: ph, H: chamberH, T, openings: [{ u: 0, w: doorW, y: 0, h: doorH, kind: 'door', frame: 'sum', leaf: 'open', leafKey: 'doorTmp' }], pil: 3, shutter: 'shutter' });
+    a.parts.delete('doorTmp');
+    for (const s of [-1, 1]) a.add('door', boxB(doorW / 2 - 0.08, doorH, 0.09, s * (doorW / 2 + doorW / 4 + 0.04), ph, -T / 2 - 0.07));
+  };
+  xf(acc, mRY(0, 0, 0, A - T / 2), frontRun);
+  xf(acc, mRY(Math.PI, 0, 0, -(A - T / 2)), (a) => wallRun(a, { L: W0, y0: ph, H: chamberH, T, openings: [{ u: 0, w: 1.4, y: 0.9, h: 1.7, kind: 'win', frame: 'sum' }], pil: 3, shutter: 'shutter' }));
+  for (const sx of [-1, 1]) xf(acc, mRY(sx * Math.PI / 2, sx * (A - T / 2), 0, 0), (a) => wallRun(a, { L: W0 - 2 * T + 0.02, y0: ph, H: chamberH, T, openings: [{ u: 0, w: 1.4, y: 0.9, h: 1.7, kind: 'win', frame: 'sum' }], pil: 3, shutter: 'shutter' }));
+  let y = ph + chamberH;
+  acc.add('gold', boxB(W0 + 0.24, 0.16, W0 + 0.24, 0, y - 0.16, 0));
+  acc.add('wall', boxB(W0, 0.24, W0, 0, y - 0.24, 0));
+  // 2 bệ 12 góc lõm trắng viền vàng trên nóc tầng 0
+  for (const [k, h] of [[0.92, 1.1], [0.78, 0.95]]) {
     const s = A * k;
     acc.add('wall', redent(s, h - 0.2, 0, y, 0, 0.14)); acc.add('gold', redent(s * 1.02, 0.12, 0, y + h - 0.32, 0, 0.14)); acc.add('wallShade', redent(s * 0.97, 0.2, 0, y + h - 0.2, 0, 0.14));
     y += h;
   }
   // 4 chedi nhỏ ở góc bệ trên (chedi thít — như các chedi phụ quanh bệ Tích Lan) — bậc vừa bỏ (goldLt)
-  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) acc.add('goldLt', clathe([[0.42, 0], [0.42, 0.25], [0.36, 0.3], [0.4, 0.75], [0.3, 1.05], [0.14, 1.2], [0.1, 1.5], [0.05, 2.1], [0.001, 2.3]], sx * A * 0.63, y, sz * A * 0.63, 10));
-  const R0 = A * 0.66, L = (pts, seg = 36) => clathe(pts, 0, y, 0, seg);
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) acc.add('goldLt', clathe([[0.42, 0], [0.42, 0.25], [0.36, 0.3], [0.4, 0.75], [0.3, 1.05], [0.14, 1.2], [0.1, 1.5], [0.05, 2.1], [0.001, 2.3]], sx * A * 0.66, y, sz * A * 0.66, 10));
+  const R0 = A * 0.68, L = (pts, seg = 36) => clathe(pts, 0, y, 0, seg);
   // đế sen tròn 3 vòng (thân tròn kiểu Tích Lan)
   acc.add('chedi', L([[R0 * 1.06, 0], [R0 * 1.06, 0.3], [R0 * 0.98, 0.42], [R0, 0.7], [R0 * 0.92, 0.82], [R0 * 0.94, 1.1], [R0 * 0.86, 1.2]])); y += 1.2;
   // ba vòng malai (vòng hoa) + chuông (ong rakhang): thân gần thẳng, vai tròn — rộng hơn cao như Phra Si Rattana
-  const rB = R0 * 0.86, bH = rB * 1.4;
+  const rB = R0 * 0.86, bH = rB * 1.35;
   acc.add('chedi', L([[rB, 0], [rB * 1.02, 0.25], [rB * 0.95, 0.35], [rB * 0.97, 0.6], [rB * 0.9, 0.7], [rB * 0.92, 0.95], [rB * 0.86, 1.05]])); y += 1.05;
   const bell = []; for (let i = 0; i <= 16; i++) { const u = i / 16, r = rB * 0.86 * (1.0 + 0.05 * Math.sin(u * Math.PI) - 0.56 * Math.pow(u, 2.6)); bell.push([r, u * bH]); }
   acc.add('chedi', L(bell)); y += bH;
@@ -138,13 +153,13 @@ export function thaiTower(styleId, S, t) {
   for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; acc.add('gold', boxB(0.14, 1.2, 0.14, Math.cos(a) * bl * 0.8, y, Math.sin(a) * bl * 0.8)); }
   acc.add('chedi', L([[bl * 0.95, 0], [bl * 0.95, 1.2], [bl * 1.05, 1.32], [0.001, 1.32]], 16)); y += 1.32;
   // plong chanai: 20 đĩa vòng thu dần + plee (búp) + mũi kim + giọt sương
-  const rH = (Htop - y) * 0.6, rr0 = bl * 0.95, prof = [];
+  const rH = Math.max(4.0, (Htop - y) * 0.6), rr0 = bl * 0.95, prof = [];
   for (let i = 0; i < 20; i++) { const u0 = i / 20, u1 = (i + 1) / 20, r = rr0 * (1 - 0.82 * u0); prof.push([r * 1.08, u0 * rH], [r * 1.08, u0 * rH + rH * 0.025], [r * 0.9, u0 * rH + rH * 0.03], [r * 0.9 * (1 - 0.82 * (u1 - u0)), u1 * rH]); }
   acc.add('chedi', L(prof, 20)); y += rH;
-  const pH = Htop - y, rp = rr0 * 0.2;
+  const pH = Math.max(3.5, Htop - y), rp = rr0 * 0.2;
   acc.add('chedi', L([[rp, 0], [rp * 1.45, pH * 0.12], [rp * 1.2, pH * 0.24], [rp * 0.5, pH * 0.4], [rp * 0.28, pH * 0.6], [0.05, pH * 0.85], [0.03, pH], [0.001, pH]], 16));
   acc.add('glass', clathe([[0.001, 0], [0.16, 0.08], [0.18, 0.22], [0.001, 0.4]], 0, y + pH * 0.78, 0, 10));
-  return out(acc, S, { kind: 'thai-chedi', top: Htop });
+  return out(acc, S, { kind: 'thai-chedi', top: y + pH });
 }
 
 // ---------------------------------------------------------------- ĐÌNH: sala mở (Sitalaphirom — sala1 trong th-spec)

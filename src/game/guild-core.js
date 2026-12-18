@@ -63,6 +63,12 @@ export class MemStore {
   async put(k, v) { if (typeof k === 'object') { for (const [a, b] of Object.entries(k)) this.m.set(a, structuredClone(b)); } else this.m.set(k, structuredClone(v)); }
   async delete(k) { for (const x of Array.isArray(k) ? k : [k]) this.m.delete(x); }
   async list({ prefix = '' } = {}) { return new Map([...this.m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, structuredClone(v)])); }
+  async transaction(fn) {
+    const draft = new MemStore(); draft.m = structuredClone(this.m);
+    const result = await fn(draft);
+    this.m = draft.m;
+    return result;
+  }
 }
 
 const okYong = (y) => !!(y && typeof y === 'object' && ['木', '火', '土', '金', '水'].includes(y.primary));
@@ -287,7 +293,9 @@ export class GuildEngine {
     let mishap = null;
     // Âm Đức cấp ≥ 2: rủi ro −50% (P17)
     if (rand() < J.riskP(sh.rel, { wakeLow: !!m.wakeLow, sick: !!m.sick }) * ((m.ad | 0) >= 2 ? 0.5 : 1)) { const r = rand(); mishap = r < 0.4 ? 'nga' : r < 0.8 ? 'hong' : 'phat'; }
-    const res = J.taskPay(job, score, { rel: sh.rel, rank: sh.rank, palace: sh.palace, chain: sh.chain, wakeLow30: !!m.wakeLow30, sick: !!m.sick });
+    const bn = m.bn === 1.1 ? 1.1 : 1;
+    const bonus = bn === 1.1 && c.shifts >= 1 ? 1.1 : 1;
+    const res = J.taskPay(job, score, { rel: sh.rel, rank: sh.rank, palace: sh.palace, chain: sh.chain, wakeLow30: !!m.wakeLow30, sick: !!m.sick, bachnghe: 0, bonus });
     let got = 0;
     if (!mishap) got = Math.round(res.pay * 1000);
     else if (mishap === 'hong') got = -Math.min(sh.purse, Math.round(2 * res.pay * 1000)); // bồi 2 lần giá việc (trừ vào tiền ca)
@@ -326,7 +334,7 @@ export class GuildEngine {
     await this.s.put(writes);
     await this.s.delete(`s:${u}`);
     await this.prune(u);
-    return { ok: true, paid, quit, n: sh.n, job: sh.job, auto, rep: c.rep, skill: Math.floor(c.skill[sh.job] || 0), rank: J.rankOf(c.skill[sh.job] || 0, c.rep, sh.rel) };
+    return { ok: true, paid, quit, n: sh.n, job: sh.job, auto, rep: c.rep, shifts: c.shifts, skill: Math.floor(c.skill[sh.job] || 0), rank: J.rankOf(c.skill[sh.job] || 0, c.rep, sh.rel) };
   }
   /** giữ 40 dòng sổ gần nhất mỗi người (dòng chưa nhận không xoá) */
   async prune(u) {

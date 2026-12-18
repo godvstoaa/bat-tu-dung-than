@@ -28,7 +28,7 @@ check(`${L.length} nhà rao bán tất định, đủ 4 hạng, khớp LISTING_T
   for (const t of Object.keys(E.TIERS)) assert.ok(L.some((l) => l.tier === t), t);
   assert.equal(L.filter((l) => l.tier === 'bietphu').length, 16);
   assert.equal(L.filter((l) => l.tier === 'bietthu').length, 240);
-  for (const l of L.filter((q) => q.tier === 'bietphu')) assert.ok(l.W * l.D >= 4000 && l.W * l.D <= 10000, `${l.name} ${l.W * l.D} m²`);
+  for (const l of L.filter((q) => q.tier === 'bietphu')) assert.ok(l.W * l.D >= 9500 && l.W * l.D <= 16500, `${l.name} ${l.W * l.D} m²`);
   assert.equal(new Set(L.filter((q) => q.tier === 'bietphu').map((q) => q.style)).size, 16, 'mỗi phủ một phong cách');
   L.slice(0, 16).forEach((l, i) => assert.equal(l.mansion, i, 'biệt phủ chiếm h 0–15'));
   assert.equal(new Set(L.map((l) => l.name)).size, L.length);

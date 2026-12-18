@@ -22,7 +22,8 @@ export function split(xu) {
   for (const u of UNITS) { const n = Math.floor(r / u.v); if (n) { out.push({ unit: u, n }); r -= n * u.v; } }
   return out;
 }
-const nf = (n) => n.toLocaleString('vi-VN');
+import { getLocale } from './i18n.js';
+const nf = (n) => n.toLocaleString(getLocale());
 /**
  * Hiển thị đầy đủ theo 2 bậc lớn nhất có nghĩa: «3 lượng vàng 4 lượng bạc», «15 đồng 5 hào», «36 xu», «0 đồng».
  * opts.max = số bậc tối đa (mặc định 2)
@@ -43,12 +44,15 @@ export function parse(str) {
   const s = String(str ?? '').trim().toLowerCase();
   if (!s) return null;
   if (/^\d+([.,]\d+)?$/.test(s)) return fromDong(Number(s.replace(',', '.')));
-  const re = /(\d+(?:[.,]\d+)?)\s*(lượng vàng|vàng|v|lượng bạc|bạc|b|đồng|đ|văn|hào|h|xu|x)/g;
+  const re = /(\d+(?:[.,]\d+)?)\s*(lượng vàng|vàng|gold taels?|gold|g|v|lượng bạc|bạc|silver taels?|silver|s|b|đồng|đ|văn|copper coins?|copper|c|hào|silver cents?|cents?|h|xu|brass cash|cash|x|两黄金|黄金|金|两白银|白银|银|铜钱|铜|毫|文)/g;
   let m, total = 0, any = false;
   while ((m = re.exec(s))) {
     any = true;
     const n = Number(m[1].replace(',', '.')), u = m[2];
-    const v = /vàng|^v$/.test(u) ? VANG : /bạc|^b$/.test(u) ? BAC : /đồng|^đ$|văn/.test(u) ? DONG : /hào|^h$/.test(u) ? HAO : XU;
+    const v = /vàng|gold|^g$|^v$|黄金|^金$/.test(u) ? VANG
+      : /bạc|silver|^s$|^b$|白银|^银$/.test(u) ? BAC
+      : /đồng|^đ$|văn|copper|^c$|铜/.test(u) ? DONG
+      : /hào|cent|^h$|毫/.test(u) ? HAO : XU;
     total += n * v;
   }
   return any ? Math.round(total) : null;

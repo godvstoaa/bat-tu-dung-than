@@ -13,6 +13,7 @@ import { placeModel } from '../assets.js';
 import { Acc, buildTower, mergeAll } from './tower3d.js';
 import { boxAt, cylAt, shapeWithHoles, inHole, railLine, pyramidRoof, polyPrism, columnGeo, skirt } from './geo.js';
 import { tpMats } from './mats.js';
+import { cloneTurfLawn, noteLawnColour } from './lawn-turf.js';
 import { archStyle, POOL_LEVEL, gateHouseSpec, freeAt } from './plan.js';
 import { plantFlora, hasModel, treeProxy } from './flora.js';
 import { plantBigTrees, isBig, bigProxy } from './bigtrees.js';
@@ -20,8 +21,9 @@ import { FLORA } from './flora-spec.js';
 import { PropSet } from './props.js';
 import { IOS } from '../lean.js';
 import { optCol } from './custom.js';
-import { hallFurniture } from './themes.js';
+import { hallFurniture, registerTowerSeats } from './themes.js';
 import { buildArch, STYLES as ARCH_STYLES } from './arch/index.js';
+import { registerBench, registerSingleSeat, clearScope } from '../seating.js';
 
 // công trình dựng theo đặc tả kiến trúc (arch/) — dựng một lần mỗi phiên, nhân bản khi phủ dựng lại
 const ARCH_CACHE = new Map();
@@ -137,9 +139,12 @@ const LAMP_OF = { palace: 'default', toro: 'stone', butter: 'butter', iron: 'iro
  * { g (thế giới), solidRoots: [Group…] (cho voxel), tower, halls: [{ zone, g, mats }] }
  */
 export function* buildTienJob(m, opts, empty = null) {
+  const seatScope = `tienphu:${m.h}`;
+  clearScope(seatScope);
   const P = m.tp, st = P.st, M = tpMats(st, opts), S = archStyle(st, { key: JSON.stringify(opts || {}), roofCol: optCol(opts, 'roof'), wallCol: optCol(opts, 'wall'), trimCol: optCol(opts, 'trim') });
   // nền đất theo chữ ký thực vật của phủ (THUCVAT-MANIFEST §4): cỏ úa Tây Tạng, rêu Nhật, cát-cỏ Versailles … (mùa khác giữ màu mùa)
-  if (!opts?.season && FLORA[st.id]?.ground && M.lawn && !M.lawn.userData.tpGround) { M.lawn = M.lawn.clone(); M.lawn.color.set(FLORA[st.id].ground); M.lawn.userData.tpGround = true; }
+  if (!opts?.season && FLORA[st.id]?.ground && M.lawn && !M.lawn.userData.tpGround) { M.lawn = cloneTurfLawn(M.lawn); M.lawn.color.set(FLORA[st.id].ground); M.lawn.userData.tpGround = true; } // clone không chép móc shader → bật lại kết cấu cỏ
+  if (M.lawn) noteLawnColour(m, M.lawn); // hệ cỏ 3D nhuộm lá + thẻ theo đúng màu thảm phủ này (kể cả phủ chọn mùa — lawn-turf.js)
   const g = new THREE.Group(); g.name = `est:${m.h}`; g.position.set(m.x, 0, m.z); g.rotation.y = m.ry;
   const solid = new THREE.Group(); solid.name = 'solid'; const noCol = new THREE.Group(); noCol.name = 'nocol'; noCol.userData.noCollide = true;
   g.add(solid, noCol);
@@ -179,8 +184,25 @@ export function* buildTienJob(m, opts, empty = null) {
       const asian = S.fam === 'asian', y = (asian ? b.plinth : Math.max(0.15, b.plinth)) + 0.05;
       const ps = new PropSet(g, `tpHall${i}`); ps.at = { x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2 }; hallProps.push(ps);
       const c = Math.cos(b.ry), sn = Math.sin(b.ry);
+      let hSeatSeq = 0;
       const wrap = { add: (key, ...geos) => acc.add(key, geos.flat().filter(Boolean).map((g) => g.rotateY(b.ry).translate(b.x, 0, b.z))), full,
-        prop: (id, x, y, z, ry, sc, fit) => ps.add(id, b.x + c * x + sn * z, y, b.z - sn * x + c * z, (ry || 0) + b.ry, sc, fit) };
+        prop: (id, x, y, z, ry, sc, fit) => ps.add(id, b.x + c * x + sn * z, y, b.z - sn * x + c * z, (ry || 0) + b.ry, sc, fit),
+        onSeat: (s) => {
+          const lx = b.x + c * s.x + sn * s.z, lz = b.z - sn * s.x + c * s.z;
+          const w = m.toWorld(lx, lz);
+          registerSingleSeat({
+            id: `tp:${m.h}:h${i}_${hSeatSeq++}`,
+            label: s.label,
+            pose: s.pose,
+            scope: seatScope,
+            x: w.x,
+            y: s.y,
+            z: w.z,
+            facing: (s.facing || 0) + (b.ry || 0) + (m.ry || 0),
+            seatY: s.seatY,
+            standOffset: s.standOffset,
+          });
+        } };
       const iw = b.arch && b.body[0] ? b.body[0] : b.w, id2 = b.arch && b.body[1] ? b.body[1] : b.d; // lòng nhà thật (lưới cột) — không tràn ra nền / nguyệt đài
       hallFurniture(wrap, { hw: iw / 2 - (b.arch ? 1.2 : 0.45), hd: id2 / 2 - (b.arch ? 1.6 : 0.45), y, back: !!b.back }, b.theme ?? HALL_THEME[b.id] ?? 1); // chủ đề bài trí theo bản vẽ (siteplans.js)
     });
@@ -205,6 +227,24 @@ export function* buildTienJob(m, opts, empty = null) {
   const tw = buildTower(P.tower.spec, st, M, opts?.themes, (k) => { const ps = new PropSet(null, `tpFloor${k}`); ps.full = full; floorProps[k] = ps; return ps; }, { skin: !!ARCH_STYLES[st.id]?.specs?.tower });
   for (const ps of floorProps) if (ps) ps.frame = tw.root;
   tw.root.position.set(P.tower.x, 0, P.tower.z); solid.add(tw.root);
+  {
+    const tSeq = new Array(12).fill(0);
+    registerTowerSeats(P.tower.spec, opts?.themes, full, (s, k) => {
+      const w = m.toWorld(P.tower.x + s.x, P.tower.z + s.z);
+      registerSingleSeat({
+        id: `tp:${m.h}:t${k}_${tSeq[k]++}`,
+        label: s.label,
+        pose: s.pose,
+        scope: seatScope,
+        x: w.x,
+        y: s.y,
+        z: w.z,
+        facing: (s.facing || 0) + (m.ry || 0),
+        seatY: s.seatY,
+        standOffset: s.standOffset,
+      });
+    });
+  }
   if (ARCH_STYLES[st.id]?.specs?.tower) { const { base, shell } = archParts(`${st.id}/tower`); const sk = new THREE.Group(); sk.name = 'towerSkin'; sk.add(base, shell); sk.position.set(P.tower.x, 0, P.tower.z); mergeAll(sk); solid.add(sk); } // vỏ lầu theo nguyên mẫu (arch/)
   yield;
   // ---------------- nước: lòng hồ (đáy + vách), mặt nước, bờ đá; sen / cá / sỏi
@@ -243,9 +283,11 @@ export function* buildTienJob(m, opts, empty = null) {
     }
     if (lake === 3) M.water.emissive?.set?.('#2a9a88');
     for (const s of P.stones || []) acc.add('stone', cylAt(s.r, s.r * 1.1, 0.4, s.x, -0.08, s.z, 8));
-    for (const il of P.islands) { acc.add('lawn', cylAt(il.r, il.r + 0.4, 0.3, il.x, -0.12, il.z, 24)); acc.add('stone', cylAt(il.r + 0.4, il.r + 0.8, 2.2, il.x, -1.2, il.z, 24)); if (il.lantern) lampGeo(acc, 'stone', il.x, il.z); }
+    for (const il of P.islands) { acc.add('lawn', cylAt(il.r, il.r + 0.4, 0.3, il.x, -0.12, il.z, 24)); acc.add('stone', cylAt(il.r + 0.4, il.r + 0.8, 2.2, il.x, -1.2, il.z, 24)); }
     if (P.moatIsle) acc.add('stone', boxAt(P.moatIsle.hw * 2 + 0.6, 2.2, P.moatIsle.hd * 2 + 0.6, P.moatIsle.x, -1.15, P.moatIsle.z));
     noCol.add(acc.build(M, { name: 'water' }));
+    // đèn đá trên đảo giữa hồ (nhatban): đặt vào solid để voxelJob cắt va chạm (không nằm trong noCol)
+    { const la = new Acc(); for (const il of P.islands) if (il.lantern) lampGeo(la, 'stone', il.x, il.z); const lg = la.build(M, { name: 'islandLamps' }); if (lg.children.length) solid.add(lg); }
   }
   // cầu vòm: mặt cầu từng đoạn theo cung + lan can (lan can là vật cản — vào nhóm solid; mặt cầu là nền nên voxel tự bỏ)
   { const acc = new Acc();
@@ -292,8 +334,29 @@ export function* buildTienJob(m, opts, empty = null) {
     for (const s of P.stupas || []) { const pts = [[s.r, 0], [s.r, s.h * 0.12], [s.r * 0.95, s.h * 0.2], [s.r * 1.0, s.h * 0.45], [s.r * 0.55, s.h * 0.6], [s.r * 0.35, s.h * 0.7], [s.r * 0.12, s.h], [0.01, s.h]].map(([a, b]) => new THREE.Vector2(a, b)); const l = new THREE.LatheGeometry(pts, 16); l.translate(s.x, 0, s.z); acc.add('marble', l); acc.add('gold', cylAt(0.1, s.r * 0.15, s.h * 0.35, s.x, s.h * 0.82, s.z, 8)); }
     for (const [x, z] of P.flagPoles || []) { acc.add('gold', cylAt(0.12, 0.15, 9, x, 4.5, z, 8)); for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2; acc.add('banner', boxAt(0.05, 0.4, 3.2, x + Math.cos(t) * 1.6, 7.5 - i * 0.2, z + Math.sin(t) * 1.6, -t)); } }
     for (const rk of P.rocks) { const ry = r() * 6; r(); const sz = outdoor.add('lib_lib_rock_boulder', rk.x, -0.12, rk.z, ry, rk.r * 2.2, 'width'); acc.add('proxy', boxAt(sz.w * 0.8, sz.h, sz.d * 0.75, rk.x, sz.h / 2 - 0.12, rk.z, ry)); } // đá tảng thật (DOHOA §2.3)
-    for (const b of P.benches) { const c = Math.cos(b.ry), s = Math.sin(b.ry); acc.add('stone', boxAt(2.0, 0.12, 0.6, b.x, 0.48, b.z, b.ry)); for (const t of [-0.7, 0.7]) acc.add('stone', boxAt(0.3, 0.45, 0.5, b.x + c * t, 0.22, b.z - s * t, b.ry)); }
+    P.benches.forEach((b, bi) => {
+      const c = Math.cos(b.ry), s = Math.sin(b.ry);
+      acc.add('stone', boxAt(2.0, 0.12, 0.6, b.x, 0.48, b.z, b.ry));
+      for (const t of [-0.7, 0.7]) acc.add('stone', boxAt(0.3, 0.45, 0.5, b.x + c * t, 0.22, b.z - s * t, b.ry));
+      const w = m.toWorld(b.x, b.z);
+      registerBench({
+        id: `tp:${m.h}:bench_${bi}`,
+        label: 'Ghế đá',
+        pose: 'bench',
+        scope: seatScope,
+        cx: w.x,
+        cy: 0,
+        cz: w.z,
+        facing: (b.ry || 0) + (m.ry || 0),
+        width: 2.0,
+        capacity: 3,
+        seatY: 0.48,
+        standOffset: 0.85,
+      });
+    });
     if (st.statue !== 'bq_lion') for (const s of P.statues) { if (st.fam === 'western' || st.fam === 'modern') { acc.add('marble', boxAt(1.4, 1.2, 1.4, s.x, 0.6, s.z)); acc.add(st.id === 'artdeco' ? 'steel' : 'marble', pyramidRoof(4, 0.5, 1.2, 4.8, 0, 0).translate(s.x, 0, s.z)); } else if (st.id === 'mughal') { acc.add('stone', boxAt(1.6, 1.0, 1.6, s.x, 0.5, s.z)); acc.add('marble', cylAt(0.5, 0.6, 1.4, s.x, 1.7, s.z, 10), sph(0.7, s.x, 2.7, s.z, 1, 1.3, 1)); } else { acc.add('stone', boxAt(1.4, 0.8, 1.4, s.x, 0.4, s.z)); acc.add(st.id === 'nhatban' ? 'stone' : 'gold', cylAt(0.5, 0.65, 1.8, s.x, 1.7, s.z, 8), sph(0.55, s.x, 2.9, s.z)); } }
+    // tượng sư tử đá GLB (trunghoa): hộp proxy ẩn đồng bộ trong solid để voxelJob luôn cắt đủ 4 tượng bất kể GLB tải chậm
+    else for (const s of P.statues) acc.add('proxy', boxAt(s.s * 1.15, s.s, s.s * 1.15, s.x, s.s / 2, s.z, s.ry || 0));
     solid.add(acc.build(M, { name: 'decor' }));
   }
   if (st.statue === 'bq_lion') for (const s of P.statues) placeModel(solid, 'bq_lion', { fit: { height: s.s }, at: { x: s.x, y: 0, z: s.z, ry: s.ry } }).catch(() => null);

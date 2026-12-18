@@ -9,22 +9,24 @@ import { esc, softRating } from './stations.js';
 import { buzz } from './haptics.js';
 import { TEXT, FEATURES } from './features.js';
 import { ROBE } from './render.js';
+import { getLang, fmtGan, fmtZhi, fmtGanZhi, fmtOfficer, fmtShan, fmtTrigram, fmtZhaiGua, cleanVi } from './i18n.js';
 
 const WX_CLASS = { 木: 'wx-moc', 火: 'wx-hoa', 土: 'wx-tho', 金: 'wx-kim', 水: 'wx-thuy' };
 const COL = [['time', 'Giờ'], ['day', 'Ngày'], ['month', 'Tháng'], ['year', 'Năm']];
-const NOTE = 'Án luyện tập: khách là nhân vật hư cấu, đáp án do engine cổ pháp tính — để học, không để phán.';
+const NOTE = 'Án luyện tập: khách là nhân vật hư cấu, đáp án do hệ thống cổ pháp tính — để học, không để phán.';
 
 function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; }
 const charWx = (ch) => GAN[ch]?.wx || ZHI[ch]?.wx;
 const charVi = (ch) => GAN[ch]?.vi || ZHI[ch]?.vi || '';
 
 function pillarsHtml(p, { mark = null } = {}) {
+  const lg = getLang();
   return `<div class="hq-pillars sm">${COL.map(([k, lab]) => {
     const [g, z] = [...p[k]];
     const m = mark ? (mark[k] ? ' good' : ' bad') : '';
     return `<div class="hq-pillar flip${k === 'day' ? ' is-day' : ''}${m}"><div class="hq-pl-label">${lab}</div>
-      <div class="hq-pl-char ${WX_CLASS[charWx(g)]}">${g}</div><div class="hq-pl-vi">${charVi(g)}</div>
-      <div class="hq-pl-char ${WX_CLASS[charWx(z)]}">${z}</div><div class="hq-pl-vi">${charVi(z)}</div></div>`;
+      <div class="hq-pl-char ${WX_CLASS[charWx(g)]}">${esc(fmtGan(g, lg))}</div><div class="hq-pl-vi">${WX_VI[charWx(g)] || ''}</div>
+      <div class="hq-pl-char ${WX_CLASS[charWx(z)]}">${esc(fmtZhi(z, lg))}</div><div class="hq-pl-vi">${ZHI[z]?.con || ''}</div></div>`;
   }).join('')}</div>`;
 }
 
@@ -107,9 +109,12 @@ export function npcCaseBody(api, slot, npc, onDone) {
   const cs = C.buildCase(npc);
   const K = cs.keys;
   const birth = `${String(npc.day).padStart(2, '0')}/${String(npc.month).padStart(2, '0')}/${npc.year} lúc ${String(npc.hour).padStart(2, '0')}:${String(npc.minute).padStart(2, '0')}`;
+  const vcHint = api.state?.saga?.perks?.vancoc_case_hint
+    ? `<p class="hq-note">🌿 Gợi mở của Vân Cốc: Tháng sinh thuộc hành ${WX_VI[charWx(K.pillars.month[1])] || ''} — hãy xét tương quan tiết lệnh trước khi định cân bằng.</p>`
+    : '';
   const head = `<div class="hq-npc"><span class="hq-npc-ava" style="--c:${ROBE[npc.robe]}">${npc.gender === 'nam' ? '👨' : '👩'}</span>
-    <div><b>${esc(npc.call)}</b> · ${npc.age} tuổi · ${esc(npc.job)}<br><span class="hq-sub">Sinh ${birth} (dương lịch) · ${npc.gender}</span></div></div>
-    <p class="hq-quote">“${esc(npc.question)}”</p>`;
+    <div><b>${esc(npc.call)}</b> · ${npc.age} tuổi · ${esc(npc.job)}<br><span class="hq-sub">Sinh ${birth} (dương lịch) · <span data-hq-key="${npc.gender === 'nam' ? 'gender.male' : 'gender.female'}">${npc.gender}</span></span></div></div>
+    <p class="hq-quote">“${esc(npc.question)}”</p>${vcHint}`;
   const root = shell(head, C.STEP_ORDER);
   let hints = 0;
 
@@ -230,6 +235,7 @@ export function npcCaseBody(api, slot, npc, onDone) {
     const total = C.totalScore(results);
     const mastery = C.addMastery(api.state.mastery, results);
     const gained = S.recordCase(api.state, { kind: 'npc', slot, name: npc.call, total, mastery });
+    api.onCaseSolved?.({ kind: 'npc', hallId: 'courtyard', slot, npc, R: cs.R, total });
     api.after(gained, `giải án cho ${npc.call}`);
     if (total >= 0.9) buzz('heavy');
     root.innerHTML = `<div class="hq-result"><div class="hq-score ${total >= 0.75 ? 'good' : total >= 0.55 ? 'mid' : 'low'}"><b>${Math.round(total * 100)}</b><span>${C.gradeLabel(total)}</span></div>
@@ -320,18 +326,19 @@ export async function zheriCaseBody(api, npcKey, onDone) {
   const Z = await import('./zheri-case.js');
   const cs = Z.buildZheriCase(npcKey);
   const { npc } = cs;
-  const zv = ZHI[cs.zhi].vi;
+  const lg = getLang();
+  const zv = fmtZhi(cs.zhi, lg);
   const head = `<div class="hq-npc"><span class="hq-npc-ava" style="--c:${ROBE[npc.robe]}">${npc.gender === 'nam' ? '👨' : '👩'}</span>
-    <div><b>${esc(npc.call)}</b> · ${npc.age} tuổi · tuổi <b>${zv} (${cs.zhi})</b><br><span class="hq-sub">Việc: ${Z.JOB_VI[cs.job]} · sinh năm ${npc.year}</span></div></div>
+    <div><b>${esc(npc.call)}</b> · ${npc.age} tuổi · tuổi <b>${esc(zv)}</b><br><span class="hq-sub">Việc: ${Z.JOB_VI[cs.job]} · sinh năm ${npc.year}</span></div></div>
     <p class="hq-quote">“${esc(npc.question)}”</p>`;
   const root = shell(head, Z.ZHERI_STEPS, Z.ZHERI_TITLE);
-  const dayCards = (name, multi, extra = '') => chips(name, cs.days.map((d) => [d.ymd, `<b>${d.label}</b> · ${d.lunar}<br><span class="hq-sub">Ngày <b>${d.dayGanZhi}</b> ${charVi(d.dayGanZhi[0])} ${charVi(d.dayGanZhi[1])} · tháng ${d.monthZhi} ${charVi(d.monthZhi)}</span>`, 'wide']).concat(extra ? [['none', extra, 'wide']] : []), { multi });
+  const dayCards = (name, multi, extra = '') => chips(name, cs.days.map((d) => [d.ymd, `<b>${d.label}</b> · ${d.lunar}<br><span class="hq-sub">Ngày <b>${esc(fmtGanZhi(d.dayGanZhi, lg))}</b> · tháng ${esc(fmtZhi(d.monthZhi, lg))}</span>`, 'wide']).concat(extra ? [['none', extra, 'wide']] : []), { multi });
   const officerRef = () => {
     const months = [...new Set(cs.days.map((d) => d.monthZhi))];
     return `<details class="hq-ref"><summary>📖 Bảng 12 trực (đếm từ chi tháng)</summary>
       <p>Ngày có chi trùng chi tháng = trực <b>Kiến</b>, đếm thuận theo vòng 12 chi: Kiến · Trừ · Mãn · Bình · Định · Chấp · Phá · Nguy · Thành · Thu · Khai · Bế.</p>
       <p>Cổ quyết: «Kiến Mãn Bình Thu hắc, Trừ Nguy Định Chấp hoàng, Thành Khai giai khả dụng, Phá Bế bất tương đương».</p>
-      ${months.map((m) => `<p>Tháng ${m} ${charVi(m)}: ${Z.officerTable(m).map(([o, z]) => `${o}=${charVi(z)}`).join(' · ')}</p>`).join('')}
+      ${months.map((m) => `<p>Tháng ${esc(fmtZhi(m, lg))}: ${Z.officerTable(m).map(([o, z]) => `${esc(fmtOfficer(o, lg))}=${esc(fmtZhi(z, lg))}`).join(' · ')}</p>`).join('')}
       <p>Lục xung: Tý–Ngọ · Sửu–Mùi · Dần–Thân · Mão–Dậu · Thìn–Tuất · Tỵ–Hợi.</p></details>`;
   };
 
@@ -363,6 +370,7 @@ export async function zheriCaseBody(api, npcKey, onDone) {
   runSteps(api, root, Z.ZHERI_STEPS, render, (results) => {
     const total = Z.zheriTotal(results);
     const gained = S.recordCase(api.state, { kind: 'desk', id: 'trach', name: npc.call, total });
+    api.onCaseSolved?.({ kind: 'desk', hallId: 'trach', slot: 'trach', npc, total });
     api.after(gained, `chọn ngày cho ${npc.call}`);
     if (total >= 0.9) buzz('heavy');
     const best = cs.days.find((d) => cs.keys.best.includes(d.ymd));
@@ -393,17 +401,17 @@ const palaceGrid = (name, { center = false } = {}) => `<p class="hq-sub">Bắc �
   ((p === 'Trung cung' && !center) ? '<span class="hq-g9-mid">☯</span>' : `<button type="button" class="hq-choice" data-v="${p}" aria-pressed="false">${p}</button>`)).join('')}</div>`;
 const SHAN_VI = { 壬: 'Nhâm', 子: 'Tý', 癸: 'Quý', 丑: 'Sửu', 艮: 'Cấn', 寅: 'Dần', 甲: 'Giáp', 卯: 'Mão', 乙: 'Ất', 辰: 'Thìn', 巽: 'Tốn', 巳: 'Tỵ', 丙: 'Bính', 午: 'Ngọ', 丁: 'Đinh', 未: 'Mùi', 坤: 'Khôn', 申: 'Thân', 庚: 'Canh', 酉: 'Dậu', 辛: 'Tân', 戌: 'Tuất', 乾: 'Càn', 亥: 'Hợi' };
 const REF_MENH = `<details class="hq-ref"><summary>📖 Cách tính mệnh quái (Bát Trạch Minh Kính)</summary>
-  <p>Sinh trước 2000: cộng các chữ số năm sinh tới còn 1 chữ số = s. Nam: (11 − s) mod 9 · Nữ: (s + 4) mod 9.</p>
-  <p>Sinh từ 2000: lấy 2 số cuối = n. Nam: (99 − n) mod 9 · Nữ: (n + 6) mod 9.</p>
+  <p>Sinh trước 2000: cộng các chữ số năm sinh tới còn 1 chữ số = s. Nam: (11 − s) chia lấy dư cho 9 · Nữ: (s + 4) chia lấy dư cho 9.</p>
+  <p>Sinh từ 2000: lấy 2 số cuối = n. Nam: (99 − n) chia lấy dư cho 9 · Nữ: (n + 6) chia lấy dư cho 9.</p>
   <p>Kết quả 0 → 9. Ra 5: nam lấy 2 (Khôn), nữ lấy 8 (Cấn).</p>
   <p>1 Khảm · 2 Khôn · 3 Chấn · 4 Tốn · 6 Càn · 7 Đoài · 8 Cấn · 9 Ly. Đông tứ mệnh: Khảm, Ly, Chấn, Tốn; Tây tứ mệnh: Càn, Khôn, Cấn, Đoài.</p></details>`;
 const REF_SHAN = `<details class="hq-ref"><summary>📖 24 sơn (mỗi sơn 15°, bắt đầu Nhâm 337,5°)</summary>
-  <p>Bắc: Nhâm 壬 337,5–352,5 · Tý 子 352,5–7,5 · Quý 癸 7,5–22,5</p><p>Đông Bắc: Sửu 丑 · Cấn 艮 · Dần 寅 (22,5–67,5)</p>
-  <p>Đông: Giáp 甲 · Mão 卯 · Ất 乙 (67,5–112,5)</p><p>Đông Nam: Thìn 辰 · Tốn 巽 · Tỵ 巳 (112,5–157,5)</p>
-  <p>Nam: Bính 丙 · Ngọ 午 · Đinh 丁 (157,5–202,5)</p><p>Tây Nam: Mùi 未 · Khôn 坤 · Thân 申 (202,5–247,5)</p>
-  <p>Tây: Canh 庚 · Dậu 酉 · Tân 辛 (247,5–292,5)</p><p>Tây Bắc: Tuất 戌 · Càn 乾 · Hợi 亥 (292,5–337,5)</p></details>`;
+  <p>Bắc: Nhâm 337,5–352,5 · Tý 352,5–7,5 · Quý 7,5–22,5</p><p>Đông Bắc: Sửu · Cấn · Dần (22,5–67,5)</p>
+  <p>Đông: Giáp · Mão · Ất (67,5–112,5)</p><p>Đông Nam: Thìn · Tốn · Tỵ (112,5–157,5)</p>
+  <p>Nam: Bính · Ngọ · Đinh (157,5–202,5)</p><p>Tây Nam: Mùi · Khôn · Thân (202,5–247,5)</p>
+  <p>Tây: Canh · Dậu · Tân (247,5–292,5)</p><p>Tây Bắc: Tuất · Càn · Hợi (292,5–337,5)</p></details>`;
 const REF_NIEN = `<details class="hq-ref"><summary>📖 Phi tinh năm (Huyền Không)</summary>
-  <p>Sao nhập trung cung năm Y = (1865 − Y) mod 9 (ra 0 → 9).</p>
+  <p>Sao nhập trung cung năm Y = (1865 − Y) chia lấy dư cho 9 (ra 0 → 9).</p>
   <p>Phi thuận theo Lạc Thư: Trung → Tây Bắc → Tây → Đông Bắc → Nam → Bắc → Tây Nam → Đông → Đông Nam, mỗi bước +1 (quá 9 về 1).</p>
   <p>Ngũ Hoàng (5) kỵ động thổ, sửa chữa; Nhị Hắc (2) kỵ ngủ, bệnh tật.</p></details>`;
 
@@ -411,21 +419,23 @@ export async function dzCaseBody(api, npcKey, onDone) {
   const D = await import('./dz-case.js');
   const cs = D.buildDzCase(npcKey);
   const { npc } = cs;
+  const lg = getLang();
+  const guaDisp = fmtZhaiGua(cs.zhai.guaName, lg);
   const head = `<div class="hq-npc"><span class="hq-npc-ava" style="--c:${ROBE[npc.robe]}">${npc.gender === 'nam' ? '👨' : '👩'}</span>
-    <div><b>${esc(npc.call)}</b> · ${npc.gender} · sinh năm <b>${npc.year}</b><br><span class="hq-sub">Cửa chính: <b>${cs.deg}°</b> (đo bằng la bàn, Bắc = 0°)</span></div></div>
+    <div><b>${esc(npc.call)}</b> · <span data-hq-key="${npc.gender === 'nam' ? 'gender.male' : 'gender.female'}">${npc.gender}</span> · sinh năm <b>${npc.year}</b><br><span class="hq-sub">Cửa chính: <b>${cs.deg}°</b> (đo bằng la bàn, Bắc = 0°)</span></div></div>
     <p class="hq-quote">“${esc(npc.question)}”</p>`;
   const root = shell(head, D.DZ_STEPS, D.DZ_TITLE);
 
   function render(k, box) {
     if (k === 'menh') {
-      box.innerHTML = `<p>${esc(npc.call)} (${npc.gender}, sinh ${npc.year}) thuộc mệnh quái nào?</p>
-        ${chips('g', D.GUAS.map((g) => [g.han, `${g.han} ${g.vi}`]))}${REF_MENH}`;
+      box.innerHTML = `<p>${esc(npc.call)} (<span data-hq-key="${npc.gender === 'nam' ? 'gender.male' : 'gender.female'}">${npc.gender}</span>, sinh ${npc.year}) thuộc mệnh quái nào?</p>
+        ${chips('g', D.GUAS.map((g) => [g.han, esc(fmtTrigram(g.han, lg))]))}${REF_MENH}`;
       const get = bindChips(box, 'g');
       return { need: 'Chọn một quẻ.', answer: () => get()[0] || null, grade: (a) => D.gradeDz(cs, 'menh', a) };
     }
     if (k === 'cua') {
-      box.innerHTML = `<p>Cửa chính <b>${cs.deg}°</b> nằm ở sơn nào?</p>${chips('s', cs.shanOpts.map((h) => [h, `${h} ${SHAN_VI[h]}`]))}
-        <p>Với mệnh <b>${cs.zhai.guaName}</b>, hướng cửa này gặp sao Bát Trạch nào?</p>${chips('t', D.STARS.map((s) => [s, s]))}${REF_SHAN}`;
+      box.innerHTML = `<p>Cửa chính <b>${cs.deg}°</b> nằm ở sơn nào?</p>${chips('s', cs.shanOpts.map((h) => [h, esc(fmtShan(h, lg))]))}
+        <p>Với mệnh <b>${esc(guaDisp)}</b>, hướng cửa này gặp sao Bát Trạch nào?</p>${chips('t', D.STARS.map((s) => [s, s]))}${REF_SHAN}`;
       const gs = bindChips(box, 's'), gt = bindChips(box, 't');
       return { need: 'Chọn cả sơn và sao.', answer: () => (gs()[0] && gt()[0] ? { shan: gs()[0], star: gt()[0] } : null), grade: (a) => D.gradeDz(cs, 'cua', a) };
     }
@@ -434,7 +444,7 @@ export async function dzCaseBody(api, npcKey, onDone) {
       const inau = Object.entries(cs.zhai.inauspicious).map(([s, p]) => `${s.split(' (')[0]}: ${p}`).join(' · ');
       box.innerHTML = `<p>Kê <b>giường ngủ</b> của ${esc(npc.call)} ở cung nào là tốt nhất năm ${cs.year}? Cân sao Bát Trạch, sát phương năm và phi tinh năm.</p>
         ${palaceGrid('p')}
-        <details class="hq-ref"><summary>📖 Bát Trạch mệnh ${cs.zhai.guaName}</summary><p>Cát: ${ausp}</p><p>Hung: ${inau}</p><p>Giường ưu tiên Thiên Y (sức khoẻ) hoặc Phục Vị (yên giấc).</p></details>${REF_NIEN}`;
+        <details class="hq-ref"><summary>📖 Bát Trạch mệnh ${esc(guaDisp)}</summary><p>Cát: ${ausp}</p><p>Hung: ${inau}</p><p>Giường ưu tiên Thiên Y (sức khoẻ) hoặc Phục Vị (yên giấc).</p></details>${REF_NIEN}`;
       const get = bindChips(box, 'p');
       let last = null;
       return {
@@ -451,6 +461,7 @@ export async function dzCaseBody(api, npcKey, onDone) {
   runSteps(api, root, D.DZ_STEPS, render, (results) => {
     const total = D.dzTotal(results);
     const gained = S.recordCase(api.state, { kind: 'desk', id: 'duongtrach', name: npc.call, total });
+    api.onCaseSolved?.({ kind: 'desk', hallId: 'duongtrach', slot: 'duongtrach', npc, R: cs.R, total });
     api.after(gained, `xem nhà cho ${npc.call}`);
     if (total >= 0.9) buzz('heavy');
     root.innerHTML = `<div class="hq-result"><div class="hq-score ${total >= 0.75 ? 'good' : total >= 0.55 ? 'mid' : 'low'}"><b>${Math.round(total * 100)}</b><span>${C.gradeLabel(total)}</span></div>
@@ -485,12 +496,14 @@ export async function hallCaseBody(api, hallId, key, onDone) {
 
   function render(k, box) {
     const st = cs.steps.find((s) => s.key === k);
-    box.innerHTML = `<p>${st.prompt}</p>${chips('a', st.options.map(([v, lab]) => [v, esc(lab), st.options.some(([, l]) => l.length > 24) ? 'wide' : '']), { multi: st.kind === 'many' })}${st.kind === 'many' ? '<p class="hq-sub">Chọn được nhiều ô.</p>' : ''}`;
+    const lg = getLang();
+    const pr = lg === 'zh' ? st.prompt : (st.promptVi || cleanVi(st.prompt));
+    box.innerHTML = `<p${lg === 'zh' && st.promptVi ? ' data-hq-no-i18n="1"' : ''}>${pr}</p>${chips('a', st.options.map(([v, lab]) => [v, esc(cleanVi(lab)), st.options.some(([, l]) => l.length > 24) ? 'wide' : '']), { multi: st.kind === 'many' })}${st.kind === 'many' ? '<p class="hq-sub">Chọn được nhiều ô.</p>' : ''}`;
     const get = bindChips(box, 'a', { multi: st.kind === 'many' });
     return {
       need: 'Chọn đáp án trước đã.',
       answer: () => (st.kind === 'many' ? get() : (get()[0] ?? null)),
-      grade: (a) => { const s = H.gradeStep(st, a); return { score: s, msg: st.explain }; },
+      grade: (a) => { const s = H.gradeStep(st, a); return { score: s, msg: cleanVi(st.explain) }; },
     };
   }
 
@@ -498,6 +511,7 @@ export async function hallCaseBody(api, hallId, key, onDone) {
     const scores = Object.fromEntries(Object.entries(results).map(([k, r]) => [k, r.score]));
     const total = H.totalOf(cs, scores);
     const gained = S.recordCase(api.state, { kind: 'desk', id: hallId, name: cs.npc?.call || HALL_NAME[hallId], total });
+    if (hallId !== 'thuvien') api.onCaseSolved?.({ kind: 'desk', hallId, slot: hallId, npc: cs.npc, R: cs.R, total });
     api.after(gained, HALL_NAME[hallId].toLowerCase());
     if (total >= 0.9) buzz('heavy');
     const who = cs.npc ? esc(cs.npc.call) : '';

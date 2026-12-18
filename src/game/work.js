@@ -12,6 +12,7 @@ import { goodBonus } from './huyenhoc.js';
 import { fmt as fmtCoin } from './coins.js';
 import { workplace, postDist, cmineSpawn, ORE_NODES } from './guild-core.js';
 import { roomByKey, insideOf } from './rooms.js';
+import { getLocale } from './i18n.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -30,7 +31,7 @@ export const ERR = {
   idle: 'Phải vào ca trong 24 giờ qua mới gia hạn được.', none: 'Bạn chưa giữ chỗ nào.',
 };
 const fmtClock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const fmtDate = (t) => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+const fmtDate = (t) => new Date(t).toLocaleString(getLocale(), { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PARCEL_KEY = 'hq-parcel', MINE_KEY = 'hq-minefrom';
 
@@ -75,6 +76,31 @@ export function createWork(o) {
     if (!shift || shift.job !== 'phu' || (parcel && parcel.seed !== shift.task?.seed)) setParcel(null);
     updateBadge();
   }
+  function emitGuildSync(car) {
+    if (!car || !o.onGuildSync) return;
+    const skillMap = car.skill && typeof car.skill === 'object' ? car.skill : {};
+    const rankMap = car.rank && typeof car.rank === 'object' ? car.rank : {};
+    const topSkill = Number.isFinite(car.topSkill)
+      ? car.topSkill
+      : typeof car.skill === 'number'
+        ? car.skill
+        : Object.values(skillMap).reduce((m, v) => Math.max(m, Number(v) || 0), 0);
+    const maxRank = Number.isFinite(car.maxRank)
+      ? car.maxRank
+      : typeof car.rank === 'number'
+        ? car.rank
+        : Object.values(rankMap).reduce((m, v) => Math.max(m, Number(v) || 0), 0);
+    const out = {
+      skill: skillMap,
+      rank: rankMap,
+      maxRank,
+      topSkill,
+    };
+    if (Number.isFinite(car.shifts)) out.shifts = car.shifts;
+    if (Number.isFinite(car.rep)) out.rep = car.rep;
+    o.onGuildSync(out);
+  }
+  const persistAfterWork = () => { if (o.api?.after) o.api.after(0); else o.save?.(); };
   async function sync() {
     if (syncing || !G.online()) return; syncing = true;
     try {
@@ -82,7 +108,13 @@ export function createWork(o) {
       if (!r.ok) return;
       synced = true; contract = r.contract || null;
       setShift(r.shift);
-      if (r.owed > 0) { const c = await G.claim(); if (c.ok && c.amt > 0) { LIFE.earn(L, c.amt); o.save(); o.updateVitals(); toast(`💰 Tiền ca trước (máy chủ tự tan ca khi bạn vắng): +${c.amt} đồng.`); } }
+      emitGuildSync({
+        shifts: r.career?.shifts ?? 0,
+        rep: r.career?.rep ?? 50,
+        skill: r.career?.skill || {},
+        rank: r.career?.rank || {},
+      });
+      if (r.owed > 0) { const c = await G.claim(); if (c.ok && c.amt > 0) { LIFE.earn(L, c.amt); persistAfterWork(); o.updateVitals(); toast(`💰 Tiền ca trước (máy chủ tự tan ca khi bạn vắng): +${c.amt} đồng.`); } }
     } finally { syncing = false; }
   }
 
@@ -105,7 +137,15 @@ export function createWork(o) {
       : `${job.icon} Tan ca${why} · ${e.n} việc · +${got} · tay nghề ${e.skill} (${J.RANKS[e.rank].name}) · uy tín ${e.rep}.`);
     if (e.quit) AD.penalize(L, 'quit');
     setShift(null); setParcel(null);
-    o.save(); o.updateVitals(); o.buzz?.('light');
+    emitGuildSync({
+      shifts: e.shifts,
+      rep: e.rep,
+      skill: e.job ? { [e.job]: e.skill || 0 } : {},
+      rank: e.job ? { [e.job]: e.rank || 0 } : {},
+      maxRank: e.rank || 0,
+      topSkill: e.skill || 0,
+    });
+    persistAfterWork(); o.updateVitals(); o.buzz?.('light');
   }
   function onTask(r) {
     if (!r.ok) {
@@ -125,8 +165,16 @@ export function createWork(o) {
     shift.n = r.n; shift.purse = r.purse;
     if (r.task) { shift.task = r.task; taskAt = Date.now(); }
     if (shift.job === 'phu') setParcel(null);
-    if (r.end) onEnd(r.end, ' (đủ việc)');
-    o.save(); o.updateVitals(); updateBadge();
+    if (shift.job === 'mo' && !r.mishap) o.onMineOre?.();
+    if (r.end) {
+      onEnd(r.end, ' (đủ việc)');
+      updateBadge();
+      return true;
+    }
+    if (shift?.job && Number.isFinite(r.skill)) {
+      emitGuildSync({ skill: { [shift.job]: r.skill }, topSkill: r.skill });
+    }
+    o.save?.(); o.updateVitals(); updateBadge();
     return true;
   }
   /** chờ đủ thời gian tối thiểu của việc (máy chủ chặn nhanh hơn) — thêm độ trễ ngẫu nhiên nhỏ như tay người */
@@ -137,7 +185,8 @@ export function createWork(o) {
   async function submit(score, extra = {}) {
     const t = shift?.task; if (!t) return false;
     await padWait(t);
-    const r = await G.task({ seed: t.seed, sc: score, wl: L.wake < 20, wl30: L.wake < 30, sk: ILL.isSick(L), ad: AD.tier(L), ...extra });
+    const bn = o.api?.state?.saga?.perks?.guild_shift_bonus ? 1.1 : 1;
+    const r = await G.task({ seed: t.seed, sc: score, wl: L.wake < 20, wl30: L.wake < 30, sk: ILL.isSick(L), ad: AD.tier(L), bn, ...extra });
     return onTask(r);
   }
   const ctxMods = () => (L.wake < 20 || L.full < 20 ? ' Đang đói / buồn ngủ — dễ gặp rủi ro, hiệu suất giảm.' : '');
@@ -180,7 +229,7 @@ export function createWork(o) {
       const rows = r.layout.map((n, rk) => {
         if (!n) return '';
         const hs = r.holders.filter((h) => h[0] === rk);
-        const chips = Array.from({ length: n }, (_, i) => { const h = hs.find((x) => x[1] === i); return h ? `<span class="hq-seat${h[3] ? ' me' : ''}">${esc(h[2])}</span>` : '<span class="hq-seat npc">NPC làm thay</span>'; }).join('');
+        const chips = Array.from({ length: n }, (_, i) => { const h = hs.find((x) => x[1] === i); return h ? `<span class="hq-seat${h[3] ? ' me' : ''}">${esc(h[2])}</span>` : '<span class="hq-seat npc">Thợ quán làm thay</span>'; }).join('');
         return `<div class="hq-seatrow"><b>${J.RANKS[rk].name}</b><small>×${String(J.RANKS[rk].pay).replace('.', ',')}</small><div>${chips}</div></div>`;
       }).join('');
       box.innerHTML = `

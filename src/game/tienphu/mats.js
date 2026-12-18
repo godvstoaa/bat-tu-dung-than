@@ -6,6 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { OPT_BY_ID, optCol } from './custom.js';
+import { turfLawn } from './lawn-turf.js';
 
 const cache = new Map();
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -130,7 +131,7 @@ export function tpMats(st, o = null) {
     beam2: new THREE.MeshBasicMaterial({ color: '#c8fff0', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
     water: std({ color: ['#3f7f86', '#2f6a7a', '#5aa8b8', '#7ad8c8'][o?.lake || 0], roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.82 }),
     bed: std({ color: '#5a4a38', roughness: 1 }),
-    lawn: std({ color: ['#86b46c', '#9cc47a', '#b8904a', '#dfe6e8'][o?.season || 0], roughness: 1 }),
+    lawn: turfLawn(std({ color: ['#86b46c', '#9cc47a', '#b8904a', '#dfe6e8'][o?.season || 0], roughness: 1 })), // kết cấu cỏ thật (lawn-turf.js) — màu = màu trung bình theo mùa
     pave: std({ map: floorTex('stone', '#d8d2c4'), roughness: 0.9 }),
     gravel: std({ map: floorTex('stone', '#d9d4c8'), roughness: 1 }),
     hedge: std({ color: '#3f6b3a', roughness: 0.95 }),

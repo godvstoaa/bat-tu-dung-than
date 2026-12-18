@@ -48,18 +48,35 @@ function hall(styleId, S, b, opt = {}) {
 }
 
 // ---------------------------------------------------------------- THÁP
-/** thiên thủ nhỏ 4 重 (tầng tháp hình 層塔型, kiểu Marugame / Uwajima phóng cao): bệ 石垣 7 m nghiêng cong, thân trát trắng thu tầng,
- *  chidori-hafu / kara-hafu xen mặt, hộc thả đá, shachi — vừa lô 10 × 10 (chân đá ≤ 10 m), cao ≈ 31 m */
+/** thiên thủ nhỏ 4 重 trên bệ đá tầng trệt rỗng (9,6 × 9,6 m, mở cổng thành 2,6 × 2,8 m mặt +z khớp estate-tower-levels.js) */
 function tower(styleId, S, t) {
   if (styleId === 'bali') return BALI.tower(styleId, S, t);
-  const k = Math.min(1, t.w / 10), bh = 8.0;
+  const acc = new Acc(), W0 = Math.min(t.w, t.d), hw = W0 / 2, ph = 0.54, gH = 3.65, wt = 0.72, doorW = 2.6, doorH = 2.8;
+  // Bệ đá phẳng cao 0,54 m + bậc đá mặt trước rộng 3,2 m
+  acc.add('stone', boxB(W0 + 1.4, ph - 0.1, W0 + 1.4, 0, 0, 0));
+  acc.add('stoneC', boxB(W0 + 1.5, 0.12, W0 + 1.5, 0, ph - 0.12, 0));
+  steps(acc, { x: 0, zTop: (W0 + 1.4) / 2, w: 3.2, h: ph, key: 'step' });
+  // Tầng 0 rỗng bằng tường đá thành (石垣) dày 0,72 m, mặt +z mở cửa thông 2,6 × 2,8 m + khung gỗ đen + cánh sắt gập vào trong
+  const sideW = (W0 - doorW) / 2;
+  for (const sx of [-1, 1]) acc.add('stone', boxB(sideW, gH, wt, sx * (doorW / 2 + sideW / 2), ph, hw - wt / 2));
+  acc.add('stone', boxB(doorW, gH - doorH, wt, 0, ph + doorH, hw - wt / 2));
+  acc.add('stone', boxB(W0, gH, wt, 0, ph, -(hw - wt / 2)));
+  for (const sx of [-1, 1]) acc.add('stone', boxB(wt, gH, W0 - 2 * wt, sx * (hw - wt / 2), ph, 0));
+  acc.add('stoneC', boxB(W0 + 0.2, 0.18, W0 + 0.2, 0, ph + gH - 0.18, 0));
+  for (const s of [-1, 1]) {
+    acc.add('black', boxB(0.28, doorH, wt + 0.12, s * (doorW / 2 + 0.14), ph, hw - wt / 2));
+    acc.add('iron', boxB(0.09, doorH - 0.08, doorW / 2 - 0.12, s * (doorW / 2 - 0.08), ph + 0.04, hw - wt - (doorW / 4)));
+  }
+  acc.add('black', boxB(doorW + 0.64, 0.34, wt + 0.18, 0, ph + doorH, hw - wt / 2));
+  // Phần thân Thiên Thủ 4 tầng mái + đá thành trên đặt từ y = ph + gH
+  const k = Math.min(1, W0 / 9.6), bh = 4.0;
   const r = jpYagura({
-    base: { h: bh, B: 0.75 * k, m: 0.28 },
+    base: { h: bh, B: 0.45 * k, m: 0.24 },
     tiers: [
-      { hx: 3.6 * k, hz: 3.3 * k, h: 4.8, over: 1.5, root: 0.5, slopes: [[1.5, 0.42], 0.52] },
-      { hx: 3.0 * k, hz: 2.75 * k, h: 4.0, over: 1.35, root: 0.5, slopes: [[1.35, 0.42], 0.52] },
-      { hx: 2.4 * k, hz: 2.2 * k, h: 3.7, over: 1.25, root: 0.5, slopes: [[1.25, 0.42], 0.52] },
-      { hx: 1.95 * k, hz: 1.75 * k, h: 3.5 },
+      { hx: 3.85 * k, hz: 3.65 * k, h: 4.8, over: 1.5, root: 0.5, slopes: [[1.5, 0.42], 0.52] },
+      { hx: 3.15 * k, hz: 2.95 * k, h: 4.0, over: 1.35, root: 0.5, slopes: [[1.35, 0.42], 0.52] },
+      { hx: 2.50 * k, hz: 2.35 * k, h: 3.7, over: 1.25, root: 0.5, slopes: [[1.25, 0.42], 0.52] },
+      { hx: 1.95 * k, hz: 1.80 * k, h: 3.5 },
     ],
     top: { over: 1.3, ridge: 'x', ridgeH: 0.6, ridgeEnd: 'shachi', shachiS: 0.8 },
     win: { 0: { S: 2, N: 2, E: 2, W: 2 }, 1: { S: 2, N: 2, E: 2, W: 2 }, 2: { S: 1, N: 1, E: 2, W: 2 }, 3: { S: 2, N: 2, E: 1, W: 1 } },
@@ -68,11 +85,8 @@ function tower(styleId, S, t) {
     bays: [{ tier: 0, face: 'E', u: 0, w: 2.0 }, { tier: 0, face: 'W', u: 0, w: 2.0 }],
     winW: 0.85, mortar: true,
   });
-  // cửa vào ở chân bệ đá (mặt Nam): khung gỗ đen + cánh sắt + bậc đá
-  const acc = r.acc, z0 = 3.3 * k + 0.28 + 0.75 * k + 0.02;
-  acc.add('void', boxB(1.8, 2.5, 0.06, 0, 0, z0)); for (const s of [-1, 1]) acc.add('black', boxB(0.32, 2.7, 0.36, s * 1.05, 0, z0)); acc.add('black', boxB(2.6, 0.36, 0.4, 0, 2.6, z0));
-  acc.add('iron', boxB(0.9, 2.45, 0.1, -0.5, 0, z0 + 0.05)); acc.add('stoneC', boxB(3.0, 0.16, 1.0, 0, 0, z0 + 0.5));
-  return res(r, 'tenshu');
+  place(acc, r.acc, 0, 0, 0, ph + gH);
+  return { acc, mats: jpEstMats(), post: finish, info: { ...(r.info || {}), kind: 'tenshu', top: (r.info?.top || 24) + ph + gH } };
 }
 
 // ---------------------------------------------------------------- ĐÌNH

@@ -96,12 +96,14 @@ save      { uid, rev, body (JSON nén), updated }   (state đã lọc §31.2.3)
 - **Không có mật khẩu**, nên không phải lưu hay băm mật khẩu.
 - **Xóa tài khoản** trong game (Sổ Mệnh › Cài đặt): xóa vĩnh viễn sau 7 ngày (Apple 5.1.1(v)). Có **xuất dữ liệu** dạng JSON.
 - **Gộp tài khoản:** một tài khoản có thể gắn nhiều cách đăng nhập (Google + điện thoại). Gắn thêm cách mới phải xác minh cả hai phía.
+- **Đổi bản lưu bị chặn khi có giao dịch xu chưa rõ kết quả** (kiểm 17/11): mọi thao tác thay bản — đăng nhập, đăng xuất, xoá, sync, `useCloud`, `keepLocal`, push — đi qua `canReplace` cộng kiểm `transfer.pending` (`src/game/account.js`; game chèn `canReplace: () => !state.transfer?.pending && !econ?.busy`). Cơ chế và giới hạn: [GAME-RECOVERY-IMPLEMENTED](../designs/GAME-RECOVERY-IMPLEMENTED.md).
 - Đổi tên: lọc qua `cleanName` như hiện nay.
 
 ### 31.2.5 Giao diện
 
 - Ở cổng có nút **«Đăng nhập / Lưu tài khoản»**, mở bảng gồm: Google · Email · Số điện thoại · (Apple trên iOS) · «Chơi khách».
 - Trên HUD có dấu ☁ (đã đồng bộ) hoặc ⚠ (chưa lưu đám mây).
+- **Bảng «☁ Chọn bản lưu» khi xung đột** (kiểm 17/11): máy so nội dung bản mây với nội dung máy đã gửi — trùng (kể cả beacon mất ack) thì chỉ cập nhật rev; khác thì client hỏi chọn: lấy bản mây (ghi hai bản dự phòng trên máy `{KEY}:cloudbak` và `{KEY}:cloudbak-live` trước khi thay) hoặc giữ bản máy (push đè theo rev của mây). `mergeCloud` giữ ví máy và nhật ký `transfer` khi máy có giao dịch chưa rõ kết quả (`src/game/account.js`, `src/game/auth-core.js`).
 
 ### 31.2.6 API Worker
 
@@ -125,6 +127,9 @@ GET/PUT /api/save               {rev, body}   (PUT kiểm rev — chống ghi đ
 - **Bằng chứng việc làm:** điểm mini-game kèm thời gian bắt đầu và kết thúc, cùng hạt giống mini-game do máy chủ cấp. Máy chủ kiểm khoảng thời gian hợp lý, điểm phân phối tự nhiên, vị trí người chơi (từ gói `mv`) có ở chỗ làm hay không.
 - Chỉ số sinh tồn: máy chủ tính theo thời điểm (`lastTick`). Client chỉ hiển thị dự đoán.
 - **Khách (pid):** ví thử trên máy, không giao dịch, không lên bảng xếp hạng. Liên kết tài khoản thì bắt đầu lại ví tiền (không mang tiền khách sang), giữ tay nghề.
+- **Chuyển xu có biên nhận (kiểm 17/11):** `op_transfer` chạy `applyTransfer` (`src/game/transfer.js`) trong **Economy DO có sẵn** (`worker/economy.js` truyền `ctx.storage` vào engine); `store.transaction` commit biên nhận + ví cùng lúc hoặc không ghi gì. Biên nhận lưu một khoá `transfer:{u}:{k}`; gửi lại cùng khoá trả đúng biên nhận cũ (`dup`), không áp lần hai.
+- **Trần 4.096 biên nhận mỗi người** — tới trần trả biên nhận `rejected: transfer_limit`: từ chối lượt mới, **không xoá biên nhận cũ** (fail-closed; biên nhận là bằng chứng đối soát nên không có đường xoá tay — mở lại cần migration có phiên bản, chưa có trong mã). `op_deposit`/`op_withdraw` cũ đi cùng cơ chế (`legacyTransfer`) để client cũ không vỡ. Client giữ ý định `pending` ghim mode + danh tính và gọi lại bằng cùng khoá khi có mạng.
+- Ví máy phía client vẫn là số thường trong bản lưu — không phải cơ chế chống gian; `VC-013` (ví hoàn toàn trên máy chủ) giữ nguyên.
 - Phần II mở rộng sổ này: DO `Player` / `Market` / `Venue` / `Civil` / `Divination` / `Risk`, sổ cái tiền dùng chung và chuyển tiền hai pha có khóa idempotency (§31.4.1–§31.4.2).
 
 ## 31.4 Yêu cầu kỹ thuật cho đội phát triển

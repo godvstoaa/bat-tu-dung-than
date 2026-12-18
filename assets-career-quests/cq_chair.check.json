@@ -1,0 +1,71 @@
+{
+  "file": "C:\\Users\\User\\.gemini\\antigravity\\scratch\\app-boi-toan-career-2026-11-18\\public\\models\\cq_chair.glb",
+  "magic": "glTF",
+  "jsonType": "JSON",
+  "ver": 2,
+  "bytes": 299508,
+  "tris": 1960,
+  "limit": 7999,
+  "trisOk": true,
+  "colorPrims": 0,
+  "totalPrims": 25,
+  "materials": [
+    "cq_wood",
+    "cq_wood_dark",
+    "cq_lacquer",
+    "cq_jade",
+    "cq_brass"
+  ],
+  "meshes": [
+    "chair_back_geometry",
+    "chair_brace_back_geometry",
+    "chair_brace_front_geometry",
+    "chair_brace_left_geometry",
+    "chair_brace_right_geometry",
+    "chair_leg_back_left_geometry",
+    "chair_leg_back_right_geometry",
+    "chair_leg_front_left_geometry",
+    "chair_leg_front_right_geometry",
+    "chair_seat_geometry"
+  ],
+  "prims": [
+    "chair_back_geometry:cq_wood:176tri:NO-COLOR_0",
+    "chair_back_geometry:cq_wood_dark:88tri:NO-COLOR_0",
+    "chair_back_geometry:cq_lacquer:172tri:NO-COLOR_0",
+    "chair_back_geometry:cq_jade:64tri:NO-COLOR_0",
+    "chair_back_geometry:cq_brass:128tri:NO-COLOR_0",
+    "chair_brace_back_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_brace_front_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_brace_left_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_brace_right_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_leg_back_left_geometry:cq_lacquer:44tri:NO-COLOR_0",
+    "chair_leg_back_left_geometry:cq_wood_dark:44tri:NO-COLOR_0",
+    "chair_leg_back_left_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_leg_back_right_geometry:cq_lacquer:44tri:NO-COLOR_0",
+    "chair_leg_back_right_geometry:cq_wood_dark:44tri:NO-COLOR_0",
+    "chair_leg_back_right_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_leg_front_left_geometry:cq_lacquer:44tri:NO-COLOR_0",
+    "chair_leg_front_left_geometry:cq_wood_dark:44tri:NO-COLOR_0",
+    "chair_leg_front_left_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_leg_front_right_geometry:cq_lacquer:44tri:NO-COLOR_0",
+    "chair_leg_front_right_geometry:cq_wood_dark:44tri:NO-COLOR_0",
+    "chair_leg_front_right_geometry:cq_wood:44tri:NO-COLOR_0",
+    "chair_seat_geometry:cq_wood_dark:88tri:NO-COLOR_0",
+    "chair_seat_geometry:cq_wood:324tri:NO-COLOR_0",
+    "chair_seat_geometry:cq_lacquer:88tri:NO-COLOR_0",
+    "chair_seat_geometry:cq_brass:128tri:NO-COLOR_0"
+  ],
+  "bbox": {
+    "min": [
+      -0.26,
+      -0.25,
+      -0.48
+    ],
+    "max": [
+      0.26,
+      0.41,
+      0.14
+    ]
+  },
+  "ok": true
+}

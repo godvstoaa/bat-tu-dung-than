@@ -61,7 +61,8 @@ Chương này định nghĩa nhân vật: từ ngày giờ sinh thành lá số,
 `[ĐÃ CÓ]` Bảng: [A3](phu-luc/A3-so-lieu.md) › `state.js › TITLES`, `ACHIEVEMENTS`.
 
 - Danh hiệu và các hiệu ứng theo ngưỡng (lồng đèn, đào nở, hạc) tính theo **Phúc Khí tích lũy**, không theo số dư. Không còn phần thưởng nào tính theo thứ có thể tiêu (QĐ-12).
-- Thành tựu: 12 mục. Thông thạo từng sảnh nghề ghi ở `state.deskLog`.
+- Thành tựu: 12 mục gốc cộng 12 mục trung/hậu kỳ (`src/game/goals.js › LONG_ACHIEVEMENTS`: đột phá Luyện Khí → Phi thăng, pháp môn tầng đầu/tầng 3, nhà đầu tiên, đầu thai, Án Cổ 8 án, cả đời kiếm được 50 đồng); điều kiện gắn qua `progressMilestones` — chỉ đọc state, không tự cấp thưởng (kiểm 17/11). Thông thạo từng sảnh nghề ghi ở `state.deskLog`.
+- **«Con đường của bạn»** (tab Sổ Mệnh, `src/game/goals-ui.js`): tối đa 3 gợi ý theo tiến trình, mỗi mục có nút điều hướng qua `api.openProgressGoal` (Tu luyện / Án Cổ / nhà rao bán / dẫn đường). Không hạn chót, không phần thưởng riêng, không ghi state (kiểm mã và chạy trên trình duyệt 17/11: 3 mục tiêu hiện có nút, «Mở Tu luyện» mở đúng bảng).
 
 ## 11.5 Tàng Y Các
 
@@ -89,8 +90,9 @@ Chương này định nghĩa nhân vật: từ ngày giờ sinh thành lá số,
 `[ĐÃ CÓ]`
 
 - Một đối tượng `state` lưu ở khoá `huyenquan:v1` trên máy. Các nhánh chính: `player`, `profiles`, `phuc` và `xp`, `daily`, `deskLog`, `wardrobe`, `life`, `home`, `vip`, cùng nhánh của từng hệ (bệnh, xe, huyền học, luân hồi…).
+- Khung state thêm `realm`, `phap`, `incarnation`, `ascended`, `lifeXpStart`, `savedAt`, `transfer`; `hydrate` kiểm từng khoá khi đọc lại — `realm.idx` hỏng hoặc vượt số cảnh giới → 0 (fail-safe: dữ liệu hỏng không tự mở cảnh giới cao), tầng `phap` kẹp 0–3; `saveState` từ chối ghi khi serial `transfer` trên đĩa khác bản trong RAM (tab cũ không ghi đè lượt chuyển tab khác vừa chốt). Chi tiết cơ chế: [GAME-RECOVERY-IMPLEMENTED](../designs/GAME-RECOVERY-IMPLEMENTED.md) (kiểm 17/11).
 - Mọi phần thưởng đi qua hàm ghi trong `state.js` có trần ngày (LN-15): thưởng lá số khoá theo khoá sinh, trần thưởng giải án mỗi ngày, trần trà, trần thưởng nhà.
-- Lưu mây: gom mỗi 20 giây, có số phiên bản chống hai máy ghi đè, lọc ngày sinh (§31.2).
+- Lưu mây: gom mỗi 20 giây, có số phiên bản chống hai máy ghi đè, lọc ngày sinh (§31.2); xung đột thì hỏi chọn bản thay vì tự dùng bản mây (§31.2.5).
 - Các khoá khác trên máy: [A7](phu-luc/A7-dieu-khien-luu-tru.md) §A7.3.
 
 ## 11.8 Liên kết với hệ khác

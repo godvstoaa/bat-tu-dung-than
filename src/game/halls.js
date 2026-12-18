@@ -65,7 +65,7 @@ export function buildDieuHau(key, today = new Date()) {
   const others = shuffle(r, Object.entries(QIONGTONG_TIAOHOU).filter(([k]) => k !== `${dm}${(q?.month || mz)}月` && k[0] === dm && SEASON_OF[k[1]] !== SEASON_OF[q?.month || mz])).slice(0, 3).map(([, v]) => v);
   const needWx = [...new Set(hn.needs.map((n) => n.wx))];
   const steps = [
-    { key: 'nhiet', title: 'Trục hàn – noãn', kind: 'one', prompt: `Sinh tháng ${mz} (${ZHI[mz].vi}). Tính cả can chi lộ tàng: lá số này lạnh hay nóng?`,
+    { key: 'nhiet', title: 'Trục hàn – noãn', kind: 'one', prompt: `Sinh tháng ${ZHI[mz].vi}. Tính cả can chi lộ tàng: lá số này lạnh hay nóng?`,
       options: [['寒', 'Hàn (lạnh)'], ['平', 'Ôn hoà'], ['暖', 'Noãn (nóng)']], order: ['寒', '平', '暖'], answer: hn.temperature,
       explain: `Điểm nhiệt ${hn.tempScore} (nền tháng ${hn.monthBase.temp}) → ${hn.tempVi}. Ngưỡng ±1,5.` },
     { key: 'am', title: 'Trục táo – thấp', kind: 'one', prompt: 'Còn độ ẩm: khô hay ướt?',
@@ -77,8 +77,8 @@ export function buildDieuHau(key, today = new Date()) {
   ];
   if (q) {
     const opts = shuffle(r, [q.text, ...others]);
-    steps.push({ key: 'sach', title: 'Tra Cùng Thông Bảo Giám', kind: 'one', prompt: `Nhật chủ ${dm} (${GAN[dm].vi}) sinh tháng ${q.month}${q.season ? ' (cùng mùa)' : ''}: sách dạy câu nào?`,
-      options: opts.map((t, i) => [String(i), t]), answer: String(opts.indexOf(q.text)), explain: `Cùng Thông Bảo Giám, ${dm}${q.month}月: ${q.text}` });
+    steps.push({ key: 'sach', title: 'Tra Cùng Thông Bảo Giám', kind: 'one', prompt: `Nhật chủ ${GAN[dm].vi} sinh tháng ${ZHI[q.month]?.vi || q.month}${q.season ? ' (cùng mùa)' : ''}: sách dạy câu nào?`,
+      options: opts.map((t, i) => [String(i), t]), answer: String(opts.indexOf(q.text)), explain: `Cùng Thông Bảo Giám, ${GAN[dm].vi} tháng ${ZHI[q.month]?.vi || q.month}: ${q.text}` });
   }
   // Bước cuối «Năm nay» — lưu niên thật của khách theo năm hiện tại (P0-2, npc-deep.js)
   steps.push(npcDeep(R, year));
@@ -92,6 +92,67 @@ export function buildDieuHau(key, today = new Date()) {
 // ---------------------------------------------------------------------------
 // 2. THƯ VIỆN — đối chiếu nguyên văn ↔ nghĩa (5 câu/ngày)
 // ---------------------------------------------------------------------------
+const QUOTE_SV = [
+  'Giáp Mộc tham thiên, thoát thai yếu Hỏa. Xuân bất dung Kim, thu bất dung Thổ.',
+  'Ất Mộc tuy nhu, khuê dương giải ngưu. Hoài Đinh bão Bính, khóa phụng thừa hầu.',
+  'Bính Hỏa mãnh liệt, khi sương vũ tuyết. Năng đoán Canh Kim, phùng Tân phản khiếp.',
+  'Đinh Hỏa nhu trung, nội tính chiêu dung. Bão Ất nhi hiếu, hợp Nhâm nhi trung.',
+  'Mậu Thổ cố trọng, ký trung thả chính. Tĩnh hấp động tịch, vạn vật tư mệnh.',
+  'Kỷ Thổ ti thấp, trung chính súc tàng. Bất sầu Mộc thịnh, bất úy Thủy cuồng.',
+  'Canh Kim đới sát, cương kiện vi tối. Đắc Thủy nhi thanh, đắc Hỏa nhi nhuệ.',
+  'Tân Kim nhuyễn nhược, ôn nhuận nhi thanh. Úy Thổ chi điệp, lạc Thủy chi doanh.',
+  'Nhâm Thủy thông Hà, năng tiết Kim khí. Cương trung chi đức, chu lưu bất trệ.',
+  'Quý Thủy chí nhược, đạt ư Thiên Tân. Long đức nhi vận, hóa vũ tư thành.',
+  'Mệnh quý trung hòa, thiên khô chung ư hữu tổn; lý cầu bình chính, kỳ dị bất túc vi bằng.',
+  'Yếu dữ nhân gian khai lung quý, thuận nghịch chi cơ tu lý hội.',
+  'Lý thừa khí hành khởi hữu thường, tiến hề thoái hề nghi ức dương.',
+  'Vượng giả xung suy suy giả bạt, suy thần xung vượng vượng thần phát.',
+  'Dương chi động thả cường, tốc đạt hiển tai tường; âm chi tĩnh thả chuyên, bĩ thái mỗi kinh niên.',
+  'Sinh phương phạ động khố nghi khai, bại địa phùng xung tử tế suy.',
+  'Âm dương thuận nghịch chi thuyết, kỳ lý xuất Lạc Thư.',
+  'Hà xứ khởi căn nguyên? Lưu đáo hà phương trụ? Cơ quát thử trung cầu, tri lai diệc tri khứ.',
+  'Quan thượng hữu quan, quan tâm thủy giao; tiết ngoại sinh chi, hậu lai kết quả.',
+  'Thiên đạo hữu hàn noãn, phát dục vạn vật; nhân đạo hành chi, bất khả quá dã.',
+  'Đạo hữu thể dụng, bất khả dĩ nhất đoan cầu dã. Yếu tại tùy phương giải vật, ư vi xứ kiến kỳ chân.',
+  'Nguyệt lệnh nãi đề cương chi phủ, thí như châu ấp chi hữu môn hộ.',
+  'Sinh thời nãi quy túc chi địa, thí chi mộ dã, nhân nguyên vi dụng sự chi thần.',
+  'Cát thần thái lộ, khởi tranh đoạt chi phong; hung vật thâm tàng, thành dưỡng hổ chi hoạn.',
+  'Cường chúng nhi địch quả giả, tước khứ khả dĩ hưng vượng; cường quả nhi địch chúng giả, thiểu chế khả dĩ tòng vượng.',
+  'Nhu cương bất nhất dã, thiện vi chế giả, đãn dẫn kỳ tính tình nhi dĩ hĩ.',
+  'Chấn Đoài chi cơ, chủ thắng phụ; Ly Khảm chi tế, định tử sinh.',
+  'Nhân hữu tinh thần, bất khả dĩ nhất thiên cầu dã, yếu tại tổn chi ích chi đắc kỳ trung.',
+  'Tạo hóa khởi ư Nguyên, diệc chỉ ư Trinh. Tái triệu Trinh Nguyên chi hội, phôi thai tự tục chi cơ.',
+  'Phối hợp can chi tử tế tường, định nhân phúc họa dữ tai tường.',
+  'Lưỡng khí hợp nhi thành tượng, tượng bất khả phá dã.',
+  'Phương thị phương hề cục thị cục, yếu đắc phương hề mạc hỗn cục.',
+  'Hữu bệnh phương vi quý, vô thương bất thị kỳ; cách trung như khứ bệnh, tài lộc lưỡng tương tùy.',
+  'Kiến Lộc sinh đề nguyệt, Tài Quan hỷ thấu thiên; bất nghi thân tái vượng, duy hỷ mậu tài nguyên.',
+  'Dần Mão đa Kim Sửu, bần phú cao đê tẩu; Nam địa phạ phùng Thân, Bắc phương hưu kiến Dậu.',
+  'Nhân bẩm thiên địa, mệnh thuộc âm dương, sinh cư phúc tải chi nội, tận tại ngũ hành chi trung.',
+  'Dục tri quý tiện, tiên quan nguyệt lệnh nãi đề cương, thứ đoán cát hung.',
+  'Chuyên dụng nhật can vi chủ bản; tam nguyên yếu thành cách cục, tứ trụ hỷ kiến Tài Quan.',
+  'Dụng thần bất khả tổn thương.',
+  'Tài sinh Quan, Quan sinh Ấn, Ấn sinh thân, phú quý song toàn.',
+  'Dục thức tam nguyên vạn pháp tông, tiên quan đế tải dữ thần công.',
+  'Khôn nguyên hợp đức cơ giam thông, ngũ khí thiên toàn định cát hung.',
+  'Thủy chung âm dương khí lưu hành, bất tất phân lão thiếu dữ khô vinh.',
+  'Phối hợp can chi tử tế tường, định nhân phúc lộc dữ thọ yểu.',
+  'Hàn thậm noãn chí, táo thậm thấp chí.',
+  'Vượng giả xung suy suy giả bạt, suy giả xung vượng vượng giả phát.',
+  'Hà tri kỳ nhân phú, tài khí thông môn hộ.',
+  'Hà tri kỳ nhân quý, quan tinh hữu lý hội.',
+  'Hà tri kỳ nhân bần, tài thần phản bất chân.',
+  'Hà tri kỳ nhân tiện, quan tinh hoàn bất kiến.',
+  'Hà tri kỳ nhân thọ, tính định nguyên thần hậu.',
+  'Hà tri kỳ nhân yểu, khí tức vô sở bồi dưỡng.',
+  'Thương Quan kiến Quan, vi họa bách đoan.',
+  'Quan Sát hỗn tạp, vi nhân hảo sắc.',
+  'Sát lâm thân vượng, chức cư phương diện.',
+  'Tài đa thân nhược, phú ốc bần nhân.',
+  'Ấn lại Quan sinh, Quan lại Ấn hộ.',
+  'Quần Tỷ tranh Tài, Tài vi họa thai.',
+];
+
 export function quoteBank() {
   const out = [];
   for (const [k, v] of Object.entries(DITIANSUI)) if (v?.verse && v?.vi) out.push({ han: v.verse, vi: v.vi, book: `Trích Thiên Tủy · ${k}` });
@@ -102,7 +163,7 @@ export function quoteBank() {
     const i = m.indexOf('—'); if (i < 0) continue;
     out.push({ han: m.slice(0, i).replace(/[「」\s]/g, ''), vi: m.slice(i + 1).trim(), book: 'Cổ quyết' });
   }
-  return out.filter((q) => q.han && q.vi);
+  return out.filter((q) => q.han && q.vi).map((q, idx) => ({ ...q, sv: QUOTE_SV[idx] || q.book.split(' · ')[0] }));
 }
 export function buildThuVien(key) {
   const bank = quoteBank();
@@ -113,10 +174,14 @@ export function buildThuVien(key) {
   const steps = pick.map((q, i) => {
     const wrong = shuffle(r, bank.filter((x) => x.vi !== q.vi)).slice(0, 3).map((x) => x.vi);
     const opts = shuffle(r, [q.vi, ...wrong]);
-    return { key: `c${i}`, title: `Câu ${i + 1} · ${q.book.split(' · ')[0]}`, kind: 'one', prompt: `<span class="hq-han">${q.han}</span>`,
-      options: opts.map((t, j) => [String(j), t]), answer: String(opts.indexOf(q.vi)), explain: `${q.book}: ${q.han} — ${q.vi}` };
+    const bookBase = q.book.split(' · ')[0];
+    return { key: `c${i}`, title: `Câu ${i + 1} · ${bookBase}`, kind: 'one',
+      prompt: `<span class="hq-han">${q.han}</span>`,
+      promptVi: `<span class="hq-han">«${q.sv}»</span>`,
+      options: opts.map((t, j) => [String(j), t]), answer: String(opts.indexOf(q.vi)),
+      explain: `${bookBase}: «${q.sv}» — ${q.vi}` };
   });
-  return { id: 'thuvien', npc: null, steps, intro: 'Tầng thư hôm nay: đọc nguyên văn, chọn đúng nghĩa.', ask: null };
+  return { id: 'thuvien', npc: null, steps, intro: 'Tầng thư hôm nay: đọc cổ quyết, chọn đúng nghĩa.', ask: null };
 }
 
 // ---------------------------------------------------------------------------

@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import { ROOM_CAP, CLOSE_SPAM, CLOSE_FULL } from '../src/game/protocol.js';
 import { encodeLayout, LISTING_COUNT } from '../src/game/estate-core.js';
 import { workplaces, CMINE } from '../src/game/guild-core.js';
+import { ensureDevServer, stopServers } from './dev-mmo-harness.mjs';
 
 const BASE = process.argv[2] || 'ws://127.0.0.1:8788';
+// cổng QA chạy script bằng `node` trực tiếp mà không dựng máy chủ → harness tự dựng máy chủ dev
+// THẬT (scripts/dev-mmo.mjs › wrangler dev, không mock) khi cổng vắng; đã có thì tái dùng
+const server = await ensureDevServer({ base: BASE });
 // mỗi lần chạy dùng dải phòng riêng để không đụng dữ liệu lần trước
 const R0 = 30 + Math.floor(Math.random() * 15);
 let passed = 0;
@@ -98,6 +102,46 @@ try {
     a.inbox.length = 0; b.inbox.length = 0;
   });
 
+  await step('Danh hiệu: gói { t: "title" } phát trực tiếp cho phòng, người vào sau thấy ngay, xác thực save mây & chặn giả mạo (VC-037)', async () => {
+    send(a, { t: 'title', title: 'Môn Sinh' });
+    const tMsg = await wait(b, (m) => m.t === 'title');
+    assert.equal(tMsg.id, wa.you);
+    assert.equal(tMsg.title, 'Môn Sinh');
+    await sleep(150);
+    assert.ok(!a.inbox.some((m) => m.t === 'title'), 'không dội lại chính người gửi');
+    const d = await client(R0, 'Lan'); const wd = await hello(d);
+    assert.equal(wd.players.find((p) => p.id === wa.you)?.title, 'Môn Sinh');
+    await sleep(1550); // qua cửa hồi chiêu 1,5 giây của titleAt
+    send(a, { t: 'title', title: 'Chân Nhân Phi Thăng' }); // khách chưa đăng nhập giả mạo danh hiệu hiếm -> bị hạ về Khách Vãng Lai
+    const spoofed = await wait(b, (m) => m.t === 'title');
+    assert.equal(spoofed.id, wa.you);
+    assert.equal(spoofed.title, 'Khách Vãng Lai');
+    d.ws.close(); await wait(a, (m) => m.t === 'leave'); await wait(b, (m) => m.t === 'leave');
+    // Tài khoản đăng nhập có bản lưu mây mở khóa Chân Nghề Q07 (cn_ca_dai) -> được phát «Người Thắp Đèn Đài», nhưng giả mạo «Chân Nhân Phi Thăng» vẫn bị chặn
+    const httpOrigin = BASE.replace(/^ws/i, 'http');
+    const email = `title-${Date.now()}@vidu.com`;
+    const otpRes = await (await fetch(`${httpOrigin}/api/auth/otp/send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'email', key: email }) })).json();
+    const verReq = await fetch(`${httpOrigin}/api/auth/otp/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'email', key: email, code: otpRes.dev, name: 'Thợ Đèn' }) });
+    const sid = /hq_sid=([^;]*)/.exec(verReq.headers.get('set-cookie') || '')?.[1];
+    const authHeaders = { 'Content-Type': 'application/json', Cookie: `hq_sid=${sid}` };
+    const saveRes = await (await fetch(`${httpOrigin}/api/save`, { method: 'PUT', headers: authHeaders, body: JSON.stringify({ rev: 0, state: { v: 1, xp: 45, titles: { v: 1, unlocked: { cn_ca_dai: 1 }, equipped: 'cn_ca_dai', showOverhead: true } } }) })).json();
+    assert.equal(saveRes.ok, true);
+    const tokRes = await (await fetch(`${httpOrigin}/api/auth/ws-token`, { headers: { Cookie: `hq_sid=${sid}` } })).json();
+    const u = await client(R0, 'Thợ Đèn');
+    const wu = await hello(u, { tok: tokRes.tok, title: 'Người Thắp Đèn Đài' });
+    const joinU = await wait(b, (m) => m.t === 'join' && m.p?.id === wu.you);
+    assert.equal(joinU.p.title, 'Người Thắp Đèn Đài');
+    send(u, { t: 'title', title: 'Chân Nhân Phi Thăng' }); // tài khoản chưa phi thăng -> hạ về bậc XP sở hữu (Khách Quen, xp=45)
+    const uSpoof = await wait(b, (m) => m.t === 'title' && m.id === wu.you);
+    assert.equal(uSpoof.title, 'Khách Quen');
+    await sleep(1550);
+    send(u, { t: 'title', title: 'Người Thắp Đèn Đài' });
+    const uValid = await wait(b, (m) => m.t === 'title' && m.id === wu.you);
+    assert.equal(uValid.title, 'Người Thắp Đèn Đài');
+    u.ws.close(); await wait(a, (m) => m.t === 'leave' && m.id === wu.you); await wait(b, (m) => m.t === 'leave' && m.id === wu.you);
+    a.inbox.length = 0; b.inbox.length = 0;
+  });
+
   await step('cử chỉ + cụm từ soạn sẵn tới mọi người; chat tự do bị bỏ', async () => {
     send(b, { t: 'emo', e: 'bow', to: wa.you });
     const e = await wait(a, (m) => m.t === 'emo');
@@ -142,7 +186,9 @@ try {
 
   await step('kinh tế (Economy DO): khách gửi tiền có trần, chống gửi trùng, mua → nấu → ăn; mã gói q không bị trường kết quả đè; khách không ký gửi được', async () => {
     const ask = async (op, x = {}) => { const q = 900 + Math.floor(Math.random() * 1e5); send(a, { t: 'ec', op, a: x, q }); return wait(a, (m) => m.t === 'ec_res' && m.q === q, 6000); };
-    assert.match((await ask('deposit', { xu: 40000, k: 'big' })).err, /300 đồng/);
+    const big = await ask('deposit', { xu: 40000, k: 'big' });
+    assert.equal(big.err, 'dep-cap', 'lớp D trả mã máy ổn định (MONEY-RECOVERY-DESIGN S3)');
+    assert.match(big.msg || big.err, /300 đồng/);
     assert.ok((await ask('deposit', { xu: 20000, k: 'd1' })).ok);
     assert.ok((await ask('deposit', { xu: 20000, k: 'd1' })).dup);
     assert.ok((await ask('th_buy', { id: 'gao', n: 1, k: 'b1' })).ok);
@@ -271,9 +317,11 @@ try {
 
   a.ws.close();
   console.log(`\n${passed} test đạt`);
+  await stopServers(); // chỉ tắt đúng tiến trình harness này dựng
   process.exit(0);
 } catch (e) {
   console.error('✗', e.message);
   console.log(`\n${passed} test đạt — CÓ LỖI`);
+  await stopServers();
   process.exit(1);
 }

@@ -20,6 +20,7 @@ import * as CU from './cuisine.js';
 import * as VN from './venue.js';
 import * as CV from './civil.js';
 import * as DV from './divination.js';
+import { applyTransfer } from './transfer.js';
 
 export const vnDay = (now = Date.now()) => new Date(now + 7 * 3600000).toISOString().slice(0, 10);
 const DEP_CAP = { guest: 300, acct: 5000 }; // đồng / ngày chuyển từ ví máy lên ví máy chủ (cầu nối tới khi ví lên hẳn máy chủ)
@@ -32,7 +33,7 @@ const err = (e) => ({ ok: false, err: e });
 export class EconEngine {
   /** store: { get, put, delete, list }; opts.judge(messages) → Promise<string> (trọng tài LLM, tuỳ chọn);
    *  opts.accountCreated(uid) → Promise<mốc tạo tài khoản | null> (Accounts DO) */
-  constructor(store, opts = {}) { this.s = store; this.judge = opts.judge || null; this.accountCreated = opts.accountCreated || null; }
+  constructor(store, opts = {}) { this.s = store; this.judge = opts.judge || null; this.accountCreated = opts.accountCreated || null; this.calls = new Map(); }
   /** ghi mốc tạo tài khoản vào hồ sơ (một lần) — để kiểm tuổi cả người KHÁC (người được cầu hôn) */
   async stampBorn(u, uid) {
     if (!uid || !this.accountCreated) return;
@@ -57,7 +58,13 @@ export class EconEngine {
   }
 
   /** điểm vào duy nhất: op + tham số, ctx = { uid (tài khoản đăng nhập), name, local, now } */
-  async call(op, u, a = {}, ctx = {}) {
+  call(op, u, a = {}, ctx = {}) {
+    const before = this.calls.get(u) || Promise.resolve();
+    const work = before.catch(() => {}).then(() => this.perform(op, u, a, ctx));
+    this.calls.set(u, work);
+    return work.finally(() => { if (this.calls.get(u) === work) this.calls.delete(u); });
+  }
+  async perform(op, u, a = {}, ctx = {}) {
     if (!u) return err('Chưa có danh tính người chơi.');
     const now = ctx.now || Date.now(), f = this[`op_${op}`];
     if (typeof f !== 'function') return err('bad');
@@ -92,22 +99,30 @@ export class EconEngine {
       venue: venue ? this.pubVenue(venue) : null, marriage: m ? this.pubMarriage(m, u) : null, props: (await this.s.get(`prop:${u}`)) || [],
     };
   }
-  /** chuyển tiền từ ví máy lên ví máy chủ (có trần / ngày) — key chống gửi trùng */
-  async op_deposit(u, a, ctx) {
-    const xu = Math.round(Number(a.xu) || 0); if (xu <= 0) return err('bad');
-    const p = await this.P(u), day = vnDay(ctx.now), cap = (ctx.uid ? DEP_CAP.acct : DEP_CAP.guest) * 100;
-    if (a.k && (p.ops || []).some((o) => o.k === a.k)) return { ok: true, purse: p.purse, dup: true };
-    if (!p.dep || p.dep.day !== day) p.dep = { day, xu: 0 };
-    if (!ctx.local && p.dep.xu + xu > cap) return err(`Hôm nay chỉ gửi thêm được ${Math.max(0, cap - p.dep.xu) / 100} đồng lên ví chợ.`);
-    const r = INV.ledger(p, a.k, xu, 'gửi lên'); if (!r.ok) return r;
-    if (!r.dup) p.dep.xu += xu;
-    await this.save(u, p); return { ok: true, purse: p.purse, dup: r.dup };
+  async op_transfer(u, a, ctx) {
+    return applyTransfer(this.s, u, a, { now: ctx.now, local: !!ctx.local, cap: (ctx.uid ? DEP_CAP.acct : DEP_CAP.guest) * 100 });
   }
-  async op_withdraw(u, a, ctx) {
-    const xu = Math.round(Number(a.xu) || 0); if (xu <= 0) return err('bad');
-    const p = await this.P(u), r = INV.ledger(p, a.k, -xu, 'rút về'); if (!r.ok) return r;
-    await this.save(u, p); return { ok: true, purse: p.purse, xu, dup: r.dup };
+  // Tương thích client cũ; dùng cùng cơ chế commit receipt + purse nguyên tử.
+  async legacyTransfer(u, dir, a, ctx) {
+    if (typeof a.k !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(a.k)) return err('bad');
+    const cap = (ctx.uid ? DEP_CAP.acct : DEP_CAP.guest) * 100;
+    // Client cũ được sửa số tiền sau lượt bị từ chối; chỉ khóa các lượt đã nhận.
+    if (!(await this.s.get(`transfer:${u}:${a.k}`))) {
+      const p = await this.P(u);
+      if (dir === 'deposit' && !ctx.local && (p.dep?.day === vnDay(ctx.now) ? p.dep.xu : 0) + a.xu > cap) return { ok: false, err: 'dep-cap', msg: `Đã hết hạn mức ${cap / 100} đồng/ngày gửi lên ví chợ.` };
+      if (dir === 'withdraw' && p.purse < a.xu) return { ok: false, err: 'insufficient', msg: 'Ví chợ không đủ tiền.' };
+    }
+    const r = await applyTransfer(this.s, u, { ...a, u, dir }, { now: ctx.now, local: !!ctx.local, cap, legacy: true });
+    if (!r.ok) return r;
+    const f = r.receipt;
+    if (f.outcome === 'rejected') {
+      const codes = { transfer_daily_cap: 'dep-cap', transfer_funds: 'insufficient', transfer_limit: 'ledger-full' };
+      return { ok: false, err: codes[f.error] || f.error, msg: f.error === 'transfer_daily_cap' ? `Đã hết hạn mức ${ctx.uid ? DEP_CAP.acct : DEP_CAP.guest} đồng/ngày gửi lên ví chợ.` : 'Chưa chuyển được xu.' };
+    }
+    return { ok: true, purse: (await this.P(u)).purse, xu: f.xu, dup: !!r.dup, fx: { op: dir, xu: f.xu, k: f.k, id: ctx.uid || ctx.pid || null, purse: f.purseAfter } };
   }
+  async op_deposit(u, a, ctx) { return this.legacyTransfer(u, 'deposit', a, ctx); }
+  async op_withdraw(u, a, ctx) { return this.legacyTransfer(u, 'withdraw', a, ctx); }
   /** Thực căn (tính trên máy từ lá số) — khoá đổi 30 ngày */
   async op_set_tc(u, a, ctx) {
     const tc = Math.max(0, Math.min(1, Math.round((Number(a.tc) || 0) * 100) / 100)), p = await this.P(u);
@@ -497,7 +512,7 @@ export class EconEngine {
       if (b.status === 'done' && b.happy != null && now >= b.paid + DV.HOLD_MS) {
         const judge = { pass: !!b.l0?.pass && !(b.l1 && (b.l1.manipulation || b.l1.spam || b.l1.real)), logic: b.l1?.logic ?? b.l0?.score ?? 0 };
         const dec = DV.decide(b.happy, judge);
-        if (dec.flag || b.l1?.decision === 'FLAG_FOR_REVIEW' && b.happy) { b.status = 'review'; b.reviewAt = now; b.verdict = 'Chờ admin duyệt'; }
+        if (dec.flag || b.l1?.decision === 'FLAG_FOR_REVIEW' && b.happy) { b.status = 'review'; b.reviewAt = now; b.verdict = 'Chờ quản trị duyệt'; }
         else {
           const d = (await this.s.get(`dv:${b.t}`)) || { rep: 50 }, tax = DV.rankOf(d.rep).tax;
           if (dec.payout) { const pay = Math.round(b.fee * dec.payout * (1 - tax)); await this.payTo(b.t, pay, `dvp:${b.id}`); await this.flow('sink', Math.round(b.fee * dec.payout * tax), now); }
@@ -524,8 +539,8 @@ export class EconEngine {
     if (!ctx.admin) return err('forbidden');
     if (a.id) {
       const b = await this.s.get(`bk:${a.id}`); if (!b || b.status !== 'review') return err('bad');
-      if (a.fraud) { await this.payTo(b.c, b.fee, `dvr:${b.id}`); await this.repDelta(b.t, -10, true, ctx.now); b.verdict = 'Admin: gian lận — hoàn khách, phạt thầy'; }
-      else { const d = (await this.s.get(`dv:${b.t}`)) || { rep: 50 }; await this.payTo(b.t, Math.round(b.fee * (1 - DV.rankOf(d.rep).tax)), `dvp:${b.id}`); b.verdict = 'Admin: hợp lệ — giải ngân'; }
+      if (a.fraud) { await this.payTo(b.c, b.fee, `dvr:${b.id}`); await this.repDelta(b.t, -10, true, ctx.now); b.verdict = 'Quản trị: gian lận — hoàn khách, phạt thầy'; }
+      else { const d = (await this.s.get(`dv:${b.t}`)) || { rep: 50 }; await this.payTo(b.t, Math.round(b.fee * (1 - DV.rankOf(d.rep).tax)), `dvp:${b.id}`); b.verdict = 'Quản trị: hợp lệ — giải ngân'; }
       b.status = 'settled'; await this.s.put(`bk:${b.id}`, b); return { ok: true };
     }
     const q = []; for (const [, b] of await this.s.list({ prefix: 'bk:' })) if (b.status === 'review') q.push({ id: b.id, fee: b.fee, q: b.q, text: b.text, l0: b.l0, l1: b.l1, happy: b.happy });

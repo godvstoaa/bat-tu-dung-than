@@ -1,3 +1,4 @@
+import { getLocale } from './i18n.js';
 // ============================================================================
 //  NHẬT KÝ SẬP (docs/IOS-DICH-CHUYEN-MANIFEST.md §9) — iPhone (Safari) tự tải lại trang mỗi lần dịch chuyển; hai lần sửa theo
 //  giả thuyết đo trên Chrome máy bàn không đỡ. Thu bằng chứng từ chính máy sập:
@@ -50,13 +51,13 @@ try {
 save();
 // tải lại DO mất ngữ cảnh (render3d tự location.reload) vẫn tính là sập → không đánh dấu kết thúc bình thường
 addEventListener('pagehide', () => { if (!S.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c))) S.end = 'pagehide'; crumb('rời trang'); save(); });
-addEventListener('error', (e) => crumb(`LỖI JS ${String(e.message).slice(0, 120)} @${String(e.filename || '').split('/').pop()}:${e.lineno}`, true));
-addEventListener('unhandledrejection', (e) => crumb(`LỖI promise ${String(e.reason?.message || e.reason).slice(0, 120)}`, true));
+addEventListener('error', (e) => crumb(`LỖI KỊCH BẢN ${String(e.message).slice(0, 120)} @${String(e.filename || '').split('/').pop()}:${e.lineno}`, true));
+addEventListener('unhandledrejection', (e) => crumb(`LỖI TÁC VỤ ${String(e.reason?.message || e.reason).slice(0, 120)}`, true));
 document.addEventListener('visibilitychange', () => crumb(`ẩn/hiện: ${document.visibilityState}`, true));
 
 // ---- nhịp sống
 let stats = null, frames = 0, worst = 0, lastF = 0;
-/** render3d gán hàm trả số đo GPU / cảnh (gọi mỗi giây trong cửa sổ nóng) */
+/** render3d gán hàm trả số đo đồ họa / cảnh (gọi mỗi giây trong cửa sổ nóng) */
 export function setStatsProvider(fn) { stats = fn; }
 export function frameTick() { const t = performance.now(); if (lastF) worst = Math.max(worst, t - lastF); lastF = t; frames++; }
 let beat = 0;
@@ -65,7 +66,7 @@ setInterval(() => {
   if (document.hidden) return; // ở nền rAF dừng: nhịp «0 khung» mỗi 5 s đẩy dòng «ẩn/hiện: hidden» ra khỏi vùng đệm 120 dòng → tab bị dọn ở nền bị báo nhầm là sập (nhật ký 2026-11-25 15:08, Android)
   // ngoài cửa sổ nóng: vẫn ghi nhịp mỗi 5 s (lần 3: iPhone chết mà nhật ký chỉ có «vào 3D» — không biết chết lúc nào, làm gì)
   if (Date.now() >= hot && (++beat % 5 !== 0 || !stats)) return;
-  let st = ''; try { st = stats ? stats() : ''; } catch (e) { st = 'stats lỗi'; }
+  let st = ''; try { st = stats ? stats() : ''; } catch (e) { st = 'lỗi thông số'; }
   const c = [...counts].map(([k, n]) => `${k} ×${n}`).join(', '); counts.clear();
   crumb(`nhịp: ${frames} khung, khung dài nhất ${Math.round(worst)} ms · ${st}${c ? ' · ' + c : ''}${posS ? ' · @' + posS : ''}`); save();
   frames = 0; worst = 0;
@@ -93,16 +94,16 @@ if (prev && isCrash(prev)) {
 // ---- bảng nhật ký lần trước
 export function showPrevious() {
   if (!prev) return;
-  // tab bị iOS đóng khi đang ở nền (chuyển ứng dụng) không phải sập
+  // thẻ bị iOS đóng khi đang ở nền (chuyển ứng dụng) không phải sập
   const vis = prev.crumbs.filter((c) => /ẩn\/hiện/.test(c)).pop();
   if (vis && /hidden/.test(vis) && !prev.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c))) return;
   const lost = prev.crumbs.some((c) => /MẤT NGỮ CẢNH/.test(c));
-  const why = lost ? 'Mất ngữ cảnh WebGL (GPU của trình duyệt) → game tự tải lại'
-    : 'Trang bị đóng giữa chừng (hệ điều hành đóng tab, không có báo trước)';
+  const why = lost ? 'Mất ngữ cảnh đồ họa ba chiều (bộ xử lý đồ họa của trình duyệt) → trò chơi tự tải lại'
+    : 'Trang bị đóng giữa chừng (hệ điều hành đóng thẻ, không có báo trước)';
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;inset:8px;z-index:99999;background:#14111ce8;color:#eee;border:1px solid #c9a24a;border-radius:10px;padding:10px;font:12px/1.35 ui-monospace,monospace;display:flex;flex-direction:column;gap:6px';
   const bundle = ([...document.scripts].map((x) => x.src).find((u) => /\/game-[^/]+\.js/.test(u)) || '').split('/').pop() || '?';
-  const text = `Nhật ký lần sập trước\nNguyên nhân: ${why}\nMáy: ${prev.ua}\nMở lúc: ${new Date(prev.t0).toLocaleString('vi-VN')}\n— phiên hiện tại: mở ${new Date(S.t0).toLocaleString('vi-VN')}, bản ${bundle}, ghi nhật ký ${saveOk ? 'ĐƯỢC' : 'KHÔNG ĐƯỢC (' + saveErr + ')'}, bộ lưu trang ${storeKB()} KB\n\n${prev.crumbs.slice(-45).join('\n')}`;
+  const text = `Nhật ký lần sập trước\nNguyên nhân: ${why}\nMáy: ${prev.ua}\nMở lúc: ${new Date(prev.t0).toLocaleString(getLocale())}\n— phiên hiện tại: mở ${new Date(S.t0).toLocaleString(getLocale())}, bản ${bundle}, ghi nhật ký ${saveOk ? 'ĐƯỢC' : 'KHÔNG ĐƯỢC (' + saveErr + ')'}, bộ lưu trang ${storeKB()} KB\n\n${prev.crumbs.slice(-45).join('\n')}`;
   d.innerHTML = '<b style="font:600 14px system-ui;color:#f0c86a">Nhật ký lần sập trước</b><span data-sent style="font:600 13px system-ui;color:#9fd29f"></span>';
   panel = d; showSent();
   const pre = document.createElement('pre'); pre.style.cssText = 'flex:1;overflow:auto;margin:0;white-space:pre-wrap'; pre.textContent = text; d.appendChild(pre);

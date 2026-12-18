@@ -1,0 +1,180 @@
+{
+ "phienBan": 3,
+ "du": true,
+ "ghiLuc": "2026-12-13T03:40:56.740Z",
+ "ghiTren": "mã CHƯA sửa",
+ "commit": "ca6db5d",
+ "ghiBoi": "scripts/acceptance-game-led/a-09-khong-chen-vao-canh-va-lan-choi-dau.mjs --ghi-nen",
+ "med": {
+  "sceneBytes": 76701384,
+  "sceneReq": 204,
+  "sceneTex": 170345639,
+  "sceneTexN": 230,
+  "sceneTexAlloc": 239123868,
+  "sceneTexAllocN": 259,
+  "sceneTexAlive": 238645068,
+  "sceneCompiles": 452,
+  "sceneLinks": 226,
+  "sceneBuf": 118869060,
+  "standBytes": 8207604,
+  "standReq": 9,
+  "tripBytes": 14393405,
+  "tripReq": 42,
+  "againBytes": 618
+ },
+ "runs": [
+  {
+   "phienBan": 3,
+   "khi": "2026-12-13T03:36:22.395Z",
+   "enterMs": 20957,
+   "sceneBytes": 76701384,
+   "sceneReq": 204,
+   "sceneTex": 170345639,
+   "sceneTexN": 230,
+   "sceneTexAlloc": 239123868,
+   "sceneTexAllocN": 259,
+   "sceneTexAlive": 238645068,
+   "sceneCompiles": 452,
+   "sceneLinks": 226,
+   "sceneBuf": 118869060,
+   "standBytes": 8207604,
+   "standReq": 9,
+   "tripBytes": 14393405,
+   "tripReq": 42,
+   "totalBytes": 99302393,
+   "totalReq": 255,
+   "legs": {
+    "go": {
+     "b": 0,
+     "n": 0
+    },
+    "build": {
+     "b": 14393405,
+     "n": 24
+    },
+    "stay": {
+     "b": 0,
+     "n": 0
+    },
+    "back": {
+     "b": 0,
+     "n": 1
+    },
+    "tail": {
+     "b": 0,
+     "n": 17
+    }
+   },
+   "long": 18,
+   "longMs": 17209,
+   "apiCalls": 2,
+   "notFound": 2,
+   "againBytes": 618,
+   "againReq": 200,
+   "valid": true,
+   "errs": []
+  },
+  {
+   "phienBan": 3,
+   "khi": "2026-12-13T03:38:46.635Z",
+   "enterMs": 26191,
+   "sceneBytes": 76701384,
+   "sceneReq": 204,
+   "sceneTex": 170345639,
+   "sceneTexN": 230,
+   "sceneTexAlloc": 239123868,
+   "sceneTexAllocN": 259,
+   "sceneTexAlive": 238645068,
+   "sceneCompiles": 452,
+   "sceneLinks": 226,
+   "sceneBuf": 118869060,
+   "standBytes": 8207604,
+   "standReq": 9,
+   "tripBytes": 14393405,
+   "tripReq": 42,
+   "totalBytes": 99302393,
+   "totalReq": 255,
+   "legs": {
+    "go": {
+     "b": 0,
+     "n": 0
+    },
+    "build": {
+     "b": 14393405,
+     "n": 24
+    },
+    "stay": {
+     "b": 0,
+     "n": 0
+    },
+    "back": {
+     "b": 0,
+     "n": 1
+    },
+    "tail": {
+     "b": 0,
+     "n": 17
+    }
+   },
+   "long": 18,
+   "longMs": 21552,
+   "apiCalls": 2,
+   "notFound": 2,
+   "againBytes": null,
+   "againReq": null,
+   "valid": true,
+   "errs": []
+  },
+  {
+   "phienBan": 3,
+   "khi": "2026-12-13T03:40:56.288Z",
+   "enterMs": 24326,
+   "sceneBytes": 76701384,
+   "sceneReq": 204,
+   "sceneTex": 170345639,
+   "sceneTexN": 230,
+   "sceneTexAlloc": 239123868,
+   "sceneTexAllocN": 259,
+   "sceneTexAlive": 238645068,
+   "sceneCompiles": 452,
+   "sceneLinks": 226,
+   "sceneBuf": 117136164,
+   "standBytes": 8207604,
+   "standReq": 9,
+   "tripBytes": 14393405,
+   "tripReq": 30,
+   "totalBytes": 99302393,
+   "totalReq": 243,
+   "legs": {
+    "go": {
+     "b": 0,
+     "n": 0
+    },
+    "build": {
+     "b": 14393405,
+     "n": 24
+    },
+    "stay": {
+     "b": 0,
+     "n": 0
+    },
+    "back": {
+     "b": 0,
+     "n": 3
+    },
+    "tail": {
+     "b": 0,
+     "n": 3
+    }
+   },
+   "long": 18,
+   "longMs": 19988,
+   "apiCalls": 2,
+   "notFound": 2,
+   "againBytes": null,
+   "againReq": null,
+   "valid": true,
+   "errs": []
+  }
+ ]
+}

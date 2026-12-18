@@ -1,5 +1,6 @@
 // ============================================================================
-//  HUYỀN GIỚI — kết cấu mặt đất sinh thủ tục (không dùng file ảnh).
+//  HUYỀN GIỚI — kết cấu mặt đất (sinh thủ tục, không dùng file ảnh — trừ lớp cỏ 0: tile bake Blender,
+//  xem ground-tile.js).
 //  Mỗi lớp trả albedo (RGB) + độ cao (A) + normal map, LIỀN MẠCH khi lặp (noise tuần hoàn,
 //  nét vẽ tràn mép được vẽ lặp lại ở phía đối diện).
 //    groundLayers(S)  → DataArrayTexture 4 lớp: 0 cỏ nền · 1 đất · 2 đá · 3 đá cuội đường
@@ -7,6 +8,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { rng } from './textures.js';
+import { TURF, heightTargets, tileToLayer, validGroundTile } from './ground-tile.js';
 
 // ---------- noise tuần hoàn (tile được) ----------
 function hash2(i, j, seed) {
@@ -92,6 +94,7 @@ function toCanvas(L, ctxC, ctxH) {
 }
 
 // ---------- lớp 0: cỏ nền (nhìn gần thấy ngọn cỏ nằm, xa thành mảng xanh có lốm đốm) ----------
+// Bản procedural — giờ là FALLBACK (không có tile bake, tile hỏng, ?turf=off): giữ nguyên từng byte, có test khoá hash.
 function grassLayer(S) {
   const L = layer(S), r = rng(101);
   const soil = hex('#3b3424'), soil2 = hex('#2c2a1c'), g0 = hex('#4b5f27'), g1 = hex('#5d7030');
@@ -133,6 +136,18 @@ function grassLayer(S) {
   }
   fromCanvas(L, gc, gh);
   return L;
+}
+
+// ---------- lớp 0: tile cỏ bake Blender (public/models/flora-turf-*, ground-tile.js) ----------
+// Độ cao tile được dựng lại thang cho trùng TRUNG BÌNH + p95 của grassLayer(S): shader trộn lớp theo kênh A (= byte độ
+// cao), nên như vậy mép cỏ / đất / đường giữ đúng dáng trộn như trước (giải thích dài ở ground-tile.js).
+// 2 cỡ game dùng thật (512 high/mid · 256 low) lấy hằng số đã đo một lần — KHÔNG phải sinh cỏ thủ tục.
+// Cỡ khác thì tự đo một lần rồi nhớ theo S.
+const measuredScale = new Map();
+function grassScale(S) {
+  let t = Object.prototype.hasOwnProperty.call(TURF.oldHeight, S) ? TURF.oldHeight[S] : null;
+  if (!t) { t = heightTargets(grassLayer(S).h); measuredScale.set(S, t); }
+  return t;
 }
 
 // ---------- lớp 1: đất (đất nện, sỏi nhỏ, vệt ẩm, lá khô) ----------
@@ -199,25 +214,65 @@ function rockLayer(S) {
   return L;
 }
 
-// ---------- lớp 3: đá cuội đường (viên tròn cạnh, mạch đất có rêu) ----------
+// ---------- lớp 3: phiến đá granit lát đại lộ (running-bond vát cạnh, mạch vữa gọn, vân hạt khoáng) ----------
+// Dùng trực tiếp giá trị sRGB [0..1] (không qua THREE.Color vốn đổi sang linear → bị gamma kép khi gói vào DataArrayTexture SRGBColorSpace)
+const hexSRGB = (s) => [parseInt(s.slice(1, 3), 16) / 255, parseInt(s.slice(3, 5), 16) / 255, parseInt(s.slice(5, 7), 16) / 255];
 function cobbleLayer(S) {
   const L = layer(S);
-  const stones = ['#a0988a', '#8b8476', '#aca290', '#827b70', '#978d7c', '#b3a896'].map(hex);
-  const gap = hex('#4a3f30'), moss = hex('#4d5a2e');
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const u = x / S, v = y / S, i = y * S + x;
-    const vo = voronoi(u, v, 9, 71, 0.75);
-    const edge = vo.f2 - vo.f1;
-    const stone = sstep(0.04, 0.13, edge);
-    const base = stones[(hash2(vo.id, 3, 73) * stones.length) | 0];
-    const n = fbmT(u, v, 16, 3, 79);
-    let sc = mix3(base, [base[0] * 0.8, base[1] * 0.8, base[2] * 0.78], n);
-    sc = mix3(sc, [sc[0] * 1.12, sc[1] * 1.12, sc[2] * 1.1], sstep(0.25, 0.0, vo.f1) * 0.5); // mặt mòn bóng
-    const gc = mix3(gap, moss, sstep(0.5, 0.7, fbmT(u, v, 6, 3, 83)));
-    const c = mix3(gc, sc, stone);
-    const grain = (hash2(x, y, 89) - 0.5) * 0.06;
-    L.rgb[i * 3] = c[0] + grain; L.rgb[i * 3 + 1] = c[1] + grain; L.rgb[i * 3 + 2] = c[2] + grain;
-    L.h[i] = stone * (0.55 + 0.45 * (1 - Math.min(1, vo.f1 * vo.f1 * 2.2))) + n * 0.05;
+  const stones = ['#b8ad9b', '#aba08f', '#9c9283', '#8f8578', '#c1b7a5', '#a39989', '#978d7f', '#b2a795'].map(hexSRGB);
+  const gap = hexSRGB('#4a453e'), dust = hexSRGB('#635c51');
+  // 4 hàng phiến đá xếp so le tuần hoàn (tổng bề rộng mỗi hàng = 1.0, khe đứng lệch ≥ 0.08 giữa các hàng kề)
+  const rows = [
+    { off: 0.00, w: [0.34, 0.28, 0.38] },
+    { off: 0.19, w: [0.27, 0.36, 0.37] },
+    { off: 0.08, w: [0.30, 0.36, 0.34] },
+    { off: 0.22, w: [0.30, 0.33, 0.37] },
+  ];
+  const nRows = rows.length;
+  const rowSlabs = rows.map((R, ri) => {
+    let u0 = 0;
+    return R.w.map((w, ci) => {
+      const id = ri * 7 + ci;
+      const base = stones[(hash2(id, 3, 73) * stones.length) | 0];
+      const warm = (hash2(id, 11, 77) - 0.5) * 0.05;
+      const dh = (hash2(id, 19, 81) - 0.5) * 0.09;
+      const sl = { u0, u1: u0 + w, id, col: [base[0] * (1 + warm), base[1], base[2] * (1 - warm)], dh };
+      u0 += w;
+      return sl;
+    });
+  });
+  const gw = 0.0075, bw = 0.021; // nửa mạch vữa (~1,8 cm) và mép vát (~5 cm trên ô 2,4 m)
+  for (let y = 0; y < S; y++) {
+    const v = y / S, rv = v * nRows, ri = Math.min(nRows - 1, Math.floor(rv)), lv = rv - ri;
+    const dv = Math.min(lv, 1 - lv) / nRows;
+    const off = rows[ri].off, slabs = rowSlabs[ri];
+    for (let x = 0; x < S; x++) {
+      const u = x / S, i = y * S + x;
+      let lu = u - off; if (lu < 0) lu += 1;
+      let sl = slabs[slabs.length - 1];
+      for (let k = 0; k < slabs.length; k++) if (lu < slabs[k].u1) { sl = slabs[k]; break; }
+      const du = Math.min(lu - sl.u0, sl.u1 - lu);
+      // vát bo nhẹ 4 góc phiến đá như đá đục tay
+      const corner = Math.hypot(Math.max(0, 0.022 - du), Math.max(0, 0.022 - dv));
+      const wobble = (fbmT(u, v, 16, 2, 71) - 0.5) * 0.004;
+      const de = Math.min(du, dv) - Math.max(0, corner - 0.016) * 0.35 + wobble;
+      const inStone = sstep(gw, gw + 0.0055, de);
+      const bevel = sstep(gw + 0.004, gw + bw, de);
+      const n = fbmT(u, v, 12, 3, 79), fine = fbmT(u, v, 28, 2, 83);
+      const speck = (hash2(x, y, 89) - 0.5) * 0.065 + (hash2(x >> 1, y >> 1, 97) - 0.5) * 0.035;
+      // mặt đá granit: vân khoáng + mòn sáng nhẹ ở tâm + gờ vát bắt nắng
+      let sc = mix3(sl.col, [sl.col[0] * 0.87, sl.col[1] * 0.86, sl.col[2] * 0.85], n * 0.65 + fine * 0.35);
+      const bevelRim = bevel * (1 - bevel) * 4;
+      const wear = sstep(0.025, 0.105, de) * 0.065 + bevelRim * 0.055;
+      sc = [sc[0] * (1 + wear) + speck, sc[1] * (1 + wear) + speck, sc[2] * (1 + wear * 0.92) + speck * 0.95];
+      const gc = mix3(gap, dust, sstep(0.35, 0.78, n));
+      const c = mix3(gc, sc, inStone);
+      L.rgb[i * 3] = Math.max(0, Math.min(1, c[0]));
+      L.rgb[i * 3 + 1] = Math.max(0, Math.min(1, c[1]));
+      L.rgb[i * 3 + 2] = Math.max(0, Math.min(1, c[2]));
+      const hStone = 0.18 + 0.64 * bevel + sl.dh + (n - 0.5) * 0.06 + speck * 0.28;
+      L.h[i] = Math.max(0.02, Math.min(0.99, (1 - inStone) * (0.08 + n * 0.04) + inStone * hStone));
+    }
   }
   return L;
 }
@@ -286,12 +341,15 @@ function arrayTex(data, S, n, srgb) {
 export const GROUND_LAYERS = { grass: 0, dirt: 1, rock: 2, cobble: 3 };
 
 // --- dữ liệu thô (chạy được trong Web Worker — gen.worker.js) ---
-export function groundLayersData(S = 512) {
-  const layers = [grassLayer(S), dirtLayer(S), rockLayer(S), cobbleLayer(S)];
-  const strength = [3.2, 4.5, 6, 7].map((k) => k * S / 512);
+// tile (tuỳ chọn) = { alb: Uint8ClampedArray RGBA, h: Uint8Array, S } từ ground-tile.js › groundTile(); null / không hợp lệ
+// → lớp 0 = grassLayer(S) procedural, byte y hệt bản trước. usedTile = lớp 0 có lấy từ tile hay không.
+export function groundLayersData(S = 512, tile = null) {
+  const T = validGroundTile(tile) ? tile : null;      // tile hỏng / thiếu / bộ đệm rỗng → lớp 0 procedural cũ
+  const layers = [T ? tileToLayer(T, S, grassScale(S)) : grassLayer(S), dirtLayer(S), rockLayer(S), cobbleLayer(S)];
+  const strength = [3.2, 4.5, 6, 8.5].map((k) => k * S / 512);
   const alb = new Uint8Array(S * S * 4 * layers.length), nrm = new Uint8Array(S * S * 4 * layers.length);
   layers.forEach((L, k) => { alb.set(rgba(L), k * S * S * 4); nrm.set(normalFromHeight(L.h, S, strength[k]), k * S * S * 4); });
-  return { alb, nrm, S, n: layers.length };
+  return { alb, nrm, S, n: layers.length, usedTile: !!T };
 }
 export function paveData({ seed = 7, rows = 4, base = '#8f877a', S = 512, grout } = {}) {
   grout = grout || shade(base, 0.62);

@@ -9,10 +9,9 @@
 //  hiền, không đấu củng, nền đá thô.
 // ============================================================================
 import * as THREE from 'three';
-import { Acc, boxB, box, slabXY } from '../tienphu/arch/kit.js';
-import { cnHall, cnLou, cnMats, cnPavilion, cnRoof, platform, balustrade, geshanBay, column } from '../tienphu/arch/cn.js';
+import { Acc, boxB, box, slabXY, beam, lathe, polyRoof, roofProfile, ridgeGeo, V } from '../tienphu/arch/kit.js';
+import { cnHall, cnLou, cnMats, cnPavilion, cnRoof, platform, balustrade, geshanBay, column, dougongRow } from '../tienphu/arch/cn.js';
 import { archMats, retex, consolidate, tiled } from './mats.js';
-import { pagoda } from './temple.js';
 
 const ST = {
   cungdinh: { tile: 'Green', dk: 0.075, beasts: 5, lift: 0.55, fly: 0.2, over: {}, base: 'marble' },
@@ -80,25 +79,122 @@ function hall(styleId, S, b, opt = {}) {
   return { acc, mats: matsOf(), post: finish(styleId), info: { ...r.info, kind: 'est-cn' } };
 }
 
-/** tháp Thanh Long: cungdinh / giangnam — bảo tháp lâu các bát giác (9 / 7 tầng); hanok — chung các 2 tầng (gác chuông) */
+/** tháp Thanh Long: cungdinh / giangnam — bảo tháp lâu các bát giác rỗng tầng trệt mở cửa +z; hanok — Chung Lâu 5 tầng mái giwa */
 function tower(styleId, S, t) {
   if (styleId === 'hanok') {
-    const acc = new Acc(), b = { w: 9.6, d: 8.0, plinth: 1.2, back: true };
-    basePlinth(acc, { ...b, w: 7.6, d: 6.0 }, styleId);
-    const r = cnLou({ bays: [2.6, 3.6, 2.6], D: 6.0, plinth: 1.2, noPlatform: true, open: true, h1: 4.4, h2: 3.6, colH: 3.6, colD: 0.38, roof: { type: 'xieshan', tile: 'Gray', ridgeH: 0.6, lift: 0.6, fly: 0.24 } }); mergeInto(acc, r.acc);
-    // đại hồng chung treo tầng trên
-    const bell = new THREE.LatheGeometry([[0.001, 0], [0.75, 0], [0.8, 0.15], [0.62, 0.6], [0.58, 1.3], [0.4, 1.55], [0.001, 1.6]].map(([x, y]) => new THREE.Vector2(x, y)), 18); bell.translate(0, r.info.y1 + 0.9, 0); acc.add('gold', bell);
-    return { acc, mats: matsOf(), post: finish(styleId), info: { kind: 'bell' } };
+    const acc = new Acc(), W0 = Math.min(9.6, t.w), D0 = Math.min(9.6, t.d);
+    basePlinth(acc, { w: W0, d: D0, plinth: 0.54, back: false }, styleId);
+    // 5 tầng thu dần lên cao (tổng ~24 m) khớp 5 tầng chơi được trong estate-tower-levels.js
+    const tiers = [
+      { w: W0, d: D0, h: 4.0, over: 1.35 },
+      { w: W0 * 0.88, d: D0 * 0.88, h: 3.7, over: 1.25 },
+      { w: W0 * 0.76, d: D0 * 0.76, h: 3.5, over: 1.15 },
+      { w: W0 * 0.64, d: D0 * 0.64, h: 3.3, over: 1.05 },
+      { w: W0 * 0.52, d: D0 * 0.52, h: 3.1, over: 1.0 },
+    ];
+    let y = 0.54;
+    tiers.forEach((tr, ti) => {
+      const hw = tr.w / 2, hd = tr.d / 2, rCol = 0.22 - ti * 0.015;
+      // 4 cột góc + cột giữa các mặt (tầng 0 bỏ cột giữa mặt +z để thông cửa 2,6 m, đặt 2 trụ khung cửa hai bên)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) column(acc, sx * hw, sz * hd, y, tr.h, rCol * 2);
+      for (const s of [-1, 1]) {
+        if (ti > 0 || s < 0) column(acc, 0, s * hd, y, tr.h, rCol * 1.8);
+        column(acc, s * hw, 0, y, tr.h, rCol * 1.8);
+      }
+      if (ti === 0) for (const sx of [-1, 1]) column(acc, sx * 1.35, hd, y, tr.h, rCol * 1.6);
+      // xà đầu cột + vách tường vôi tầng giữa (tầng 0 mở cửa +z rộng 2,6 m; tầng đỉnh thoáng treo chuông đồng)
+      for (const sz of [-1, 1]) acc.add('beam', boxB(tr.w + 0.4, 0.28, 0.28, 0, y + tr.h - 0.28, sz * hd));
+      for (const sx of [-1, 1]) acc.add('beam', boxB(0.28, 0.28, tr.d + 0.4, sx * hw, y + tr.h - 0.28, 0));
+      if (ti === 0) {
+        const sideW = (tr.w - 2.6) / 2;
+        for (const sx of [-1, 1]) acc.add('brick', boxB(sideW, tr.h - 0.3, 0.28, sx * (1.3 + sideW / 2), y, hd));
+        acc.add('brick', boxB(2.6, Math.max(0.2, tr.h - 0.3 - 2.8), 0.28, 0, y + 2.8, hd));
+        acc.add('brick', boxB(tr.w, tr.h - 0.3, 0.28, 0, y, -hd));
+        for (const sx of [-1, 1]) acc.add('brick', boxB(0.28, tr.h - 0.3, tr.d, sx * hw, y, 0));
+      } else if (ti < 4) {
+        for (const sz of [-1, 1]) acc.add('brick', boxB(tr.w - 0.3, tr.h - 0.4, 0.22, 0, y, sz * (hd - 0.15)));
+        for (const sx of [-1, 1]) acc.add('brick', boxB(0.22, tr.h - 0.4, tr.d - 0.3, sx * (hw - 0.15), y, 0));
+        for (const sz of [-1, 1]) geshanBay(acc, -tr.w * 0.26, tr.w * 0.26, sz * (hd - 0.04), y + 0.7, tr.h - 1.4, 3, false);
+      }
+      // mái giwa từng tầng (tầng đỉnh mái yết sơn có chóp bảo đỉnh)
+      cnRoof(acc, { W: tr.w, D: tr.d, yCol: y + tr.h, over: tr.over, roof: { type: ti === 4 ? 'xieshan' : 'hip', tile: 'Gray', ridgeH: ti === 4 ? 0.65 : 0.35, lift: 0.62, fly: 0.24 }, wallT: 0.2 });
+      y += tr.h + 0.35;
+    });
+    const bell = new THREE.LatheGeometry([[0.001, 0], [0.72, 0], [0.76, 0.14], [0.6, 0.58], [0.55, 1.25], [0.38, 1.48], [0.001, 1.55]].map(([x, yy]) => new THREE.Vector2(x, yy)), 16);
+    bell.translate(0, y - 2.6, 0); acc.add('gold', bell);
+    return { acc, mats: matsOf(), post: finish(styleId), info: { kind: 'bell-pagoda5' } };
   }
-  const tiers = styleId === 'cungdinh' ? 7 : 5, a0 = Math.min(3.6, t.w * 0.36), h = (t.h - 1.4 - 4.6 - 4.5) / (tiers - 1);
-  const g = pagoda({ n: 8, a0, tiers, h0: 4.6, h: Math.max(2.9, h), shrink: styleId === 'cungdinh' ? 0.075 : 0.085, tile: styleId === 'cungdinh' ? 'Green' : 'Gray', wall: styleId === 'cungdinh' ? 'plasterRed' : 'plasterWhite', dk: 0.1 }); // dk > 0 bắt buộc (pagoda chia bước theo dk); bậc vừa bỏ đấu củng
-  return { group: g, info: { kind: 'pagoda', tiers } };
+  // Bảo tháp bát giác lâu các (cungdinh 7 tầng ngói lưu ly xanh / giangnam 5 tầng ngói xám):
+  // Tầng 0 rỗng (apothem a0 = 4,8 m → lòng 9,6 × 9,6 m khớp estate-tower-levels.js), nền 0,54 m + cửa mở 2,6 × 2,8 m mặt +z.
+  const acc = new Acc(), n = 8, a0 = Math.min(t.w, t.d) / 2, tiers = styleId === 'cungdinh' ? 7 : 5;
+  const tile = styleId === 'cungdinh' ? 'Green' : 'Gray', wall = styleId === 'cungdinh' ? 'brick' : 'plaster';
+  const dk = 0.115, shrink = styleId === 'cungdinh' ? 0.08 : 0.095, h0 = 4.4, h = Math.max(2.9, (t.h - 0.54 - h0 - 4.4) / (tiers - 1));
+  const R = (a) => a / Math.cos(Math.PI / n);
+  const vert = (a, k) => { const th = (2 * Math.PI * k) / n + Math.PI / n; return [Math.cos(th) * R(a), Math.sin(th) * R(a)]; };
+  const poly = (a, y, thk, key) => {
+    const pv = Array.from({ length: n }, (_, k) => vert(a, k));
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pv.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: thk, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2); g.translate(0, y, 0); acc.add(key, g);
+  };
+  // Đế tu di bát giác cao 0,54 m + bậc trước rộng 3,2 m
+  const pb = a0 + 1.2;
+  poly(pb, 0, 0.36, 'stone'); poly(pb - 0.12, 0.36, 0.18, 'marble');
+  for (let i = 0; i < 3; i++) acc.add('stone', boxB(3.2, 0.54 * (i + 1) / 3, 0.32, 0, 0, pb + 0.32 * (3 - i - 0.5)));
+  let y = 0.54, top = y;
+  for (let ti = 0; ti < tiers; ti++) {
+    const a = a0 * (1 - shrink * ti), hh = ti === 0 ? h0 : h, over = Math.max(0.95, 1.55 - 0.08 * ti);
+    const bodyH = hh - 0.6;
+    if (ti === 0) {
+      // Tầng 0 rỗng: 8 đoạn tường chu vi dày 0,34 m, mặt trước (+z) mở cửa 2,6 × 2,8 m thông suốt
+      const wt = 0.34, doorW = 2.6, doorH = 2.8;
+      for (let k = 0; k < n; k++) {
+        const [ax, az] = vert(a - 0.12, (k + n - 1) % n), [bx, bz] = vert(a - 0.12, k);
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az);
+        const ry = Math.atan2(-(bz - az), bx - ax);
+        const isFront = mz > a * 0.85 && Math.abs(mx) < 0.5;
+        if (isFront) {
+          const sw = Math.max(0.2, (len - doorW) / 2);
+          for (const sx of [-1, 1]) acc.add(wall, boxB(sw, bodyH, wt, sx * (doorW / 2 + sw / 2), y, mz));
+          acc.add(wall, boxB(doorW, Math.max(0.2, bodyH - doorH), wt, 0, y + doorH, mz));
+          for (const sx of [-1, 1]) {
+            acc.add('col', boxB(0.18, doorH, wt + 0.08, sx * (doorW / 2 + 0.09), y, mz));
+            acc.add('door', boxB(0.08, doorH - 0.08, doorW / 2 - 0.15, sx * (doorW / 2 - 0.08), y + 0.04, mz - (doorW / 4 + 0.15)));
+          }
+          acc.add('beam', boxB(doorW + 0.36, 0.22, wt + 0.1, 0, y + doorH, mz));
+        } else {
+          const g = box(len + 0.14, bodyH, wt, mx, y + bodyH / 2, mz, ry);
+          acc.add(wall, g);
+        }
+      }
+      poly(a - 0.15, y + bodyH - 0.18, 0.18, 'wood');
+    } else {
+      poly(a - 0.1, y, bodyH, wall);
+    }
+    for (let k = 0; k < n; k++) { const [x, z] = vert(a, k); column(acc, x, z, y, bodyH, 0.34); }
+    for (let k = 0; k < n; k++) {
+      const [ax, az] = vert(a, (k + n - 1) % n), [bx, bz] = vert(a, k), mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const L = Math.hypot(mx, mz), len = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
+      const isFront0 = ti === 0 && mz > a * 0.85 && Math.abs(mx) < 0.5;
+      acc.add(k % 2 ? 'beam' : 'beam2', beam(V(ax, y + hh - 0.85, az), V(bx, y + hh - 0.85, bz), 0.30, 0.42));
+      if (!isFront0 && k % 2 === 0) acc.add('door', box(Math.min(1.6, len * 0.5), Math.min(2.3, hh - 1.2), 0.12, mx * 1.01, y + Math.min(2.3, hh - 1.2) / 2 + 0.05, mz * 1.01, ry));
+      dougongRow(acc, ax, az, bx, bz, y + hh - 0.62, mx / L, mz / L, dk, 11 * dk * 1.6, k);
+    }
+    const yc = y + hh - 0.62 + 10.6 * dk + 0.15, ae = a + over, last = ti === tiers - 1, aN = last ? 0 : a0 * (1 - shrink * (ti + 1));
+    const run = last ? ae : ae - aN + 0.2;
+    const prof = roofProfile(run, last ? [[over, 0.32], 0.6, 0.9, 1.15] : [[over, 0.32], 0.5], 0, 12);
+    const r = polyRoof({ n, ae, yE: yc - over * 0.25, prof, lift: 0.45, ribW: 0.13, rib: 0.42 });
+    acc.add(`tile${tile}`, r.tiles); if (r.ribs) acc.add(`rib${tile}`, r.ribs); acc.add(`ridge${tile}`, r.eaveEdge);
+    for (const pts of r.ridges) acc.add(`ridge${tile}`, ridgeGeo(pts, 0.24, 0.24));
+    if (!last) { poly(aN + 0.25, r.top - 0.3, 0.45, 'wood'); y = r.top + 0.15; }
+    else { acc.add('gold', lathe([[0.7, 0], [0.55, 0.3], [0.35, 0.5], [0.5, 0.9], [0.48, 1.3], [0.2, 1.6], [0.32, 1.9], [0.24, 2.3], [0.3, 2.7], [0.12, 3.1], [0.16, 3.4], [0.001, 4.2]], 0, r.top - 0.2, 0, 12)); top = r.top + 4; }
+  }
+  return { acc, mats: matsOf(), post: finish(styleId), info: { kind: 'pagoda', tiers, top } };
 }
 
 /** đình bên mặt nước: bát giác (octa) / vuông một vành mái, ghế lan can, bảo đỉnh */
 function pav(styleId, S, pv) {
-  const st = ST[styleId], n = pv.octa ? 8 : 4, a = Math.min(pv.w, pv.d) / 2 - 0.8;
-  const r = cnPavilion({ n, a, colH: Math.max(3.2, pv.h), colD: 0.32, plinth: 0.5, tiers: styleId === 'cungdinh' ? 2 : 1, over: 1.3, tile: st.tile, dagong: 0, lift: st.lift });
+  const st = ST[styleId], n = pv.octa ? 8 : 4, a = Math.min(2.7, Math.min(pv.w, pv.d) / 2 - 0.8);
+  const r = cnPavilion({ n, a, colH: Math.max(3.2, pv.h), colD: 0.32, plinth: 0.5, tiers: styleId === 'cungdinh' ? 2 : 1, over: 1.2, tile: st.tile, dagong: 0, lift: st.lift });
   return { acc: r.acc, mats: matsOf(), post: finish(styleId), info: r.info };
 }
 

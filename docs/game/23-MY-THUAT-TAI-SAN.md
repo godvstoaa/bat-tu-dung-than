@@ -57,7 +57,7 @@ Quy tắc: model **phóng đều**, không kéo méo một trục. Model sinh m�
 |---|---|---|
 | Model tạo trước đây bằng dịch vụ sinh 3D | không tiền tố (`palace_grand`, `hero_m`, `deity_*`…) | không tạo thêm; credit đã hết |
 | Model CC0 tải từ thư viện cộng đồng | `lib_*`, `bq_*`, `pr_*` | mỗi model một dòng trong sổ giấy phép `assets-meshy/library/LICENSES.md` |
-| Model tự sinh bằng Blender theo mã | `lib_*` (nhà phố mới, đảo, cầu vân…) | script trong `scripts/blender/gen_*.py`; đúng mét; không tốn credit (QĐ-26) |
+| Model tự sinh bằng Blender theo mã | `lib_*` (nhà phố mới, đảo, cầu vân…), `cq_*` (đạo cụ nhiệm vụ Chân Nghề, §14.5) | script trong `scripts/blender/gen_*.py` và `scripts/blender/career-quests/generate.py`; đúng mét; không tốn credit (QĐ-26) |
 | Kiến trúc dựng bằng mã lúc chạy | không có tệp | biệt phủ, biệt thự, tiên phủ, nội thất, phụ kiện (`archkit*.js`, `interior-build.js`, `accessories.js`) |
 
 Lưu ý đặt tên: một số model nhà mới mang tiền tố lặp `lib_lib_`; id trong mã giữ đúng tên tệp. Không đổi tên tệp đã phát hành.

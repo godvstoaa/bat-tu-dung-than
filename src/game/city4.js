@@ -11,10 +11,11 @@
 //  Nhà v4 nằm trong khuôn viên biệt phủ / trên lô biệt thự bị bỏ khỏi lớp nhà (khuôn viên tự dựng — mansions3d).
 // ============================================================================
 import * as L from './citylayout.js';
-import { GUA, toWorld, toLocal } from './batquai.js';
+import { GUA, toWorld, toLocal, citizenList } from './batquai.js';
 import { PHU_PLAN, VILLA_STYLES, VILLAS_PER_DISTRICT, VILLA_W, VILLA_D } from './estate-layout.js';
 import { STREET_TIERS, LISTING_ROOMS } from './estate-core.js';
-import { HOUSE_SPECS } from './cityblocks.js';
+import { HOUSE_SPECS, makeWalkers } from './cityblocks.js';
+import { getWorldVariety, seededRng } from './npc-variety.js';
 
 const band = (h) => String(h.block).split('|')[1];
 const r1 = (v) => Math.round(v * 100) / 100;
@@ -236,11 +237,12 @@ const WALK_LINES = {
   zhen: ['Lịch Đường phía Đông, chọn ngày tốt ở đó.', 'Chấn Mộc Thị nhiều thuốc quý.', 'Sấm Chấn đầu xuân, cây cối đâm chồi.'],
   xun: ['Ra hồ Cùng Thông thuê đò chơi.', 'Gió Tốn đưa hương trà.', 'Tốn Phong Thị bán lụa đẹp.'],
 };
-const WALK_LOOKS = ['npc_merchant', 'npc_villager', 'hero_f', 'hero_m', 'npc_lao', 'npc_ba', 'npc_nu']; // + 3 dân Meshy cộng đồng (docs/NHAN-VAT-MESHY-MANIFEST.md)
-const WALK_NAMES = ['Mạnh Sơn', 'Thu Hà', 'Lão Phúc', 'Cô Lan', 'Tiểu Bảo', 'Bá Hùng', 'Ngọc Mai', 'Văn Tài', 'Bà Năm', 'Chú Tư'];
 let WALK = null;
 export function walkers4() {
   if (WALK) return WALK;
+  citizenList();
+  makeWalkers();
+  const dir = getWorldVariety();
   WALK = [];
   const WX = Object.fromEntries(GUA.map((g) => [g.id, g.wx]));
   const roads = L.roads().filter((r) => (r.kind === 'avenue' || r.kind === 'ring') && Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) > 30);
@@ -250,7 +252,9 @@ export function walkers4() {
     const a = { x: r.a.x + nx * off + (dx / l) * 10, z: r.a.z + nz * off + (dz / l) * 10 }, b = { x: r.b.x + nx * off - (dx / l) * 10, z: r.b.z + nz * off - (dz / l) * 10 };
     if (inPhuPlot(a.x, a.z) || inPhuPlot(b.x, b.z)) return;
     const g = GUA.reduce((best, q) => (q.dir[0] * a.x + q.dir[1] * a.z > best.dir[0] * a.x + best.dir[1] * a.z ? q : best), GUA[0]).id;
-    WALK.push({ id: `pho4_${i}`, name: WALK_NAMES[hash(`${i}`) % WALK_NAMES.length], role: 'Người đi đường', look: WALK_LOOKS[i % WALK_LOOKS.length], gua: g, wx: WX[g], lines: WALK_LINES[g], path: [a, b], x: a.x, z: a.z });
+    const id = `pho4_${i}`;
+    const gender = seededRng(id)() < 0.5 ? 'nam' : 'nữ';
+    WALK.push(dir.enrichNpc({ id, role: 'Người đi đường', gender, gua: g, wx: WX[g], lines: WALK_LINES[g], path: [a, b], x: a.x, z: a.z }, { seed: id, assignName: true }));
   });
   // v5 (THANH-MANIFEST §3.9): người đi đường TRƯỚC DÃY TIỆM — mỗi ~60 m vỉa hè một người, đi qua lại đoạn ≤ 40 m (luôn ở gần
   // phố có người chơi; trước đây một người cho cả đoạn đại lộ hàng trăm mét nên phố vắng)
@@ -266,7 +270,10 @@ export function walkers4() {
       const s1 = Math.min(len, s0 + 40), a = { x: A.x + tx * s0 + ox, z: A.z + tz * s0 + oz }, b = { x: A.x + tx * s1 + ox, z: A.z + tz * s1 + oz };
       if (inPhuPlot(a.x, a.z)) continue;
       const g = String(list[0].district).split('-').pop(), gg = WX[g] ? g : 'li';
-      WALK.push({ id: `pho5_${k}`, name: WALK_NAMES[hash(`w${k}`) % WALK_NAMES.length], role: list[0].use === 'fortune' ? 'Khách xem bói' : 'Khách đi chợ', look: WALK_LOOKS[hash(`l${k}`) % WALK_LOOKS.length], gua: gg, wx: WX[gg], lines: WALK_LINES[gg], path: [a, b], x: a.x, z: a.z });
+      const id = `pho5_${k}`;
+      const gender = seededRng(id)() < 0.5 ? 'nữ' : 'nam';
+      const role = list[0].use === 'fortune' ? 'Khách xem bói' : 'Khách đi chợ';
+      WALK.push(dir.enrichNpc({ id, role, gender, gua: gg, wx: WX[gg], lines: WALK_LINES[gg], path: [a, b], x: a.x, z: a.z }, { seed: id, assignName: true }));
       k++;
     }
   }

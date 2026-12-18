@@ -7,6 +7,7 @@ import { walletXu } from './life.js';
 import * as LAW from './law.js';
 import { esc } from './stations.js';
 import * as C from './cosmetics.js';
+import { getLocale } from './i18n.js';
 
 const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 const KIND = { fine: 'Phạt tiền', jail: 'Giam Thiên Lao', mine: 'Khổ sai Khoáng Sơn', perma: 'Khổ sai vĩnh viễn' };
@@ -25,7 +26,7 @@ function articles() {
 }
 function recordList(L) {
   if (!L.record.length) return '<p class="hq-note">Lý lịch trong sạch — chưa có tiền án.</p>';
-  return `<ul class="hq-law-rec">${L.record.slice(-8).reverse().map((r) => `<li>${new Date(r.at).toLocaleDateString('vi-VN')} · ${esc(r.gate || '')} · ${r.points} điểm tội · ${KIND[r.kind] || r.kind}</li>`).join('')}</ul>`;
+  return `<ul class="hq-law-rec">${L.record.slice(-8).reverse().map((r) => `<li>${new Date(r.at).toLocaleDateString(getLocale())} · ${esc(r.gate || '')} · ${r.points} điểm tội · ${KIND[r.kind] || r.kind}</li>`).join('')}</ul>`;
 }
 
 export function lawBookBody(api) {

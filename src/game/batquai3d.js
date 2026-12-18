@@ -4,6 +4,7 @@
 //  giếng), đèn lồng, nhà vườn, cây. landmarks.js gọi: octWall, cityGates, buildDistrict.
 // ============================================================================
 import * as THREE from 'three';
+import { tx, registerCanvasRedraw } from './i18n.js';
 import { buildCityWall, cornerTower, cityGateTower } from './archcity/citywall.js';
 import { landmarkGroup, LANDMARK_SPECS } from './archcity/landmarks.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -11,7 +12,7 @@ import { lotusLife, waterSurface } from './lotus.js';
 import * as T from './terrain.js';
 import * as BQ from './batquai.js';
 import { stoneMaterial } from './ground-tex.js';
-import { addBlock, addSolidOBB, addTall } from './obstacles.js';
+import { addBlock, addSolidOBB, addSolidCircle, addPlatform, addTall, unmarkSolidCell, cellOf, CELL } from './obstacles.js';
 import { addFootprint } from './collide.js';
 import { instanceModel, instanceModelLod, loadModel, placeModel, hasLod, modelAvailable } from './assets.js';
 
@@ -22,7 +23,58 @@ export const BQ_AVAILABLE = new Set(['bq_alchemy_hall', 'bq_array_hall', 'bq_dru
 const usable = (id) => !id.startsWith('bq_') || BQ_AVAILABLE.has(id);
 // chỉ tra danh sách file — trước đây tải nguyên bản .lod để «thử», rồi placeModel lại tải bản .far (tải đôi)
 async function firstAvailable(ids) { for (const id of ids) if (usable(id) && (await modelAvailable(id))) return id; return null; }
-const corridor = (x, z, ry, hw) => (px, pz) => Math.abs(Math.cos(ry) * (px - x) - Math.sin(ry) * (pz - z)) > hw;
+const corridors = (x, z, ry, arches, pad = 0.2) => (px, pz) => {
+  const lx = Math.cos(ry) * (px - x) - Math.sin(ry) * (pz - z);
+  return !arches.some((a) => Math.abs(lx - a.cx) < a.w / 2 - pad);
+};
+function stampGatePiers(x, z, y, ry, info) {
+  const c = Math.cos(ry), s = Math.sin(ry), hd = info.D / 2;
+  for (const [x0, x1] of info.piers) {
+    const hw = (x1 - x0) / 2; if (hw <= 0.05) continue;
+    const mx = (x0 + x1) / 2, wx = x + mx * c, wz = z - mx * s;
+    addSolidOBB(wx, wz, hw, hd, ry);
+    addTall(wx, wz, hw, hd, ry, y + info.H);
+  }
+}
+function clearSolidOBB(x, z, hw, hd, ry) {
+  const c = Math.cos(ry), s = Math.sin(ry), R = Math.hypot(hw, hd);
+  for (let i = cellOf(x - R); i <= cellOf(x + R); i++) for (let j = cellOf(z - R); j <= cellOf(z + R); j++) {
+    const px = (i + 0.5) * CELL - x, pz = (j + 0.5) * CELL - z;
+    if (Math.abs(px * c - pz * s) <= hw && Math.abs(px * s + pz * c) <= hd) unmarkSolidCell(i, j);
+  }
+}
+/** Đình / đài mở (open: true): nền + bậc đi lên được; chỉ cột + lan can + má bậc đặc (không đổ đặc kín ruột). */
+function stampOpenPavilion(x, y, z, ry, info, clearDeck = false) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const toW = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  if (clearDeck) clearSolidOBB(x, z, info.PW / 2 - 0.1, info.PD / 2 - 0.1, ry);
+  addPlatform(x, z, info.PW, info.PD, ry, y + info.ph);
+  const ci = Math.floor(info.bays.length / 2), sw = info.bays[ci], scx = (info.xs[ci] + info.xs[ci + 1]) / 2;
+  const n = Math.max(2, Math.round(info.ph / 0.16)), rise = info.ph / n, run = 0.34, zE = info.PD / 2;
+  for (let i = 0; i < n; i++) {
+    const [wx, wz] = toW(scx, zE + run * (n - i - 0.5));
+    addPlatform(wx, wz, sw, run + 0.08, ry, y + rise * (i + 1));
+  }
+  for (const sx of [-1, 1]) {
+    const [wx, wz] = toW(scx + sx * (sw / 2 + 0.25), zE + (n * run) / 2);
+    addSolidOBB(wx, wz, 0.28, (n * run) / 2, ry);
+    addTall(wx, wz, 0.28, (n * run) / 2, ry, y + info.ph * 0.75);
+  }
+  const colR = Math.max(0.36, info.colD * 0.65), zF = info.D / 2, zB = -info.D / 2;
+  const putCol = (lx, lz) => { const [wx, wz] = toW(lx, lz); addSolidCircle(wx, wz, colR); addTall(wx, wz, colR, colR, ry, y + info.top); };
+  for (const lx of info.xs) for (const lz of [zF, zB]) putCol(lx, lz);
+  const stepZ = Math.max(3.6, info.D / Math.max(2, Math.round(info.D / 5.5)));
+  for (const lx of [info.xs[0], info.xs[info.xs.length - 1]])
+    for (let lz = zB + 4.5; lz < zF - 2; lz += stepZ) if (Math.abs(lz - zF) >= 1.5 && Math.abs(lz - zB) >= 1.5) putCol(lx, lz);
+  const railTop = y + info.ph + 1.0;
+  const putRail = (lx, lz, hw, hd) => { if (hw <= 0.05 || hd <= 0.05) return; const [wx, wz] = toW(lx, lz); addSolidOBB(wx, wz, hw, hd, ry); addTall(wx, wz, hw, hd, ry, railTop); };
+  putRail(0, zB, info.W / 2, 0.28);
+  putRail(info.xs[0], 0, 0.28, info.D / 2);
+  putRail(info.xs[info.xs.length - 1], 0, 0.28, info.D / 2);
+  const leftW = -sw / 2 - info.xs[0], rightW = info.xs[info.xs.length - 1] - sw / 2;
+  if (leftW > 0.2) putRail((info.xs[0] - sw / 2) / 2, zF, leftW / 2, 0.28);
+  if (rightW > 0.2) putRail((sw / 2 + info.xs[info.xs.length - 1]) / 2, zF, rightW / 2, 0.28);
+}
 export async function place(g, ids, opts) {
   const id = await firstAvailable([].concat(ids));
   const r = id ? await placeModel(g, id, opts) : null;
@@ -57,30 +109,42 @@ function canvasTex(w, h, draw) {
   return t;
 }
 function discTexture(g) {
-  return canvasTex(512, 512, (c) => {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d');
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  registerCanvasRedraw(t, (lang) => {
+    c.clearRect(0, 0, 512, 512);
     c.fillStyle = '#5e574d'; c.beginPath(); c.arc(256, 256, 254, 0, Math.PI * 2); c.fill();
     c.strokeStyle = GOLD; c.lineWidth = 10; c.beginPath(); c.arc(256, 256, 236, 0, Math.PI * 2); c.stroke();
     c.lineWidth = 3; c.beginPath(); c.arc(256, 256, 214, 0, Math.PI * 2); c.stroke();
     c.fillStyle = '#3a342c'; c.beginPath(); c.arc(256, 256, 150, 0, Math.PI * 2); c.fill();
     drawTrigram(c, g.lines, 256, 256, 200, 34, 24);
     c.fillStyle = '#f3df9a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = 'bold 54px serif'; c.fillText(g.name.toUpperCase(), 256, 64);
-    c.font = 'bold 34px serif'; c.fillText(g.gate.toUpperCase(), 256, 452);
+    c.font = 'bold 50px serif'; c.fillText(tx(g.name, lang).toUpperCase(), 256, 64, 340);
+    c.font = 'bold 30px serif'; c.fillText(tx(g.gate, lang).toUpperCase(), 256, 452, 340);
   });
+  return t;
 }
 function steleTexture(g) {
-  return canvasTex(256, 448, (c) => {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 448;
+  const c = cv.getContext('2d');
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  registerCanvasRedraw(t, (lang) => {
     c.fillStyle = '#4a4339'; c.fillRect(0, 0, 256, 448);
     c.strokeStyle = GOLD; c.lineWidth = 6; c.strokeRect(10, 10, 236, 428);
     drawTrigram(c, g.lines, 128, 92, 150, 22, 16);
     c.fillStyle = '#f3df9a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = 'bold 64px serif'; c.fillText(g.name.toUpperCase(), 128, 200);
-    c.font = 'bold 26px serif'; c.fillText(g.gate, 128, 252);
-    c.fillStyle = '#e8d9b0'; c.font = '22px serif';
-    const words = g.district.split(' '); c.fillText(words.slice(0, 2).join(' '), 128, 306); c.fillText(words.slice(2).join(' '), 128, 334);
-    c.font = 'italic 17px serif'; c.fillStyle = '#cdbf98';
-    const th = g.theme.split(', '); th.forEach((s, i) => c.fillText(s, 128, 378 + i * 22));
+    c.font = 'bold 56px serif'; c.fillText(tx(g.name, lang).toUpperCase(), 128, 200, 220);
+    c.font = 'bold 24px serif'; c.fillText(tx(g.gate, lang), 128, 252, 220);
+    c.fillStyle = '#e8d9b0'; c.font = '20px serif';
+    const dist = tx(g.district, lang);
+    const words = dist.split(' ');
+    if (words.length >= 3) { c.fillText(words.slice(0, 2).join(' '), 128, 306, 220); c.fillText(words.slice(2).join(' '), 128, 334, 220); }
+    else c.fillText(dist, 128, 316, 220);
+    c.font = 'italic 16px serif'; c.fillStyle = '#cdbf98';
+    const th = tx(g.theme, lang).split(/,\s*|、/); th.forEach((s, i) => c.fillText(s, 128, 378 + i * 22, 220));
   });
+  return t;
 }
 /** Mặt đài Bát Quái: Thái Cực giữa + 8 quẻ Hậu Thiên quanh vòng (hào 1 hướng vào tâm) */
 let baguaTex = null;
@@ -141,23 +205,26 @@ export function octWall(g) {
     }
   }
   g.add(buildCityWall(segs, { H: BQ.WALL_H, T: BQ.WALL_T }));
-  // giác lâu ở 8 đỉnh: mã diện vuông 16 m quay theo phân giác góc
+  // giác lâu ở 8 đỉnh: mã diện vuông 16 m quay theo phân giác góc (OBB vuông khớp 4 góc đá + đỉnh mái 2 tầng)
   const ct = cornerTower({ S: 16, H: BQ.WALL_H });
   for (const p of BQ.octVertices()) {
-    const o = ct.group.clone(); o.position.set(p.x, H(p.x, p.z), p.z); o.rotation.y = Math.atan2(p.x, p.z) + Math.PI / 4; g.add(o);
-    addBlock(p.x, p.z, 8.5);
+    const y = H(p.x, p.z), ry = Math.atan2(p.x, p.z) + Math.PI / 4, hs = ct.info.S / 2 + 0.3;
+    const o = ct.group.clone(); o.position.set(p.x, y, p.z); o.rotation.y = ry; g.add(o);
+    addSolidOBB(p.x, p.z, hs, hs, ry);
+    addTall(p.x, p.z, hs, hs, ry, y + ct.info.H);
   }
 }
 const GATE_TPL = new Map();
 export async function cityGates(g) {
   for (const gg of BQ.GUA) {
-    const p = BQ.toWorld(gg, BQ.OCT_A, 0), ry = BQ.faceAxis(gg, true);
+    const p = BQ.toWorld(gg, BQ.OCT_A, 0), ry = BQ.faceAxis(gg, true), y = H(p.x, p.z);
     // lầu cổng thành dựng thủ tục thay city_gate Meshy (40–64 m rộng, cao tới 49 m trên tường 14 m, mờ) — đài cổng gạch + lầu 2 tầng
     const W = BQ.gateWidth(gg), key = W >= 60 ? 'big' : String(W);
     if (!GATE_TPL.has(key)) GATE_TPL.set(key, cityGateTower({ W, D: 14, H: BQ.WALL_H, big: W >= 60 }));
     const T0 = GATE_TPL.get(key), o = T0.group.clone();
-    o.position.set(p.x, H(p.x, p.z), p.z); o.rotation.y = ry; g.add(o);
-    addFootprint(o, { keep: corridor(p.x, p.z, ry, T0.info.gap / 2 - 0.4) });
+    o.position.set(p.x, y, p.z); o.rotation.y = ry; g.add(o);
+    stampGatePiers(p.x, p.z, y, ry, T0.info);
+    addFootprint(o, { keep: corridors(p.x, p.z, ry, T0.info.arches, 0.2) });
   }
 }
 
@@ -185,11 +252,16 @@ function stele(grp, g, at, ry) {
 }
 export function nameBoard(text, ry) {
   const M = mats(), grp = new THREE.Group();
-  const tex = canvasTex(512, 160, (c) => {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
+  const c = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+  registerCanvasRedraw(tex, (lang) => {
+    const label = tx(text, lang);
     c.fillStyle = '#33210f'; c.fillRect(0, 0, 512, 160);
     c.strokeStyle = GOLD; c.lineWidth = 10; c.strokeRect(8, 8, 496, 144);
     c.fillStyle = '#f3df9a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `bold ${Math.min(80, Math.floor(3800 / Math.max(1, text.length)))}px serif`; c.fillText(text, 256, 84);
+    c.font = `bold ${Math.min(72, Math.floor(3800 / Math.max(1, label.length)))}px serif`;
+    c.fillText(label, 256, 84, 470);
   });
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.1, 8), M.wood); post.position.y = 1.05; post.castShadow = true;
   const card = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide })); card.position.y = 2.15; card.castShadow = true;
@@ -288,6 +360,8 @@ export function arena(grp, g, a) {
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), new THREE.MeshStandardMaterial({ color: gg.color, roughness: 0.8, side: THREE.DoubleSide }));
     flag.position.set(px + 0.7 * gg.dir[1], 5.4, pz - 0.7 * gg.dir[0]); flag.rotation.y = Math.atan2(gg.dir[0], gg.dir[1]);
     lg.add(pole, flag);
+    addSolidCircle(w.x + px, w.z + pz, 0.36);
+    addTall(w.x + px, w.z + pz, 0.36, 0.36, 0, y + 6.0);
   }
   grp.add(lg); lg.updateMatrixWorld(true);
   addFootprint(body, { hi: 1.0, fill: true });
@@ -308,13 +382,18 @@ function well(grp, w) {
 /** Đèn lồng: landmarks › lanternPosts (truyền vào để dùng chung đèn + ánh sáng) */
 export async function buildDistrict(grp, g, { lanternPosts, solidTrees }) {
   const D = BQ.DISTRICTS[g.id];
+  if (D.pond) pond(grp, g, D.pond);
   for (const b of D.buildings) {
-    const w = BQ.toWorld(g, b.u, b.v);
+    const w = BQ.toWorld(g, b.u, b.v), y = H(w.x, w.z), ry = ryOf(g, b);
     // (2026-11-19) công trình mốc dựng thủ tục (archcity/landmarks.js) thay Meshy bq_* mờ; mẫu chưa có đặc tả (bảo tháp, đan lô) giữ model cũ
     const pid = b.model.find((id) => LANDMARK_SPECS[id]);
     const tpl = pid && landmarkGroup(pid);
-    if (tpl) { const o = tpl.clone(); o.position.set(w.x, H(w.x, w.z), w.z); o.rotation.y = ryOf(g, b); grp.add(o); addFootprint(o); }
-    else await place(grp, b.model, { fit: b.fit, at: { x: w.x, y: H(w.x, w.z), z: w.z, ry: ryOf(g, b) } });
+    if (tpl) {
+      const o = tpl.clone(); o.position.set(w.x, y, w.z); o.rotation.y = ry; grp.add(o);
+      if (LANDMARK_SPECS[pid].open && tpl.userData.info) stampOpenPavilion(w.x, y, w.z, ry, tpl.userData.info, b.over === 'ao');
+      else addFootprint(o);
+    }
+    else await place(grp, b.model, { fit: b.fit, at: { x: w.x, y, z: w.z, ry } });
     const bs = BQ.boardSpot(b);
     if (bs) {
       const p = BQ.toWorld(g, bs.u, bs.v);
@@ -322,7 +401,6 @@ export async function buildDistrict(grp, g, { lanternPosts, solidTrees }) {
       brd.position.set(p.x, H(p.x, p.z), p.z); grp.add(brd); addFootprint(brd, { hi: 1.6, fill: false });
     }
   }
-  if (D.pond) pond(grp, g, D.pond);
   for (const f of D.fields || []) field(grp, g, f);
   if (D.yard) await yard(grp, g, D.yard);
   if (D.arena) arena(grp, g, D.arena);
@@ -335,7 +413,13 @@ export async function buildDistrict(grp, g, { lanternPosts, solidTrees }) {
   if (D.houses.length) {
     const items = D.houses.map(([u, v]) => { const w = BQ.toWorld(g, u, v); return { x: w.x, y: H(w.x, w.z), z: w.z, ry: BQ.faceAvenue(g, v), s: BQ.HOUSE_S }; });
     const row = await instanceModelLod(grp, 'lib_courtyard', items, { fitKey: 'max' });
-    if (row) { addFootprint(row.group, { ground: H }); grp.userData.lod = row.update; }
+    if (row) grp.userData.lod = row.update;
+    // lib_courtyard (fit max = 12 m): 12,0 × 7,87 × 5,97 m — đăng ký OBB xoay + đỉnh mái cho từng căn thay vì cắt lát nhóm LOD
+    for (const it of items) {
+      const hw = it.s * 0.495, hd = it.s * 0.328;
+      addSolidOBB(it.x, it.z, hw, hd, it.ry);
+      addTall(it.x, it.z, hw, hd, it.ry, it.y + it.s * 0.5);
+    }
   }
   if (D.trees.length) {
     const s = { lib_willow: 11, tree_pine: 14 }[D.treeModel] || 9;

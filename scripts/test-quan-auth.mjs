@@ -1,12 +1,16 @@
 // ============================================================================
-//  TEST LUỒNG TÀI KHOẢN trên máy chủ dev thật (cần `npm run dev:mmo`, AUTH_DEV=1 — mã OTP trả trong phản hồi):
+//  TEST LUỒNG TÀI KHOẢN trên máy chủ dev thật (wrangler dev, AUTH_DEV=1 — mã OTP trả trong phản hồi;
+//  cổng vắng thì scripts/dev-mmo-harness.mjs tự dựng `npm run dev:mmo`, không mock):
 //  gửi / kiểm mã email, sai mã bị đếm, phiên cookie, /me, lưu đám mây (từ chối ngày sinh, xung đột rev), vé WebSocket
 //  dùng một lần trong hello, chống CSRF (Origin lạ), đăng xuất, xoá tài khoản (khoá 7 ngày).
 //    node scripts/test-quan-auth.mjs [http://127.0.0.1:8788]
 // ============================================================================
 import assert from 'node:assert/strict';
+import { ensureDevServer, stopServers } from './dev-mmo-harness.mjs';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8788';
+// cổng QA không dựng máy chủ → harness tự dựng máy chủ dev THẬT (wrangler dev, không mock) khi cổng vắng
+const server = await ensureDevServer({ base: BASE });
 let pass = 0;
 const fails = [];
 const check = async (name, fn) => {
@@ -112,4 +116,5 @@ await check('đăng nhập lại cùng email → cùng tài khoản; xoá tài k
 console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');
 for (const f of fails) console.log('  - ' + f);
 console.log(fails.length ? `\n${pass} test đạt, ${fails.length} trượt` : `\n${pass} test đạt`);
+await stopServers(); // chỉ tắt đúng tiến trình harness này dựng
 process.exit(fails.length ? 1 : 0);

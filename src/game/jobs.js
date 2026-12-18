@@ -41,8 +41,10 @@ export function settle(job, perf, ctx = {}) {
   const p = Math.max(0.3, Math.min(R.perfCap, perf * (ctx.workMod ?? 1)));
   let mishap = null;
   if (rand() < riskOf(rel, ctx.life)) { const r = rand(); mishap = r < 0.4 ? 'nga' : r < 0.8 ? 'hong' : 'phat'; }
+  const bn = (rel === 'dung' || rel === 'hy') ? Math.max(0, Math.min(0.3, Number(ctx.bachnghe) || 0)) : 0;
   const pay = mishap ? 0 : job.base * p * R.pay * (ctx.lucky ? HOUR_LUCK : 1);
-  return { pay, wake: job.wakeCost * R.wake, xp: mishap ? 0 : job.xp * R.xp * p, rel, perf: p, mishap };
+  globalThis.__hqGameEvent?.(mishap ? 'misfortune' : 'luck', { src: 'job', mishap }); // NPC gần người chơi nhận thức (characters.js); chỉ main.js gọi settle khi xong việc thật
+  return { pay, wake: job.wakeCost * R.wake, xp: mishap ? 0 : job.xp * R.xp * p * (1 + bn), rel, perf: p, mishap };
 }
 
 // --- gánh nước: chấm điểm theo thời gian gánh (so với đi bộ đều) và số lần chạy làm sánh nước
@@ -80,7 +82,7 @@ export const WORK = {
   may: { id: 'may', name: 'Thợ may', wx: '木', shop: 'may', base: 6.5, wake: 2, full: 1.5, minSec: 16, game: 'wheel', icon: '🧵', verb: 'Cắt may', desc: 'Cắt vải theo đường phấn — kéo đi qua vạch thì chạm, đường cắt hẹp dần ở đường viền.', theme: { title: '🧵 Cắt vải · Thợ may', hint: 'Chạm khi lưỡi kéo đi qua đường phấn sáng. 6 nhát, đường viền hẹp dần — càng sát phấn áo càng vừa.', button: 'Cắt' } },
   vuon: { id: 'vuon', name: 'Người làm vườn', wx: '木', shop: 'hoavien', base: 6, wake: 2, full: 2, minSec: 12, game: 'herbs', icon: '🌸', verb: 'Chăm vườn', desc: 'Đọc lịch tỉa của chủ vườn, nhớ 4 cây cần tỉa hôm nay rồi tỉa đúng cây.', theme: { label: 'LỊCH TỈA HÔM NAY', unit: 'Đã tỉa', items: [['Tùng la hán', '木'], ['Mai chiếu thủy', '木'], ['Đào phai', '火'], ['Lan hồ điệp', '木'], ['Cúc đại đóa', '金'], ['Sen đá', '土'], ['Trúc phú quý', '木'], ['Hồng nhung', '火'], ['Sung cảnh', '土'], ['Si đa', '土'], ['Thủy tiên', '水'], ['Nguyệt quế', '金'], ['Ngọc lan', '金'], ['Bèo tấm', '水'], ['Mẫu đơn', '火'], ['Linh sam', '水']], hint: 'Nhớ 4 cây cần tỉa (hiện 4 giây), rồi chạm đúng 4 cây trong vườn. Tỉa nhầm cây quý bị trừ điểm.' } },
   moc: { id: 'moc', name: 'Thợ mộc', wx: '木', shop: 'moc', base: 6.5, wake: 2.5, full: 2, minSec: 16, game: 'wheel', icon: '🪚', verb: 'Cưa bào', desc: 'Cưa theo đường mực: lưỡi cưa qua vạch thì chạm, mộng càng khít càng được giá.', theme: { title: '🪚 Cưa theo mực · Thợ mộc', hint: 'Chạm khi lưỡi cưa đi qua đường mực. 6 nhát, mộng hẹp dần — sát mực thì mộng khít.', button: 'Cưa' } },
-  chep: { id: 'chep', name: 'Chép sách Thư Họa Các', wx: '木', shop: 'thuhoa', base: 6, wake: 2, full: 1, minSec: 14, game: 'herbs', icon: '🖌', verb: 'Chép sách', desc: 'Nhìn bản mẫu, nhớ 4 chữ rồi viết đúng ô trên giấy dó.', theme: { label: 'BẢN MẪU', unit: 'Đã chép', items: [['天 Thiên', '金'], ['地 Địa', '土'], ['人 Nhân', '木'], ['和 Hòa', '土'], ['德 Đức', '火'], ['道 Đạo', '水'], ['福 Phúc', '火'], ['壽 Thọ', '土'], ['仁 Nhân', '木'], ['義 Nghĩa', '金'], ['禮 Lễ', '火'], ['智 Trí', '水'], ['信 Tín', '土'], ['心 Tâm', '火'], ['靜 Tĩnh', '水'], ['命 Mệnh', '金']], hint: 'Nhớ 4 chữ trong bản mẫu (hiện 4 giây), rồi viết đúng 4 ô. Viết sai chữ bị trừ điểm.' } },
+  chep: { id: 'chep', name: 'Chép sách Thư Họa Các', wx: '木', shop: 'thuhoa', base: 6, wake: 2, full: 1, minSec: 14, game: 'herbs', icon: '🖌', verb: 'Chép sách', desc: 'Nhìn bản mẫu, nhớ 4 chữ rồi viết đúng ô trên giấy dó.', theme: { label: 'BẢN MẪU', unit: 'Đã chép', items: [['Thiên', '金'], ['Địa', '土'], ['Nhân', '木'], ['Hòa', '土'], ['Đức', '火'], ['Đạo', '水'], ['Phúc', '火'], ['Thọ', '土'], ['Nhân Ái', '木'], ['Nghĩa', '金'], ['Lễ', '火'], ['Trí', '水'], ['Tín', '土'], ['Tâm', '火'], ['Tĩnh', '水'], ['Mệnh', '金']], hint: 'Nhớ 4 chữ trong bản mẫu (hiện 4 giây), rồi viết đúng 4 ô. Viết sai chữ bị trừ điểm.' } },
   ren: { id: 'ren', name: 'Thợ rèn', wx: '金', shop: 'loren', base: 7, wake: 3, full: 2.5, minSec: 10, game: 'ore', icon: '🔨', verb: 'Rèn sắt', desc: 'Nện búa khi thanh sắt đỏ đúng độ — rèn cuốc, dao mổ, móng ngựa cho cả thành.', theme: { title: '🔨 Nện búa · Thợ rèn', hint: 'Lực búa chạy lên xuống. Nện khi kim rơi vào vạch vàng (sắt đỏ đúng độ). 3 nhát thành một món.', button: 'Nện búa' } },
   moigioi: { id: 'moigioi', name: 'Môi giới nhà đất', wx: '土', shop: 'namon', base: 6.5, wake: 2, full: 1, minSec: 14, game: 'herbs', icon: '📜', verb: 'Dẫn khách xem nhà', desc: 'Nhớ yêu cầu của khách (4 điều) rồi chọn đúng 4 căn hợp ý trong sổ địa ốc.', theme: { label: 'KHÁCH CẦN', unit: 'Đã chọn', items: [['Hướng Nam', '火'], ['Gần chợ', '金'], ['Sân rộng', '土'], ['Có giếng', '水'], ['Gần kênh', '水'], ['Hai tầng', '土'], ['Vườn cây', '木'], ['Gần trường', '木'], ['Phố yên tĩnh', '水'], ['Mặt tiền', '金'], ['Giá mềm', '土'], ['Gần đền', '火'], ['Tường cao', '金'], ['Lối xe ngựa', '火'], ['Hướng Đông', '木'], ['Có hồ cá', '水']], hint: 'Nhớ 4 điều khách cần (hiện 4 giây), rồi chọn đúng 4 căn thỏa điều ấy. Chọn sai khách phật ý.' } },
   phongthuy: { id: 'phongthuy', name: 'Thầy phong thủy (phụ việc)', wx: '土', shop: 'phongthuy', base: 7, wake: 2, full: 1, minSec: 12, game: 'ore', icon: '🧭', verb: 'Xem hướng', desc: 'Cầm la bàn đo hướng cho nhà khách: dừng kim đúng cung cát.', theme: { title: '🧭 La bàn · Thầy phong thủy', hint: 'Kim la bàn dao động. Chạm khi kim rơi đúng vạch vàng (cung cát của nhà). 3 hướng một lượt.', button: 'Chốt hướng' } },
@@ -151,8 +153,10 @@ export function taskPay(job, score, o = {}) {
   let perf = perfOf(score) + ((o.chain | 0) >= 5 ? 0.1 : 0) - (o.wakeLow30 ? 0.2 : 0);
   perf = Math.max(0.3, Math.min(R.perfCap, perf));
   const relPay = rel === 'dung' && rank >= 2 ? 2.5 : R.pay;
-  const pay = job.base * perf * relPay * RANKS[rank].pay * (o.palace || 1) * (o.sick ? 0.7 : 1);
-  return { perf, pay, xp: R.xp * perf };
+  const bMul = Number.isFinite(o.bonus) ? Math.max(1, Math.min(1.15, o.bonus)) : 1;
+  const bn = (rel === 'dung' || rel === 'hy') ? Math.max(0, Math.min(0.3, Number(o.bachnghe) || 0)) : 0;
+  const pay = job.base * perf * relPay * RANKS[rank].pay * (o.palace || 1) * (o.sick ? 0.7 : 1) * bMul;
+  return { perf, pay, xp: R.xp * perf * (1 + bn) };
 }
 
 /** nhịp quá đều (độ lệch chuẩn thời gian 6 việc gần nhất < 0,12 giây) → nghi treo máy / bot (§4.5) */

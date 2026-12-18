@@ -97,12 +97,19 @@ export function hasBirth(v) {
 }
 /** bản lưu đám mây: state đã lọc (bỏ cả khoá chỉ dùng trên máy) */
 export function cloudBody(state) {
-  const { cloud, ...rest } = state || {};
+  const { cloud, transfer, econTx, savedAt, ...rest } = state || {};
+  // Ví đã dùng chuyển xu gắn với máy; không phát lại số dư từ bản mây cũ.
+  if (transfer && rest.life) { rest.life = { ...rest.life }; delete rest.life.xu; delete rest.life.van; }
   return scrubBirth(rest);
 }
 /** ghép bản tải về với ngày sinh trên máy: player.birth + hồ sơ Sổ Mệnh (khớp theo id) */
 export function mergeCloud(cloud, local) {
-  const s = { ...cloud };
+  const { transfer: remoteTransfer, econTx: remoteTx, savedAt: remoteSavedAt, ...s } = cloud || {};
+  if (local?.transfer) {
+    s.transfer = local.transfer;
+    s.life = { ...(s.life || {}), xu: local.life?.xu ?? 0 };
+    delete s.life.van;
+  }
   if (local?.player?.birth && s.player) s.player = { ...s.player, birth: local.player.birth };
   if (Array.isArray(s.profiles)) {
     const byId = new Map((local?.profiles || []).map((p) => [p.id, p]));

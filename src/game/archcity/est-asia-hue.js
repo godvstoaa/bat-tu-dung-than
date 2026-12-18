@@ -132,7 +132,7 @@ const baseOf = (b, rail = 'scroll') => {
 // ---------------------------------------------------------------- NHÀ (phủ: chồng diêm; biệt thự: một mái)
 export function hueHall(styleId, S, b, opt = {}) {
   if (opt.villa) return villaHall(S, b, opt.variant);
-  const main = b.id === 'main', n = Math.max(3, Math.round(b.w / (main ? 4.6 : 4.2)) | 1), hien = 1.4;
+  const main = b.id === 'main', n = Math.max(3, Math.round(b.w / (main ? 5.1 : 4.2)) | 1), hien = 1.4;
   const Din = b.d - 2 * hien;
   const spans = main ? [hien, Din * 0.24, Din * 0.21, Din * 0.25, Din * 0.30, hien].map((x) => +x.toFixed(3)) : [hien, Din / 2, Din / 2, hien];
   const colQ = main ? 5.0 : 3.7, cd = main ? 1.9 : 1.1;
@@ -215,25 +215,41 @@ function villaHall(S, b, variant = 0) {
   return out(acc, S, { W: b.w, D: b.d, ph, top, kind: kep ? 'hue-nhavuon-kep' : 'hue-nhavuon' }, pal);
 }
 
-// ---------------------------------------------------------------- THÁP: gác chuông 2 tầng trên đài gạch
+// ---------------------------------------------------------------- THÁP: Trường Du Lầu 5 tầng mái chồng diêm trên đài gạch (mở cổng vòm +z đi vào được)
 export function hueTower(styleId, S, t) {
-  const acc = new Acc(), A = Math.min(t.w, t.d) - 0.4, H = 3.8;                                          // đài 9,6 m vuông cao 3,8 m
-  acc.add('brickGrey', tbox(A, H - 0.6, A, 0, 0.6, 0, 1.2)); acc.add('stone', tbox(A + 0.3, 0.6, A + 0.3, 0, 0, 0, 2));
-  acc.add('stoneDark', tbox(A + 0.2, 0.16, A + 0.2, 0, H - 0.16, 0, 1)); acc.add('court', tbox(A - 0.2, 0.02, A - 0.2, 0, H, 0, 0.76));
-  // mặt đài: cửa cuốn vòm giữa (bịt — tháp là khối đặc), gờ chỉ, ô cuốn giả hai bên
+  const acc = new Acc(), A = Math.min(t.w, t.d), H = 4.2, doorW = 2.6;
+  // đài gạch rỗng mở vòm mặt +z khớp lối vào 2,4 m của estate-tower-levels.js
+  acc.add('stone', tbox(A + 1.4, 0.54, A + 1.4, 0, 0, 0, 2));
+  steps(acc, { x: 0, z: (A + 1.4) / 2, side: 1, w: 3.2, h: 0.54, rail: null });
+  const wt = 0.65, sideW = (A - doorW) / 2;
+  for (const sx of [-1, 1]) acc.add('brickGrey', tbox(sideW, H - 0.54, wt, sx * (doorW / 2 + sideW / 2), 0.54, A / 2 - wt / 2, 1.2));
+  acc.add('brickGrey', tbox(doorW, 0.9, wt, 0, H - 0.9, A / 2 - wt / 2, 1.2));
+  acc.add('brickGrey', tbox(A, H - 0.54, wt, 0, 0.54, -A / 2 + wt / 2, 1.2));
+  for (const sx of [-1, 1]) acc.add('brickGrey', tbox(wt, H - 0.54, A - 2 * wt, sx * (A / 2 - wt / 2), 0.54, 0, 1.2));
+  acc.add('stoneDark', tbox(A + 0.2, 0.18, A + 0.2, 0, H - 0.18, 0, 1));
+  acc.add('court', tbox(A - 0.2, 0.04, A - 0.2, 0, H, 0, 0.76));
   for (const [ry, x, z] of [[0, 0, A / 2], [Math.PI, 0, -A / 2], [Math.PI / 2, A / 2, 0], [-Math.PI / 2, -A / 2, 0]]) put(acc, (q) => {
-    q.add('stoneDark', boxB(A, 0.14, 0.12, 0, H - 0.9, 0.04));
-    for (const [u, r, y] of [[0, 1.2, 1.6], [-2.9, 0.65, 1.7], [2.9, 0.65, 1.7]]) { const arch = []; for (let a = 0; a <= 14; a++) { const th = Math.PI * (a / 14); arch.push([u + Math.cos(th) * r, y + Math.sin(th) * r]); } q.add('stoneDark', slabXY([[u + r + 0.18, 0.6], ...arch.map(([a, b2]) => [u + (a - u) * (1 + 0.18 / r), y + (b2 - y) * (1 + 0.18 / r)]), [u - r - 0.18, 0.6]], 0.06, 0, 0, 0.05)); q.add('woodD', slabXY([[u + r, 0.6], ...arch, [u - r, 0.6]], 0.05, 0, 0, 0.09)); }
+    q.add('stoneDark', boxB(A, 0.14, 0.12, 0, H - 0.85, 0.04));
+    for (const [u, r, y] of ry === 0 ? [[-3.1, 0.65, 1.7], [3.1, 0.65, 1.7]] : [[0, 1.2, 1.7], [-3.1, 0.65, 1.7], [3.1, 0.65, 1.7]]) {
+      const arch = []; for (let a = 0; a <= 12; a++) { const th = Math.PI * (a / 12); arch.push([u + Math.cos(th) * r, y + Math.sin(th) * r]); }
+      q.add('stoneDark', slabXY([[u + r + 0.16, 0.55], ...arch.map(([a, b2]) => [u + (a - u) * (1 + 0.16 / r), y + (b2 - y) * (1 + 0.16 / r)]), [u - r - 0.16, 0.55]], 0.06, 0, 0, 0.05));
+      q.add('woodD', slabXY([[u + r, 0.55], ...arch, [u - r, 0.55]], 0.05, 0, 0, 0.09));
+    }
   }, ry, x, z);
   const e = A / 2 - 0.22; for (const [ry, x, z] of [[0, 0, e], [Math.PI, 0, -e], [Math.PI / 2, e, 0], [-Math.PI / 2, -e, 0]]) put(acc, (q) => ganhRail(q, -e, e, H, { h: 0.9, t: 0.36 }), ry, x, z);
-  // gác 2 tầng: tầng dưới thoáng (chuông đồng treo giữa), tầng trên vách thượng song hạ bản, cửa sổ tròn / khánh
+  // 4 tầng lầu gỗ trên đài gạch (tổng ~22,5 m) — khớp 5 tầng Trường Du Lầu chơi được
   const r = vnBuild({
-    bays: [1.6, 3.4, 1.6], spans: [1.6, 3.4, 1.6], ph: 0.5, colQ: 3.2, colD: 0.36, base: { mx: 0.35, stairs: [] }, interior: false, truss: false,
-    front: 'open', back: 'open', ends: 'open', tile: 'Terra', rib: 0.6, low: { over: 1.3, s: 0.46 },
-    levels: [{ kind: 'storey', h: 2.6, bal: 0.5, win: { front: 'round', ends: 'khanh' } }], top: { over: 1.1, s: 0.72, ridgeH: 0.45, ornS: 0.6, minR: 0.3 }, orn: 'gourd', dao: 'dragon', daoS: 0.75,
+    bays: [2.0, 3.8, 2.0], spans: [2.0, 3.8, 2.0], ph: 0.4, colQ: 3.4, colD: 0.36, base: { mx: 0.35, stairs: [] }, interior: false, truss: false,
+    front: 'open', back: 'open', ends: 'open', tile: 'Terra', rib: 0.6, low: { over: 1.35, s: 0.46 },
+    levels: [
+      { kind: 'storey', h: 3.2, bal: 0.5, win: { front: 'round', ends: 'khanh' } },
+      { kind: 'storey', h: 3.0, bal: 0.45, win: { front: 'khanh', ends: 'round' } },
+      { kind: 'storey', h: 2.8, bal: 0.4, win: { front: 'round', ends: 'khanh' } },
+    ],
+    top: { over: 1.15, s: 0.72, ridgeH: 0.5, ornS: 0.65, minR: 0.3 }, orn: 'longGourd', dao: 'dragon', daoS: 0.78,
   });
   put(acc, (q) => { for (const [k, l] of r.acc.parts) for (const g of l) q.add(k, g); }, 0, 0, 0, H);
-  bellGeo(acc, 0, H + 0.5, 0);
+  bellGeo(acc, 0, H + 0.4, 0);
   return out(acc, S, { kind: 'hue-gacchuong', top: r.info.top + H });
 }
 

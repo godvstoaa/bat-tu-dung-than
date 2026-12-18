@@ -157,3 +157,88 @@ export function bridgePlatforms(b, step = 0.45) {
   }
   return out;
 }
+
+export const WIDE_BRIDGE_MIN_W = 18;
+/** Cầu rộng (đại lộ 30 m) có đình giữa cầu & lầu cổng hai đầu; cầu bộ (6 m) chỉ đặt 4 trụ đá góc đầu cầu. */
+export const isWideBridge = (b) => b.W >= WIDE_BRIDGE_MIN_W;
+/** Toạ độ cục bộ (t dọc cầu, n ngang cầu) của 4 trụ đá đầu cầu bộ (0,55×0,55 m, nằm gọn 100 % trên mặt cầu). */
+export function footbridgePierOffsets(b) {
+  const tOff = Math.max(1, b.L - 2.0);
+  const nOff = Math.max(0.5, b.W / 2 - 0.35);
+  const out = [];
+  for (const sg of [-1, 1]) for (const sn of [-1, 1]) out.push({ t: sg * tOff, n: sn * nOff, sg, sn });
+  return out;
+}
+
+/**
+ * Va chạm theo cao độ 3D (addSolid3) cho cầu qua sông Huyền Hà:
+ *  · hai lan can dọc toàn nhịp [deckY, deckY + 1,25] — không bước rơi xuống sông, không chặn thuyền / người bơi dưới gầm;
+ *  · cầu đại lộ (W ≥ 18 m): đình giữa cầu (AK.hall 9 × 10 m, open:true) + hai lầu cổng đầu cầu (AK.gateHouse);
+ *  · cầu bộ (W < 18 m): 4 trụ đá đầu cầu (0,55 × 0,55 m) nằm gọn trên mặt cầu 6 m — không còn đình/lầu treo ngoài mép;
+ *  · trụ đá dưới nước [đáy, deckTop − thick] — chặn người bơi xuyên trụ, không chạm mặt cầu.
+ */
+export function bridgeSolids3(b) {
+  const out = [];
+  const rySpan = Math.atan2(-b.az, b.ax); // local +X dọc cầu (ax, az), local +Z ngang cầu (−az, ax)
+  const ryArch = Math.atan2(b.ax, b.az);  // khớp AK.hall / AK.gateHouse: local +X ngang cầu (az, −ax), local +Z dọc cầu (ax, az)
+  const along = (t) => ({ x: b.x + b.ax * t, z: b.z + b.az * t });
+  const ptArch = (c, lx, lz) => ({ x: c.x + b.az * lx + b.ax * lz, z: c.z - b.ax * lx + b.az * lz });
+
+  // 1) Lan can trái / phải dọc toàn nhịp (−L+0,5 … +L−0,5)
+  const span0 = -b.L + 0.5, span1 = b.L - 0.5, segLen = 4.0;
+  const nSeg = Math.max(1, Math.ceil((span1 - span0) / segLen)), dt = (span1 - span0) / nSeg;
+  const railOff = b.W / 2 - 0.18;
+  for (let i = 0; i < nSeg; i++) {
+    const t0 = span0 + i * dt, t1 = t0 + dt, tm = (t0 + t1) / 2;
+    const y0 = Math.min(deckTop(b, t0), deckTop(b, t1)), y1 = Math.max(deckTop(b, t0), deckTop(b, t1)) + 1.35;
+    const c = along(tm);
+    for (const sn of [-1, 1]) {
+      out.push({ x: c.x + sn * railOff * b.az, z: c.z - sn * railOff * b.ax, hw: dt / 2 + 0.05, hd: 0.2, ry: rySpan, y0, y1 });
+    }
+  }
+
+  if (isWideBridge(b)) {
+    // 2) Đình giữa cầu (AK.hall w=9, d=10, h=4.2, plinth=0.25, open=true): 8 cột hai hông (|lx| = 5,2), lòng cầu giữa thông
+    {
+      const c = along(0), y = deckTop(b, 0), y1 = y + 4.45;
+      for (const sx of [-1, 1]) for (const lz of [-5.7, -1.9, 1.9, 5.7]) {
+        const p = ptArch(c, sx * 5.2, lz);
+        out.push({ x: p.x, z: p.z, hw: 0.42, hd: 0.42, ry: ryArch, y0: y, y1 });
+      }
+    }
+
+    // 3) Hai lầu cổng đầu cầu (AK.gateHouse w = W + 2, d = 6, h = 5, plinth = 0.2): chừa lối xe giữa |lx| < 2,15
+    {
+      const w = b.W + 2, hwOut = w / 2 + 0.7, gap = 2.15, wing = hwOut - gap;
+      const bays = Math.max(2, Math.round(w / 3.8)), bayW = (w + 1.4) / bays;
+      for (const sg of [-1, 1]) {
+        const t = sg * (b.L - 6), c = along(t), y = deckTop(b, t), y1 = y + 5.2;
+        if (wing > 0.2) for (const sx of [-1, 1]) {
+          const p = ptArch(c, sx * (gap + wing / 2), 0);
+          out.push({ x: p.x, z: p.z, hw: wing / 2, hd: 0.45, ry: ryArch, y0: y, y1 });
+        }
+        for (let i = 0; i <= bays; i++) {
+          const lx = -hwOut + i * bayW;
+          if (Math.abs(lx) < gap + 0.15) continue;
+          for (const sz of [-1, 1]) {
+            const p = ptArch(c, lx, sz * 3.7);
+            out.push({ x: p.x, z: p.z, hw: 0.42, hd: 0.42, ry: ryArch, y0: y, y1 });
+          }
+        }
+      }
+    }
+  } else {
+    // Cầu bộ 6 m: 4 trụ đá chạm khắc đầu cầu (khớp 100 % với river3d.riverBridgeBody)
+    for (const p of footbridgePierOffsets(b)) {
+      const c = along(p.t), y = deckTop(b, p.t);
+      out.push({ x: c.x - p.n * b.az, z: c.z + p.n * b.ax, hw: 0.30, hd: 0.30, ry: rySpan, y0: y, y1: y + 2.45 });
+    }
+  }
+
+  // 4) Trụ đá dưới nước (chặn người bơi xuyên trụ, kết thúc dưới đáy dầm nên không chạm mặt cầu)
+  for (const p of b.piers || []) {
+    const under = deckTop(b, p.t) - b.thick;
+    out.push({ x: p.x, z: p.z, hw: p.hd || p.r || 1.6, hd: b.W / 2 + 0.4, ry: rySpan, y0: -17, y1: under });
+  }
+  return out;
+}

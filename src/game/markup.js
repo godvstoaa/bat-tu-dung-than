@@ -6,7 +6,8 @@ export function gameMarkup() {
 <div class="hq-root">
   <section id="hq-gate" class="hq-gate" aria-labelledby="hq-gate-title">
     <div class="hq-gate-card">
-      <p class="hq-gate-han" aria-hidden="true">${TEXT.han}</p>
+      <div id="hq-gate-lang" class="hq-gate-lang"></div>
+      <p id="hq-gate-han" class="hq-gate-han" aria-hidden="true">${TEXT.han}</p>
       <h1 id="hq-gate-title">${TEXT.brand}</h1>
       <p class="hq-sub">${TEXT.gateLead}</p>
       <div class="hq-gate-body"></div>
@@ -28,11 +29,12 @@ export function gameMarkup() {
         </span>
       </div>
       <button id="hq-fly" class="hq-hbtn icon" type="button" hidden aria-label="Ngự kiếm phi hành">🗡️</button>
-      <button id="hq-ride" class="hq-hbtn icon" type="button" hidden aria-label="Cưỡi / xuống ngựa (H)">🐎</button>
+      <button id="hq-ride" class="hq-hbtn icon" type="button" hidden aria-label="Cưỡi / xuống ngựa (phím H)">🐎</button>
+      <button id="hq-lang" class="hq-hbtn hq-lang-btn" type="button" aria-label="Đổi ngôn ngữ"></button>
       <button id="hq-sound" class="hq-hbtn icon" type="button"></button>
     </header>
     <div class="hq-stage">
-      <canvas id="hq-canvas" tabindex="0" aria-label="Sân quán. Phím mũi tên hoặc WASD để đi, E để vào gian; hoặc dùng nút Các gian."></canvas>
+      <canvas id="hq-canvas" tabindex="0" aria-label="Sân quán. Dùng phím mũi tên để đi, phím E để vào gian; hoặc dùng nút Địa điểm."></canvas>
       <div id="hq-loading" class="hq-loading" hidden>Đang dựng ${TEXT.brand}…</div>
       <div id="hq-stick" class="hq-stick" aria-hidden="true"><div class="hq-stick-knob"></div></div>
       <button id="hq-prompt" class="hq-act" type="button" hidden></button>
@@ -46,7 +48,7 @@ export function gameMarkup() {
       <button id="hq-wardrobe" class="hq-dbtn" type="button" aria-label="Tàng Y Các: trang phục, phụ kiện, hiệu ứng"><b aria-hidden="true">👘</b><span>Y Các</span></button>
       <button id="hq-book" class="hq-dbtn" type="button" aria-label="${TEXT.book}"><b aria-hidden="true">📜</b><span>${TEXT.book}</span></button>
     </nav>
-    <p class="hq-help">WASD / mũi tên để đi · click để đi tới · kéo để xoay, lăn chuột để gần/xa · <kbd>Q</kbd>/<kbd>R</kbd> xoay 45° · <kbd>E</kbd> vào gian · <kbd>Esc</kbd> đóng</p>
+    <p class="hq-help">Phím mũi tên để đi · bấm chuột để đi tới · kéo để xoay, lăn chuột để gần/xa · <kbd>Q</kbd>/<kbd>R</kbd> xoay 45° · <kbd>E</kbd> vào gian · nút Đóng để thoát</p>
   </section>
 
   <div id="hq-panel" class="hq-panel" hidden>

@@ -11,6 +11,8 @@
 //    AUTH_DEV = "1"                           — CHỈ máy dev (npm run dev:mmo): trả mã OTP trong phản hồi thay vì gửi
 // ============================================================================
 import * as A from '../src/game/auth-core.js';
+import { fetchWithTimeout } from './llm.js';
+import { logErr } from './log.js';
 
 const COOKIE = 'hq_sid';
 const json = (obj, status = 200, extra = {}) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra } });
@@ -40,8 +42,24 @@ async function ipHash(request) { return (await A.sha256('ip:' + (request.headers
 export async function sessionOf(request, env) {
   const sid = cookieOf(request, COOKIE);
   if (!sid) return null;
-  const uid = await accounts(env).sessionUid(sid);
-  return uid ? { sid, uid } : null;
+  // [auth-session-rpc-uncatch] RPC Durable Object hỏng nhất thời → thử lại ĐÚNG 1 lần sau ~300ms;
+  //   vẫn lỗi thì ném lại lỗi có cờ authUnavailable (worker/index.js › fetch › catch cuối → 503 + Retry-After).
+  //   TUYỆT ĐỐI không trả null ở nhánh lỗi RPC: null bị caller hiểu là «chưa đăng nhập»
+  //   (auth.js › if (!s) → 401, npc-chat.js:33 → fallback «login») — sai ngữ nghĩa, tệ hơn 503.
+  //   Trả null CHỈ khi không có cookie hoặc DO trả về không có phiên (đúng nghĩa chưa đăng nhập).
+  try {
+    const uid = await accounts(env).sessionUid(sid);
+    return uid ? { sid, uid } : null;
+  } catch (e) {
+    await new Promise((r) => setTimeout(r, 300));
+    try {
+      const uid = await accounts(env).sessionUid(sid);
+      return uid ? { sid, uid } : null;
+    } catch (e2) {
+      e2.authUnavailable = true;
+      throw e2;
+    }
+  }
 }
 async function startSession(env, url, uid, payload = {}) {
   const st = accounts(env);
@@ -51,16 +69,18 @@ async function startSession(env, url, uid, payload = {}) {
 
 // --- gửi mã -----------------------------------------------------------------
 async function sendEmail(env, to, code) {
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: env.MAIL_FROM, to: [to], subject: `Mã đăng nhập Huyền Quán: ${code}`,
-      text: `Mã đăng nhập Huyền Quán của bạn là ${code}. Mã có hiệu lực 10 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua thư này.`,
-      html: `<p>Mã đăng nhập <b>Huyền Quán</b> của bạn:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>Mã có hiệu lực 10 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua thư này.</p>`,
-    }),
-  });
-  return r.ok;
+  try {
+    const r = await fetchWithTimeout('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: env.MAIL_FROM, to: [to], subject: `Mã đăng nhập Huyền Quán: ${code}`,
+        text: `Mã đăng nhập Huyền Quán của bạn là ${code}. Mã có hiệu lực 10 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua thư này.`,
+        html: `<p>Mã đăng nhập <b>Huyền Quán</b> của bạn:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>Mã có hiệu lực 10 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua thư này.</p>`,
+      }),
+    }, 10000); // upstream treo → cắt sau 10s (helper worker/llm.js › fetchWithTimeout)
+    return r.ok;
+  } catch (e) { return false; } // hết giờ/mạng lỗi → false → nhánh 502 send_failed sẵn có. CỐ Ý KHÔNG tự gửi lại (at-most-once — tránh nhận 2 OTP)
 }
 const channel = (env, kind) => (kind === 'email' ? !!(env.RESEND_API_KEY && env.MAIL_FROM) : false) || dev(env); // SMS: chưa có nhà cung cấp
 
@@ -113,12 +133,15 @@ export async function handleAuth(request, env, url) {
     const back = (q) => Response.redirect(`${originOf(env, url)}/game.html?auth=${q}`, 302);
     const code = url.searchParams.get('code'), saved = await st.takeOAuthState(url.searchParams.get('state'));
     if (!code || !saved) return back('fail');
-    const tr = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: `${originOf(env, url)}/api/auth/google/callback`, grant_type: 'authorization_code', code_verifier: saved.v }),
-    });
-    if (!tr.ok) return back('fail');
-    const tok = await tr.json();
+    let tok = null;
+    try {
+      const tr = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: `${originOf(env, url)}/api/auth/google/callback`, grant_type: 'authorization_code', code_verifier: saved.v }),
+      }, 10000); // Google treo → cắt sau 10s (helper worker/llm.js › fetchWithTimeout)
+      if (!tr.ok) return back('fail');
+      tok = await tr.json(); // trong try: lỗi parse không văng exception → về game.html?auth=fail
+    } catch (e) { return back('fail'); } // hết giờ/mạng lỗi → nhánh lỗi sẵn có
     // id_token nhận thẳng từ máy chủ token của Google qua TLS (kèm client secret) → kiểm các claim là đủ
     const claims = decodeJwt(tok.id_token);
     const now = Math.floor(Date.now() / 1000);
@@ -155,7 +178,11 @@ export async function handleAuth(request, env, url) {
     const r = await st.requestDelete(s.uid);
     return json(r, 200, { 'Set-Cookie': setCookie(url, '', 0) });
   }
-  if (p === '/api/auth/export') return json({ ok: true, data: await st.exportData(s.uid) }, 200, { 'Content-Disposition': 'attachment; filename="huyenquan-du-lieu.json"' });
+  if (p === '/api/auth/export') {
+    // [GUARD CORRUPT] export lỗi (bản lưu hỏng) → JSON có shape thay vì exception trần 500 lặp vĩnh viễn cho đúng uid
+    try { return json({ ok: true, data: await st.exportData(s.uid) }, 200, { 'Content-Disposition': 'attachment; filename="huyenquan-du-lieu.json"' }); }
+    catch (e) { logErr('auth/export', e, { uid: s.uid }); return json({ ok: false, err: 'export_failed' }, 500); }
+  }
 
   if (p === '/api/save') {
     if (method === 'GET') { const v = await st.getSave(s.uid); return json(v ? { ok: true, rev: v.rev, updated: v.updated, body: v.body } : { ok: true, rev: 0, body: null }); }

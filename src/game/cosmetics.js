@@ -39,7 +39,7 @@ export const ITEMS = [
   // --- phẩm phục
   { id: 'y_menh', slot: 'robe', name: 'Bản Mệnh Y', rarity: 1, free: true, desc: 'Áo theo Dụng thần, đai theo Hỷ thần — phẩm phục nhập môn.' },
   { id: 'y_bach', slot: 'robe', name: 'Bạch Y Thư Sinh', rarity: 2, price: { phuc: 240 }, look: { pri: P(0.12, 0.06, 0.96), acc: P(0.58, 0.35, 0.6) }, desc: 'Áo trắng đai lam, nhã như thư sinh lên kinh.' },
-  { id: 'y_tu', slot: 'robe', name: 'Tử Y Thượng Khách', rarity: 4, price: { ngoc: 380 }, unlock: { vip: true }, look: { pri: P(0.78, 0.6, 0.55), acc: P(0.12, 0.7, 0.9) }, desc: 'Tử khí đông lai — áo tím của khách quý (VIP).' },
+  { id: 'y_tu', slot: 'robe', name: 'Tử Y Thượng Khách', rarity: 4, price: { ngoc: 380 }, unlock: { vip: true }, look: { pri: P(0.78, 0.6, 0.55), acc: P(0.12, 0.7, 0.9) }, desc: 'Tử khí đông lai — áo tím của thượng khách.' },
   { id: 'y_moc', slot: 'robe', set: 'moc', name: 'Thanh Mộc Tiên Y', rarity: 3, price: { ngoc: 160 }, look: { pri: P(0.36, 0.6, 0.6), acc: P(0.12, 0.7, 0.85) }, desc: 'Lục tùng thêu lá liễu, đai vàng.' },
   { id: 'y_hoa', slot: 'robe', set: 'hoa', name: 'Ly Hỏa Chân Bào', rarity: 3, price: { ngoc: 160 }, look: { pri: P(0.99, 0.82, 0.8), acc: P(0.1, 0.85, 0.95) }, desc: 'Đỏ son như lửa luyện đan.' },
   { id: 'y_tho', slot: 'robe', set: 'tho', name: 'Hậu Thổ Đạo Bào', rarity: 3, price: { ngoc: 160 }, look: { pri: P(0.1, 0.7, 0.78), acc: P(0.06, 0.6, 0.45) }, desc: 'Hoàng bào đạo sĩ, vững như núi.' },
@@ -77,7 +77,7 @@ export const ITEMS = [
   { id: 'binh_ruou', slot: 'back', name: 'Bình Rượu Hồ Lô', rarity: 2, price: { phuc: 240 }, desc: 'Hồ lô vàng hổ phách nút gỗ đeo hông — bạn đường khách giang hồ.' },
   { id: 'ong_quyen', slot: 'back', set: 'tucien', name: 'Ống Quyển Trúc Giản', rarity: 3, price: { ngoc: 150 }, desc: 'Ống gỗ đựng thư quyến, dây đỏ rủ ngọc ấn.' },
   // --- cầm tay
-  { id: 'quat_giay', slot: 'hand', name: 'Quạt Giấy Thư Pháp', rarity: 1, price: { phuc: 90 }, desc: 'Quạt giấy viết chữ «道».' },
+  { id: 'quat_giay', slot: 'hand', name: 'Quạt Giấy Thư Pháp', rarity: 1, price: { phuc: 90 }, desc: 'Quạt giấy viết chữ «Đạo».' },
   { id: 'phat_tran', slot: 'hand', name: 'Phất Trần Bạch Vĩ', rarity: 2, price: { phuc: 260 }, desc: 'Phất trần lông trắng của đạo sĩ.' },
   { id: 'den_long_tay', slot: 'hand', name: 'Đăng Lung Dạ Hành', rarity: 2, price: { phuc: 260 }, desc: 'Đèn lồng cầm tay, sáng thật khi đêm.' },
   { id: 'la_ban_tay', slot: 'hand', name: 'La Bàn Tam Hợp', rarity: 3, price: { ngoc: 130 }, desc: 'La bàn đồng cầm tay của thầy địa lý.' },
@@ -107,7 +107,7 @@ export const ITEMS = [
   { id: 'ho_lo_bay', slot: 'mount', name: 'Hồ Lô Phi Hành', rarity: 3, price: { ngoc: 200 }, desc: 'Cưỡi hồ lô tím vàng.' },
   { id: 'dai_sen', slot: 'mount', name: 'Đài Sen Mây', rarity: 4, sacred: true, price: { phuc: 900 }, unlock: { level: 6 }, desc: 'Đứng trên đài sen vàng — nhận bằng tu tập: cấp 6.' },
   { id: 'duc', slot: 'mount', name: 'Ngũ Hành Dực', rarity: 4, price: { ngoc: 420 }, desc: 'Đôi cánh năng lượng theo hành Dụng thần — lơ lửng tự do, bụi sao lấp lánh.' },
-  { id: 'hac', slot: 'mount', name: 'Tiên Hạc', rarity: 5, price: { ngoc: 780 }, unlock: { vip: true }, desc: 'Cưỡi hạc trắng sải cánh — VIP.' },
+  { id: 'hac', slot: 'mount', name: 'Tiên Hạc', rarity: 5, price: { ngoc: 780 }, unlock: { vip: true }, desc: 'Cưỡi hạc trắng sải cánh — dành cho thượng khách.' },
   // --- khung tên
   { id: 'khung_tron', slot: 'frame', name: 'Khung Mộc', rarity: 1, free: true, desc: 'Khung tên mặc định.' },
   { id: 'khung_may', slot: 'frame', name: 'Tường Vân', rarity: 2, price: { phuc: 180 }, desc: 'Viền mây lành.' },

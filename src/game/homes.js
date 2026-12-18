@@ -18,8 +18,9 @@ import { TEMPLE_NB } from './rooms.js';
 export const FORTUNE_ROTA = ['tubinh', 'tuvi', 'phongthuy', 'trachnhat', 'nguyetlao', 'gieoque'];
 const SURNAME = ['Lý', 'Trần', 'Vương', 'Triệu', 'Tô', 'Hà', 'Lưu', 'Mạnh', 'Tiêu', 'Đường', 'Diệp', 'Hàn', 'Lâm', 'Bạch', 'Từ', 'Ôn', 'Chu', 'Ngô', 'Tạ', 'Phan'];
 
-let LIST = null, GRID = null, BY_KEY = null;
+let LIST = null, GRID = null, FOOTPRINT_GRID = null, BY_KEY = null;
 const GC = 8; // ô băm cửa (m)
+const FGC = 16; // ô khung nhà độc lập: giảm số ô, vẫn ít ứng viên mỗi lần bấm
 /** Mọi cửa: [{ i, kind, key (phòng) | null, name, door:{x,z}, back:{x,z} (đứng ngoài cửa khi ra), obb?, g }] */
 export function enterables() {
   if (LIST) return LIST;
@@ -62,10 +63,19 @@ export function enterables() {
     else push('temple', `nb:${ti}`, b.name, d, f[0], f[1], null, g.id);
   }
   LIST = out;
-  GRID = new Map(); BY_KEY = new Map();
+  GRID = new Map(); FOOTPRINT_GRID = new Map(); BY_KEY = new Map();
   for (const e of out) {
     const k = `${Math.floor(e.door.x / GC)},${Math.floor(e.door.z / GC)}`; (GRID.get(k) || GRID.set(k, []).get(k)).push(e);
     if (e.key && !BY_KEY.has(e.key)) BY_KEY.set(e.key, e);
+    const h = e.obb; if (!h) continue;
+    // Phủ mọi ô của AABB xoay: thân nhà có thể cách cửa hơn vùng tra cửa.
+    const c = Math.abs(Math.cos(h.ry)), s = Math.abs(Math.sin(h.ry));
+    const dx = c * h.hw + s * h.hd, dz = s * h.hw + c * h.hd;
+    const minX = Math.floor((h.x - dx) / FGC), maxX = Math.floor((h.x + dx) / FGC);
+    const minZ = Math.floor((h.z - dz) / FGC), maxZ = Math.floor((h.z + dz) / FGC);
+    for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
+      const cell = `${x},${z}`; (FOOTPRINT_GRID.get(cell) || FOOTPRINT_GRID.set(cell, []).get(cell)).push(e);
+    }
   }
   return out;
 }
@@ -85,9 +95,9 @@ export function doorNear(x, z, r = 2) {
 /** Nhà mà điểm (x, z) nằm trong khung (bấm vào nhà → đi tới cửa) */
 export function houseAt(x, z) {
   enterables();
-  const cx = Math.floor(x / GC), cz = Math.floor(z / GC);
-  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const e of GRID.get(`${cx + a},${cz + b}`) || []) {
-    const h = e.obb; if (!h) continue;
+  const cx = Math.floor(x / FGC), cz = Math.floor(z / FGC);
+  for (const e of FOOTPRINT_GRID.get(`${cx},${cz}`) || []) {
+    const h = e.obb;
     const c = Math.cos(h.ry), s = Math.sin(h.ry), px = x - h.x, pz = z - h.z;
     if (Math.abs(px * c - pz * s) <= h.hw && Math.abs(px * s + pz * c) <= h.hd) return e;
   }

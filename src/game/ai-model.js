@@ -8,9 +8,9 @@
 
 export const GAME_AI_MODEL = 'glm-5.3-flash';
 
-/** Mô hình z.ai mà proxy /zai chấp nhận từ client; còn lại quy về mặc định của app. */
+/** Mô hình z.ai mà proxy /zai chấp nhận từ client; còn lại quy về mặc định của app (glm-5.3-flash). */
 export const ZAI_MODELS = ['glm-5.3', GAME_AI_MODEL];
-export const ZAI_DEFAULT_MODEL = 'glm-5.3';
+export const ZAI_DEFAULT_MODEL = GAME_AI_MODEL;
 
 /** Proxy /zai chọn mô hình theo yêu cầu của client, chỉ trong danh sách cho phép. */
 export function pickZaiModel(requested) {

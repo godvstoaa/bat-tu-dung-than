@@ -37,6 +37,36 @@ export function groundAt(x, z, h, s, out = new Float32Array(7)) {
   return set((1 - rock) * (1 - dirt * 0.6), dirt * (1 - rock), rock, snow, tint, k);
 }
 
+// VIỀN CHỐNG NỨT THEO ĐỘ LỆCH GIỮA HAI MỨC LƯỚI (27/11 — lỗ hở nhìn xuyên ra nền xa ở vách núi Sơn Loa Đăng).
+// Viền thả cứng 10 m chỉ đủ ở địa hình bằng phẳng. Ở ranh hai chunk khác độ mịn, cạnh của chunk THÔ là đường thẳng nối các
+// đỉnh thưa, không bám vách: bề mặt chunk MỊN nhô lên trên / tụt xuống dưới đường đó vài chục mét → khe hở lớn hơn viền
+// (tia xuyên qua, chỉ trúng viền của chunk thô bên kia). Chiều sâu từng đỉnh viền = độ lệch THẬT:
+//   (a) chunk bên THÔ hơn: đỉnh của mình cao hơn đường thẳng nối hai đỉnh thô kề nó (mỗi 3 hoặc 4 đỉnh — 72 ↔ 24 ↔ 8,
+//       96 ↔ 32 ↔ 8, 48 ↔ 16 ↔ 6) bao nhiêu thì viền thả xuống bấy nhiêu;
+//   (b) chunk bên MỊN hơn: cạnh của MÌNH thẳng, bề mặt mảnh bên kia có điểm thấp hơn → đáy viền tại một đỉnh phải thấp hơn
+//       điểm thấp nhất của hai đoạn kề (đáy viền là đường thẳng giữa hai đáy → cả đoạn nằm dưới bề mặt bên kia).
+// Địa hình bằng → vẫn 10 m. `sub(t, f)`: cao độ bề mặt tại tỉ lệ f của đoạn [t, t+1] (chunk bên mịn hơn sẽ lấy mẫu ở đó).
+export const SKIRT_MIN = 10, SKIRT_PAD = 0.5;
+const SUB_F = [0.25, 1 / 3, 0.5, 2 / 3, 0.75]; // đúng các vị trí chunk bên mịn hơn sẽ lấy mẫu: hợp của tỉ lệ 3 (1/3, 2/3) và tỉ lệ 4 (1/4, 2/4, 3/4)
+export function skirtDepths(hs, seg, sub = null) {
+  const out = new Float32Array(seg + 1), lowF = new Float32Array(seg);
+  for (let i = 0; i < seg; i++) {
+    // điểm thấp nhất của bề mặt bên MỊN HƠN trên đoạn (hai đầu mút trùng nhau nên không tính). Luôn lấy đủ 5 mẫu: đoạn hai đầu
+    // ngang bằng vẫn có thể có vách cắt ngang giữa (mép mesa) — chi phí ≤ 1,5 ms / chunk gần (đo 27/11: 1440 lần heightAt)
+    let m = Infinity;
+    if (sub) for (const f of SUB_F) { const v = sub(i, f); if (Number.isFinite(v) && v < m) m = v; }
+    lowF[i] = m;
+  }
+  const coarse = seg >= 12; // chunk gần / trung (72 · 24 · 96 · 32 · 48 · 16) mới có bậc thô hơn kề; chunk xa (8 · 6) không
+  for (let i = 0; i <= seg; i++) {
+    let d = SKIRT_MIN;
+    if (i > 0) d = Math.max(d, hs[i] - lowF[i - 1]);
+    if (i < seg) d = Math.max(d, hs[i] - lowF[i]);
+    if (coarse) for (const r of [3, 4]) { const a = Math.floor(i / r) * r, b = Math.min(seg, a + r); if (b > a) d = Math.max(d, hs[i] - (hs[a] + (hs[b] - hs[a]) * (i - a) / (b - a))); }
+    out[i] = d + SKIRT_PAD;
+  }
+  return out;
+}
 // Lưới một chunk (seg × seg ô) + skirt chống nứt. Trả mảng số (chuyển giao được giữa luồng).
 const GA = new Float32Array(7);
 export function chunkData(cx, cz, seg) {
@@ -71,18 +101,29 @@ export function chunkData(cx, cz, seg) {
     const a = j * vs + i, b = a + 1, c = a + vs, d = c + 1;
     idx[ni++] = a; idx[ni++] = c; idx[ni++] = b; idx[ni++] = b; idx[ni++] = c; idx[ni++] = d;
   }
-  // skirt: viền thả xuống 10 m che kẽ hở giữa chunk khác LOD
+  // skirt: viền thả xuống che kẽ hở giữa chunk khác LOD (chiều sâu từng đỉnh — xem skirtDepths)
   const border = [];
   for (let i = 0; i < seg; i++) border.push(i);
   for (let j = 0; j < seg; j++) border.push(j * vs + seg);
   for (let i = seg; i > 0; i--) border.push(seg * vs + i);
   for (let j = seg; j > 0; j--) border.push(j * vs);
   const base = vs * vs;
+  // chiều sâu viền từng đỉnh theo độ lệch LOD (skirtDepths ở trên). Cạnh e đi từ một góc theo vòng viền:
+  // 0: j = 0 đi +i · 1: i = seg đi +j · 2: j = seg đi −i · 3: i = 0 đi −j; đỉnh vòng n = e·seg + t (t = 0..seg−1), góc thuộc hai cạnh
+  const edgeGrid = (e, t) => (e === 0 ? [t, 0] : e === 1 ? [seg, t] : e === 2 ? [seg - t, seg] : [0, seg - t]);
+  const sampleAt = (gx, gz) => { const x = x0 + gx * step, z = z0 + gz * step; let h = T.heightAt(x, z); if (inCourt(x, z)) h -= 0.08; return h; };
+  const drops = new Float32Array(ring), dep = [];
+  for (let e = 0; e < 4; e++) {
+    const hs = new Float32Array(seg + 1);
+    for (let t = 0; t <= seg; t++) { const [gx, gz] = edgeGrid(e, t); hs[t] = hAt(gx, gz); }
+    dep[e] = skirtDepths(hs, seg, (t, f) => { const [gx, gz] = edgeGrid(e, t + f); return sampleAt(gx, gz); });
+  }
+  for (let n = 0; n < ring; n++) { const e = Math.floor(n / seg), t = n % seg; drops[n] = t === 0 ? Math.max(dep[e][0], dep[(e + 3) % 4][seg]) : dep[e][t]; }
   border.forEach((v, n) => {
     const k = (base + n) * 3;
     for (let c = 0; c < 3; c++) { pos[k + c] = pos[v * 3 + c]; col[k + c] = col[v * 3 + c]; nor[k + c] = nor[v * 3 + c]; }
     for (let c = 0; c < 4; c++) spl[(base + n) * 4 + c] = spl[v * 4 + c];
-    pos[k + 1] -= 10;
+    pos[k + 1] -= drops[n];
   });
   for (let n = 0; n < border.length; n++) {
     const a = border[n], b = border[(n + 1) % border.length], a2 = base + n, b2 = base + ((n + 1) % border.length);
@@ -90,7 +131,7 @@ export function chunkData(cx, cz, seg) {
   }
   // độ chênh mặt trên: chunk phẳng không đổ bóng (đỡ tốn, và hết cảnh sân phẳng bị chính
   // nền đất bên dưới phủ bóng xám)
-  return { cx, cz, seg, pos, nor, col, spl, idx, relief: hi - lo };
+  return { cx, cz, seg, pos, nor, col, spl, idx, relief: hi - lo, skirtMax: Math.max(...drops) };
 }
 
 let ROAD = null;

@@ -3,51 +3,73 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng **648 tệp GLB**, khoảng **507 MB**.
+Tổng **906 tệp GLB**, khoảng **695 MB**.
 
 ## A6.1 Theo hậu tố bậc
 
 | khoá | số tệp | MB |
 |---|---|---|
-| (bản gốc) | 132 | 115.2 |
-| .bk | 33 | 19 |
+| (bản gốc) | 297 | 288.3 |
+| .bk | 37 | 20.2 |
 | .far | 69 | 14.9 |
-| .hd | 76 | 269.4 |
-| .lod | 86 | 18.9 |
+| .hd | 90 | 272 |
+| .lod | 105 | 22.7 |
 | .lod1 | 25 | 6.4 |
 | .lod2 | 25 | 2 |
 | .mid | 61 | 41.2 |
-| .vc | 64 | 15.3 |
-| .vc2 | 77 | 5 |
+| .vc | 91 | 21.2 |
+| .vc2 | 106 | 6.1 |
 
 ## A6.2 Theo tiền tố id (chỉ đếm bản gốc)
 
 | khoá | số model | ví dụ |
 |---|---|---|
-| lib | 46 | ["lib_blossom","lib_blossom.vch","lib_bonsai","lib_bonsai.vch"] |
-| bq | 37 | ["bq_alchemy_hall","bq_apothecary","bq_array_hall","bq_bookstore"] |
-| pr | 18 | ["pr_bed","pr_cabinet","pr_cabinet2","pr_chair"] |
+| lib | 140 | ["lib_blossom","lib_blossom.k2","lib_blossom.vch","lib_bonsai"] |
+| bq | 39 | ["bq_alchemy_hall","bq_apothecary","bq_array_hall","bq_bookstore"] |
+| pr | 30 | ["pr_bed","pr_cabinet","pr_cabinet.k2","pr_cabinet2"] |
+| npc | 16 | ["npc_ba.anim","npc_ba","npc_lao.anim","npc_lao"] |
+| cq | 10 | ["cq_cargo","cq_cart","cq_chair","cq_documents"] |
+| hero | 7 | ["hero_f.anim","hero_f","hero_m.anim","hero_m"] |
 | deity | 5 | ["deity_daode","deity_doumu","deity_lingbao","deity_wenchang"] |
 | tree | 3 | ["tree_peach","tree_peach.vch","tree_pine"] |
-| hero | 2 | ["hero_f","hero_m"] |
-| npc | 2 | ["npc_merchant","npc_villager"] |
+| cliff | 2 | ["cliff_palace","cliff_palace.k2"] |
+| flying | 2 | ["flying_sword","flying_sword.k2"] |
+| hall | 2 | ["hall_main","hall_main.k2"] |
+| luopan | 2 | ["luopan_stand","luopan_stand.k2"] |
+| rock | 2 | ["rock_island","rock_island.k2"] |
+| scholar | 2 | ["scholar_desk","scholar_desk.k2"] |
+| sky | 2 | ["sky_palace","sky_palace.k2"] |
 | boat | 1 | ["boat"] |
 | bridge | 1 | ["bridge_arch"] |
 | cauldron | 1 | ["cauldron"] |
+| cauldron.k2 | 1 | ["cauldron.k2"] |
 | city | 1 | ["city_gate"] |
-| cliff | 1 | ["cliff_palace"] |
-| flying | 1 | ["flying_sword"] |
+| estate-fixtures | 1 | ["estate-fixtures"] |
+| estate-fixtures.k2 | 1 | ["estate-fixtures.k2"] |
+| estate-furnishings | 1 | ["estate-furnishings"] |
+| estate-furnishings.k2 | 1 | ["estate-furnishings.k2"] |
+| flora-cards | 1 | ["flora-cards"] |
+| flora-flowers | 1 | ["flora-flowers"] |
+| flora-grass | 1 | ["flora-grass"] |
 | gate | 1 | ["gate_sect"] |
-| hall | 1 | ["hall_main"] |
+| impact-debris | 1 | ["impact-debris"] |
+| impact-debris.k2 | 1 | ["impact-debris.k2"] |
 | library | 1 | ["library_tower"] |
-| luopan | 1 | ["luopan_stand"] |
+| master.anim | 1 | ["master.anim"] |
 | master | 1 | ["master"] |
+| master.hd.k2 | 1 | ["master.hd.k2"] |
+| master.k2 | 1 | ["master.k2"] |
+| npc-gear-aaa | 1 | ["npc-gear-aaa"] |
+| npc-gear-aaa.k2 | 1 | ["npc-gear-aaa.k2"] |
 | observatory | 1 | ["observatory"] |
 | palace | 1 | ["palace_grand"] |
-| rock | 1 | ["rock_island"] |
-| scholar | 1 | ["scholar_desk"] |
 | sect | 1 | ["sect_gate_grand"] |
-| sky | 1 | ["sky_palace"] |
+| shop-interior-aaa | 1 | ["shop-interior-aaa"] |
+| shop-interior-aaa.k2 | 1 | ["shop-interior-aaa.k2"] |
+| shop-props-aaa | 1 | ["shop-props-aaa"] |
+| shop-props-aaa.k2 | 1 | ["shop-props-aaa.k2"] |
+| street-aaa | 1 | ["street-aaa"] |
+| street-aaa.k2 | 1 | ["street-aaa.k2"] |
 | tea | 1 | ["tea_pavilion"] |
 | tower | 1 | ["tower_nine"] |
 

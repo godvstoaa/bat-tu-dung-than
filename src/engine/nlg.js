@@ -740,7 +740,7 @@ function pBestDays(R, intent) {
     const rm = r.mo || mo;
     paras.push(`  ${d}/${rm} (${r.ganZhi}) → ${r.rating}${r.clashYou ? ' ⚠ xung tuổi' : ''}`);
   });
-  paras.push(`💡 Đây là top ngày theo trực (建除) + xung tuổi. Cho việc cụ thể (cưới/khai trương/động thổ) → hỏi AI hoặc mở tab «择日» để chính xác hơn.`);
+  paras.push(`💡 Đây là top ngày theo trực (建除) + xung tuổi. Cho việc cụ thể (cưới/khai trương/động thổ) → hỏi Chuyên Gia hoặc mở tab «择日» để chính xác hơn.`);
   return { title: `Chọn ngày tốt ${_rangeLabel}`, lead: `Top ngày tốt ${_rangeLabel} cho ${dm.gan} ${dm.vi}:`, paragraphs: paras };
 }
 function pTenGod(R) {
@@ -1229,7 +1229,7 @@ export function composeAnswer(question, R) {
       const _wu = yearFlyingStar(_fsY).pan.find((p) => p.star === 5);
       const _br = ZHI_ORDER[((_fsY - 4) % 12 + 12) % 12];
       const _sanshaDir = SANSHA_BRANCH[_br];
-      _fsWarn = `⚠ Năm ${_fsY} cần tránh động thổ hướng ${_wu ? _wu.palace : '?'} (Ngũ Hoàng)${_sanshaDir ? ` + hướng Tam Sát (${_sanshaDir})` : ''}. Chi tiết mở tab «Định Vị Phong Thủy» hoặc hỏi AI khi online.`;
+      _fsWarn = `⚠ Năm ${_fsY} cần tránh động thổ hướng ${_wu ? _wu.palace : '?'} (Ngũ Hoàng)${_sanshaDir ? ` + hướng Tam Sát (${_sanshaDir})` : ''}. Chi tiết mở tab «Định Vị Phong Thủy» hoặc hỏi Chuyên Gia trực tuyến.`;
     } catch (e) { _fsWarn = '⚠ Chi tiết Ngũ Hoàng/Tam Sát xem tab «Định Vị Phong Thủy».'; }
     return {
       title: 'Phong thủy & định vị',
@@ -1257,7 +1257,7 @@ export function composeAnswer(question, R) {
       paragraphs: [
         `① Màu sắc: dùng ${WX_COLOR[dung] || '?'} (Dụng), tránh màu hành khắc. ② Hướng: ở/làm việc hướng Dụng (${ {木:'Đông',火:'Nam',土:'Tây Nam',金:'Tây',水:'Bắc'}[dung] || '?'}).`,
         `③ Lối sống: ${WX_LIFE[dung] || '?'}. ④ Tên/hiệu: chữ hành ${WX_VI[dung] || dung}. ⑤ Hành thiện tích đức («积善之家必有余庆») — cốt lõi.`,
-        `⚠ «Địa năng bổ thiên, bất năng thay thiên» — cải mệnh BỔ Dụng, nâng nền 5-10 điểm, không biến bát tự. Vận mệnh chịu tác động đa nhân (nỗ lực, hoàn cảnh). Chi tiết hỏi AI khi online.`,
+        `⚠ «Địa năng bổ thiên, bất năng thay thiên» — cải mệnh BỔ Dụng, nâng nền 5-10 điểm, không biến bát tự. Vận mệnh chịu tác động đa nhân (nỗ lực, hoàn cảnh). Chi tiết hỏi Chuyên Gia trực tuyến.`,
       ],
       intent,
     };

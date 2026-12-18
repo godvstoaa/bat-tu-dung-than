@@ -50,15 +50,29 @@ export const exitOf = (r) => ({ x: r.origin.x, z: r.origin.z + r.d / 2 - 1.1 });
 
 // --- điểm tương tác trong phòng (do interior-build dựng xong thì ghi vào)
 const SPOTS = new Map(); // key → [{ id, kind, name, verb, x, z, r, open? … }]
+const EXTRA_SPOTS = new Map(), WORK_AREAS = new Map();
 export function setRoomSpots(key, list) { SPOTS.set(key, list); }
 export function clearRoomSpots(key) { SPOTS.delete(key); }
+// Phần mở rộng có owner riêng: dựng lại nội thất không làm mất bàn nghề.
+export function setRoomExtraSpots(key, owner, list) {
+  let owners = EXTRA_SPOTS.get(key);
+  if (!owners) EXTRA_SPOTS.set(key, (owners = new Map()));
+  if (list.length) owners.set(owner, list); else owners.delete(owner);
+  if (!owners.size) EXTRA_SPOTS.delete(key);
+}
+export function clearRoomExtraSpots(key, owner) { setRoomExtraSpots(key, owner, []); }
+export function setRoomWorkArea(key, area) { if (area) WORK_AREAS.set(key, area); else WORK_AREAS.delete(key); }
+export const roomWorkArea = (key) => WORK_AREAS.get(key) || null;
 export function spotNear(x, z, maxR = 1.6) {
   const r = roomAtDyn(x, z); if (!r) return null;
   let best = null, bd = Infinity;
-  for (const s of SPOTS.get(r.key) || []) { const d = Math.hypot(s.x - x, s.z - z); if (d <= (s.r || maxR) && d < bd) { bd = d; best = s; } }
+  for (const s of roomSpots(r.key)) { const d = Math.hypot(s.x - x, s.z - z); if (d <= (s.r || maxR) && d < bd) { bd = d; best = s; } }
   return best;
 }
-export const roomSpots = (key) => SPOTS.get(key) || OPEN.get(key)?.list || [];
+export const roomSpots = (key) => {
+  const base = SPOTS.get(key) || OPEN.get(key)?.list || [], extra = EXTRA_SPOTS.get(key);
+  return extra ? [...base, ...[...extra.values()].flat()] : base;
+};
 
 // --- điểm tương tác NGOÀI TRỜI (biệt phủ: cổng phủ, đồ đạc trong gian / sân vườn — mansion3d.js ghi vào)
 // key → { list, box: { x0, z0, x1, z1 } } — tra theo khung bao trước cho nhanh
@@ -66,22 +80,25 @@ const OPEN = new Map();
 export function setOpenSpots(key, list) {
   if (!list.length) { OPEN.delete(key); return; }
   const box = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
-  for (const s of list) { box.x0 = Math.min(box.x0, s.x - 3); box.z0 = Math.min(box.z0, s.z - 3); box.x1 = Math.max(box.x1, s.x + 3); box.z1 = Math.max(box.z1, s.z + 3); }
+  for (const s of list) { const pad = Math.max(3, (s.r || 1.6) + 0.5); box.x0 = Math.min(box.x0, s.x - pad); box.z0 = Math.min(box.z0, s.z - pad); box.x1 = Math.max(box.x1, s.x + pad); box.z1 = Math.max(box.z1, s.z + pad); }
   OPEN.set(key, { list, box });
 }
 export function clearOpenSpots(key) { OPEN.delete(key); }
-/** điểm ngoài trời gần (x, z) nhất trong bán kính của nó: { key, s } | null */
-export function openSpotNear(x, z, maxR = 1.6) {
+/** Lọc cao độ trước khi chọn điểm gần nhất để hai tầng chung (x,z) không che nhau. */
+export function openSpotNear(x, z, maxR = 1.6, eligible = null) {
   let best = null, bd = Infinity;
   for (const [key, e] of OPEN) {
     if (x < e.box.x0 || x > e.box.x1 || z < e.box.z0 || z > e.box.z1) continue;
-    for (const s of e.list) { const d = Math.hypot(s.x - x, s.z - z); if (d <= (s.r || maxR) && d < bd) { bd = d; best = { key, s }; } }
+    for (const s of e.list) {
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d <= (s.r || maxR) && d < bd && (!eligible || eligible(s))) { bd = d; best = { key, s }; }
+    }
   }
   return best;
 }
 
-// sàn đi được: trong khung phòng (chừa 0,7 m sát vách) — ngoài sàn là biển mây
-setDynFloor(X0 - STEP, (x, z) => { const r = roomAtDyn(x, z); return r && Math.abs(x - r.origin.x) < r.w / 2 - 0.7 && Math.abs(z - r.origin.z) < r.d / 2 - 0.7 ? 0 : null; });
+// sàn đi được: trong khung phòng (tới sát mép tường, chừa 0,1 m để không có khe rơi xuống biển mây trước vách đặc) — ngoài sàn là biển mây
+setDynFloor(X0 - STEP, (x, z) => { const r = roomAtDyn(x, z); return r && Math.abs(x - r.origin.x) < r.w / 2 - 0.1 && Math.abs(z - r.origin.z) < r.d / 2 - 0.1 ? 0 : null; });
 
 // nguồn dữ liệu nhà riêng (main.js đặt): key 'est:h' → { mode: 'sale'|'own'|'visit'|'sold', items, couplet, owner, likes }
 let homeProvider = () => ({ mode: 'sale', items: [], couplet: 0 });

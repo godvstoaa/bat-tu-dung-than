@@ -8,11 +8,12 @@
 // ============================================================================
 import * as THREE from 'three';
 import { makePine, makeLeafTree, treeTextures } from './trees.js';
+import { setTrunkSolids } from './obstacles.js';
 
 export const FOREST_Q = {
   low: { near: 60, mid: 170, nNear: 60, nMid: 220, imp: 128 },
   mid: { near: 80, mid: 220, nNear: 110, nMid: 380, imp: 192 },
-  high: { near: 110, mid: 300, nNear: 180, nMid: 700, imp: 256 },
+  high: { near: 110, mid: 300, nNear: 180, nMid: 480, imp: 256 }, // nMid 700→480 theo ngân sách §5.1 (khớp LIB_FOREST_Q đường lib_)
 };
 const VARIANTS = 2;
 const SPECIES = { pine: { make: makePine, H: 13, seeds: [11, 23] }, leaf: { make: makeLeafTree, H: 10, seeds: [31, 47] } };
@@ -89,7 +90,7 @@ export function createForest(group, renderer, lists, quality = 'mid') {
       const nNear = Math.ceil(Q.nNear / (VARIANTS * 2)), nMid = Math.ceil(Q.nMid / (VARIANTS * 2));
       const mk = (geo, mat, n, shadow) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); group.add(im); return im; };
       const near = [mk(T.bark, barkMat, nNear, true), mk(T.foliage, folMat, nNear, true)];
-      const mid = [mk(T.bark, barkMat, nMid, false), mk(T.foliage, folMat, nMid, quality === 'high')];
+      const mid = [mk(T.bark, barkMat, nMid, false), mk(T.foliage, folMat, nMid, false)]; // mid TẮT bóng mọi bậc (§4.1/§5.2 — tiết kiệm ~420k tri lượt bóng; bóng chỉ lấy từ near)
       const imp = bakeImpostor(renderer, [{ geo: T.bark, mat: barkMat }, { geo: T.foliage, mat: folMat }], T.height, Q.imp);
       const farMat = new THREE.MeshLambertMaterial({ map: imp.texture, alphaTest: 0.45, side: THREE.DoubleSide });
       const far = new THREE.InstancedMesh(imp.geo, farMat, trees.length);
@@ -113,6 +114,7 @@ export function createForest(group, renderer, lists, quality = 'mid') {
     windU.uTime.value = time;
     if (Math.hypot(px - last.x, pz - last.z) < 12) return;
     last = { x: px, z: pz };
+    const trunks = [];
     for (const K of kinds) {
       const cand = [];
       K.trees.forEach((t, i) => { const d = Math.hypot(t.x - px, t.z - pz); if (d < Q.mid) cand.push([d, i]); });
@@ -123,12 +125,14 @@ export function createForest(group, renderer, lists, quality = 'mid') {
         const t = K.trees[i];
         if (d < Q.near && nN < K.nNear) { band[i] = 1; t.hid = false; mat(t); for (const im of K.near) { im.setMatrixAt(nN, M); im.setColorAt(nN, t.tint); } K.nearList.push(t); nN++; }
         else if (nM < K.nMid) { band[i] = 2; mat(t); for (const im of K.mid) { im.setMatrixAt(nM, M); im.setColorAt(nM, t.tint); } nM++; }
+        if (d < 35 || band[i] === 1) trunks.push({ x: t.x, z: t.z, r: 0.3 * t.s });
       }
       for (const im of K.near) { im.count = nN; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
       for (const im of K.mid) { im.count = nM; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
       K.trees.forEach((t, i) => { if (band[i]) K.far.setMatrixAt(i, hidden); else { mat(t); K.far.setMatrixAt(i, M); } K.far.setColorAt(i, t.tint); });
       K.far.instanceMatrix.needsUpdate = true; K.far.instanceColor.needsUpdate = true;
     }
+    setTrunkSolids(trunks, px, pz);
   }
   // cây gần chắn giữa camera và người chơi → thu nhỏ về 0
   const segDist = (x, z, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az; const tt = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - ax - vx * tt, z - az - vz * tt); };

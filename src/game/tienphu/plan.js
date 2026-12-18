@@ -269,6 +269,37 @@ export function tienCollision(P) {
   for (const g of gateHouseSpec(P)) {
     plats.push({ x: 0, z: g.z, w: g.W, d: g.D, ry: 0, top: g.ph, bot: -1 });
     for (const sz of [1, -1]) for (let k = 0; k < g.n; k++) plats.push({ x: 0, z: g.z + sz * (g.D / 2 + (g.n - k - 0.5) * 0.34), w: g.sw, d: 0.36, ry: 0, top: (g.ph * (k + 1)) / g.n, bot: -1 });
+    // hai cánh vách lầu cổng (chừa cửa giữa rộng 4,4 m |x| < 2,2) — có hiệu lực ngay cả trước khi voxelJob chạy xong
+    const wing = g.w / 2 - 2.2;
+    if (wing > 0.2) for (const sx of [-1, 1]) {
+      s3.push({ x: sx * (2.2 + wing / 2), z: g.z, hw: wing / 2, hd: 0.45, ry: 0, y0: g.ph, y1: g.ph + 7 });
+      tall.push({ x: sx * (2.2 + wing / 2), z: g.z, hw: wing / 2, hd: 0.45, ry: 0, top: g.ph + 7.5 });
+    }
+  }
+  // trụ cổng chính (9 kiểu cổng estate3d.mainGate) + trụ 20 cổng phụ (estate3d.sideGate): có va chạm ngay lập tức, luôn chừa thông lối cổng
+  {
+    const ghw = P.gate.w / 2, gz = P.D / 2, wh = P.st.wallH;
+    const pier = (x, z, bw, bd, h, ry = 0) => { s3.push({ x, z, hw: bw, hd: bd, ry, y0: 0, y1: h }); tall.push({ x, z, hw: bw, hd: bd, ry, top: h }); };
+    switch (P.st.gate) {
+      case 'paifang': for (const sx of [-1, 1]) for (const x of [ghw + 0.4, ghw + 6]) pier(sx * x, gz + 16, 0.8, 0.8, 9); break;
+      case 'torii': for (const sx of [-1, 1]) { pier(sx * (ghw + 5), gz, 5, 6, wh + 1); pier(sx * (ghw + 1), gz + 18, 0.55, 0.55, 9); } break;
+      case 'tibet': for (const sx of [-1, 1]) pier(sx * (ghw + 5.5), gz, 4.6, 4.6, 14); break;
+      case 'gatehouse': for (const sx of [-1, 1]) pier(sx * (ghw + 4.2), gz, 4.4, 4.4, 16); break;
+      case 'deco': for (const sx of [-1, 1]) pier(sx * (ghw + 4.5), gz, 4.5, 4.5, 16.5); break;
+      case 'triumph': for (const sx of [-1, 1]) pier(sx * (ghw + 4), gz, 4, 4, 15); break;
+      case 'ngomon': for (const sx of [-1, 1]) { pier(sx * (ghw + 9), gz, 9, 7, 8); pier(sx * (ghw + 13), gz + 16, 5, 9, 8); } break;
+      case 'gopura': for (const sx of [-1, 1]) pier(sx * (ghw + 8), gz, 8, 4, 7); break;
+      case 'iwan': for (const sx of [-1, 1]) { pier(sx * (ghw + 4), gz, 4, 3.5, 16); pier(sx * (ghw + 9.5), gz + 2, 1.0, 1.0, 22); } break;
+      default: break;
+    }
+    for (const gt of P.gates) {
+      if (gt.main) continue;
+      const c = Math.cos(gt.ry), s = Math.sin(gt.ry);
+      for (const sx of [-1, 1]) {
+        const lx = sx * (gt.w / 2 + 0.7);
+        pier(gt.x + c * lx, gt.z - s * lx, 0.7, 0.7, wh + 1.6, gt.ry);
+      }
+    }
   }
   // sảnh: nền (W = w + 2,4) + bậc trước / sau (archkit.plinth: n = round(h / 0,22), sâu 0,34, rộng min(6, 0,3 w)) + vách có khe cửa 2,4
   // nhà / đình dựng theo đặc tả kiến trúc (arch/): mặt đi được do bộ dựng khai (nền, bậc, nguyệt đài); vách, cột, lan can do voxel lấy từ lưới
@@ -286,11 +317,32 @@ export function tienCollision(P) {
     for (const sx of [-1, 1]) box(sx * hw, 0, t / 2, hd);
     tall.push({ x: b.x, z: b.z, hw: Wp / 2, hd: Dp / 2, ry: b.ry, top: ph + b.h + 2.5 });
   }
-  // đình: nền thấp 0,5 + đỉnh
+  // đình: nền thấp 0,5 + đỉnh leo + cột góc ngay lập tức (11 đình đỉnh giả sơn / đảo giữa hồ không thuộc arch/)
   for (const p of P.pavs) {
     if (p.arch) { archPlats(p); continue; }
-    const y = p.y || 0;
-    plats.push({ x: p.x, z: p.z, w: p.w + 2.4, d: p.d + 2.4, ry: 0, top: y + 0.5, bot: y - 1 });
+    const y = p.y || 0, ph = 0.5, h = p.h || 3.6, rH = Math.max(1.8, Math.min(5.2, (p.d + 3) * 0.27));
+    plats.push({ x: p.x, z: p.z, w: p.w + 2.4, d: p.d + 2.4, ry: 0, top: y + ph, bot: y - 1 });
+    tall.push({ x: p.x, z: p.z, hw: (p.w + 2.4) / 2, hd: (p.d + 2.4) / 2, ry: p.ry || 0, top: y + ph + h + rH });
+    if (p.octa) {
+      for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4 + Math.PI / 8; s3.push({ x: p.x + Math.cos(a) * (p.w / 2), z: p.z + Math.sin(a) * (p.d / 2), hw: 0.28, hd: 0.28, ry: 0, y0: y + ph, y1: y + ph + h }); }
+    } else {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) s3.push({ x: p.x + sx * (p.w / 2 + 0.5), z: p.z + sz * (p.d / 2 + 0.5), hw: 0.28, hd: 0.28, ry: 0, y0: y + ph, y1: y + ph + h });
+    }
+  }
+  // tượng, đài phun, tháp chedi: va chạm ngay cả trong lúc voxelJob chưa chạy xong
+  for (const s of P.statues) {
+    const hs = P.st.statue === 'bq_lion' ? s.s * 0.58 : 0.75, ht = P.st.statue === 'bq_lion' ? s.s : 3.4;
+    s3.push({ x: s.x, z: s.z, hw: hs, hd: hs, ry: s.ry || 0, y0: 0, y1: ht });
+    tall.push({ x: s.x, z: s.z, hw: hs, hd: hs, ry: s.ry || 0, top: ht });
+  }
+  if (P.fountain) {
+    const f = P.fountain;
+    s3.push({ x: f.x, z: f.z, hw: f.r * 0.9, hd: f.r * 0.9, ry: 0, y0: 0, y1: 1.2 });
+    tall.push({ x: f.x, z: f.z, hw: f.r * 0.9, hd: f.r * 0.9, ry: 0, top: 2.8 });
+  }
+  for (const sp of P.stupas || []) {
+    s3.push({ x: sp.x, z: sp.z, hw: sp.r * 0.9, hd: sp.r * 0.9, ry: 0, y0: 0, y1: sp.h });
+    tall.push({ x: sp.x, z: sp.z, hw: sp.r * 0.9, hd: sp.r * 0.9, ry: 0, top: sp.h });
   }
   // lầu chính (cục bộ lầu → cục bộ phủ: tịnh tiến)
   { const T = towerCollision(P.tower.spec), ox = P.tower.x, oz = P.tower.z;

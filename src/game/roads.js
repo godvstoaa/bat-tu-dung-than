@@ -46,9 +46,12 @@ export function roadLines() {
   for (const g of REGIONS.filter((q) => q.kind !== 'city' && q.kind !== 'lake')) LINES.push({ pts: roadPath(g.x * 0.8, g.z * 0.8), w: 6 });
   return LINES;
 }
-// Trường khoảng cách tới MÉP đường, mã hoá 8 bit: v = 0,5 − s/8 (s = khoảng cách tới mép, âm là
-// trong mặt đường) → nội suy song tuyến của trường khoảng cách cho mép mịn dù 2 m/điểm ảnh.
-export const FIELD_RANGE = 8;
+// Trường khoảng cách tới MÉP đường, mã hoá 8 bit bất đối xứng: v = clamp((FIELD_OUT − s) / FIELD_RANGE, 0, 1)
+// với s ∈ [−16 m, +4 m] (âm = vào sâu trong lòng đường → phân biệt đủ bó vỉa, rãnh thoát nước, lòng đường và dải
+// đá ngự đạo giữa đại lộ 32 m / vành 24 m mà không bão hoà ở 4 m; dương = ngoài mép tới +4 m cho vỉa hè / lề / cỏ).
+export const FIELD_OUT = 4;
+export const FIELD_IN = 16;
+export const FIELD_RANGE = FIELD_OUT + FIELD_IN;
 const FIELD = new Map(); // dùng chung một bản cho mỗi độ phân giải (world3d + terrain-mesh trước đây tính hai lần)
 export function roadField(res = 1024) {
   if (FIELD.has(res)) return FIELD.get(res);
@@ -59,7 +62,7 @@ function roadFieldRaw(res) {
   for (const { pts, w } of roadLines()) {
     for (let i = 0; i < pts.length - 1; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
-      const pad = w / 2 + FIELD_RANGE / 2 + 2;
+      const pad = w / 2 + FIELD_OUT + 2;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad + T.HALF) * k)), i1 = Math.min(res - 1, Math.ceil((Math.max(ax, bx) + pad + T.HALF) * k));
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad + T.HALF) * k)), j1 = Math.min(res - 1, Math.ceil((Math.max(az, bz) + pad + T.HALF) * k));
       const vx = bx - ax, vz = bz - az, ll = vx * vx + vz * vz || 1;
@@ -67,7 +70,7 @@ function roadFieldRaw(res) {
         const x = (ii + 0.5) / k - T.HALF, z = (j + 0.5) / k - T.HALF;
         const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / ll));
         const s = Math.hypot(x - ax - vx * t, z - az - vz * t) - w / 2;
-        const v = Math.max(0, Math.min(1, 0.5 - s / FIELD_RANGE));
+        const v = Math.max(0, Math.min(1, (FIELD_OUT - s) / FIELD_RANGE));
         const q = (v * 255) | 0, idx = j * res + ii;
         if (q > data[idx]) data[idx] = q;
       }
@@ -85,6 +88,6 @@ export function makeRoadSampler({ data, res }) {
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j));
     const a = data[j * res + i], b = data[j * res + i + 1], c = data[(j + 1) * res + i], d = data[(j + 1) * res + i + 1];
     const v = ((a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz) / 255;
-    return (0.5 - v) * FIELD_RANGE;
+    return FIELD_OUT - v * FIELD_RANGE;
   };
 }

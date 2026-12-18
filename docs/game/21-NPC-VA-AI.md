@@ -91,6 +91,10 @@ Luật chi phối: **LN-06** (AI đề xuất, máy chủ quyết), **LN-08** (A
 
 Nhờ vậy người chơi **không thể «nói khéo»** để phá kinh tế (prompt injection). LLM chỉ ảnh hưởng tới mức trong khung.
 
+**Khung trò chuyện lưu lại** `[ĐÃ CÓ]` (25/11, đã deploy 26/11): lịch sử hỏi–đáp với mỗi NPC lưu trên máy theo NPC (`chat-store.js`, tối đa 30 dòng) và còn sau khi tải lại trang.
+
+Cả trang chỉ một yêu cầu đang bay; câu gõ thêm xếp hàng (tối đa hai câu chờ) với nút «Không chờ nữa» / «Bỏ câu này»; đóng khung rồi mở lại không mất câu đang chờ. Máy chủ `/api/npc/chat` chuẩn bị dữ liệu song song trước khi gọi mô hình và gắn `Server-Timing` để đo. Thẻ hành động (mua, nhận việc) không lưu: tải lại trang là hết. Thiết kế: [AI-CHAT-LICH-SU-VA-DO-TRE-2026-11-25](../designs/AI-CHAT-LICH-SU-VA-DO-TRE-2026-11-25.md).
+
 ### 21.3.3 Trí nhớ dài hạn
 
 - **Bản ghi `npcmem {npc, u}`:** thiện cảm (−100..100), uy tín nghề tại tiệm, 5 sự kiện gần nhất (đã tóm tắt), lần gặp cuối.

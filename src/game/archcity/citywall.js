@@ -38,20 +38,32 @@ export function wallSegment(acc, L, { H = 14, T = 5, x = 0, y = 0, z = 0, ry = 0
   }
 }
 
-/** đài cổng: khối gạch W × D cao H có n vòm cuốn (rộng w, cao h) xuyên dọc z; mặt ngoài +z */
+/** đài cổng: khối gạch W × D cao H có n vòm cuốn (rộng w, cao h) xuyên dọc z; mặt ngoài +z. Trả { arches, piers }. */
 function gateBase(acc, W, D, H, arches) {
+  const sorted = [...arches].sort((p, q) => p.cx - q.cx);
   const pts = [[-W / 2, 0]];
-  for (const a of [...arches].sort((p, q) => p.cx - q.cx)) {
-    const r = a.w / 2, yS = a.h - r; pts.push([a.cx - r, 0], [a.cx - r, yS]);
+  const piers = [];
+  let px = -W / 2;
+  for (const a of sorted) {
+    const r = a.w / 2, yS = a.h - r;
+    piers.push([px, a.cx - r]);
+    px = a.cx + r;
+    pts.push([a.cx - r, 0], [a.cx - r, yS]);
     for (let i = 1; i < 16; i++) { const t = Math.PI - (Math.PI * i) / 16; pts.push([a.cx + Math.cos(t) * r, yS + Math.sin(t) * r]); }
     pts.push([a.cx + r, yS], [a.cx + r, 0]);
   }
+  piers.push([px, W / 2]);
   pts.push([W / 2, 0], [W / 2, H], [-W / 2, H]);
   const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(sh, { depth: D, bevelEnabled: false, curveSegments: 1 }); g.translate(0, -1, -D / 2);
   addLocal(acc, 'brick', g);
-  addLocal(acc, 'stone', boxB(W + 0.6, 1.6, D + 0.6, 0, -1, 0));
-  for (const a of arches) for (const sz of [1, -1]) {                // viền vòm đá
+  // chân đá chỉ bọc từng trụ (chừa trống mọi lòng vòm — không bịt ngang vòm giữa và hai vòm bên)
+  for (let i = 0; i < piers.length; i++) {
+    const [a0, a1] = piers[i];
+    const x0 = i === 0 ? a0 - 0.3 : a0, x1 = i === piers.length - 1 ? a1 + 0.3 : a1;
+    if (x1 > x0 + 0.05) addLocal(acc, 'stone', boxB(x1 - x0, 1.6, D + 0.6, (x0 + x1) / 2, -1, 0));
+  }
+  for (const a of sorted) for (const sz of [1, -1]) {                // viền vòm đá
     const r = a.w / 2, yS = a.h - r, ring = [];
     for (let i = 0; i <= 16; i++) { const t = Math.PI - (Math.PI * i) / 16; ring.push([a.cx + Math.cos(t) * (r + 0.55), yS + Math.sin(t) * (r + 0.55)]); }
     for (let i = 16; i >= 0; i--) { const t = Math.PI - (Math.PI * i) / 16; ring.push([a.cx + Math.cos(t) * r, yS + Math.sin(t) * r]); }
@@ -66,6 +78,7 @@ function gateBase(acc, W, D, H, arches) {
     for (let i = 0; i < n; i++) addLocal(acc, 'brickDark', boxB(step - 0.62, 0.85, 0.5, -L / 2 + step * (i + 0.5), H - 1 + 0.9, -0.25), M);
     addLocal(acc, 'brickDark', boxB(L, 0.9, 0.5, 0, H - 1, -0.25), M);
   }
+  return { arches: sorted.map((a) => ({ ...a })), piers };
 }
 
 /** lầu 2 tầng (cnLou) đặt trên cao y — dịch các lưới của acc con lên y */
@@ -82,7 +95,7 @@ function louOn(acc, spec, y, ry = 0) {
 export function cityGateTower({ W = 40, D = 14, H = 14, big = false, tile = 'Gray' } = {}) {
   const acc = new Acc();
   const arches = big ? [{ cx: 0, w: 7, h: 9.5 }, { cx: -W * 0.27, w: 5, h: 7.5 }, { cx: W * 0.27, w: 5, h: 7.5 }] : [{ cx: 0, w: Math.min(7, W * 0.22), h: 9 }];
-  gateBase(acc, W, D, H, arches);
+  const base = gateBase(acc, W, D, H, arches);
   const nb = big ? 7 : W >= 36 ? 5 : 3, mid = big ? 6.4 : Math.min(5.6, W * 0.16), step = big ? 0.55 : 0.5;
   const bays = []; for (let i = -(nb - 1) / 2; i <= (nb - 1) / 2; i++) bays.push(+(mid - Math.abs(i) * step).toFixed(2));
   const Wl = bays.reduce((a, b) => a + b, 0);
@@ -90,7 +103,7 @@ export function cityGateTower({ W = 40, D = 14, H = 14, big = false, tile = 'Gra
   const info = louOn(acc, { bays: bb, D: Math.min(D - 4.5, 10), corr: 1.6, h1: 5.0, h2: 4.2, colH: 4.2, plinth: 0.7, frontDoors: 'all', backDoors: true, roof: { type: 'xieshan', tile, ridgeH: 0.9, lift: 0.55, beasts: 5 } }, H - 1, Math.PI); // mặt cửa bức bàn quay VÀO thành, mặt gạch quay ra ngoài (như tiễn lâu)
   const group = consolidate(retex(acc.build({ ...cnMats(), ...archMats() }, 'citygate')));
   group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { group, info: { W, D, H: H - 1 + info.top, gap: arches[0].w } };
+  return { group, info: { W, D, H: H - 1 + info.top, gap: arches[0].w, arches: base.arches, piers: base.piers } };
 }
 
 /** giác lâu trên mã diện góc: bệ gạch S × S cao H + lầu 2 tầng 3 × 3 gian */
@@ -140,10 +153,10 @@ function lodOf(acc, name, far = 320, hide = 2200) {
 export function outerGateTower({ W = 81, D = 18, H = 33.5, tile = 'Gray' } = {}) {
   const acc = new Acc();
   const arches = [{ cx: 0, w: 14, h: 16 }, { cx: -W * 0.27, w: 9, h: 11 }, { cx: W * 0.27, w: 9, h: 11 }];
-  gateBase(acc, W, D, H, arches);
+  const base = gateBase(acc, W, D, H, arches);
   const info = louOn(acc, { bays: [6.0, 6.5, 7.0, 7.5, 8.0, 7.5, 7.0, 6.5, 6.0], D: Math.min(D - 5, 13), corr: 2.4, h1: 7.2, h2: 6.0, colH: 6.0, colD: 0.8, plinth: 1.2, dagong: 0.11, frontDoors: 'all', backDoors: true, roof: { type: 'xieshan', tile, ridgeH: 1.2, lift: 0.7, beasts: 7 } }, H - 1, Math.PI);
   const lod = lodOf(acc, 'outergate', 450, 2600);
-  return { group: lod, info: { W, D, H: H - 1 + info.top, gap: arches[0].w } };
+  return { group: lod, info: { W, D, H: H - 1 + info.top, gap: arches[0].w, arches: base.arches, piers: base.piers } };
 }
 /** lầu canh trên mã diện (1 tầng 3 gian yết sơn) — mặt tiền +x (ra ngoài thành) */
 export function watchHouse({ tile = 'Gray' } = {}) {

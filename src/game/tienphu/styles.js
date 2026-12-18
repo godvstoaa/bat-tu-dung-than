@@ -32,14 +32,14 @@ export const TP_STYLES = [
     water: 'lake', trees: ['pine', 'birch', 'cypress', 'camellia'], lamp: 'butter', statue: null, flags: true,
   },
   { // 3 — Huyền Thiên (Bắc, Thủy): Neuschwanstein · Cologne
-    id: 'gothic', name: 'Lâu Đài Gothic', fam: 'western', roof: 'gable',
+    id: 'gothic', name: 'Lâu Đài Cổ Điển Âu', fam: 'western', roof: 'gable',
     roofCol: '#4a5560', wall: '#e6dfcf', trim: '#6e665a', stone: '#c9c1b0', floorCol: '#6b5a48', accent: '#2e3a58',
     hall: { fam: 'western', roof: 'gable', plinth: 0.8 }, gate: 'gatehouse', fence: 'stone', wallH: 9,
     tower: { n: 8, a: [14, 14, 14, 12.8, 12.8, 12.8, 11.8, 11.8, 11.8, 11], podium: 2.5, podiumKind: 'plain', gal: [3, 6, 9], bd: 2.0, eave: 'string', turrets: 3.5, crown: 'spire', win: 'pointed', crenel: true },
     water: 'mirror', trees: ['cypress', 'birch', 'hedge', 'maple', 'pine'], lamp: 'iron', statue: null,
   },
   { // 4 — U Thiên (Tây Bắc, Càn — kim khí): Chrysler · Empire State
-    id: 'artdeco', name: 'Art Deco', fam: 'modern', roof: 'flat',
+    id: 'artdeco', name: 'Hình Khối Hiện Đại', fam: 'modern', roof: 'flat',
     roofCol: '#c8ccd0', wall: '#d9d2c2', trim: '#1e1e22', stone: '#bdb6a6', floorCol: '#3a3a40', accent: '#c8a050',
     hall: { fam: 'modern', roof: 'flat', plinth: 0.6 }, gate: 'deco', fence: 'modern', wallH: 6,
     tower: { n: 4, a: [17, 17, 17, 13.5, 13.5, 13.5, 10, 10, 10, 10], podium: 1.5, podiumKind: 'plain', gal: [3, 6], bd: 0, setback: true, eave: 'deco', crown: 'sunburst', win: 'deco' },
@@ -60,14 +60,14 @@ export const TP_STYLES = [
     water: 'lake', trees: ['palm', 'frangi', 'banyan', 'plum', 'bamboo'], lamp: 'palace', statue: null,
   },
   { // 7 — Viêm Thiên (Nam, Ly — lửa): Wat Arun · Angkor Wat
-    id: 'thai', name: 'Cung Điện Thái – Khmer', fam: 'asian', roof: 'thai',
+    id: 'thai', name: 'Cung Điện Thái – Cao Miên', fam: 'asian', roof: 'thai',
     roofCol: '#c4472a', wall: '#f3eee2', trim: '#d4a72c', stone: '#8a8274', floorCol: '#8a5a2a', accent: '#2f7a4a',
     hall: { fam: 'asian', roof: 'thai', plinth: 1.6 }, gate: 'gopura', fence: 'whitewall', wallH: 6,
     tower: { n: 4, a: [17, 17, 17, 17, 13, 13, 13, 10, 10, 10], podium: 2.85, podiumKind: 'angkor', gal: [0, 4, 7, 9], setback: true, bd: 2.4, eave: 'thai', eaveCol: '#c4472a', borderCol: '#2f7a4a', column: '#d4a72c', crown: 'prang', win: 'gold' },
     water: 'moat', trees: ['palm', 'frangi', 'banyan', 'jacaranda', 'camellia'], lamp: 'thai', statue: null,
   },
   { // 8 — Dương Thiên (Đông Nam, Tốn — gió): Taj Mahal · Qutb Minar · charbagh
-    id: 'mughal', name: 'Cung Điện Mughal – Ba Tư', fam: 'mughal', roof: 'onion',
+    id: 'mughal', name: 'Cung Điện Ấn – Ba Tư', fam: 'mughal', roof: 'onion',
     roofCol: '#f3efe6', wall: '#f3efe6', trim: '#a4553a', stone: '#a4553a', floorCol: '#e8e0d0', accent: '#2f6b8a',
     hall: { fam: 'mughal', roof: 'onion', plinth: 1.8 }, gate: 'iwan', fence: 'redstone', wallH: 7,
     tower: { n: 8, a: [50.3, 22.5, 22.5, 22.5, 22.5, 22.5, 11, 11, 11, 11], podium: 1.5, podiumKind: 'plinthTaj', gal: [1, 6], setback: true, bd: 2.2, eave: 'corbel', fluted: true, lowerCol: '#a4553a', crown: 'chhatri', win: 'jali' },

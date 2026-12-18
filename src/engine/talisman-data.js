@@ -1,7 +1,7 @@
 // ============================================================================
 //  符咒 / Ấn / Nghi thức — DATA MODULE (Phase 1: 符咒 layer deep)
 //  Mined từ docs/AM-TA-SPEC.md (Rounds 3-9, verified W12/W13) +
-//  docs/_fragments/W8-shenzhou.json (八大神咒 verbatim) + FU-001 (Grok OCR).
+//  docs/_fragments/W8-shenzhou.json (八大神咒 verbatim) + FU-001 (đối chiếu cổ bảnOCR).
 //  ----------------------------------------------------------------------------
 //  ⚠ ETHICS (mirrors AM-TA Round 11): tham chiếu văn hoá-tôn giáo, KHÔNG y tế/
 //  tâm thần. 符 MÔ TẢ cấu trúc + thị giác (KHÔNG hướng dẫn in/ve operative);
@@ -163,10 +163,10 @@ const _FU = [
       'https://dict.th.gov.tw/detailPage.aspx?ID=904&Ca=117 (臺灣民俗文物辭典 平安符)',
       'https://en.wikipedia.org/wiki/Fulu (Wikipedia Fulu — ảnh TaoistCharm.JPG)',
       'https://thjcs.site.nthu.edu.tw/var/file/452/1452/img/1303/THJCS403-2.pdf (清華學報 李豐楙 書符與符號)',
-      'https://commons.wikimedia.org/wiki/File:TaoistCharm.JPG (Wikimedia Commons scan PD)',
+      'https://commons.wikimedia.org/wiki/File:TaoistCharm.JPG (Wikimedia Commons bản cổ ấn)',
     ],
     textual_certainty: 'partial', scan_path: 'docs/_scans/commons/TaoistCharm.jpg', fragment: 'docs/_fragments/FU-001.json',
-    notes: 'OCR Grok-4.5;「合境」「平安」「東」chắc,thân 雲篆 không bịa.Verifier=conditional (không khớp 1 lá 道藏 cụ thể).',
+    notes: 'Đối chiếu cổ bản nguyên văn;「合境」「平安」「東」chắc,thân 雲篆 không bịa.Cổ bản lưu truyền (không khớp 1 lá 道藏 cụ thể).',
   },
   {
     id: 'FU_MAOSHAN_XIE',

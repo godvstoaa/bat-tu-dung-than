@@ -30,12 +30,12 @@ export function estatePlanOfH(h) {
 const ZC = new Map();
 /** vùng bài trí của căn h (khung cục bộ khuôn viên) */
 export function zonesOfH(h) {
-  if (!ZC.has(h)) { const p = estatePlanOfH(h); ZC.set(h, !p ? [] : p.tien ? tienPlan(h - TIEN_H0).zones : estateLayout(p.kind, p.style, p.W, p.D).zones); }
+  if (!ZC.has(h)) { const p = estatePlanOfH(h); ZC.set(h, !p ? [] : p.tien ? tienPlan(h - TIEN_H0).zones : estateLayout(p.kind, p.style, p.W, p.D, h).zones); }
   return ZC.get(h);
 }
 export const zoneOfH = (h, k) => zonesOfH(h)[k] || null;
 /** «phòng» của một vùng (cho canPlace / snapWall / home-edit) */
-export const zoneRoom = (z) => ({ w: z.w, d: z.d, h: z.h || 6, back: !!z.back, yard: z.kind === 'yard', keep: z.keep || [], tower: !!z.tower });
+export const zoneRoom = (z) => ({ w: z.w, d: z.d, h: z.h || 6, back: !!z.back, yard: z.kind === 'yard', keep: z.keep || [], tower: !!z.tower, levelKeep: z.level > 0 ? z.levelKeep : null });
 export const SELL_BACK = 0.5;
 // nhà phố rao bán (h ngay sau biệt phủ / biệt thự) — thứ tự hạng cố định (city4.streetListings đặt lô theo bảng này)
 export const STREET_TIERS = ["tieuxa", "nhapho", "tuhop", "tieuxa", "tieuxa", "nhapho", "tieuxa", "nhapho", "tuhop", "tieuxa", "tieuxa", "nhapho", "tuhop", "tieuxa", "nhapho", "tuhop", "tieuxa", "tieuxa", "nhapho", "tieuxa", "nhapho", "tuhop", "tieuxa", "tieuxa", "nhapho", "tuhop", "tieuxa"];
@@ -110,6 +110,7 @@ export function canPlace(room, items, m) {
   }
   const R = rectOf(m), hw = room.w / 2 - 0.55, hd = room.d / 2 - 0.55;
   if (R.x - R.w / 2 < -hw || R.x + R.w / 2 > hw || R.z - R.d / 2 < -hd || R.z + R.d / 2 > hd) return { ok: false, reason: room.yard ? 'Ra ngoài sân.' : 'Ra ngoài phòng.' };
+  if (room.levelKeep?.some((k) => overlap(R, k, 0))) return { ok: false, reason: 'Để trống cầu thang, cửa và chiếu nghỉ.' };
   if (room.yard || room.tower) { for (const k of room.keep || []) if (overlap(R, k, 0)) return { ok: false, reason: room.tower ? 'Để trống cầu thang, thang phép và lối cửa.' : 'Để trống lối đi.' }; }
   // lối vào: dải giữa trước cửa phải trống (gian biệt phủ có cửa sau: cả dải sau)
   else if (overlap(R, { x: 0, z: room.d / 2 - 1.4, w: 2.6, d: 2.8 }, 0) || (room.back && overlap(R, { x: 0, z: -room.d / 2 + 1.4, w: 2.6, d: 2.8 }, 0))) return { ok: false, reason: 'Để trống lối vào cửa.' };

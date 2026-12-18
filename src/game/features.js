@@ -6,6 +6,7 @@
 // ============================================================================
 
 import { GAME_AI_MODEL, personaGatePassed } from './ai-model.js';
+import { t, getLang } from './i18n.js';
 
 export const IOS =(import.meta.env && import.meta.env.MODE) === 'ios';
 
@@ -38,12 +39,16 @@ export const FEATURES = {
 
 export const TEXT = IOS
   ? {
-    brand: 'Học Quán', han: '學 館', book: 'Sổ Tu Học', point: 'Điểm Tu Học',
+    brand: 'Học Quán',
+    get han() { return t('brand.seal.ios', null, getLang()); },
+    book: 'Sổ Tu Học', point: 'Điểm Tu Học',
     huong: 'Lò Trầm', huongVerb: 'Đốt một nén trầm', huongTask: 'Đốt một nén trầm',
     gateLead: 'Sân học cổ pháp: ngồi bàn thầy dựng tứ trụ, xoay la bàn, xem lịch tiết khí, rồi ngồi uống chén trà.',
   }
   : {
-    brand: 'Huyền Quán', han: '玄 館', book: 'Sổ Mệnh', point: 'Phúc Khí',
+    brand: 'Huyền Quán',
+    get han() { return t('brand.seal.web', null, getLang()); },
+    book: 'Sổ Mệnh', point: 'Phúc Khí',
     huong: 'Lư Hương', huongVerb: 'Thắp một tuần nhang', huongTask: 'Thắp một tuần nhang',
     gateLead: 'Ghé quán xem tứ trụ, hướng nhà, xin một quẻ, rồi ngồi uống chén trà. Không ai giục.',
   };

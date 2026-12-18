@@ -1,0 +1,69 @@
+{
+  "file": "C:\\Users\\User\\.gemini\\antigravity\\scratch\\app-boi-toan-career-2026-11-18\\public\\models\\cq_joinery.glb",
+  "magic": "glTF",
+  "jsonType": "JSON",
+  "ver": 2,
+  "bytes": 387688,
+  "tris": 3944,
+  "limit": 7999,
+  "trisOk": true,
+  "colorPrims": 0,
+  "totalPrims": 24,
+  "materials": [
+    "cq_wood",
+    "cq_wood_dark",
+    "cq_brass",
+    "cq_iron",
+    "cq_wood_edge",
+    "cq_ink"
+  ],
+  "meshes": [
+    "bench_drawer_geometry",
+    "chisel_geometry",
+    "hand_saw_geometry",
+    "joinery_bench_geometry",
+    "mallet_geometry",
+    "vise_fixed_geometry",
+    "vise_handle_geometry",
+    "vise_jaw_geometry"
+  ],
+  "prims": [
+    "bench_drawer_geometry:cq_wood:44tri:NO-COLOR_0",
+    "bench_drawer_geometry:cq_wood_dark:44tri:NO-COLOR_0",
+    "bench_drawer_geometry:cq_brass:168tri:NO-COLOR_0",
+    "chisel_geometry:cq_iron:44tri:NO-COLOR_0",
+    "chisel_geometry:cq_wood_dark:40tri:NO-COLOR_0",
+    "chisel_geometry:cq_brass:40tri:NO-COLOR_0",
+    "hand_saw_geometry:cq_iron:196tri:NO-COLOR_0",
+    "hand_saw_geometry:cq_wood:192tri:NO-COLOR_0",
+    "hand_saw_geometry:cq_brass:44tri:NO-COLOR_0",
+    "joinery_bench_geometry:cq_wood_dark:748tri:NO-COLOR_0",
+    "joinery_bench_geometry:cq_wood_edge:760tri:NO-COLOR_0",
+    "joinery_bench_geometry:cq_brass:128tri:NO-COLOR_0",
+    "joinery_bench_geometry:cq_wood:88tri:NO-COLOR_0",
+    "joinery_bench_geometry:cq_ink:240tri:NO-COLOR_0",
+    "mallet_geometry:cq_wood_edge:40tri:NO-COLOR_0",
+    "mallet_geometry:cq_wood:108tri:NO-COLOR_0",
+    "vise_fixed_geometry:cq_wood_dark:44tri:NO-COLOR_0",
+    "vise_fixed_geometry:cq_iron:56tri:NO-COLOR_0",
+    "vise_fixed_geometry:cq_brass:576tri:NO-COLOR_0",
+    "vise_handle_geometry:cq_wood_edge:160tri:NO-COLOR_0",
+    "vise_handle_geometry:cq_iron:56tri:NO-COLOR_0",
+    "vise_handle_geometry:cq_wood_dark:40tri:NO-COLOR_0",
+    "vise_jaw_geometry:cq_wood_edge:44tri:NO-COLOR_0",
+    "vise_jaw_geometry:cq_wood:44tri:NO-COLOR_0"
+  ],
+  "bbox": {
+    "min": [
+      -0.81,
+      -0.77,
+      -0.71
+    ],
+    "max": [
+      0.81,
+      0.95,
+      0.28
+    ]
+  },
+  "ok": true
+}

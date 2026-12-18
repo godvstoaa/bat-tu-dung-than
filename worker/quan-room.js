@@ -8,6 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import * as P from '../src/game/protocol.js';
 import { stableId, accountPid } from '../src/game/auth-core.js';
 import { allowedCos } from '../src/game/cosmetics.js';
+import { logErr } from './log.js'; // [harden-worker-structured-log] log 1 dòng JSON tại catch webSocketMessage
 
 const MAX_REPORTS = 500;
 const REPORT_KEEP_MS = 30 * 24 * 3600 * 1000; // báo cáo giữ 30 ngày rồi dọn (VC-037)
@@ -20,8 +21,7 @@ function rid() {
 }
 
 // u = mã ổn định để client «ẩn người này» qua các lần kết nối (băm định danh thiết bị, không lộ pid)
-const pub = (a) => ({ id: a.id, u: a.u, name: a.name, robe: a.robe, acc: a.acc, cos: a.cos || '', look: a.look, title: a.title, x: a.x, y: a.y, h: a.h, s: a.s, a: a.a || 0, w: a.w || 0, b: a.b || 0 });
-
+const pub = (a) => ({ id: a.id, u: a.u, name: a.name, robe: a.robe, acc: a.acc, cos: a.cos || '', look: a.look, title: a.title, x: a.x, y: a.y, h: a.h, s: a.s, a: a.a || 0, ay: a.ay ?? null, w: a.w || 0, b: a.b || 0, fs: a.fs || 0 });
 
 export class TownShard extends DurableObject {
   constructor(ctx, env) {
@@ -43,7 +43,7 @@ export class TownShard extends DurableObject {
       server.close(P.CLOSE_FULL, 'room full');
     } else {
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ id: rid(), room, ready: false, seat: -1, helloAt: Date.now() });
+      server.serializeAttachment({ id: rid(), room, ready: false, seat: -1, seatKey: '', seatSlot: -1, helloAt: Date.now() });
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -71,7 +71,7 @@ export class TownShard extends DurableObject {
     try {
       const sv = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).getSave(uid);
       const st = sv?.body ? JSON.parse(sv.body) : null;
-      return st ? { owned: Array.isArray(st.wardrobe?.owned) ? st.wardrobe.owned : [], xp: st.xp ?? 0 } : { owned: [], xp: 0 };
+      return st ? { owned: Array.isArray(st.wardrobe?.owned) ? st.wardrobe.owned : [], xp: st.xp ?? 0, save: st } : { owned: [], xp: 0, save: null };
     } catch (e) { return null; }
   }
 
@@ -103,9 +103,35 @@ export class TownShard extends DurableObject {
   /** hương đang cháy trong phòng (lưu storage — sống qua hibernation), đã bỏ nén tàn */
   async incList(now = Date.now()) { const l = (await this.ctx.storage.get('inc')) || []; return l.filter((e) => now - e.at < P.INCENSE_MS); }
   seatsTaken(gone = null) { return this.ready(gone).map(([, a]) => a.seat).filter((i) => i >= 0); }
+  seatLocks(gone = null) {
+    const out = [];
+    for (const [, a] of this.ready(gone)) {
+      if (a.seatKey && Number.isInteger(a.seatSlot) && a.seatSlot >= 0) out.push([a.seatKey, a.seatSlot, a.id]);
+    }
+    return out;
+  }
   count(gone = null) { return this.ready(gone).length; }
 
+  // Gia cố error-handling: TOÀN BỘ thân xử lý gói nằm trong try/catch — lỗi nổ ở bất kỳ đâu
+  // (welcome/inc/report/raze đọc-ghi storage, serializeAttachment, bug dữ liệu…) được logErr
+  // rồi trả gói err về đúng người chơi (client hiểu 'err': src/game/net.js › case 'err')
+  // thay vì rơi câm. Các guard RPC bên trong handleMessage (estate :279 · guild :309 ·
+  // econ :319 — đường tiền Economy DO) giữ NGUYÊN: wrapper chỉ bao quanh, không thay catch.
   async webSocketMessage(ws, data) {
+    try {
+      await this.handleMessage(ws, data);
+    } catch (e) {
+      // [harden-worker-structured-log] scope 'town-<số phòng>' + LOẠI GÓI m.t (KHÔNG kèm nội dung gói):
+      // phòng/t restore từ attachment + parseClient (cùng dữ liệu đã qua, thuần deterministic).
+      let room = '?', mt = '';
+      try { const a = ws.deserializeAttachment(); if (a && a.room != null) room = a.room; } catch (_) { /* socket đã đóng */ }
+      try { const m = P.parseClient(typeof data === 'string' ? data : ''); if (m && m.t) mt = m.t; } catch (_) { /* gói bẹp */ }
+      logErr('town-' + room, e, { t: mt });
+      this.send(ws, { t: 'err', m: 'Máy chủ vừa trục trặc, thử lại nhé.' });
+    }
+  }
+
+  async handleMessage(ws, data) {
     let gate = this.gates.get(ws);
     if (!gate) { gate = P.rateGate(P.MSG_PER_SEC); this.gates.set(ws, gate); }
     if (!gate()) { ws.close(P.CLOSE_SPAM, 'too many messages'); return; }
@@ -130,13 +156,14 @@ export class TownShard extends DurableObject {
       // trang phục và danh hiệu chỉ phát cái tài khoản có (VC-037): đọc tủ đồ + xp từ bản lưu mây
       const own = await this.ownedOf(uid);
       m.cos = allowedCos(m.cos, own?.owned ?? null);
-      m.title = P.allowedTitle(m.title, own?.xp ?? null);
-      Object.assign(a, { uid, ready: true, name: m.name, robe: m.robe, acc: m.acc, cos: m.cos, look: m.look, title: m.title, pid: m.pid, u: await stableId(uid ? accountPid(uid) : m.pid, a.id), x: m.x ?? 11.875, y: m.y ?? 33.875, h: 0, s: 0, helloAt: 0, mvFirst: true }); // nơi khách chọn (đã kiểm biên ở parseClient), mặc định world.js › START
+      m.title = P.allowedTitle(m.title, own);
+      Object.assign(a, { uid, ready: true, name: m.name, robe: m.robe, acc: m.acc, cos: m.cos, look: m.look, title: m.title, pid: m.pid, u: await stableId(uid ? accountPid(uid) : m.pid, a.id), x: m.x ?? 11.875, y: m.y ?? 33.875, h: 0, s: 0, seatKey: a.seatKey || '', seatSlot: Number.isInteger(a.seatSlot) ? a.seatSlot : -1, helloAt: 0, mvFirst: true }); // nơi khách chọn (đã kiểm biên ở parseClient), mặc định world.js › START
       ws.serializeAttachment(a);
       this.send(ws, {
-        t: 'welcome', v: P.VERSION, you: a.id, room: a.room, renamed: m.badName ? a.name : undefined,
+        t: 'welcome', v: P.VERSION, you: a.id, u: a.u, transfer: !!this.env.ECONOMY, room: a.room, renamed: m.badName ? a.name : undefined,
         players: this.ready().filter(([w]) => w !== ws).map(([, b]) => pub(b)),
         seats: this.seatsTaken(),
+        seatLocks: this.seatLocks(),
         razed: await this.razedList(),
         inc: (await this.incList()).map((e) => [e.k, Date.now() - e.at]),
       });
@@ -167,7 +194,7 @@ export class TownShard extends DurableObject {
         // cũ NGAY để sanityMv không kẹp các gói mv sau cú nhảy về chỗ đứng cũ (lỗi «đứng
         // hình» trên máy người khác sau mỗi lần đổi phòng). Vẫn qua rateGate + biên thế
         // giới ở parseClient; vị trí mới phát cho mọi người qua gói mv kế tiếp của client.
-        a.x = m.x; a.y = m.y; ws.serializeAttachment(a);
+        a.x = m.x; a.y = m.y; a.a = 0; a.ay = null; a.fs = 0; ws.serializeAttachment(a);
         break;
       }
       case 'cos':
@@ -175,6 +202,15 @@ export class TownShard extends DurableObject {
         a.cos = m.c; ws.serializeAttachment(a);
         this.broadcast({ t: 'cos', id: a.id, c: m.c }, ws);
         break;
+      case 'title': {
+        const now = Date.now();
+        if (now - (a.titleAt || 0) < 1500) break;
+        a.titleAt = now;
+        a.title = P.allowedTitle(m.title, await this.ownedOf(a.uid));
+        ws.serializeAttachment(a);
+        this.broadcast({ t: 'title', id: a.id, title: a.title }, ws);
+        break;
+      }
       case 'emo':
         this.broadcast({ t: 'emo', id: a.id, u: a.u, e: m.e, to: m.to });
         break;
@@ -194,25 +230,67 @@ export class TownShard extends DurableObject {
         const list = await this.incList(now);
         const k = P.pickBurner(list, now);
         if (k < 0) { this.send(ws, { t: 'err', m: 'Chín lư hương đều đã kín nhang, chờ một tuần nhang tàn nhé.' }); break; }
-        a.incAt = now; ws.serializeAttachment(a);
+        // Commit kho TRƯỚC khi đốt tuần nhang: storage.put nổ thì incAt chưa đặt — người
+        // chơi không bị khoá oan 3 phút, nhận gói err qua webSocketMessage và thử lại được ngay.
         list.push({ k, at: now });
         await this.ctx.storage.put('inc', list.slice(-200));
+        a.incAt = now; ws.serializeAttachment(a);
         this.broadcast({ t: 'inc', k, ago: 0, id: a.id });
         break;
       }
       case 'sit': {
-        if (a.seat < 0) {
-          const taken = this.seatsTaken();
-          const free = P.SEATS.findIndex((_, i) => !taken.includes(i));
-          a.seat = free; ws.serializeAttachment(a);
+        if (!m.key) {
+          const hadWorld = !!a.seatKey;
+          if (hadWorld) { a.seatKey = ''; a.seatSlot = -1; }
+          if (a.seat < 0) {
+            const taken = this.seatsTaken();
+            const free = P.SEATS.findIndex((_, i) => !taken.includes(i));
+            a.seat = free;
+          }
+          ws.serializeAttachment(a);
+          this.send(ws, { t: 'seat', i: a.seat });
+          this.broadcast({ t: 'seats', taken: this.seatsTaken() });
+          if (hadWorld) this.broadcast({ t: 'seat_locks', locks: this.seatLocks() });
+          break;
         }
-        this.send(ws, { t: 'seat', i: a.seat });
-        this.broadcast({ t: 'seats', taken: this.seatsTaken() });
+        const cap = Math.min(P.SEAT_CAP_MAX, Math.max(1, m.cap || 1));
+        const taken = new Set();
+        for (const [, b] of this.ready(ws)) {
+          if (b.seatKey === m.key && Number.isInteger(b.seatSlot) && b.seatSlot >= 0) taken.add(b.seatSlot);
+        }
+        let slot = -1;
+        if (Number.isInteger(m.slot) && m.slot >= 0 && m.slot < cap && !taken.has(m.slot)) {
+          slot = m.slot;
+        } else {
+          for (let k = 0; k < cap; k++) {
+            if (!taken.has(k)) { slot = k; break; }
+          }
+        }
+        if (slot >= 0) {
+          const hadLegacy = a.seat >= 0;
+          if (hadLegacy) a.seat = -1;
+          a.seatKey = m.key;
+          a.seatSlot = slot;
+          ws.serializeAttachment(a);
+          this.send(ws, { t: 'seat_res', key: m.key, slot, ok: true, cap });
+          if (hadLegacy) this.broadcast({ t: 'seats', taken: this.seatsTaken() });
+          this.broadcast({ t: 'seat_locks', locks: this.seatLocks() });
+        } else {
+          this.send(ws, { t: 'seat_res', key: m.key, slot: -1, ok: false, full: true, cap });
+        }
         break;
       }
-      case 'stand':
-        if (a.seat >= 0) { a.seat = -1; ws.serializeAttachment(a); this.broadcast({ t: 'seats', taken: this.seatsTaken() }); }
+      case 'stand': {
+        const hadLegacy = a.seat >= 0;
+        const hadWorld = !!a.seatKey;
+        if (hadLegacy || hadWorld) {
+          a.seat = -1; a.seatKey = ''; a.seatSlot = -1;
+          ws.serializeAttachment(a);
+          if (hadLegacy) this.broadcast({ t: 'seats', taken: this.seatsTaken() });
+          if (hadWorld) this.broadcast({ t: 'seat_locks', locks: this.seatLocks() });
+        }
         break;
+      }
       case 'report': {
         const target = this.ready().find(([, b]) => b.id === m.id);
         // Đối tượng vắng / tự báo mình / kho báo cáo đầy → trả err về cho người báo, không im lặng.
@@ -274,7 +352,7 @@ export class TownShard extends DurableObject {
       else if (m.t === 'est_get') r = await st.get(m.h);
       else if (m.t === 'est_claim') r = await st.claim(m.h, a.u, a.name);
       else if (m.t === 'est_release') r = await st.release(m.h, a.u);
-      else if (m.t === 'est_save') r = await st.save(m.h, a.u, m.it, m.c, m.o || '');
+      else if (m.t === 'est_save') r = await st.save(m.h, a.u, m.it, m.c, m.o || '', m.k || '');
       else r = await st.like(m.h, a.u);
     } catch (e) { r = { ok: false, err: 'error' }; }
     this.send(ws, { t: 'est_res', q: m.q, ...r });
@@ -300,7 +378,7 @@ export class TownShard extends DurableObject {
         case 'job_renew': r = await g.renew(a.u); break;
         case 'job_quit': r = await g.quit(a.u); break;
         case 'job_start': r = await g.start(a.u, m.job, m.k, m.y, pos); break;
-        case 'job_task': r = await g.task(a.u, { seed: m.seed, score: m.sc, node: m.node, wakeLow: m.wl, wakeLow30: m.wl30, sick: m.sk, ad: m.ad }, pos); break;
+        case 'job_task': r = await g.task(a.u, { seed: m.seed, score: m.sc, node: m.node, wakeLow: m.wl, wakeLow30: m.wl30, sick: m.sk, ad: m.ad, bn: m.bn }, pos); break;
         case 'job_end': r = await g.end(a.u); break;
         case 'job_claim': r = await g.claim(a.u); break;
         case 'job_ores': r = await g.ores(); break;
@@ -315,7 +393,7 @@ export class TownShard extends DurableObject {
     const env = this.env;
     if (!env.ECONOMY || !a.u) { this.send(ws, { t: 'ec_res', q: m.q, ok: false, err: 'off' }); return; }
     let r;
-    try { r = await env.ECONOMY.get(env.ECONOMY.idFromName('economy')).call(m.op, a.u, m.a, { uid: a.uid || null, name: a.name }); }
+    try { r = await env.ECONOMY.get(env.ECONOMY.idFromName('economy')).call(m.op, a.u, m.a, { uid: a.uid || null, name: a.name, pid: a.pid || null }); } // pid: receipt fx.id khi là khách (MONEY-RECOVERY-DESIGN §1.4-4)
     catch (e) { r = { ok: false, err: 'error' }; }
     this.send(ws, { t: 'ec_res', ...r, q: m.q }); // q (mã gói) đứng SAU: kết quả có trường q riêng (chất lượng món)
   }
@@ -326,10 +404,12 @@ export class TownShard extends DurableObject {
   left(ws) {
     const a = ws.deserializeAttachment();
     if (!a || !a.ready) return;
-    a.ready = false; a.seat = -1;
+    const hadWorld = !!a.seatKey;
+    a.ready = false; a.seat = -1; a.seatKey = ''; a.seatSlot = -1;
     try { ws.serializeAttachment(a); } catch (e) { /* socket đã đóng */ }
     this.broadcast({ t: 'leave', id: a.id }, ws);
     this.broadcast({ t: 'count', n: this.count(ws) }, ws);
     this.broadcast({ t: 'seats', taken: this.seatsTaken(ws) }, ws);
+    if (hadWorld) this.broadcast({ t: 'seat_locks', locks: this.seatLocks(ws) }, ws);
   }
 }

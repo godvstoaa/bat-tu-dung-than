@@ -13,10 +13,12 @@ import { ROOMS, STATIONS, VAN_GATE_Z, VAN_STELE, worldToTile } from './world.js'
 import { roof } from './models.js';
 import { hasStation } from './features.js';
 import { TAISUI_60 } from '../engine/taisui-general.js';
-import { addBlock, addPlatform } from './obstacles.js';
+import { addBlock, addPlatform, addPolyPlatform, addSolidOBB, addSolidCircle, addTall } from './obstacles.js';
 import { addLight, glowAll, addGlow } from './lights.js';
 import { placeModel, instanceModel, loadModel, warmObject } from './assets.js';
+import { getLang, tx, t as tCore, fmtGanZhi, fmtTaiSuiName, registerCanvasRedraw } from './i18n.js';
 import { createCharacter } from './characters.js';
+import { registerSingleSeat, occupy, clearScope, releaseByPrefix } from './seating.js';
 
 const M = {};
 function mats() {
@@ -41,13 +43,23 @@ function mats() {
 const box = (w, h, d, m, x, y, z, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
 const cyl = (r1, r2, h, m, x, y, z, g, seg = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
 
+/** 4 vách bao kín chu vi phòng cố định (dày 0,6 m, cao ≥ 5 m): chặn đi / nhảy xuyên tường ra biển mây; thảm lối ra (+hd − 1,2) nằm gọn bên trong */
+function addRoomWalls(r) {
+  const hw = r.w / 2, hd = r.d / 2, t = 0.3, h = Math.max(5, r.h || 6), ox = r.origin.x, oz = r.origin.z;
+  for (const [x, z, rw, rd] of [[ox, oz - hd, hw + t, t], [ox, oz + hd, hw + t, t], [ox - hw, oz, t, hd + t], [ox + hw, oz, t, hd + t]]) {
+    addSolidOBB(x, z, rw, rd, 0);
+    addTall(x, z, rw, rd, 0, h);
+  }
+}
+
 async function buildRoom(root, r, updaters) {
   const m = mats();
   const g = new THREE.Group(); g.name = `room-${r.id}`; g.position.set(r.origin.x, 0, r.origin.z); root.add(g);
   const W = r.w, D = r.d, H = r.h, hw = W / 2, hd = D / 2;
   const L = (x, z) => ({ x: r.origin.x + x, z: r.origin.z + z }); // toạ độ thế giới
-  // nền đi được (mặt trên y = 0), mép trong tường
-  addPlatform(r.origin.x, r.origin.z, W - 1.4, D - 1.4, 0, 0);
+  // nền đi được (mặt trên y = 0) phủ sát chân tường + 4 vách bao đặc
+  addPlatform(r.origin.x, r.origin.z, W, D, 0, 0);
+  addRoomWalls(r);
   box(W + 1, 0.4, D + 1, m.floor, 0, -0.2, 0, g);
   // tường: chân tường sẫm, thân sơn son; cửa trước mở giữa rộng 5 m
   const wallT = 0.6;
@@ -77,7 +89,7 @@ async function buildRoom(root, r, updaters) {
   const top = 1.35;
   const cloth = new THREE.Mesh(new THREE.PlaneGeometry(aw * 0.9, 1.1), m.cloth); cloth.position.set(0, 0.62, az + 2.32); g.add(cloth);
   box(aw * 0.9, 0.12, 0.08, m.gold, 0, 1.15, az + 2.33, g);
-  { const a = L(0, az); for (let x = -aw / 2 + 1.5; x <= aw / 2 - 1.5; x += 2.5) addBlock(a.x + x, a.z + 0.4, 1.6); }
+  { const a = L(0, az); addSolidOBB(a.x, a.z, aw / 2, 2.3, 0); addTall(a.x, a.z, aw / 2, 2.3, 0, 3.5); }
   // tượng thần (GLB Meshy) ngồi trên bàn thờ, quay ra cửa
   for (const [id, dx] of r.deities) {
     const w2 = L(dx, az - 0.4);
@@ -88,10 +100,10 @@ async function buildRoom(root, r, updaters) {
     // vầng hào quang sau tượng
     const halo = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.75, 48), m.gold); halo.position.set(dx, top + 4.4, az - 1.6); g.add(halo);
   }
-  // bàn lễ: nến + lư hương + mâm quả
-  const tz = az + 4.2;
-  box(aw * 0.55, 0.9, 1.4, m.altar, 0, 0.45, tz, g);
-  { const a = L(0, tz); addBlock(a.x, a.z, 1.2); }
+  // bàn lễ: nến + lư hương + mâm quả (khối đặc đúng bề rộng aw × 0,55 × 1,4 m + cao 1,1 m)
+  const tz = az + 4.2, tw = aw * 0.55;
+  box(tw, 0.9, 1.4, m.altar, 0, 0.45, tz, g);
+  { const a = L(0, tz); addSolidOBB(a.x, a.z, tw / 2, 0.7, 0); addTall(a.x, a.z, tw / 2, 0.7, 0, 1.1); }
   for (const sx of [-1, 1]) {
     cyl(0.12, 0.12, 0.7, m.wax, sx * (aw * 0.22), 1.25, tz, g, 10);
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), m.flame); f.position.set(sx * (aw * 0.22), 1.66, tz); f.scale.y = 1.8; g.add(f);
@@ -99,7 +111,57 @@ async function buildRoom(root, r, updaters) {
   }
   loadModel('cauldron').then(() => placeModel(g.parent, 'cauldron', { fit: { height: 1.1 }, at: { ...L(0, tz), y: 0.9, ry: 0 } }));
   // bồ đoàn trước bàn lễ
-  for (const dx of [-2, 0, 2]) cyl(0.45, 0.5, 0.18, m.cushion, dx, 0.09, tz + 1.8, g, 20);
+  [-2, 0, 2].forEach((dx, ci) => {
+    cyl(0.45, 0.5, 0.18, m.cushion, dx, 0.09, tz + 1.8, g, 20);
+    const w2 = L(dx, tz + 1.8);
+    registerSingleSeat({
+      id: `shrine:${r.id}:pad_${ci}`,
+      label: 'Bồ đoàn',
+      pose: 'cushion',
+      scope: 'shrines',
+      x: w2.x,
+      y: 0,
+      z: w2.z,
+      facing: Math.PI,
+      seatY: 0.18,
+      standOffset: -0.85,
+    });
+  });
+
+  // NPC trong điện: Thầy Giải Quẻ ngồi trên ghế gỗ chạm bên bàn nhỏ (đăng ký & khoá ghế ngay trước await để tránh ngồi đè)
+  if (r.npc === 'que' || r.master) {
+    const q = { x: -hw + (r.master ? 6.5 : 8.5), z: 1 };
+    const mw = L(q.x - 1.1, q.z);
+    placeModel(g.parent, 'scholar_desk', { fit: { width: 2.6 }, at: { ...L(q.x + 0.2, q.z), y: 0, ry: Math.PI / 2 } });
+    { const w2 = L(q.x + 0.2, q.z); addSolidOBB(w2.x, w2.z, 1.3, 0.65, Math.PI / 2); addTall(w2.x, w2.z, 1.3, 0.65, Math.PI / 2, 1.1); }
+    placeModel(g.parent, 'pr_chair_red', { fit: { height: 1.08 }, at: { x: mw.x, y: 0, z: mw.z, ry: Math.PI / 2 } }).then((res) => {
+      if (res) return;
+      // Ghế gỗ chạm dự phòng nếu GLB chưa tải — thầy luôn có chỗ ngồi vững, không lơ lửng
+      box(0.68, 0.44, 0.68, m.altar, q.x - 1.1, 0.22, q.z, g);
+      box(0.62, 0.08, 0.62, m.cushion, q.x - 1.1, 0.46, q.z, g);
+      box(0.1, 0.62, 0.68, m.altar, q.x - 1.42, 0.75, q.z, g);
+    });
+    const masterSeatId = `shrine:${r.id}:master`;
+    registerSingleSeat({
+      id: masterSeatId,
+      label: 'Ghế chủ',
+      pose: 'chair',
+      scope: 'shrines',
+      x: mw.x,
+      y: 0,
+      z: mw.z,
+      facing: Math.PI / 2,
+      seatY: 0.45,
+      standOffset: -0.85,
+    });
+    occupy(masterSeatId, `npc:shrine:${r.id}`);
+    createCharacter('master', {}).then((ch) => {
+      if (!ch) return;
+      ch.obj.position.set(mw.x - 0.06, 0.02, mw.z); ch.obj.rotation.y = Math.PI / 2; ch.setBase('sit');
+      root.add(ch.obj); updaters.push((dt) => ch.update(dt));
+    });
+  }
+
   // đèn lồng treo trên lối giữa
   const lan = []; for (let z = -hd + 6; z <= hd - 4; z += 5.5) for (const sx of [-1, 1]) { const w2 = L(sx * (colX - 1.6), z); lan.push({ x: w2.x, y: H - 4.2, z: w2.z, ry: 0, s: 1.1 }); addLight(w2.x, H - 3.8, w2.z, { color: '#ff9a4a', power: 1, room: r.id }); }
   const lanG = await instanceModel(root, 'lib_lantern', lan);
@@ -111,18 +173,6 @@ async function buildRoom(root, r, updaters) {
 
   if (r.kind === 'vanmenh') buildVanMenh(g, r, m, L);
   if (r.kind === 'thaitue') buildThaiTue(g, r, m, L, az, top, aw, tz);
-
-  // NPC trong điện: Thầy Giải Quẻ ngồi bên bàn nhỏ
-  if (r.npc === 'que' || r.master) {
-    const q = { x: -hw + (r.master ? 6.5 : 8.5), z: 1 };
-    placeModel(g.parent, 'scholar_desk', { fit: { width: 2.6 }, at: { ...L(q.x + 0.2, q.z), y: 0, ry: Math.PI / 2 } });
-    { const w2 = L(q.x, q.z); addBlock(w2.x, w2.z, 1.1); }
-    createCharacter('master', {}).then((ch) => {
-      if (!ch) return;
-      const w2 = L(q.x - 1.1, q.z); ch.obj.position.set(w2.x, 0.05, w2.z); ch.obj.rotation.y = Math.PI / 2; ch.setBase('sit');
-      root.add(ch.obj); updaters.push((dt) => ch.update(dt));
-    });
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +197,7 @@ function buildVanMenh(g, r, m, L) {
     for (const sx of [-1, 1]) {
       cyl(0.26, 0.3, 5.2, m.col, sx * 2.9, 2.6, 0, G);
       cyl(0.5, 0.55, 0.4, m.gold, sx * 2.9, 0.2, 0, G);
-      const w2 = L(sx * 2.9, z); addBlock(w2.x, w2.z, 0.42);
+      const w2 = L(sx * 2.9, z); addBlock(w2.x, w2.z, 0.55); addTall(w2.x, w2.z, 0.55, 0.55, 0, 5.2);
     }
     box(6.8, 0.42, 0.5, m.col, 0, 5.0, 0, G); box(6.0, 0.3, 0.4, m.col, 0, 4.25, 0, G);
     box(6.9, 0.08, 0.52, m.gold, 0, 5.24, 0, G, { shadow: false });
@@ -171,8 +221,15 @@ function buildVanMenh(g, r, m, L) {
   face.position.y = 1.8; face.castShadow = true; stele.add(face);
   { const w2 = L(VAN_STELE.x, VAN_STELE.z); addBlock(w2.x, w2.z, 0.9); }
   drawStele(S, null);
-  // bàn thờ cuối hành lang: chữ 命 lớn
-  const M = canvasTex(256, 256); M.g.fillStyle = '#5a1410'; M.g.fillRect(0, 0, 256, 256); M.g.fillStyle = '#f2cf6a'; M.g.font = 'bold 200px serif'; M.g.textAlign = 'center'; M.g.textBaseline = 'middle'; M.g.fillText('命', 128, 140); M.t.needsUpdate = true;
+  // bàn thờ cuối hành lang: chữ MỆNH lớn
+  const M = canvasTex(256, 256);
+  registerCanvasRedraw(M.t, (lang) => {
+    const lbl = tCore('sign.menh', null, lang);
+    M.g.fillStyle = '#5a1410'; M.g.fillRect(0, 0, 256, 256);
+    M.g.fillStyle = '#f2cf6a'; M.g.textAlign = 'center'; M.g.textBaseline = 'middle';
+    M.g.font = `bold ${lbl.length > 2 ? 72 : 180}px serif`;
+    M.g.fillText(lbl, 128, 134, 230);
+  });
   const ming = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshStandardMaterial({ map: M.t, emissive: '#ffffff', emissiveMap: M.t, emissiveIntensity: 0.35 }));
   ming.position.set(0, 4.6, -hd + 0.4); g.add(ming);
 
@@ -191,21 +248,25 @@ function buildVanMenh(g, r, m, L) {
 }
 function drawPlaque(P, d, cur) {
   const { g, t } = P;
+  const lg = getLang();
   g.fillStyle = cur ? '#8a1f12' : '#4a1410'; g.fillRect(0, 0, 256, 128);
   g.strokeStyle = '#e0b04a'; g.lineWidth = cur ? 10 : 6; g.strokeRect(5, 5, 246, 118);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#f6d77a'; g.font = 'bold 64px serif'; g.fillText(d ? d.ganZhi : '？', 128, 52);
-  g.fillStyle = '#f3e6c8'; g.font = '22px sans-serif'; g.fillText(d ? `${d.ages.replace('t', ' tuổi')}` : 'nhập bát tự ở cổng', 128, 104);
+  const topTxt = d ? fmtGanZhi(d.ganZhi, lg) : '?';
+  g.fillStyle = '#f6d77a'; g.font = `bold ${topTxt.length > 3 ? 34 : 60}px serif`; g.fillText(topTxt, 128, 50, 232);
+  g.fillStyle = '#f3e6c8'; g.font = '20px sans-serif'; g.fillText(tx(d ? `${d.ages.replace('t', ' tuổi')}` : 'nhập bát tự ở cổng', lg), 128, 102, 232);
   t.needsUpdate = true;
 }
 function drawStele(S, V) {
   const { g, t } = S;
+  const lg = getLang();
   g.fillStyle = '#3b3530'; g.fillRect(0, 0, 256, 512);
   g.strokeStyle = '#a89270'; g.lineWidth = 6; g.strokeRect(10, 10, 236, 492);
-  g.fillStyle = '#e8d9b0'; g.textAlign = 'center'; g.font = 'bold 44px serif'; g.fillText('運 命', 128, 70);
-  g.font = '20px sans-serif';
-  const lines = V ? [`Nhật chủ ${V.foundation.dmVi}`, V.foundation.strength, `Dụng ${V.foundation.yong}`, `Hỷ ${V.foundation.yongXi}`, '', V.current >= 0 ? `Đang đi: ${V.gates[V.current].ganZhi}` : 'Chưa vào đại vận', V.current >= 0 ? V.gates[V.current].ages.replace('t', ' tuổi') : ''] : ['Nhập bát tự', 'ở cổng quán', 'để khắc bia'];
-  lines.forEach((l, i) => g.fillText(l, 128, 140 + i * 40));
+  const head = tCore('sign.vanmenh', null, lg);
+  g.fillStyle = '#e8d9b0'; g.textAlign = 'center'; g.font = `bold ${head.length > 4 ? 32 : 44}px serif`; g.fillText(head, 128, 70, 224);
+  g.font = '18px sans-serif';
+  const lines = V ? [`Nhật chủ ${V.foundation.dmVi}`, V.foundation.strength, `Dụng ${V.foundation.yong}`, `Hỷ ${V.foundation.yongXi}`, '', V.current >= 0 ? `Đang đi: ${fmtGanZhi(V.gates[V.current].ganZhi, lg)}` : 'Chưa vào đại vận', V.current >= 0 ? V.gates[V.current].ages.replace('t', ' tuổi') : ''] : ['Nhập bát tự', 'ở cổng quán', 'để khắc bia'];
+  lines.forEach((l, i) => g.fillText(tx(l, lg), 128, 140 + i * 40, 224));
   t.needsUpdate = true;
 }
 
@@ -223,7 +284,10 @@ function buildThaiTue(g, r, m, L, az, top, aw, tz) {
   const yBase = top + 4.3; // mép đáy vách: offset trên mặt bàn thờ
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(wallW, wh), new THREE.MeshStandardMaterial({ map: A.t, emissive: '#ffffff', emissiveMap: A.t, emissiveIntensity: 0.18, roughness: 0.6 }));
   wall.position.set(0, yBase + wh / 2, -hd + 0.35); g.add(wall);
-  const drawWall = (cur) => {
+  let lastWallCur = -1;
+  const drawWall = (cur, langOverride) => {
+    lastWallCur = cur;
+    const lg = langOverride || getLang();
     const c = A.g;
     c.fillStyle = '#2a120e'; c.fillRect(0, 0, COLS * CW, ROWS * CH);
     TAISUI_60.forEach(([gz, name], k) => {
@@ -231,12 +295,22 @@ function buildThaiTue(g, r, m, L, az, top, aw, tz) {
       c.fillStyle = on ? '#c8961e' : '#7a1d14'; c.fillRect(x + 8, y + 8, CW - 16, CH - 16);
       c.strokeStyle = on ? '#fff0b0' : '#d0a24a'; c.lineWidth = on ? 5 : 2; c.strokeRect(x + 10, y + 10, CW - 20, CH - 20);
       c.fillStyle = on ? '#3a0c08' : '#f2d37a'; c.textAlign = 'center';
-      c.font = 'bold 26px serif'; c.fillText(gz[0], x + CW / 2, y + 44); c.fillText(gz[1], x + CW / 2, y + 74);
-      c.font = '22px serif'; [...name].forEach((ch, j) => c.fillText(ch, x + CW / 2, y + 112 + j * 26));
+      if (lg === 'zh') {
+        c.font = 'bold 26px serif'; c.fillText(gz[0], x + CW / 2, y + 44); c.fillText(gz[1], x + CW / 2, y + 74);
+        c.font = '22px serif'; [...name].forEach((ch, j) => c.fillText(ch, x + CW / 2, y + 112 + j * 26));
+      } else {
+        const gzParts = fmtGanZhi(gz, lg).split(/[\s-]+/);
+        const nmParts = fmtTaiSuiName(name, lg).split(/\s+/);
+        c.font = 'bold 16px serif';
+        c.fillText(gzParts[0] || '', x + CW / 2, y + 42, CW - 24);
+        c.fillText(gzParts[1] || '', x + CW / 2, y + 66, CW - 24);
+        c.font = '15px serif';
+        nmParts.forEach((w, j) => c.fillText(w, x + CW / 2, y + 108 + j * 22, CW - 24));
+      }
     });
     A.t.needsUpdate = true;
   };
-  drawWall(-1);
+  registerCanvasRedraw(A.t, (lang) => drawWall(lastWallCur, lang));
   // bài vị trị niên lớn trên bàn thờ
   const B = canvasTex(256, 640);
   const tabletMat = new THREE.MeshStandardMaterial({ map: B.t, emissive: '#ffffff', emissiveMap: B.t, emissiveIntensity: 0.4, roughness: 0.4 });
@@ -244,15 +318,32 @@ function buildThaiTue(g, r, m, L, az, top, aw, tz) {
   box(1.9, 0.4, 0.8, m.gold, 0, 0.2, 0, tablet);
   const tb = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.75, 0.2), [m.altar, m.altar, m.altar, m.altar, tabletMat, m.altar]); tb.position.y = 2.3; tb.castShadow = true; tablet.add(tb);
   const cap = roof(2.2, 0.9, 0.5, { upturn: 0.3 }); cap.position.y = 4.2; tablet.add(cap);
-  const drawTablet = (gz, name) => {
+  let lastTab = ['', ''];
+  const drawTablet = (gz, name, langOverride) => {
+    lastTab = [gz, name];
+    const lg = langOverride || getLang();
     const c = B.g; c.fillStyle = '#b8861c'; c.fillRect(0, 0, 256, 640);
     c.strokeStyle = '#5a1410'; c.lineWidth = 10; c.strokeRect(14, 14, 228, 612);
-    c.fillStyle = '#4a0e08'; c.textAlign = 'center'; c.font = 'bold 54px serif';
-    [...`${gz}太歲`].forEach((ch, j) => c.fillText(ch, 128, 90 + j * 62));
-    c.font = 'bold 46px serif'; [...`${name}大將軍`].forEach((ch, j) => c.fillText(ch, 128, 360 + j * 52));
+    c.fillStyle = '#4a0e08'; c.textAlign = 'center';
+    if (lg === 'zh') {
+      c.font = 'bold 54px serif';
+      [...`${gz}太岁`].forEach((ch, j) => c.fillText(ch, 128, 90 + j * 62));
+      c.font = 'bold 46px serif'; [...`${name}大将军`].forEach((ch, j) => c.fillText(ch, 128, 360 + j * 52));
+    } else {
+      const gzTxt = fmtGanZhi(gz, lg);
+      const nmTxt = fmtTaiSuiName(name, lg);
+      c.font = 'bold 34px serif';
+      c.fillText(gzTxt, 128, 120, 210);
+      c.font = 'bold 30px serif';
+      c.fillText(tCore('sign.thaitue', null, lg), 128, 190, 210);
+      c.font = 'bold 36px serif';
+      c.fillText(nmTxt, 128, 340, 210);
+      c.font = 'bold 24px serif';
+      tCore('sign.daituongquan', null, lg).split(' ').forEach((wd, j) => c.fillText(wd, 128, 420 + j * 42, 210));
+    }
     B.t.needsUpdate = true;
   };
-  drawTablet('', '');
+  registerCanvasRedraw(B.t, (lang) => drawTablet(lastTab[0], lastTab[1], lang));
   // hàng đèn dầu an Thái Tuế trước bàn lễ (sáng khi người chơi đã thắp năm nay)
   const lamps = [], flameMat = new THREE.MeshBasicMaterial({ color: '#ffcf6a' });
   for (let k = 0; k < 9; k++) {
@@ -343,7 +434,8 @@ async function placeProp(parent, key, { fit = { max: 1 }, at = { x: 0, y: 0, z: 
 /** Vỏ phòng biệt thự: sàn gỗ + tường vôi + cột gỗ + trần ván + ô cửa giữa (như buildRoom nhưng không bàn thờ). */
 function villaShell(g, r, m, L) {
   const W = r.w, D = r.d, H = r.h, hw = W / 2, hd = D / 2;
-  addPlatform(r.origin.x, r.origin.z, W - 1.2, D - 1.2, 0, 0);
+  addPlatform(r.origin.x, r.origin.z, W, D, 0, 0);
+  addRoomWalls(r);
   box(W + 0.8, 0.4, D + 0.8, m.floor, 0, -0.2, 0, g);
   const wallT = 0.5;
   for (const [w, d, x, z] of [[W, wallT, 0, -hd], [wallT, D, -hw, 0], [wallT, D, hw, 0]]) { box(w, H, d, m.wall, x, H / 2, z, g); box(w + 0.05, 1.0, d + 0.05, m.dado, x, 0.5, z, g); }
@@ -367,7 +459,7 @@ function teaTable(g, m, L, x, z) {
   for (const [dx, dz] of [[-0.95, -0.42], [0.95, -0.42], [-0.95, 0.42], [0.95, 0.42]]) box(0.12, 0.72, 0.12, m.beam, x + dx, 0.36, z + dz, g);
   cyl(0.16, 0.2, 0.26, m.gold, x - 0.4, 0.9, z, g, 12);
   for (const dx of [0.25, 0.55]) cyl(0.07, 0.05, 0.07, m.cloth, x + dx, 0.8, z, g, 10);
-  const w2 = L(x, z); addBlock(w2.x, w2.z, 1.1);
+  const w2 = L(x, z); addSolidOBB(w2.x, w2.z, 1.0, 0.5, 0); addTall(w2.x, w2.z, 1.0, 0.5, 0, 0.9);
 }
 
 async function buildVillaRoom(root, r, updaters) {
@@ -378,13 +470,29 @@ async function buildVillaRoom(root, r, updaters) {
   villaShell(g, r, m, L);
 
   if (r.kind === 'villa_daisanh') {
-    // Đại Sảnh: bệ 2 cấp — bình phong rồng sau án thư + lư bạc sơn trên án (doc §4 «án thư + lư + bình phong sau ngai»)
+    // Đại Sảnh: bệ 2 cấp đi lên được (0,4 m / 0,8 m < STEP_UP 0,65) + bình phong & án thư gắn va chạm vô điều kiện
     const az = -hd + 3.4;
+    [-1.8, 1.8].forEach((dx, ci) => {
+      const w2 = L(dx, az + 2.6);
+      registerSingleSeat({
+        id: `villa:${r.id}:pad_${ci}`,
+        label: 'Bồ đoàn',
+        pose: 'cushion',
+        scope: 'shrines',
+        x: w2.x,
+        y: 0,
+        z: w2.z,
+        facing: Math.PI,
+        seatY: 0.16,
+        standOffset: -0.85,
+      });
+    });
     box(10, 0.4, 3.6, m.dado, 0, 0.2, az, g); box(8, 0.4, 3.0, m.floor, 0, 0.6, az, g);
-    const bp = await placeProp(g, 'nt_binhphongluarong', { fit: { height: 2.8 }, at: { x: 0, y: 1.0, z: az - 1.4, ry: 0 } });
-    if (bp) { for (const dx of [-1.1, 1.1]) { const w2 = L(dx, az - 1.4); addBlock(w2.x, w2.z, 0.8); } }
-    const anthu = await placeProp(g, 'nt_anthu', { fit: { height: 1.05 }, at: { x: 0, y: 1.0, z: az + 0.2, ry: 0 } });
-    if (anthu) { const w2 = L(0, az + 0.2); addBlock(w2.x, w2.z, 1.3); }
+    { const da = L(0, az); addPlatform(da.x, da.z, 10, 3.6, 0, 0.4); addPlatform(da.x, da.z, 8, 3.0, 0, 0.8); }
+    { const w2 = L(0, az - 1.4); addSolidOBB(w2.x, w2.z, 2.2, 0.35, 0); addTall(w2.x, w2.z, 2.2, 0.35, 0, 3.8); }
+    { const w2 = L(0, az + 0.2); addSolidOBB(w2.x, w2.z, 1.3, 0.65, 0); addTall(w2.x, w2.z, 1.3, 0.65, 0, 2.1); }
+    await placeProp(g, 'nt_binhphongluarong', { fit: { height: 2.8 }, at: { x: 0, y: 1.0, z: az - 1.4, ry: 0 } });
+    await placeProp(g, 'nt_anthu', { fit: { height: 1.05 }, at: { x: 0, y: 1.0, z: az + 0.2, ry: 0 } });
     await placeProp(g, 'nt_lubacson', { fit: { height: 0.5 }, at: { x: 0, y: 2.05, z: az + 0.1, ry: 0 } });
     for (const dx of [-1.8, 1.8]) await placeProp(g, 'nt_bodoan', { fit: { height: 0.16 }, at: { x: dx, y: 0, z: az + 2.6, ry: 0 } });
     teaTable(g, m, L, hw - 4.4, 2.2);
@@ -399,14 +507,29 @@ async function buildVillaRoom(root, r, updaters) {
   }
 
   if (r.kind === 'villa_thuca') {
-    // Thư Các: giá thư lib_bookshelf quanh tường bắc + tây, án thư giữa phòng
+    // Thư Các: giá thư lib_bookshelf quanh tường bắc + tây, án thư giữa phòng (va chạm vô điều kiện)
+    [[-1.6, -hd + 4.9], [-2.6, -hd + 3.9]].forEach(([dx, dz], ci) => {
+      const w2 = L(dx, dz);
+      registerSingleSeat({
+        id: `villa:${r.id}:pad_${ci}`,
+        label: 'Bồ đoàn',
+        pose: 'cushion',
+        scope: 'shrines',
+        x: w2.x,
+        y: 0,
+        z: w2.z,
+        facing: Math.atan2(1.6 - dx, (-hd + 4.4) - dz),
+        seatY: 0.16,
+        standOffset: 0.85,
+      });
+    });
     for (const [x, z, ry] of [[-4.4, -hd + 1.35, 0], [0, -hd + 1.35, 0], [4.4, -hd + 1.35, 0], [-hw + 1.35, -2.2, Math.PI / 2], [-hw + 1.35, 2.2, Math.PI / 2]]) {
       const w2 = L(x, z);
       placeModel(g.parent, 'lib_bookshelf', { fit: { width: 2.4 }, at: { x: w2.x, y: 0, z: w2.z, ry } });
-      addBlock(w2.x, w2.z, 1.15);
+      addSolidOBB(w2.x, w2.z, 1.2, 0.45, ry); addTall(w2.x, w2.z, 1.2, 0.45, ry, 2.4);
     }
-    const anthu = await placeProp(g, 'nt_anthu', { fit: { height: 1.0 }, at: { x: 1.6, y: 0, z: -hd + 4.4, ry: Math.PI / 4 } });
-    if (anthu) { const w2 = L(1.6, -hd + 4.4); addBlock(w2.x, w2.z, 1.2); }
+    { const w2 = L(1.6, -hd + 4.4); addSolidOBB(w2.x, w2.z, 1.25, 0.6, Math.PI / 4); addTall(w2.x, w2.z, 1.25, 0.6, Math.PI / 4, 1.2); }
+    await placeProp(g, 'nt_anthu', { fit: { height: 1.0 }, at: { x: 1.6, y: 0, z: -hd + 4.4, ry: Math.PI / 4 } });
     for (const [dx, dz] of [[-1.6, -hd + 4.9], [-2.6, -hd + 3.9]]) await placeProp(g, 'nt_bodoan', { fit: { height: 0.16 }, at: { x: dx, y: 0, z: dz, ry: 0 } });
     teaTable(g, m, L, hw - 3.4, 0.4);
     const lan = []; for (const z of [-hd + 4, -hd + 8, -hd + 12]) for (const sx of [-1, 1]) { const w2 = L(sx * (hw - 2.2), z); lan.push({ x: w2.x, y: H - 1.7, z: w2.z, ry: 0, s: 0.9 }); addLight(w2.x, H - 1.4, w2.z, { color: '#ff9a4a', power: 0.8, room: r.id }); }
@@ -416,12 +539,28 @@ async function buildVillaRoom(root, r, updaters) {
   }
 
   if (r.kind === 'villa_thiendan') {
-    // Thiền Điện: đỉnh trầm trên bệ tròn giữa phòng + bồ đoàn ×6 vòng cung (doc §4 «bồ đoàn ×6 + đỉnh trầm»)
+    // Thiền Điện: bệ tròn 2 cấp đi lên được + lư trầm gắn va chạm vô điều kiện (r = 0,75 m trên bệ tròn r = 2,5 m)
     const cz = -hd + 4.6;
+    for (let k = 0; k < 6; k++) {
+      const dx = (k - 2.5) * 1.35, dz = cz + 3.3 - Math.abs(k - 2.5) * 0.42;
+      const w2 = L(dx, dz);
+      registerSingleSeat({
+        id: `villa:${r.id}:pad_${k}`,
+        label: 'Bồ đoàn',
+        pose: 'cushion',
+        scope: 'shrines',
+        x: w2.x,
+        y: 0,
+        z: w2.z,
+        facing: Math.atan2(-dx, cz - dz),
+        seatY: 0.16,
+        standOffset: -0.85,
+      });
+    }
     cyl(2.3, 2.5, 0.36, m.dado, 0, 0.18, cz, g, 28);
     cyl(1.6, 1.75, 0.3, m.floor, 0, 0.5, cz, g, 24);
-    const Lu = await placeProp(g, 'nt_lubacson', { fit: { height: 0.9 }, at: { x: 0, y: 0.66, z: cz, ry: 0 } });
-    if (Lu) { const w2 = L(0, cz); addBlock(w2.x, w2.z, 2.4); }
+    { const w2 = L(0, cz); addPolyPlatform(w2.x, w2.z, 16, 2.45, 0, 0.36); addPolyPlatform(w2.x, w2.z, 16, 1.7, 0, 0.66); addSolidCircle(w2.x, w2.z, 0.75); addTall(w2.x, w2.z, 0.75, 0.75, 0, 1.7); }
+    await placeProp(g, 'nt_lubacson', { fit: { height: 0.9 }, at: { x: 0, y: 0.66, z: cz, ry: 0 } });
     for (let k = 0; k < 6; k++) {
       const dx = (k - 2.5) * 1.35, dz = cz + 3.3 - Math.abs(k - 2.5) * 0.42;
       await placeProp(g, 'nt_bodoan', { fit: { height: 0.16 }, at: { x: dx, y: 0, z: dz, ry: Math.PI } });
@@ -438,10 +577,25 @@ async function buildVillaRoom(root, r, updaters) {
   }
 
   if (r.kind === 'villa_tieuquan') {
-    // Tiểu Quán: gian nhỏ — án thấp + hai bồ đoàn + ấm trà (tieu_quan §2.5, sàn nhô hiên)
+    // Tiểu Quán: gian nhỏ — án thấp gắn va chạm vô điều kiện + hai bồ đoàn + ấm trà
     const az = -hd + 2.7;
-    const anthu = await placeProp(g, 'nt_anthu', { fit: { height: 0.9 }, at: { x: -2.4, y: 0, z: az, ry: 0 } });
-    if (anthu) { const w2 = L(-2.4, az); addBlock(w2.x, w2.z, 1.1); }
+    [[1.6, az + 0.4], [2.9, az - 0.8]].forEach(([dx, dz], ci) => {
+      const w2 = L(dx, dz);
+      registerSingleSeat({
+        id: `villa:${r.id}:pad_${ci}`,
+        label: 'Bồ đoàn',
+        pose: 'cushion',
+        scope: 'shrines',
+        x: w2.x,
+        y: 0,
+        z: w2.z,
+        facing: Math.atan2(-2.4 - dx, az - dz),
+        seatY: 0.16,
+        standOffset: 0.85,
+      });
+    });
+    { const w2 = L(-2.4, az); addSolidOBB(w2.x, w2.z, 1.1, 0.55, 0); addTall(w2.x, w2.z, 1.1, 0.55, 0, 1.1); }
+    await placeProp(g, 'nt_anthu', { fit: { height: 0.9 }, at: { x: -2.4, y: 0, z: az, ry: 0 } });
     cyl(0.14, 0.18, 0.24, m.gold, -2.4, 1.02, az, g, 12);
     for (const [dx, dz] of [[1.6, az + 0.4], [2.9, az - 0.8]]) await placeProp(g, 'nt_bodoan', { fit: { height: 0.16 }, at: { x: dx, y: 0, z: dz, ry: 0 } });
     teaTable(g, m, L, 2.6, hd - 2.4);
@@ -499,6 +653,8 @@ export function createInteriors(scene) {
   let built = false;
   const ensure = () => {
     if (built) return; built = true;
+    clearScope('shrines');
+    releaseByPrefix('npc:shrine:');
     for (const r of ROOMS) {
       if (!hasStation(`door_${r.id}`)) continue;
       // [TRỜI] phòng biệt thự (villa_*) dựng bằng vỏ + đạo cụ lib_noi_that, không phải bàn thờ điện

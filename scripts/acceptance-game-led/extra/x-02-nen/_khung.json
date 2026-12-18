@@ -1,0 +1,156 @@
+{
+ "ghiLuc": "2026-12-16T15:54:51.279Z",
+ "commit": "ca6db5d",
+ "script": "x-02",
+ "phuongPhap": "4 chuyến khứ hồi kiểu a-02 + chuyến 5 một chiều tới Anh Hoa Lý; __perf qua táp (extra/_x-lib.mjs); khung = dòng «loop»",
+ "dest5": {
+  "name": "Anh Hoa Ly",
+  "x": -1679,
+  "z": -81
+ },
+ "windows": {
+  "a": {
+   "maxAny": 36,
+   "maxLoop": 31,
+   "n200": 0,
+   "n500": 0,
+   "total": 38832,
+   "lines": 2295,
+   "top": [
+    {
+     "n": "render",
+     "count": 1390,
+     "total": 22002,
+     "max": 32
+    },
+    {
+     "n": "loop",
+     "count": 867,
+     "total": 16013,
+     "max": 31
+    },
+    {
+     "n": "f:mansions",
+     "count": 14,
+     "total": 313,
+     "max": 32
+    },
+    {
+     "n": "frame:js",
+     "count": 12,
+     "total": 293,
+     "max": 36
+    },
+    {
+     "n": "render:+1 tex",
+     "count": 7,
+     "total": 114,
+     "max": 18
+    },
+    {
+     "n": "f:landmarks",
+     "count": 4,
+     "total": 76,
+     "max": 22
+    },
+    {
+     "n": "render:+2 tex",
+     "count": 1,
+     "total": 21,
+     "max": 21
+    }
+   ]
+  },
+  "b": {
+   "maxAny": 77,
+   "maxLoop": 31,
+   "n200": 0,
+   "n500": 0,
+   "total": 30149,
+   "lines": 1556,
+   "top": [
+    {
+     "n": "render",
+     "count": 928,
+     "total": 16931,
+     "max": 28
+    },
+    {
+     "n": "loop",
+     "count": 617,
+     "total": 12934,
+     "max": 31
+    },
+    {
+     "n": "f:mansions",
+     "count": 6,
+     "total": 133,
+     "max": 25
+    },
+    {
+     "n": "render:+11 tex",
+     "count": 1,
+     "total": 77,
+     "max": 77
+    },
+    {
+     "n": "frame:js",
+     "count": 4,
+     "total": 74,
+     "max": 24
+    }
+   ]
+  },
+  "c": {
+   "maxAny": 35,
+   "maxLoop": 35,
+   "n200": 0,
+   "n500": 0,
+   "total": 31244,
+   "lines": 1643,
+   "top": [
+    {
+     "n": "render",
+     "count": 943,
+     "total": 16719,
+     "max": 29
+    },
+    {
+     "n": "loop",
+     "count": 687,
+     "total": 14220,
+     "max": 35
+    },
+    {
+     "n": "f:mansions",
+     "count": 6,
+     "total": 134,
+     "max": 27
+    },
+    {
+     "n": "frame:js",
+     "count": 5,
+     "total": 124,
+     "max": 28
+    },
+    {
+     "n": "render:+15 tex",
+     "count": 1,
+     "total": 24,
+     "max": 24
+    },
+    {
+     "n": "render:+2 tex",
+     "count": 1,
+     "total": 23,
+     "max": 23
+    }
+   ]
+  }
+ },
+ "nguong": {
+  "hardMs": 500,
+  "baseRel": 1.1,
+  "baseAddMs": 20
+ }
+}

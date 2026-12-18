@@ -1,6 +1,8 @@
 // Cloudflare Worker — serve static app + proxy LLM + admin + anti-scraping + anti-abuse.
 import { makeProxy } from '../functions/_proxy.js';
 import { handleAdminRoute, isAiEnabled, isFreeAiEnabled, logFreeUsage, logEvent, adminPath } from './admin.js';
+import { kvGetSafe, kvPutSafe } from './kv-safe.js'; // [kv-safe] KV ném lỗi ⇒ hành xử như KV miss, không ném ra fetch
+import { logErr } from './log.js'; // [harden-worker-structured-log] log 1 dòng JSON tại các catch
 import { MAX_ROOMS } from '../src/game/protocol.js';
 import { pickZaiModel, gameModelOnly } from '../src/game/ai-model.js';
 
@@ -52,6 +54,12 @@ function withSecurityHeaders(res) {
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('X-Frame-Options', 'SAMEORIGIN');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
+// [spa-fallback-guard] trang thay thế khi ASSETS.fetch ném exception — 503 HTML tối thiểu người dùng
+//   đọc được (request navigation từ trình duyệt), không cache, có Retry-After.
+function spaUnavailable() {
+  return new Response('<!doctype html><html lang="vi"><meta charset="utf-8"><title>Bảo trì — Bát Tự</title><body style="font-family:system-ui,sans-serif;background:#f6f2e9;color:#3a2f22;margin:0"><div style="max-width:28rem;margin:15vh auto 0;text-align:center"><h1>Hệ thống đang bảo trì</h1><p>Không tải được trang. Vui lòng thử lại sau ít phút.</p></div>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '30', 'Cache-Control': 'no-store' } });
 }
 
 // [loop 1376] FREE model pool — multi-backend gateway. Z.ai Coding Plan (glm-5.3) là PRIMARY,
@@ -109,8 +117,10 @@ async function freeRoute(request, env, ctx, ip, aiCfg) {
   return new Response(JSON.stringify({ error: { message: 'Tất cả free backend đều thất bại — thử lại, hoặc admin thêm key ở «AI Config».', type: 'free_disabled' } }), { status: 503, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': corsOrigin(request), 'Cache-Control': 'no-store' } });
 }
 
-export default {
-  async fetch(request, env, ctx) {
+// [harden-fetch-top-catch] Thân fetch nguyên vẹn (mọi guard/rate-limit/đường thành công giữ
+//   nguyên, thụt lề giữ nguyên để diff tối thiểu) tách thành handleFetch; export ›fetch bên dưới
+//   bọc try/catch LƯỚI AN TOÀN CUỐI.
+async function handleFetch(request, env, ctx) {
     const url = new URL(request.url);
     const ua = request.headers.get('User-Agent') || '';
     const ip = clientIP(request);
@@ -118,8 +128,9 @@ export default {
     // === [loop 1351] ANTI-SCRAPING + ANTI-ABUSE ===
 
     // 0a) IP blacklist check (admin có thể block IP qua /admin/api/block)
+    // [kv-safe] KV ném lỗi ⇒ như key-missing → không block (fail-open; block-list chỉ thêm chặn, không thêm mở)
     if (env.ADMIN_KV) {
-      const blocked = await env.ADMIN_KV.get('block:' + ip);
+      const blocked = await kvGetSafe(env.ADMIN_KV, 'block:' + ip);
       if (blocked === '1') {
         return new Response('Access denied.', { status: 403, headers: { 'Content-Type': 'text/plain' } });
       }
@@ -143,13 +154,14 @@ export default {
     }
 
     // 0c) Global rate-limit: 120 req/phút/IP (CHỈ cho main site, không /api/ /admin/ /assets/)
+    // [kv-safe] get lỗi → count 0 (thông qua, như miss), put lỗi → bỏ qua — ngưỡng 120 giữ nguyên
     if (env.ADMIN_KV && !isAdminOrApi && url.pathname !== '/favicon.ico' && !url.pathname.startsWith('/assets/')) {
       const rlKey = 'grl:' + ip + ':' + Math.floor(Date.now() / 60000);
-      const rlCount = parseInt((await env.ADMIN_KV.get(rlKey)) || '0', 10);
+      const rlCount = parseInt((await kvGetSafe(env.ADMIN_KV, rlKey)) || '0', 10);
       if (rlCount >= 120) {
         return new Response('Rate limited. Thử lại sau 1 phút.', { status: 429, headers: { 'Retry-After': '60' } });
       }
-      await env.ADMIN_KV.put(rlKey, String(rlCount + 1), { expirationTtl: 120 });
+      await kvPutSafe(env.ADMIN_KV, rlKey, String(rlCount + 1), { expirationTtl: 120 });
     }
 
     // 1) Admin + logging routes
@@ -165,8 +177,12 @@ export default {
     // NPC hội thoại bằng LLM (P6) — cần đăng nhập, hạn mức / ngày, giới hạn 30 lượt / phút / IP như các route AI khác
     if (url.pathname === '/api/crashlog') return handleCrashlog(request, env, ip);
     if (url.pathname === '/api/npc/chat') {
-      if (env.ADMIN_KV) { const k = 'npcrl:' + ip + ':' + Math.floor(Date.now() / 60000), n = parseInt((await env.ADMIN_KV.get(k)) || '0', 10); if (n >= 30) return new Response(JSON.stringify({ ok: false, err: 'rate' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); await env.ADMIN_KV.put(k, String(n + 1), { expirationTtl: 120 }); }
-      return handleNpcChat(request, env);
+      // [kv-safe] get lỗi → count 0, put lỗi → bỏ qua — ngưỡng 30/phút/IP giữ nguyên, KV ném lỗi không chặn chat
+      if (env.ADMIN_KV) { const k = 'npcrl:' + ip + ':' + Math.floor(Date.now() / 60000), n = parseInt((await kvGetSafe(env.ADMIN_KV, k)) || '0', 10); if (n >= 30) return new Response(JSON.stringify({ ok: false, err: 'rate' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); await kvPutSafe(env.ADMIN_KV, k, String(n + 1), { expirationTtl: 120 }); }
+      // [npc-chat-unguarded-kv-do] handler ném lỗi (KV outage trong isAiEnabled admin.js:114, DO Accounts chưa
+      // sẵn sàng ở sessionOf) ⇒ JSON 503 {ok:false} thay vì 500 trần không JSON — client npc-chat-ui.js coi
+      // res.ok=false là «mất kết nối», trả câu mẫu, không vỡ UI.
+      try { return await handleNpcChat(request, env); } catch (e) { logErr('npc/chat', e, { route: '/api/npc/chat' }); return new Response(JSON.stringify({ ok: false, err: 'error' }), { status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }); }
     }
     if (url.pathname.startsWith('/api/') || url.pathname === '/' + ap || url.pathname.startsWith('/' + ap + '/')) {
       return handleAdminRoute(request, env, url);
@@ -179,10 +195,11 @@ export default {
         // [AUDIT FIX] per-IP AI budget riêng (30/phút/IP) — mỗi call đốt quota trả phí admin;
         //   global 120/min quá lỏng để chống drain từ server-side (không cần Origin).
         if (env.ADMIN_KV) {
+          // [kv-safe] get lỗi → count 0, put lỗi → bỏ qua — ngưỡng 30/phút/IP giữ nguyên
           const ark = 'airl:' + ip + ':' + Math.floor(Date.now() / 60000);
-          const arc = parseInt((await env.ADMIN_KV.get(ark)) || '0', 10);
+          const arc = parseInt((await kvGetSafe(env.ADMIN_KV, ark)) || '0', 10);
           if (arc >= 30) return new Response(JSON.stringify({ error: { message: 'AI quota giới hạn 30 call/phút/IP — thử lại sau.' } }), { status: 429, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': corsOrigin(request), 'Retry-After': '60', 'Cache-Control': 'no-store' } });
-          await env.ADMIN_KV.put(ark, String(arc + 1), { expirationTtl: 120 });
+          await kvPutSafe(env.ADMIN_KV, ark, String(arc + 1), { expirationTtl: 120 });
         }
         if (!(await isAiEnabled(env))) {
           return new Response(JSON.stringify({ error: { message: 'AI đang bị TẮT bởi quản trị viên.', type: 'ai_disabled' } }), { status: 503, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': corsOrigin(request), 'Cache-Control': 'no-store' } });
@@ -208,9 +225,15 @@ export default {
     }
 
     // 3) static assets (SPA fallback) — [R49] Cache-Control cho /assets/ (immutable 1 năm)
-    const res = withSecurityHeaders(await env.ASSETS.fetch(request));
+    // [spa-fallback-guard] ASSETS.fetch ném exception (hạ tầng asset chết) → 503 text/HTML tối thiểu
+    //   thay vì ném ra fetch (Error 1101; trình duyệt đang chờ tài liệu thì nhận HTML, không phải JSON).
+    //   Chọn 503 ngay, không retry: ASSETS chết thì thử lại ngay cũng chết — đơn giản, đo được.
+    let res;
+    try { res = withSecurityHeaders(await env.ASSETS.fetch(request)); }
+    catch (e) { return spaUnavailable(); }
     if (res.status === 404) {
-      return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL('/index.html', url), request)));
+      try { return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL('/index.html', url), request))); }
+      catch (e) { return spaUnavailable(); }
     }
     // [R49 OPTIMIZE] /assets/*.js + *.css có hash → immutable cache 1 năm
     if (url.pathname.startsWith('/assets/')) {
@@ -231,6 +254,28 @@ export default {
       return new Response(res.body, { status: res.status, headers });
     }
     return res;
+}
+
+// [harden-fetch-top-catch] Lưới an toàn CUỐI cho mọi đường fetch: một throw nào không ai bắt
+//   (hạ tầng chết thật — ASSETS/DO down, bug nổ, upgrade /ws/quan DO throw) trước đây nổ ra
+//   runtime → 500 opaque; giờ log MỘT dòng ngữ cảnh (route + e.message + dòng đầu stack,
+//   khớp harden-worker-structured-log) rồi trả 503 JSON {ok:false, err:'retry'} + Retry-After: 2 —
+//   client đã tự retry backoff khi kết nối đứt (src/game/net.js:120-134 — retry ≤6, 1.5s→30s).
+//   KHÔNG đổi bất kỳ đường trả thành công nào. Phân tầng lỗi: KV THOẢNG → 'hành xử như KV miss'
+//   là việc harden-kv-best-effort-guard (worker/kv-safe.js); throw nổ trong DO callback WS
+//   (không đi qua fetch này) là việc harden-ws-do-handler-guard — lớp này chỉ khép
+//   lỗi uncaught→500 thành 503 có kiểm soát.
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await handleFetch(request, env, ctx);
+    } catch (e) {
+      let route = String(request && request.url);
+      try { route = new URL(route).pathname; } catch (_) {}
+      // [harden-worker-structured-log] log MỘT dòng JSON {lvl,scope,msg,stack≤500,route} — tra `wrangler tail --format json` truy được ngay theo scope/route
+      logErr('fetch', e, { route });
+      return new Response(JSON.stringify({ ok: false, err: 'retry' }), { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '2', 'Cache-Control': 'no-store' } });
+    }
   },
 };
 

@@ -9,26 +9,29 @@
 //  Trả: { buildings, zones, water, mound, pavs, paths, trees, gate, fence } — mansion3d.js dựng, mansions.js va chạm,
 //  estate-core lấy `zones` để kiểm bố cục bài trí (k = chỉ số vùng).
 // ============================================================================
+import { composeEstateSite } from './estate-sites.js';
+import { buildEstateLevels } from './estate-levels.js';
+
 const Q = Math.PI / 2;
 
 /** Phong cách: fam asian | western | modern | mughal · roof · water · fence · trees · bảng màu */
 export const STYLES = {
   cungdinh: { name: 'Cung Đình Trung Hoa', fam: 'asian', roof: 'curved', roofCol: '#6f9a64', wall: '#9a3324', trim: '#d9a441', water: 'pond', fence: 'redwall', trees: ['pine', 'ginkgo', 'peach', 'willow', 'plum', 'osmanthus'], sig: 'pagoda9', wings: true, floors: 1, plinth: 1.1 },
-  moorish: { name: 'Tây Ban Nha – Moorish', fam: 'western', roof: 'flat', roofCol: '#b5562e', wall: '#f1e9da', trim: '#2f6b8a', water: 'canal', fence: 'stucco', trees: ['palm', 'cypress', 'olive', 'jacaranda', 'frangi'], sig: 'minaret', arches: true, floors: 2, plinth: 0.5 },
+  moorish: { name: 'Tây Ban Nha Cổ', fam: 'western', roof: 'flat', roofCol: '#b5562e', wall: '#f1e9da', trim: '#2f6b8a', water: 'canal', fence: 'stucco', trees: ['palm', 'cypress', 'olive', 'jacaranda', 'frangi'], sig: 'minaret', arches: true, floors: 2, plinth: 0.5 },
   hue: { name: 'Phủ Đệ Huế', fam: 'asian', roof: 'vn', roofCol: '#7a4a32', wall: '#6b3e26', trim: '#c9a24a', water: 'lotus', fence: 'brick', trees: ['palm', 'frangi', 'banyan', 'plum', 'bamboo'], sig: 'bell', wings: true, floors: 1, plinth: 0.8 },
-  tuscan: { name: 'Biệt Thự Tuscan', fam: 'western', roof: 'hip', roofCol: '#b8613a', wall: '#e2c48e', trim: '#6b4a2a', water: 'parterre', fence: 'stone', trees: ['cypress', 'olive', 'magnolia', 'hedge', 'jacaranda'], sig: 'campanile', floors: 2, plinth: 0.4 },
+  tuscan: { name: 'Biệt Thự Ý Cổ', fam: 'western', roof: 'hip', roofCol: '#b8613a', wall: '#e2c48e', trim: '#6b4a2a', water: 'parterre', fence: 'stone', trees: ['cypress', 'olive', 'magnolia', 'hedge', 'jacaranda'], sig: 'campanile', floors: 2, plinth: 0.4 },
   nhatban: { name: 'Dinh Thự Nhật Bản', fam: 'asian', roof: 'irimoya', roofCol: '#3a3d42', wall: '#ece6d6', trim: '#3b2a1e', water: 'zen', fence: 'bamboo', trees: ['sakura', 'maple', 'pine', 'bamboo', 'wisteria'], sig: 'tenshu', floors: 1, plinth: 0.7 },
   kinh: { name: 'Hiện Đại Kính', fam: 'modern', roof: 'flat', roofCol: '#e8e8e4', wall: '#f2f2ef', trim: '#2a2d31', water: 'pool', fence: 'modern', trees: ['birch', 'maple', 'olive', 'hedge', 'ginkgo'], sig: 'glass', glass: true, floors: 2, plinth: 0.3 },
-  palladian: { name: 'Tân Cổ Điển Palladio', fam: 'western', roof: 'hip', roofCol: '#5c6168', wall: '#ece3cf', trim: '#ffffff', water: 'parterre', fence: 'iron', trees: ['cypress', 'magnolia', 'hedge', 'olive', 'birch'], sig: 'rotunda', portico: true, dome: true, floors: 2, plinth: 1.0 },
+  palladian: { name: 'Tân Cổ Điển Ý', fam: 'western', roof: 'hip', roofCol: '#5c6168', wall: '#ece3cf', trim: '#ffffff', water: 'parterre', fence: 'iron', trees: ['cypress', 'magnolia', 'hedge', 'olive', 'birch'], sig: 'rotunda', portico: true, dome: true, floors: 2, plinth: 1.0 },
   chateau: { name: 'Lâu Đài Pháp', fam: 'western', roof: 'mansard', roofCol: '#3e4a5a', wall: '#ddd6c6', trim: '#f5f2ea', water: 'parterre', fence: 'iron', trees: ['hedge', 'cypress', 'maple', 'magnolia', 'wisteria'], sig: 'donjon', turrets: true, floors: 3, plinth: 0.8 },
   giangnam: { name: 'Viên Lâm Giang Nam', fam: 'asian', roof: 'curved', roofCol: '#3e434a', wall: '#ece8de', trim: '#3b2a1e', water: 'pond', fence: 'whitewall', trees: ['willow', 'bamboo', 'plum', 'osmanthus', 'ginkgo'], sig: 'pagoda7', wings: true, floors: 2, plinth: 0.5 },
   toigian: { name: 'Tối Giản Hiện Đại', fam: 'modern', roof: 'flat', roofCol: '#ffffff', wall: '#fbfbf8', trim: '#8a8f96', water: 'pool', fence: 'modern', trees: ['olive', 'birch', 'hedge', 'jacaranda', 'maple'], sig: 'cube', floors: 2, plinth: 0.2 },
-  hanok: { name: 'Hanok Hàn Quốc', fam: 'asian', roof: 'curved', roofCol: '#4a4e55', wall: '#efe9da', trim: '#6b4a2a', water: 'pond', fence: 'stonewall', trees: ['pine', 'maple', 'sakura', 'ginkgo', 'camellia'], sig: 'bellhanok', wings: true, floors: 1, plinth: 0.9 },
-  tudor: { name: 'Trang Viên Tudor', fam: 'western', roof: 'gable', roofCol: '#4a3a34', wall: '#efe6d2', trim: '#3a2a20', water: 'lawn', fence: 'hedge', trees: ['maple', 'birch', 'hedge', 'pine', 'magnolia'], sig: 'clock', timber: true, floors: 2, plinth: 0.4 },
+  hanok: { name: 'Nhà Cổ Hàn Quốc', fam: 'asian', roof: 'curved', roofCol: '#4a4e55', wall: '#efe9da', trim: '#6b4a2a', water: 'pond', fence: 'stonewall', trees: ['pine', 'maple', 'sakura', 'ginkgo', 'camellia'], sig: 'bellhanok', wings: true, floors: 1, plinth: 0.9 },
+  tudor: { name: 'Trang Viên Anh Cổ', fam: 'western', roof: 'gable', roofCol: '#4a3a34', wall: '#efe6d2', trim: '#3a2a20', water: 'lawn', fence: 'hedge', trees: ['maple', 'birch', 'hedge', 'pine', 'magnolia'], sig: 'clock', timber: true, floors: 2, plinth: 0.4 },
   thai: { name: 'Cung Điện Thái Lan', fam: 'asian', roof: 'thai', roofCol: '#a8322a', wall: '#f3eee2', trim: '#e0b040', water: 'lotus', fence: 'whitewall', trees: ['palm', 'frangi', 'banyan', 'jacaranda', 'camellia'], sig: 'stupa', floors: 1, plinth: 1.2 },
   nhietdoi: { name: 'Nhiệt Đới Hiện Đại', fam: 'modern', roof: 'flat', roofCol: '#6a5a46', wall: '#e6dccb', trim: '#7a5a3a', water: 'pool', fence: 'modern', trees: ['palm', 'frangi', 'banyan', 'jacaranda', 'bamboo'], sig: 'wood', louver: true, floors: 2, plinth: 0.3 },
-  mughal: { name: 'Cung Điện Mughal', fam: 'mughal', roof: 'onion', roofCol: '#f4f1ea', wall: '#f4f1ea', trim: '#b0503a', water: 'canal', fence: 'redstone', trees: ['cypress', 'palm', 'jacaranda', 'camellia', 'osmanthus'], sig: 'minaret2', arches: true, floors: 2, plinth: 1.4 },
-  bali: { name: 'Biệt Viện Bali', fam: 'asian', roof: 'thatch', roofCol: '#8a6a3a', wall: '#d8c8a8', trim: '#5a4630', water: 'pool', fence: 'stone', trees: ['palm', 'frangi', 'banyan', 'camellia', 'bamboo'], sig: 'meru', floors: 1, plinth: 0.8 },
+  mughal: { name: 'Cung Điện Ấn – Ba Tư', fam: 'mughal', roof: 'onion', roofCol: '#f4f1ea', wall: '#f4f1ea', trim: '#b0503a', water: 'canal', fence: 'redstone', trees: ['cypress', 'palm', 'jacaranda', 'camellia', 'osmanthus'], sig: 'minaret2', arches: true, floors: 2, plinth: 1.4 },
+  bali: { name: 'Biệt Viện Đảo Nam', fam: 'asian', roof: 'thatch', roofCol: '#8a6a3a', wall: '#d8c8a8', trim: '#5a4630', water: 'pool', fence: 'stone', trees: ['palm', 'frangi', 'banyan', 'camellia', 'bamboo'], sig: 'meru', floors: 1, plinth: 0.8 },
   // phong cách khu biệt thự
   diatrunghai: { name: 'Địa Trung Hải', fam: 'western', roof: 'hip', roofCol: '#c0653b', wall: '#f6f1e6', trim: '#2f6b8a', water: 'pool', fence: 'stucco', trees: ['olive', 'cypress', 'palm'], arches: true, floors: 2, plinth: 0.3 },
   nhavuon: { name: 'Nhà Vườn Huế', fam: 'asian', roof: 'vn', roofCol: '#7a4a32', wall: '#7a4a2e', trim: '#c9a24a', water: 'lotus', fence: 'brick', trees: ['palm', 'frangi', 'peach'], floors: 1, plinth: 0.6 },
@@ -49,16 +52,18 @@ export const TIEN_PLAN = [
   { id: 'duong', name: 'Dương Thiên', dir: [1, 1], g: 'xun', roofCol: '#e08a3a', W: 520, D: 520 },
 ];
 for (const p of TIEN_PLAN) { p.style = `thien_${p.id}`; STYLES[p.style] = { ...THIEN_BASE, name: `Thiên Cung · ${p.name}`, roofCol: p.roofCol, roofTint: p.roofCol }; }
-/** 16 biệt phủ (thứ tự = cung × bên — cityblocks.mansionPlots): phong cách + kích thước W × D (m) */
+/** 16 biệt phủ (thứ tự = cung × bên — cityblocks.mansionPlots): phong cách + kích thước W × D (m)
+ *  Đợt AAA 2026-11-23: mở rộng toàn bộ 16 phủ trong khuôn khối Ngoại Thành (157,3 × 120 m, chỉ nâng không giảm),
+ *  mỗi phủ một tỷ lệ kích thước & diện tích riêng (9.984–16.128 m²) phù hợp kiến trúc và Phong Thủy Cách Cục. */
 export const PHU_PLAN = [
-  { style: 'cungdinh', W: 100, D: 100 }, { style: 'moorish', W: 80, D: 80 },   // Ly
-  { style: 'hue', W: 90, D: 90 }, { style: 'tuscan', W: 75, D: 80 },          // Khôn
-  { style: 'nhatban', W: 90, D: 95 }, { style: 'kinh', W: 70, D: 70 },         // Đoài
-  { style: 'palladian', W: 100, D: 95 }, { style: 'chateau', W: 85, D: 95 },   // Càn
-  { style: 'giangnam', W: 95, D: 90 }, { style: 'toigian', W: 65, D: 70 },     // Khảm
-  { style: 'hanok', W: 85, D: 85 }, { style: 'tudor', W: 75, D: 80 },          // Cấn
-  { style: 'thai', W: 85, D: 90 }, { style: 'nhietdoi', W: 70, D: 75 },        // Chấn
-  { style: 'mughal', W: 100, D: 90 }, { style: 'bali', W: 80, D: 80 },          // Tốn
+  { style: 'cungdinh', W: 144, D: 112 }, { style: 'moorish', W: 116, D: 104 },   // Ly
+  { style: 'hue', W: 128, D: 106 }, { style: 'tuscan', W: 112, D: 102 },         // Khôn
+  { style: 'nhatban', W: 132, D: 108 }, { style: 'kinh', W: 110, D: 98 },        // Đoài
+  { style: 'palladian', W: 138, D: 110 }, { style: 'chateau', W: 130, D: 110 },  // Càn
+  { style: 'giangnam', W: 136, D: 108 }, { style: 'toigian', W: 104, D: 96 },    // Khảm
+  { style: 'hanok', W: 124, D: 104 }, { style: 'tudor', W: 118, D: 102 },        // Cấn
+  { style: 'thai', W: 126, D: 106 }, { style: 'nhietdoi', W: 114, D: 100 },      // Chấn
+  { style: 'mughal', W: 140, D: 110 }, { style: 'bali', W: 120, D: 102 },        // Tốn
 ];
 /** 8 khu biệt thự (theo thứ tự GUA: li kun dui qian kan gen zhen xun) */
 export const VILLA_STYLES = ['diatrunghai', 'nhavuon', 'nhatban', 'phap', 'toigian', 'hanok', 'nhietdoi', 'giangnam'];
@@ -72,17 +77,17 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
  * Bố cục một khuôn viên. kind: 'phu' | 'villa'.
  *  zones: [{ k, kind: 'hall'|'yard', id, name, x, z, w, d, h, plinth, ry, back?, main?, keep? }]
  */
-export function estateLayout(kind, styleId, W, D) {
+export function estateLayout(kind, styleId, W, D, h = null) {
   const S = STYLES[styleId], hw = W / 2, hd = D / 2;
   const phu = kind === 'phu';
   const out = { style: styleId, S, W, D, buildings: [], zones: [], water: [], pavs: [], towers: [], trees: [], paths: [], mound: null, gate: { w: phu ? 8 : 3.2 }, fence: S.fence };
   // --- tọa sơn: dải sau lưng
   const hb = phu ? clamp(D * 0.13, 8, 13) : 2.2;
   out.mound = { x: 0, z: -hd + 1 + hb / 2, w: W - (phu ? 8 : 2.5), d: hb, kind: !phu ? 'hedge' : S.fam === 'asian' ? 'rock' : S.fam === 'modern' ? 'hedge' : 'trees' };
-  // --- nhà chính
-  const wm = phu ? clamp(W * 0.46, 24, 44) : 12, dm = phu ? clamp(D * 0.2, 13, 19) : 9;
-  // thế giới tu tiên: nhà chính cao lớn — Á Đông phủ: chính điện hai tầng hiên ~11 m trên nền đá trắng 2,4 m;
-  // Tây / hiện đại phủ: 3–4 tầng (4,2 m / tầng); biệt thự: 2–3 tầng
+  // --- nhà chính (mở rộng theo lô mới nhưng giữ trong ngân sách hình học & tỉ lệ người)
+  const wm = phu ? clamp(Math.round(W * 0.36), 34, 48) : 12, dm = phu ? clamp(Math.round(D * 0.18), 16, 20) : 9;
+  // thế giới tu tiên: nhà chính cao lớn — Á Đông phủ: chính điện nhiều tầng hiên trên nền đá;
+  // Tây / hiện đại phủ: 3–5 tầng; biệt thự: 2–3 tầng
   const floors = phu ? (S.fam === 'asian' ? 2 : Math.max(3, S.floors + 1)) : Math.max(2, Math.min(3, S.floors + 1));
   const hm = S.fam === 'asian' ? (phu ? 11 : 7.2) : 4.2 * floors;
   const zm = -hd + 1 + hb + (phu ? 4 : 1.5) + dm / 2;
@@ -101,15 +106,15 @@ export function estateLayout(kind, styleId, W, D) {
   out.paths.push({ x: 0, z: (fz0 + gz) / 2, w: phu ? 4 : 1.6, d: gz - fz0 + 1 });
   // --- tả Thanh Long (+x): nhà phụ cao · hữu Bạch Hổ (−x): đình thấp
   if (phu) {
-    const wg = clamp(D * 0.22, 14, 22), dg = clamp(W * 0.12, 8, 12), xg = hw - 4 - dg / 2, zg = clamp(zm + dm / 2 + 6 + wg / 2, -hd + 20, gz - wg / 2 - 4);
+    const wg = clamp(Math.round(D * 0.21), 18, 24), dg = clamp(Math.round(W * 0.10), 10, 13), xg = hw - 5 - dg / 2, zg = clamp(zm + dm / 2 + 6 + wg / 2, -hd + 20, gz - wg / 2 - 4);
     out.buildings.push({ id: 'guest', name: S.fam === 'western' || S.fam === 'modern' ? 'Nhà Khách' : 'Đông Sương', x: xg, z: zg, w: wg, d: dg, h: S.fam === 'asian' ? 7.4 : 4.2 * 2, floors: 2, plinth: Math.max(0.8, plinth * 0.5), ry: -Q });
     if (S.wings) out.buildings.push({ id: 'wing', name: 'Tây Sương', x: -xg, z: zg, w: wg, d: dg, h: 7.4, floors: 2, plinth: Math.max(0.8, plinth * 0.5), ry: Q });
-    // VỌNG LÂU / tháp cao (~30 m) bên Thanh Long phía sau — tả Thanh Long cao hơn hữu Bạch Hổ
-    const tx0 = wm / 2 + 4, tx1 = hw - 4, tz0 = -hd + 1 + hb + 1, tz1 = Math.min(zg - wg / 2 - 2, zm + dm / 2);
-    const ts = Math.min(10, tx1 - tx0, tz1 - tz0);
-    if (ts >= 7) out.towers.push({ id: 'tower', name: S.fam === 'asian' ? 'Vọng Tiên Lâu' : S.fam === 'modern' ? 'Tháp Kính' : S.fam === 'mughal' ? 'Tháp Minaret' : 'Tháp Chuông', x: (tx0 + tx1) / 2, z: (tz0 + tz1) / 2, w: ts, d: ts, h: 26 + ts });
+    // VỌNG LÂU / tháp cao (~32–38 m) bên Thanh Long phía sau — tả Thanh Long cao hơn hữu Bạch Hổ
+    const tx0 = wm / 2 + 5, tx1 = hw - 5, tz0 = -hd + 1 + hb + 2, tz1 = Math.min(zg - wg / 2 - 3, zm + dm / 2);
+    const ts = Math.min(11, Math.max(9.6, tx1 - tx0), Math.max(9.6, tz1 - tz0));
+    if (ts >= 7) out.towers.push({ id: 'tower', name: S.fam === 'asian' ? 'Vọng Tiên Lâu' : S.fam === 'modern' ? 'Tháp Kính' : S.fam === 'mughal' ? 'Tháp Vọng Nguyệt' : 'Tháp Chuông', x: (tx0 + tx1) / 2, z: (tz0 + tz1) / 2, w: ts, d: ts, h: 26 + ts });
     // hữu Bạch Hổ: đình thấp bên mặt nước
-    out.pavs.push({ id: 'waterpav', name: S.fam === 'asian' ? 'Thủy Tạ' : S.fam === 'modern' ? 'Nhà Hồ Bơi' : 'Vọng Đình', x: -(ww / 2 + 6), z: wz, w: 7, d: 7, h: 3.4, octa: S.fam === 'asian' || S.fam === 'mughal' });
+    out.pavs.push({ id: 'waterpav', name: S.fam === 'asian' ? 'Thủy Tạ' : S.fam === 'modern' ? 'Nhà Hồ Bơi' : 'Vọng Đình', x: -(ww / 2 + 6), z: wz, w: 7.5, d: 7.5, h: 3.6, octa: S.fam === 'asian' || S.fam === 'mughal' });
   }
   // --- vùng bài trí
   const zones = [];
@@ -144,6 +149,9 @@ export function estateLayout(kind, styleId, W, D) {
     let n = 1; for (const sx of [-1, 1]) for (let z = gz - 2; z > -hd + 1 + hb + 2; z -= 7) out.trees.push({ x: sx * (hw - 2.2), z, kind: tk(n++) });
   } else {
     out.trees.push({ x: -hw + 2, z: gz - 2.2, kind: tk(0) }, { x: hw - 2, z: out.mound.z, kind: tk(1) }, { x: -hw + 2, z: out.mound.z, kind: tk(2) });
+  }
+  if (Number.isInteger(h) && h >= 0 && h < PHU_PLAN.length + VILLAS_PER_DISTRICT * VILLA_STYLES.length) {
+    return buildEstateLevels(composeEstateSite(out, { h, kind }), h);
   }
   return out;
 }

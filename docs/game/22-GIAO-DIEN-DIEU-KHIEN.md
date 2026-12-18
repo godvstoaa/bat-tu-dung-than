@@ -57,6 +57,12 @@ Giao diện phải để thế giới làm chủ: ít chữ, ít nút, việc g�
 - Các nút trên thanh dưới (Sổ tay, Tủ đồ, Xã giao, Nhiệm vụ) và Menu → gom vào **menu nan quạt**.
 - Bộ đếm Phúc Khí / Ngọc / chuỗi ngày → vào menu, chỉ chừa thanh Âm Đức.
 
+**Đã có trong mã (kiểm 17/11):**
+- **Dock hẹp:** `.hq-dock` cuộn ngang (`overflow-x: auto`, không tràn màn), nút `flex: 1 0 76px` — hết kiểu dàn đều đè nhãn khi thiếu chỗ; thẻ tân thủ giới hạn rộng `min(320px, 100% − 178px)` để không đè bản đồ nhỏ (`src/game/game.css`). Đo thật 360 px ngày 17/11: bề rộng dock 360, cuộn tới 506, `overflow: auto` — không tràn màn.
+- **Cảnh báo «⚠ Chưa lưu được»** (`src/game/save-health.js` + `src/game/main.js`): badge nút bền trong HUD cho tới khi một lần ghi thật thành công; bấm mở panel «Thử lưu lại» / «Xuất bản lưu dự phòng» (file JSON); toast nhắc tối đa mỗi 30 giây. Xem [GAME-RECOVERY-IMPLEMENTED](../designs/GAME-RECOVERY-IMPLEMENTED.md) §4.
+- **Hết HUD đè nhau** `[ĐÃ CÓ]` (25/11, đã deploy 26/11): lúc thẻ hướng dẫn tân thủ còn hiện — mở rộng hay đã thu gọn — thì thẻ theo dõi hành trình tự ẩn: góc trên-trái chỉ có một thẻ dẫn đường. Thẻ theo dõi trở lại khi hướng dẫn xong hoặc được bỏ qua. Thẻ hướng dẫn luôn nằm ngay dưới thanh HUD dù HUD xếp mấy hàng ở màn hẹp (`src/game/saga.css`, `saga-ui.js`).
+- **Bố cục điện thoại** `[ĐÃ CÓ]` (25/11, đã deploy 26/11): ở bề rộng ≤ 539 px thanh HUD thành ba hàng gọn — tên · danh hiệu · cấp / chỉ số + tiền + vạch sinh tồn / nút biểu tượng sát phải — cao 122–128 px thay vì cột dọc 233 px. Tên dài thì rút gọn; trạng thái trực tuyến là một chấm màu; thẻ hướng dẫn đã thu gọn thành dải banner nằm dưới la bàn. Từ 540 px trở lên giữ dáng cũ. Quy tắc ở `src/game/hud-narrow.css`. Kiểm: `scripts/test-css-hud-overlap.mjs` và `output/hud-overlap-2026-11-25/verify.mjs` (toạ độ thật trên Chromium, cửa sổ thường + điện thoại cảm ứng).
+
 ### 22.2.2 Thao tác chạm
 
 - **Joystick động:**
@@ -129,6 +135,8 @@ Giao diện phải để thế giới làm chủ: ít chữ, ít nút, việc g�
 | Esc | đóng bảng |
 
 **Camera:** người thứ ba; mặc định cách khoảng 11 m, sát được tới 2,4 m và khi sát thì nhìn ngang mặt; ngước lên được để nhìn trời; không chui vào mái nhà; trong điện bị kẹp trong khung điện.
+
+**Dock với bàn phím (kiểm 17/11):** màn hẹp trên chuột/bàn phím — Tab tới nút dock ngoài viewport thì dock tự cuộn theo (`focusin` + `scrollIntoView`, `src/game/main.js`), nút focus không còn nằm ẩn ngoài mép cuộn.
 
 ## 22.4 Tìm đường: menu «Địa điểm» và bản đồ
 

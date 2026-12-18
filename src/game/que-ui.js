@@ -18,6 +18,7 @@ import { hexagramMeaning } from '../engine/hexagram-meaning.js';
 import { esc } from './stations.js';
 import { buzz } from './haptics.js';
 import { FEATURES } from './features.js';
+import { getLang, fmtGan, fmtZhi, fmtGanZhi, fmtWx, fmtTrigram, fmtHexagram, fmtTone, cleanVi, t as tCore } from './i18n.js';
 
 const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstElementChild; };
 const ZHI_HOUR = ['', '子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
@@ -33,15 +34,17 @@ function nowParts(d = new Date()) { return { y: d.getFullYear(), m: d.getMonth()
 // Mai Hoa
 // ---------------------------------------------------------------------------
 function meihuaHtml(g) {
-  const tri = (t) => `${TRIGRAMS[t.tri].img} <b>${esc(t.tri)} ${TRI_VI[t.tri] || ''}</b> (${esc(t.wx)})`;
+  const lg = getLang();
+  const tri = (t) => `${TRIGRAMS[t.tri].img} <b>${esc(fmtTrigram(t.tri, lg))}</b> (${esc(fmtWx(t.wx, lg))})`;
   const m = hexagramMeaning(g.name);
+  const hName = lg === 'zh' ? g.name : (m?.nameVi || fmtHexagram(g.name, lg));
   return `<div class="hq-que-res">
-    <p class="hq-que-hex"><span class="hq-han">${esc(g.name)}</span> ${m?.nameVi ? `· ${esc(m.nameVi)}` : ''}<br><span class="hq-sub">thượng ${esc(g.upper)} · hạ ${esc(g.lower)} · động hào ${esc(String(g.dong))}</span></p>
+    <p class="hq-que-hex"><span class="hq-han">${esc(hName)}</span><br><span class="hq-sub">thượng ${esc(fmtTrigram(g.upper, lg))} · hạ ${esc(fmtTrigram(g.lower, lg))} · động hào ${esc(String(g.dong))}</span></p>
     <p>Thể (mình): ${tri(g.ti)}<br>Dụng (việc): ${tri(g.yong)}</p>
-    <p>Quan hệ: <b>${esc(g.rel.k)}</b> → <span class="hq-luck ${LUCK(g.rel.luck)}">${esc(g.rel.luck)}</span> ${esc(g.rel.vi)}</p>
-    <p>Hỗ quái <b>${esc(g.hu.name)}</b> (quá trình · ${esc(g.huRel.k)}) · Biến quái <b>${esc(g.bian.name)}</b> (kết quả · ${esc(g.bianRel.k)})</p>
-    ${m?.fortune && !m.fortune.startsWith('(') ? `<p class="hq-quote">${esc(m.fortune)}</p>` : ''}
-    <p class="hq-que-verdict">→ ${esc(g.verdict)}</p></div>`;
+    <p>Quan hệ: <b>${esc(fmtTone(g.rel.k, lg))}</b> → <span class="hq-luck ${LUCK(g.rel.luck)}">${esc(fmtTone(g.rel.luck, lg))}</span> ${esc(cleanVi(g.rel.vi))}</p>
+    <p>Hỗ quái <b>${esc(fmtHexagram(g.hu.name, lg))}</b> (quá trình · ${esc(fmtTone(g.huRel.k, lg))}) · Biến quái <b>${esc(fmtHexagram(g.bian.name, lg))}</b> (kết quả · ${esc(fmtTone(g.bianRel.k, lg))})</p>
+    ${m?.fortune && !m.fortune.startsWith('(') ? `<p class="hq-quote">${esc(cleanVi(m.fortune))}</p>` : ''}
+    <p class="hq-que-verdict">→ ${esc(cleanVi(g.verdict))}</p></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -49,37 +52,42 @@ function meihuaHtml(g) {
 // ---------------------------------------------------------------------------
 const LQ = { 父母: 'Phụ Mẫu', 兄弟: 'Huynh Đệ', 子孙: 'Tử Tôn', 妻财: 'Thê Tài', 官鬼: 'Quan Quỷ' };
 function liuyaoHtml(r) {
+  const lg = getLang();
   return `<div class="hq-que-res">
-    <p class="hq-que-hex"><span class="hq-han">${esc(r.name)}</span><br><span class="hq-sub">cung ${esc(r.palace)} (${esc(r.gongWx)}) · thế hào ${esc(r.shi)} · ứng hào ${esc(r.ying)} · ${r.dongCount ? `${r.dongCount} hào động → biến ${esc(r.bianName)}` : 'tĩnh quái'}</span></p>
+    <p class="hq-que-hex"><span class="hq-han">${esc(fmtHexagram(r.name, lg))}</span><br><span class="hq-sub">cung ${esc(fmtTrigram(r.palace, lg))} (${esc(fmtWx(r.gongWx, lg))}) · thế hào ${esc(r.shi)} · ứng hào ${esc(r.ying)} · ${r.dongCount ? `${r.dongCount} hào động → biến ${esc(fmtHexagram(r.bianName, lg))}` : 'tĩnh quái'}</span></p>
     <div class="hq-ly">${r.lines.slice().reverse().map((l) => `<div class="hq-ly-line${l.dong ? ' dong' : ''}"><span class="hq-ly-bar ${l.yang ? 'yang' : 'yin'}"></span>
-      <span>${esc(l.pos)}</span><span class="hq-han sm">${esc(l.gan)}${esc(l.zhi)}</span><span>${esc(LQ[l.liuqin] || l.liuqin)}</span><span>${l.isShi ? 'Thế' : ''}${l.isYing ? 'Ứng' : ''}${l.dong ? ' ◉' : ''}${l.kong ? ' không' : ''}</span></div>`).join('')}</div>
-    <p>Dụng thần: <b>${esc(r.yongshen.vi)}</b> · tháng ${esc(r.monthZhi)} · ngày ${esc((r.dayGan || '') + (r.dayZhi || ''))}</p>
-    <p class="hq-que-verdict">→ <span class="hq-luck ${LUCK(r.luck)}">${esc(r.luck)}</span> ${esc(r.verdict)}</p></div>`;
+      <span>${esc(l.pos)}</span><span class="hq-han sm">${esc(fmtGanZhi(l.gan + l.zhi, lg))}</span><span>${esc(LQ[l.liuqin] || cleanVi(l.liuqin))}</span><span>${l.isShi ? 'Thế' : ''}${l.isYing ? 'Ứng' : ''}${l.dong ? ' ◉' : ''}${l.kong ? ' không' : ''}</span></div>`).join('')}</div>
+    <p>Dụng thần: <b>${esc(cleanVi(r.yongshen.vi))}</b> · tháng ${esc(fmtZhi(r.monthZhi, lg))} · ngày ${esc(fmtGanZhi((r.dayGan || '') + (r.dayZhi || ''), lg))}</p>
+    <p class="hq-que-verdict">→ <span class="hq-luck ${LUCK(r.luck)}">${esc(fmtTone(r.luck, lg))}</span> ${esc(cleanVi(r.verdict))}</p></div>`;
 }
 
 // ---------------------------------------------------------------------------
 // Tiểu Lục Nhâm
 // ---------------------------------------------------------------------------
 function xlrHtml(r) {
-  const st = (lab, p, n) => `<div class="hq-xlr ${p.tone === 'CÁT' ? 'good' : 'bad'}"><small>${lab} (đếm ${n})</small><b class="hq-han">${esc(p.han)}</b><span>${esc(p.vi)}</span></div>`;
+  const lg = getLang();
+  const st = (lab, p, n) => `<div class="hq-xlr ${p.tone === 'CÁT' ? 'good' : 'bad'}"><small>${lab} (đếm ${n})</small><b class="hq-han">${esc(lg === 'zh' ? p.han : p.vi)}</b></div>`;
   const f = r.final;
   return `<div class="hq-que-res">
     <div class="hq-xlr-row">${st('Tháng', r.monthResult, r.input.month)}${st('Ngày', r.dayResult, r.input.day)}${st('Giờ', r.hourResult, r.input.hour)}</div>
-    <p class="hq-sub">Âm lịch tháng ${r.input.month}, ngày ${r.input.day}, giờ ${ZHI_HOUR[r.input.hour]}</p>
-    <p class="hq-que-verdict">→ <span class="hq-luck ${f.tone === 'CÁT' ? 'good' : 'bad'}">${esc(r.luck)}</span> ${esc(r.verdict)}</p>
-    <ul class="hq-plain"><li>Bản chất: ${esc(f.essence || '')}</li><li>Sự nghiệp: ${esc(f.career)}</li><li>Tài lộc: ${esc(f.wealth)}</li><li>Tình duyên: ${esc(f.love)}</li><li>Xuất hành: ${esc(f.travel)}</li><li>Thất lạc: ${esc(f.lost)}</li><li>Lời khuyên: ${esc(f.advice)}</li></ul></div>`;
+    <p class="hq-sub">Âm lịch tháng ${r.input.month}, ngày ${r.input.day}, giờ ${esc(fmtZhi(ZHI_HOUR[r.input.hour], lg))}</p>
+    <p class="hq-que-verdict">→ <span class="hq-luck ${f.tone === 'CÁT' ? 'good' : 'bad'}">${esc(cleanVi(r.luck))}</span> ${esc(cleanVi(r.verdict))}</p>
+    <ul class="hq-plain"><li>Bản chất: ${esc(cleanVi(f.essence || ''))}</li><li>Sự nghiệp: ${esc(cleanVi(f.career))}</li><li>Tài lộc: ${esc(cleanVi(f.wealth))}</li><li>Tình duyên: ${esc(cleanVi(f.love))}</li><li>Xuất hành: ${esc(cleanVi(f.travel))}</li><li>Thất lạc: ${esc(cleanVi(f.lost))}</li><li>Lời khuyên: ${esc(cleanVi(f.advice))}</li></ul></div>`;
 }
 
 // ---------------------------------------------------------------------------
 // Xin xăm + xin keo
 // ---------------------------------------------------------------------------
 function xamHtml(f) {
+  const lg = getLang();
+  const head = lg === 'zh' ? `第 ${f.num} 签` : `Thẻ số ${f.num}`;
+  const poem = lg === 'zh' && f.poem ? `<p class="hq-han sm hq-poem" data-hq-no-i18n="1">${esc(f.poem)}</p>` : '';
   return `<div class="hq-que-res">
-    <p class="hq-que-hex"><span class="hq-han">第 ${esc(String(f.num))} 签</span> <span class="hq-luck ${LUCK(f.tone)}">${esc(f.toneVi)}</span></p>
-    <p class="hq-han sm hq-poem">${esc(f.poem)}</p>
-    <p><b>Điển cố:</b> ${esc(f.story)}</p><p>${esc(f.vi)}</p>
-    <ul class="hq-plain"><li>Sự nghiệp: ${esc(f.career)}</li><li>Tài lộc: ${esc(f.wealth)}</li><li>Tình duyên: ${esc(f.love)}</li><li>Nên làm: ${esc(f.do)}</li><li>Tránh: ${esc(f.avoid)}</li></ul>
-    <p class="hq-que-verdict">→ ${esc(f.summary)}</p></div>`;
+    <p class="hq-que-hex"><span class="hq-han">${esc(head)}</span> <span class="hq-luck ${LUCK(f.tone)}">${esc(cleanVi(f.toneVi || f.tone))}</span></p>
+    ${poem}
+    <p><b>Điển cố:</b> ${esc(cleanVi(f.story))}</p><p>${esc(cleanVi(f.vi))}</p>
+    <ul class="hq-plain"><li>Sự nghiệp: ${esc(cleanVi(f.career))}</li><li>Tài lộc: ${esc(cleanVi(f.wealth))}</li><li>Tình duyên: ${esc(cleanVi(f.love))}</li><li>Nên làm: ${esc(cleanVi(f.do))}</li><li>Tránh: ${esc(cleanVi(f.avoid))}</li></ul>
+    <p class="hq-que-verdict">→ ${esc(cleanVi(f.summary))}</p></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -90,11 +98,13 @@ const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 const CMP_MARK = (m) => (m === true ? '✓ khớp' : m === false ? '✗ khác' : '—');
 
 function gonganPanelHtml(g) {
+  const lg = getLang();
+  const pTxt = String(g.pillarsText || '').split(/\s+/).map((p) => fmtGanZhi(p, lg)).join(' · ');
   return `<div class="hq-que-res">
-    <p class="hq-que-hex"><span class="hq-han">古案 · ${esc(g.person)}</span></p>
-    <p>Tứ trụ: <span class="hq-han">${esc(g.pillarsText)}</span></p>
-    <p class="hq-sub">Nguồn: ${esc(g.source)}</p>
-    ${g.note ? `<p class="hq-sub">${esc(g.note)}</p>` : ''}
+    <p class="hq-que-hex"><span class="hq-han">Án cổ · ${esc(cleanVi(g.person))}</span></p>
+    <p>Tứ trụ: <span class="hq-han">${esc(pTxt)}</span></p>
+    <p class="hq-sub">Nguồn: ${esc(cleanVi(g.source))}</p>
+    ${g.note ? `<p class="hq-sub">${esc(cleanVi(g.note))}</p>` : ''}
     <p class="hq-sub">Đoán trước khi đọc phán — ${g.total} bước, mỗi bước 1 điểm.</p>
     <div data-role="quiz"></div></div>`;
 }
@@ -102,19 +112,19 @@ function gonganPanelHtml(g) {
 function compareHtml(g) {
   const c = g.compare;
   const axis = (name, classic, engine, m) =>
-    `<li>• ${name}: cổ pháp «${esc(classic)}» · engine «${esc(engine)}» → <b>${CMP_MARK(m)}</b></li>`;
+    `<li>• ${name}: cổ pháp «${esc(cleanVi(classic))}» · hệ thống «${esc(cleanVi(engine))}» → <b>${CMP_MARK(m)}</b></li>`;
   const yongRow = c.axes.yong.match === null
-    ? `<li>• Hành dụng: cổ pháp tranh cãi, không chốt · engine «${esc(c.engine.yong)}» → —</li>`
+    ? `<li>• Hành dụng: cổ pháp tranh cãi, không chốt · hệ thống «${esc(cleanVi(c.engine.yong))}» → —</li>`
     : axis('Hành dụng', c.classic.yong, c.engine.yong, c.axes.yong.match);
   const geRow = c.axes.ge.match === null
-    ? `<li>• Cách cục: cổ pháp không chốt · engine «${esc(c.engine.ge)}» → —</li>`
+    ? `<li>• Cách cục: cổ pháp không chốt · hệ thống «${esc(cleanVi(c.engine.ge))}» → —</li>`
     : axis('Cách cục', c.classic.ge, c.engine.ge, c.axes.ge.match);
   return `<div data-role="cmp"><p><b>Đối chiếu hai phán</b></p>
-    <p class="hq-han sm hq-quote">${esc(c.classic.verdict)}</p>
-    <p class="hq-sub">Nguyên lý cổ: ${esc(c.classic.principle)}</p>
-    <p class="hq-sub">Người trong án: ${esc(c.classic.person)} · nguồn: ${esc(c.classic.source)}</p>
+    <p class="hq-han sm hq-quote">${esc(cleanVi(c.classic.verdict))}</p>
+    <p class="hq-sub">Nguyên lý cổ: ${esc(cleanVi(c.classic.principle))}</p>
+    <p class="hq-sub">Người trong án: ${esc(cleanVi(c.classic.person))} · nguồn: ${esc(cleanVi(c.classic.source))}</p>
     <ul class="hq-plain">${axis('Thân vượng/nhược', c.classic.strength, c.engine.strength, c.axes.strength.match)}${yongRow}${geRow}</ul>
-    <p class="hq-note">${esc(c.note)}</p></div>`;
+    <p class="hq-note">${esc(cleanVi(c.note))}</p></div>`;
 }
 
 function wireGonganQuiz(out, g, mod) {
@@ -123,20 +133,20 @@ function wireGonganQuiz(out, g, mod) {
   let i = 0;
   const finish = () => {
     const gr = mod.gradeGongan(g, answers); // luật chấm nằm trong gu-gongan.js — UI chỉ render X/n
-    quiz.innerHTML = `<p class="hq-que-verdict">Đoán của bạn: <b>${gr.score}/${gr.total}</b> — chấm ngay trong panel, không ghi ra sổ điểm.</p>
+    quiz.innerHTML = `<p class="hq-que-verdict">Đoán của bạn: <b>${gr.score}/${gr.total}</b> — chấm ngay trong bảng, không ghi ra sổ điểm.</p>
       ${compareHtml(g)}
       <div class="hq-actions"><button class="hq-btn" data-a="ghep" type="button">Bước 4 — bắt phán ghép (bài tập vạch mặt)</button></div>`;
     quiz.querySelector('[data-a=ghep]').onclick = () => {
-      quiz.insertAdjacentHTML('beforeend', `<p><b>Thầy đọc lại «phán» cho án trên:</b></p><p class="hq-quote hq-han sm">${esc(g.fake.verdict)}</p>
-        <p><b>Vạch mặt:</b> ${esc(g.fake.reveal)}</p><p class="hq-note">${esc(g.fake.lesson)}</p>`);
+      quiz.insertAdjacentHTML('beforeend', `<p><b>Thầy đọc lại «phán» cho án trên:</b></p><p class="hq-quote hq-han sm">${esc(cleanVi(g.fake.verdict))}</p>
+        <p><b>Vạch mặt:</b> ${esc(cleanVi(g.fake.reveal))}</p><p class="hq-note">${esc(cleanVi(g.fake.lesson))}</p>`);
       buzz('medium');
     };
   };
   const next = () => {
     if (i >= g.steps.length) { finish(); return; }
     const st = g.steps[i];
-    quiz.innerHTML = `<p><b>Bước ${i + 1}/${g.total}:</b> ${esc(st.prompt)}</p>
-      <div class="hq-actions">${st.options.map((o) => `<button class="hq-btn" data-o="${esc(o)}" type="button">${esc(o)}</button>`).join('')}</div>`;
+    quiz.innerHTML = `<p><b>Bước ${i + 1}/${g.total}:</b> ${esc(cleanVi(st.prompt))}</p>
+      <div class="hq-actions">${st.options.map((o) => `<button class="hq-btn" data-o="${esc(o)}" type="button">${esc(cleanVi(o))}</button>`).join('')}</div>`;
     quiz.querySelectorAll('button[data-o]').forEach((b) => {
       b.onclick = () => { answers[st.key] = b.dataset.o; i += 1; buzz('light'); next(); };
     });
@@ -145,26 +155,28 @@ function wireGonganQuiz(out, g, mod) {
 }
 
 function namhanHtml(nh) {
+  const lg = getLang();
   const dy = nh.dayun
-    ? `<p><b>Đại vận đang đi:</b> ${esc(nh.dayun.vi)}</p>
-       ${nh.godDecade ? `<p class="hq-sub">Chủ đề thập niên — <b>${esc(nh.godDecade.godVi)}</b>: ${esc(nh.godDecade.theme)}. ${esc(nh.godDecade.detail)}</p>` : ''}`
+    ? `<p><b>Đại vận đang đi:</b> ${esc(cleanVi(nh.dayun.vi))}</p>
+       ${nh.godDecade ? `<p class="hq-sub">Chủ đề thập niên — <b>${esc(cleanVi(nh.godDecade.godVi))}</b>: ${esc(cleanVi(nh.godDecade.theme))}. ${esc(cleanVi(nh.godDecade.detail))}</p>` : ''}`
     : '<p class="hq-sub">Chưa vào đại vận đầu — giai đoạn nền tảng tuổi nhỏ, chưa luận năm hạn.</p>';
   const toneCls = (t) => (t === 'thuan' ? 'good' : t === 'thu' ? 'bad' : 'mid');
-  const yrs = nh.years.map((y) => `<li>• Năm ${y.year} <span class="hq-han">${esc(y.ganZhi)}</span> — <span class="hq-luck ${toneCls(y.soft.tone)}">${esc(y.soft.text)}</span>
-    <details><summary>tra cứu kỹ thuật</summary><p class="hq-sub">Chấm ${y.score}/100 (${esc(y.rating)}) · can năm ${esc(y.ganGod || '?')}</p><p>${esc(y.deep)}</p></details></li>`).join('');
+  const yrs = nh.years.map((y) => `<li>• Năm ${y.year} <span class="hq-han">${esc(fmtGanZhi(y.ganZhi, lg))}</span> — <span class="hq-luck ${toneCls(y.soft.tone)}">${esc(cleanVi(y.soft.text))}</span>
+    <details><summary>tra cứu kỹ thuật</summary><p class="hq-sub">Chấm ${y.score}/100 (${esc(cleanVi(y.rating))}) · can năm ${esc(cleanVi(y.ganGod || '?'))}</p><p>${esc(cleanVi(y.deep))}</p></details></li>`).join('');
   return `<div class="hq-que-res"><p class="hq-que-hex">Năm hạn của bạn</p>${dy}
     <ul class="hq-plain">${yrs}</ul>
-    <p class="hq-quote">${esc(nh.advice)}</p>
+    <p class="hq-quote">${esc(cleanVi(nh.advice))}</p>
     <p class="hq-note">Ngày sinh của bạn chỉ nằm trên máy, không rời khỏi thiết bị.</p></div>`;
 }
 
 function kinhHtml(kt) {
-  const list = kt.kinh.map((k) => `<li>• <b>${esc(k.name_vi)}</b>${k.han ? ` <span class="hq-han sm">${esc(k.han)}</span>` : ''}<br><span class="hq-sub">${esc(k.notes)}</span><br>${esc(k.essence)}</li>`).join('');
+  const lg = getLang();
+  const list = kt.kinh.map((k) => `<li>• <b>${esc(cleanVi(k.name_vi))}</b>${lg === 'zh' && k.han ? ` <span class="hq-han sm" data-hq-no-i18n="1">${esc(k.han)}</span>` : ''}<br><span class="hq-sub">${esc(cleanVi(k.notes))}</span><br>${esc(cleanVi(k.essence))}</li>`).join('');
   return `<div class="hq-que-res"><p class="hq-que-hex">Chọn kinh tu</p>
     ${kt.kinh.length ? `<ul class="hq-plain">${list}</ul>` : '<p class="hq-sub">Chưa gợi được kinh — thử thêm việc đang hỏi.</p>'}
-    ${kt.yongAdvice ? `<p>${esc(kt.yongAdvice)}</p>` : ''}
-    ${kt.chartAdvice ? `<p>${esc(kt.chartAdvice)}</p>` : ''}
-    ${kt.amtaAdvice ? `<p>${esc(kt.amtaAdvice)}</p>` : ''}
+    ${kt.yongAdvice ? `<p>${esc(cleanVi(kt.yongAdvice))}</p>` : ''}
+    ${kt.chartAdvice ? `<p>${esc(cleanVi(kt.chartAdvice))}</p>` : ''}
+    ${kt.amtaAdvice ? `<p>${esc(cleanVi(kt.amtaAdvice))}</p>` : ''}
     <p class="hq-note">Kinh để tham khảo, chiêm nghiệm — đọc chậm, đừng vội.</p></div>`;
 }
 
@@ -222,7 +234,7 @@ export function queBody(api, { R = null, who = 'Bạn' } = {}) {
         const coins = [0, 1, 2].map(() => (Math.random() < 0.5 ? 3 : 2));
         const v = coins.reduce((x, y) => x + y, 0);
         vals.push(v);
-        f.querySelectorAll('.hq-coins span').forEach((c, i) => { c.className = ''; void c.offsetWidth; c.className = `flip ${coins[i] === 3 ? 'duong' : 'am'}`; c.textContent = coins[i] === 3 ? '字' : '花'; });
+        f.querySelectorAll('.hq-coins span').forEach((c, i) => { c.className = ''; void c.offsetWidth; c.className = `flip ${coins[i] === 3 ? 'duong' : 'am'}`; c.textContent = coins[i] === 3 ? tCore('coin.heads') : tCore('coin.tails'); });
         const NAME = { 6: 'lão âm ◉', 7: 'thiếu dương', 8: 'thiếu âm', 9: 'lão dương ◉' };
         f.querySelector('[data-role=build]').insertAdjacentHTML('afterbegin', `<div class="hq-ly-line${v === 6 || v === 9 ? ' dong' : ''}"><span class="hq-ly-bar ${v % 2 ? 'yang' : 'yin'}"></span><span>Hào ${vals.length}: ${NAME[v]}</span></div>`);
         buzz('light');
@@ -246,12 +258,14 @@ export function queBody(api, { R = null, who = 'Bạn' } = {}) {
         const d = new Date(); const l = Solar.fromYmdHms(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), 0, 0).getLunar();
         try {
           const r = jinkoujue(l.getMonth(), l.getDay(), ZHI_HOUR.indexOf(l.getTimeZhi()), { solar: { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours() } });
-          show(`<div class="hq-que-res hq-jk">${renderJinkoujueCard(r)}</div>`, `Kim Khẩu Quyết lập khóa giờ ${l.getTimeZhi()}.`);
+          const rawCard = renderJinkoujueCard(r);
+          const cardHtml = getLang() === 'zh' ? rawCard : rawCard.replace(/>([^<]+)</g, (_, txt) => `>${cleanVi(txt)}<`);
+          show(`<div class="hq-que-res hq-jk">${cardHtml}</div>`, `Kim Khẩu Quyết lập khóa giờ ${fmtZhi(l.getTimeZhi(), getLang())}.`);
         } catch (e) { api.toast(e.message || 'Chưa lập được khóa.'); }
       };
     } else if (tab === 'gongan') {
       const today = todayKey();
-      f.innerHTML = `<p class="hq-sub">Mỗi ngày một án cổ nguyên văn: tự đoán 2–3 bước, rồi đối chiếu phán cổ với engine tự tiêu.</p>
+      f.innerHTML = `<p class="hq-sub">Mỗi ngày một án cổ nguyên văn: tự đoán 2–3 bước, rồi đối chiếu phán cổ với hệ thống cổ pháp.</p>
         <div class="hq-actions"><button class="hq-btn hq-primary" data-a="go" type="button">Mở án cổ hôm nay</button></div>`;
       f.querySelector('[data-a=go]').onclick = () => {
         import('./gu-gongan.js').then((m) => {
@@ -284,6 +298,7 @@ export function queBody(api, { R = null, who = 'Bạn' } = {}) {
       f.querySelector('[data-a=go]').onclick = () => {
         const q = root.querySelector('[name=q]').value;
         const x = qiuqian(q || 'việc chung', {});
+        globalThis.__hqGameEvent?.(/下/.test(x.tone || '') ? 'misfortune' : /上|吉/.test(x.tone || '') ? 'luck' : 'curious', { src: 'xam', tone: x.tone }); // NPC gần người chơi nhận thức (characters.js)
         show(xamHtml(x), `Xin xăm được thẻ số ${x.num} (${x.toneVi}): ${x.summary}`);
         const jb = el(`<div class="hq-actions"><button class="hq-btn" type="button">Xin keo âm dương (hỏi thần có chấp thuận)</button></div>`);
         jb.querySelector('button').onclick = () => { const j = zhiJiao(); jb.insertAdjacentHTML('beforeend', `<p><span class="hq-han">${j.blocks.join(' ')}</span> · <b>${esc(j.vi)}</b> — ${esc(j.meaning)}</p>`); buzz('light'); };

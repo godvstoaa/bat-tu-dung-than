@@ -211,7 +211,7 @@ async function placeLod(parent, id, { fit, at, hd = true }) {
   const [k, v] = Object.entries(fit)[0];
   const ref = k === 'height' ? size.y : k === 'width' ? size.x : k === 'depth' ? size.z : Math.max(size.x, size.y, size.z);
   const lod = new THREE.LOD(); lod.name = id; // tên model: đo / gỡ lỗi (bảng tam giác theo model)
-  const L = { id, lod, v, x: at.x, z: at.z, has: new Set(), busy: false, hd };
+  const L = { id, lod, v, x: at.x, y: at.y || 0, z: at.z, has: new Set(), busy: false, hd };
   // .vc dùng cho cả bậc giữa lẫn xa (bỏ .mid 20k — cũng vỡ mảnh khi nhìn gần): ngoài nearD là .vc, trong nearD là bản gốc
   if (first) { obj0.traverse((o) => { if (o.isMesh) o.castShadow = false; }); lod.addLevel(obj0, vc ? nearDist(v) : farDist(v), 0.08); L.has.add('far'); if (vc) L.has.add('mid'); L.farObj = obj0; }
   // bóng bậc gần: bản .vc vô hình đi CHUNG nhóm với bản gốc (chỉ có khi bậc gần đang hiện) — bóng như nhau, lượt bóng bớt
@@ -283,8 +283,14 @@ function dropLazyLevel(L, tier) {
   for (const l of L.lod.levels) l.object.visible = false; if (L.lod.levels[0]) L.lod.levels[0].object.visible = true; // LOD.update chọn lại khung sau
 }
 const attached = (o) => { while (o.parent) o = o.parent; return o.isScene; };
+// khoảng cách 3D có cửa sổ dọc ±60 m: đảo trời (y ≈ 460 m) khi đứng mặt đất (py ≈ 0) cách ~400 m nên KHÔNG nạp
+// sky_palace.glb (2,7 MB / 4,2 MB .k2) trước màn chờ; nhưng khi lên đảo trời (py ≈ 460 m), dy = 0 → nạp chi tiết bình thường.
+export function lodDist3D(L, px, pz, py = 0) {
+  const ady = Math.abs((L.y || 0) - py);
+  return Math.hypot(L.x - px, L.z - pz, ady > 60 ? ady - 60 : 0);
+}
 let lazyScan = 0;
-function releaseLazy(px, pz) {
+function releaseLazy(px, pz, py = 0) {
   const now = performance.now();
   if (now - lazyScan < 1000) return; lazyScan = now;
   for (let i = LAZY.length - 1; i >= 0; i--) {
@@ -295,7 +301,7 @@ function releaseLazy(px, pz) {
       continue;
     }
     L.gone = 0;
-    const d = Math.hypot(L.x - px, L.z - pz);
+    const d = lodDist3D(L, px, pz, py);
     if (L.has.has('near') && d > Math.max(nearDist(L.v) * 4, 160) && L.lod.levels.some((l) => l.object.userData.tier === 'near')) dropLazyLevel(L, 'near');
     if (L.has.has('mid') && d > Math.max(farDist(L.v) * 3, 400) && L.lod.levels.some((l) => l.object.userData.tier === 'mid')) dropLazyLevel(L, 'mid');
   }
@@ -328,14 +334,14 @@ export function trimModelCache(scene) {
   hotCrumb(`dọn mô hình: ${n} GLB`);
   return n;
 }
-/** Gọi định kỳ (landmarks.update) với vị trí người chơi: nạp / nhả bậc chi tiết theo khoảng cách. */
+/** Gọi định kỳ (landmarks.update) với vị trí người chơi: nạp / nhả bậc chi tiết theo khoảng cách 3D. */
 let lazyBusy = 0;
-export function tickLazyLods(px, pz) {
+export function tickLazyLods(px, pz, py = 0) {
   tickInstances(px, pz);
-  releaseLazy(px, pz);
+  releaseLazy(px, pz, py);
   for (const L of LAZY) {
     if (L.busy || lazyBusy > 2) continue;
-    const d = Math.hypot(L.x - px, L.z - pz);
+    const d = lodDist3D(L, px, pz, py);
     let tier = null;
     if (!L.has.has('mid') && d < farDist(L.v) * 1.3) tier = 'mid';
     else if (!L.has.has('near') && L.has.has('mid') && d < nearDist(L.v) * (modelQuality === 'low' ? 1.1 : 1.5)) tier = 'near'; // máy yếu cũng nạp bản gốc khi đứng sát (bản rút gọn nhìn gần vỡ mảnh)
@@ -348,13 +354,13 @@ export function tickLazyLods(px, pz) {
  * Màn nạp: chờ công trình quanh chỗ xuất phát lên bản giữa (.mid) — trước đây mở màn bằng bản xa 6k (thô, texture nhoè)
  * rồi mới nhảy bậc trước mắt người chơi. Nạp dồn (không giới hạn 2 việc / lượt) tới khi xong hoặc hết giờ.
  */
-export async function settleLods(px, pz, R = 90, ms = 5000) {
+export async function settleLods(px, pz, R = 90, ms = 5000, py = 0) {
   const t0 = performance.now();
-  const pending = () => LAZY.some((L) => !L.has.has('mid') && Math.hypot(L.x - px, L.z - pz) < Math.min(R, farDist(L.v) * 1.3))
+  const pending = () => LAZY.some((L) => !L.has.has('mid') && lodDist3D(L, px, pz, py) < Math.min(R, farDist(L.v) * 1.3))
     || INST.some((E) => E.upgrade && !E.upgrade.done && E.items.some((it) => Math.hypot(it.x - px, it.z - pz) < Math.min(R, E.upgrade.near)));
   while (pending() && performance.now() - t0 < ms) {
     tickInstances(px, pz);
-    for (const L of LAZY) if (!L.busy && !L.has.has('mid') && Math.hypot(L.x - px, L.z - pz) < Math.min(R, farDist(L.v) * 1.3)) { lazyBusy++; addLazyLevel(L, 'mid').finally(() => { lazyBusy--; }); }
+    for (const L of LAZY) if (!L.busy && !L.has.has('mid') && lodDist3D(L, px, pz, py) < Math.min(R, farDist(L.v) * 1.3)) { lazyBusy++; addLazyLevel(L, 'mid').finally(() => { lazyBusy--; }); }
     await new Promise((r) => setTimeout(r, 120));
   }
 }

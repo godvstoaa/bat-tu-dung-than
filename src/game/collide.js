@@ -7,7 +7,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { span } from './perf.js';
-import { CELL, markSolidCell, unmarkSolidCell, cellOf, isReserved, addTall } from './obstacles.js';
+import { CELL, markSolidCell, unmarkSolidCell, staticSolidCell, cellOf, isReserved, addTall } from './obstacles.js';
 
 const M = new THREE.Matrix4(), IM = new THREE.Matrix4(), V = new THREE.Vector3();
 
@@ -160,9 +160,39 @@ export function solidifyCells(cells, r = 2) {
  * @param fill      đặc hoá (đóng khe + lấp lòng kín): true / false / 'auto' (mặc định — chỉ khi
  *                  khung bao mỗi bản ≥ FILL_MIN m cả hai chiều: điện, cổng, nhà; không đụng đình nhỏ, cây)
  */
-const FILL_MIN = 10;
-const BB = new THREE.Box3();
-export function addFootprint(obj, { lo = 0.4, hi = 2.0, base = null, ground = null, keep = null, fill = 'auto' } = {}) {
+const FILL_MIN = 10, TALL_MAX_SPAN = 120;
+const BB = new THREE.Box3(), CV = new THREE.Vector3();
+// Đếm sở hữu ô theo công trình (tránh phá một nhà làm thủng vách nhà / tường tĩnh kế bên)
+const fpCellRef = new Map(), preSolid = new Set();
+
+function worldYawOf(mat) {
+  const e = mat.elements;
+  return Math.hypot(e[0], e[2]) > 1e-6 ? Math.atan2(-e[2], e[0]) : 0;
+}
+
+/** Tính hộp xoay chặt (cx, cz, hw, hd, ry, top) theo góc yaw từ danh sách [geometry, matrixWorld]. */
+function orientedBounds(entries, yaw) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity, maxY = -Infinity;
+  for (const [geo, mat] of entries) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const b = geo.boundingBox;
+    if (!b || b.isEmpty()) continue;
+    const xs = [b.min.x, b.max.x], ys = [b.min.y, b.max.y], zs = [b.min.z, b.max.z];
+    for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) for (let iz = 0; iz < 2; iz++) {
+      CV.set(xs[ix], ys[iy], zs[iz]).applyMatrix4(mat);
+      const u = c * CV.x - s * CV.z, v = s * CV.x + c * CV.z;
+      if (u < minU) minU = u; if (u > maxU) maxU = u;
+      if (v < minV) minV = v; if (v > maxV) maxV = v;
+      if (CV.y > maxY) maxY = CV.y;
+    }
+  }
+  if (!Number.isFinite(minU)) return null;
+  const cu = (minU + maxU) / 2, cv = (minV + maxV) / 2;
+  return { cx: c * cu + s * cv, cz: -s * cu + c * cv, hw: (maxU - minU) / 2, hd: (maxV - minV) / 2, ry: yaw, top: maxY };
+}
+
+export function addFootprint(obj, { lo = 0.4, hi = 2.0, base = null, ground = null, keep = null, fill = 'auto', ry = null, noTall = false } = {}) {
   if (!obj) return;
   obj.userData.footprint = true; // raze.js ẩn / hiện qua tham chiếu này → models.mergeStatic không gộp nhánh này đi
   obj.updateWorldMatrix(true, true); // cả chuỗi cha (vật nằm trong nhóm con chưa cập nhật ma trận vẫn đúng chỗ)
@@ -175,7 +205,20 @@ export function addFootprint(obj, { lo = 0.4, hi = 2.0, base = null, ground = nu
   FP.push(rec); Object.defineProperty(rec, 'obj', { value: obj }); // gỡ lỗi: __footprints[i].obj
   // ô + đỉnh của riêng công trình này (phá hủy / dựng lại — raze.js); bị phá rồi thì chỉ ghi, không đánh dấu
   Object.defineProperty(rec, 'own', { value: { cells: [], tops: [] } });
-  const markFinal = (i, j) => { if (keep && !keep((i + 0.5) * CELL, (j + 0.5) * CELL)) return; if (!rec.razed) markSolidCell(i, j); rec.own.cells.push(i, j); rec.cells++; };
+  const ownSet = new Set();
+  const markFinal = (i, j) => {
+    if (keep && !keep((i + 0.5) * CELL, (j + 0.5) * CELL)) return;
+    const k = keyOf(i, j);
+    if (ownSet.has(k)) return;
+    ownSet.add(k);
+    rec.own.cells.push(i, j); rec.cells++;
+    if (!rec.razed) {
+      const prev = fpCellRef.get(k) || 0;
+      if (prev === 0 && staticSolidCell(i, j)) preSolid.add(k);
+      fpCellRef.set(k, prev + 1);
+      markSolidCell(i, j);
+    }
+  };
   const big = (w, d) => fill === true || (fill === 'auto' && Math.min(w, d) >= FILL_MIN);
   // một «đơn vị» = một vật (hoặc một bản sao của InstancedMesh): các việc cắt lát + việc đặc hoá cuối
   const unit = (solidify, w, d, addJobs) => {
@@ -211,15 +254,30 @@ export function addFootprint(obj, { lo = 0.4, hi = 2.0, base = null, ground = nu
       parts.push([o.geometry, Mk]);
     }
     if (!parts.length) continue;
-    rec.own.tops.push(addTall((BB.min.x + BB.max.x) / 2, (BB.min.z + BB.max.z) / 2, (BB.max.x - BB.min.x) / 2, (BB.max.z - BB.min.z) / 2, 0, BB.max.y)); // đỉnh từng bản sao (leo trèo)
+    const w = BB.max.x - BB.min.x, d = BB.max.z - BB.min.z;
+    if (!noTall) {
+      const yaw = ry != null ? ry : worldYawOf(parts[0][1]);
+      const ob = orientedBounds(parts, yaw);
+      if (ob && ob.hw * 2 <= TALL_MAX_SPAN && ob.hd * 2 <= TALL_MAX_SPAN) {
+        rec.own.tops.push(addTall(ob.cx, ob.cz, ob.hw, ob.hd, ob.ry, ob.top)); // đỉnh từng bản sao xoay chặt (leo trèo)
+      }
+    }
     V.setFromMatrixPosition(parts[0][1]);
-    const b = ground ? ground(V.x, V.z) : b0, w = BB.max.x - BB.min.x, d = BB.max.z - BB.min.z;
+    const b = ground ? ground(V.x, V.z) : b0;
     unit(big(w, d), w, d, (mark) => { for (const [geo, Mk] of parts) { const j = rasterJob(geo, Mk, b + lo, b + hi, mark); if (j) jobs.push(j); } });
   }
   // các mesh thường của cùng một vật gộp chung một đơn vị (lòng điện kín tạo bởi nhiều mesh)
   const meshes = [];
   root.traverse((o) => { if (o.isMesh && o.geometry && !o.isInstancedMesh) meshes.push(o); });
-  if (meshes.length && rec.w < 300 && rec.d < 300) rec.own.tops.push(addTall(rec.x, rec.z, rec.w / 2, rec.d / 2, 0, bb.max.y)); // đỉnh công trình (leo trèo)
+  if (!noTall && meshes.length && rec.w <= TALL_MAX_SPAN && rec.d <= TALL_MAX_SPAN) {
+    const yaw = ry != null ? ry : (obj.rotation?.y ? worldYawOf(obj.matrixWorld) : worldYawOf(root.matrixWorld));
+    const ob = Math.abs(yaw) > 1e-4 ? orientedBounds(meshes.map((o) => [o.geometry, o.matrixWorld]), yaw) : null;
+    if (ob && ob.hw * 2 <= TALL_MAX_SPAN && ob.hd * 2 <= TALL_MAX_SPAN) {
+      rec.own.tops.push(addTall(ob.cx, ob.cz, ob.hw, ob.hd, ob.ry, ob.top));
+    } else if (!ob) {
+      rec.own.tops.push(addTall(rec.x, rec.z, rec.w / 2, rec.d / 2, 0, bb.max.y)); // đỉnh công trình (leo trèo)
+    }
+  }
   if (meshes.length) unit(big(rec.w, rec.d), rec.w, rec.d, (mark) => { for (const o of meshes) { const j = rasterJob(o.geometry, o.matrixWorld, b0 + lo, b0 + hi, mark); if (j) jobs.push(j); } });
   rec.inst = nInst > 0; rec.top = bb.max.y;
   for (const f of onAdd) f(rec);
@@ -235,11 +293,25 @@ export function onFootprint(f) { onAdd.push(f); for (const r of FP) f(r); }
 export const footprints = () => FP;
 export function razeFootprint(rec) {
   if (rec.razed) return; rec.razed = true;
-  const c = rec.own.cells; for (let k = 0; k < c.length; k += 2) unmarkSolidCell(c[k], c[k + 1]);
+  const c = rec.own.cells;
+  for (let k = 0; k < c.length; k += 2) {
+    const i = c[k], j = c[k + 1], ck = keyOf(i, j);
+    const n = (fpCellRef.get(ck) || 1) - 1;
+    if (n > 0) fpCellRef.set(ck, n);
+    else {
+      fpCellRef.delete(ck);
+      if (!preSolid.has(ck)) unmarkSolidCell(i, j);
+    }
+  }
   for (const t of rec.own.tops) { t.top0 = t.top; t.top = -1e9; }
 }
 export function restoreFootprint(rec) {
   if (!rec.razed) return; rec.razed = false;
-  const c = rec.own.cells; for (let k = 0; k < c.length; k += 2) markSolidCell(c[k], c[k + 1]);
+  const c = rec.own.cells;
+  for (let k = 0; k < c.length; k += 2) {
+    const i = c[k], j = c[k + 1], ck = keyOf(i, j);
+    fpCellRef.set(ck, (fpCellRef.get(ck) || 0) + 1);
+    markSolidCell(i, j);
+  }
   for (const t of rec.own.tops) if (t.top0 != null) t.top = t.top0;
 }
