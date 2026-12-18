@@ -1,0 +1,280 @@
+{
+  "note": "Đợt đốt credit Meshy trước hạn 29/12/2026 — docs/MESHY-CREDIT-2026-12-MANIFEST.md. Chạy: node scripts/meshy-burn.mjs",
+  "styleChar": "Stylized-realistic ancient East Asian town character, Vietnamese lacquer palette (muted cinnabar, indigo, ochre, cream, jade), natural skin, detailed realistic face, hand-painted PBR fabric texture, game-ready, A-pose, facing forward, no weapons, no text, no logos",
+  "styleAnimal": "Realistic game-ready animal, natural colors, detailed fur texture, PBR, neutral standing pose on four legs, facing forward, symmetric, no saddle props, no text",
+  "assets": [
+    {
+      "id": "c_master",
+      "kind": "biped",
+      "height": 1.7,
+      "replaces": "master",
+      "prompt": "An elderly scholar master, long flowing white beard and white eyebrows, white hair in a topknot under a black gauze scholar cap, deep indigo cross-collar robe with wide sleeves and thin gold cloud trim, cream inner robe, cloth belt, black cloth shoes, kind wise wrinkled face, empty hands, full body"
+    },
+    {
+      "id": "c_villager",
+      "kind": "biped",
+      "height": 1.7,
+      "replaces": "npc_villager",
+      "prompt": "A middle-aged male townsman, short black beard, hair in a simple bun wrapped with brown cloth, brown cross-collar short tunic with cloth sash, loose cream trousers tied at the calves, straw sandals, friendly weathered face, empty hands, full body"
+    },
+    {
+      "id": "c_merchant",
+      "kind": "biped",
+      "height": 1.68,
+      "replaces": "npc_merchant",
+      "prompt": "A plump cheerful middle-aged merchant, small moustache, round black silk cap, mustard-yellow silk long robe with dark red trims and coin-pattern embroidery, wide black belt, black cloth boots, smiling round face, empty hands, full body"
+    },
+    {
+      "id": "c_guard",
+      "kind": "biped",
+      "height": 1.78,
+      "prompt": "A city gate guard soldier of an ancient East Asian dynasty, red cloth uniform under a dark brown lacquered lamellar leather armor vest, simple iron helmet with red tassel, bracers, leather boots, stern face, empty hands, full body"
+    },
+    {
+      "id": "c_daoist",
+      "kind": "biped",
+      "height": 1.72,
+      "prompt": "A middle-aged Daoist priest, black hair in a topknot with a wooden hairpin, simple grey-blue robe with wide sleeves and a black collar band, white leggings, cloth shoes, calm thin face with small beard, empty hands, full body"
+    },
+    {
+      "id": "c_child",
+      "kind": "biped",
+      "height": 1.22,
+      "prompt": "A cheerful village boy about eight years old, black hair in two small buns, short faded blue cotton tunic with a red sash, rolled-up trousers, straw sandals, round happy face, empty hands, full body"
+    },
+    {
+      "id": "c_scholar",
+      "kind": "biped",
+      "height": 1.74,
+      "prompt": "A young male scholar student, slim, hair in a topknot with a white cloth band, pale cream long scholar robe with light blue collar and sleeve trims, cloth belt, black cloth shoes, gentle handsome face, empty hands, full body"
+    },
+    {
+      "id": "c_lady",
+      "kind": "biped",
+      "height": 1.62,
+      "prompt": "An elegant noble lady, black hair in a high bun with gold hairpins, layered dusty-rose and ivory hanfu with a long skirt reaching the ankles, embroidered peony patterns, jade waist pendant, narrow sleeves, graceful face, empty hands, full body"
+    },
+    {
+      "id": "c_porter",
+      "kind": "biped",
+      "height": 1.72,
+      "prompt": "A strong young dock porter, tanned skin, hair tied with a cloth headband, sleeveless rough hemp vest, dark knee-length trousers, cloth-wrapped shins, straw sandals, muscular arms, empty hands, full body"
+    },
+    {
+      "id": "c_waitress",
+      "kind": "biped",
+      "height": 1.6,
+      "prompt": "A young teahouse waitress, black hair in a neat bun with a cloth ribbon, light jade-green short jacket with narrow sleeves over a long dark skirt, white apron tied at the waist, cloth shoes, friendly smile, empty hands, full body"
+    },
+    {
+      "id": "c_fisher",
+      "kind": "biped",
+      "height": 1.68,
+      "prompt": "An old fisherman boatman, thin grey beard, wide conical straw hat, short straw rain cape over the shoulders, faded indigo hemp tunic and rolled trousers, barefoot, weathered tanned face, empty hands, full body"
+    },
+    {
+      "id": "c_herbalist",
+      "kind": "biped",
+      "height": 1.62,
+      "prompt": "A middle-aged woman herbalist doctor, hair in a low bun with a wooden hairpin, muted teal long robe with a brown apron, small cloth pouches hanging at the belt, sleeves tied up with cords, kind face, empty hands, full body"
+    },
+    {
+      "id": "a_dog",
+      "kind": "quadruped",
+      "prompt": "A medium-size short-haired tan village dog with a curled tail, pointy ears and black nose",
+      "anims": [
+        1097,
+        1099,
+        1104,
+        1107,
+        1106,
+        1096,
+        1108
+      ]
+    },
+    {
+      "id": "a_cat",
+      "kind": "quadruped",
+      "prompt": "An orange tabby domestic cat with green eyes and a long tail",
+      "anims": [
+        1055,
+        1061,
+        1058,
+        1060,
+        1059,
+        1057
+      ]
+    },
+    {
+      "id": "a_buffalo",
+      "kind": "quadruped",
+      "prompt": "A grey-black water buffalo with large swept-back curved horns, sturdy body, short sparse hair",
+      "anims": [
+        1066,
+        1067,
+        1068,
+        1063,
+        1062,
+        1064
+      ]
+    },
+    {
+      "id": "a_horse",
+      "kind": "quadruped",
+      "prompt": "A chestnut brown horse with black mane and tail and white socks, simple leather bridle, no saddle",
+      "anims": [
+        1155,
+        1156,
+        1174,
+        1152,
+        1172,
+        1173
+      ]
+    },
+    {
+      "id": "a_deer",
+      "kind": "quadruped",
+      "prompt": "A sika deer stag with small branched antlers and white spots on a reddish-brown coat",
+      "anims": [
+        1091,
+        1092,
+        1094,
+        1093
+      ]
+    },
+    {
+      "id": "a_rabbit",
+      "kind": "quadruped",
+      "prompt": "A white rabbit with long upright ears and pink inner ears, standing on four legs",
+      "anims": [
+        1229,
+        1223,
+        1224,
+        1226,
+        1220,
+        1222
+      ]
+    },
+    {
+      "id": "c_official",
+      "kind": "biped",
+      "height": 1.74,
+      "prompt": "A middle-aged government official magistrate, neat black beard, black winged gauze official hat, dark green round-collar official robe with a square embroidered crane badge on the chest, black jade belt, black boots, dignified face, empty hands, full body"
+    },
+    {
+      "id": "c_girl",
+      "kind": "biped",
+      "height": 1.15,
+      "prompt": "A cheerful village girl about seven years old, black hair in two braids tied with red ribbons, short pink cotton jacket with flower print over light green trousers, cloth shoes, round smiling face, empty hands, full body"
+    },
+    {
+      "id": "set_idle_talk",
+      "kind": "animset",
+      "rigOf": "c_guard",
+      "anims": [
+        249,
+        250,
+        251,
+        252,
+        253,
+        254,
+        599,
+        313,
+        314,
+        310
+      ]
+    },
+    {
+      "id": "set_sit_daily",
+      "kind": "animset",
+      "rigOf": "c_guard",
+      "anims": [
+        263,
+        268,
+        272,
+        364,
+        307,
+        354,
+        274,
+        281,
+        261,
+        316
+      ]
+    },
+    {
+      "id": "set_walks",
+      "kind": "animset",
+      "rigOf": "c_guard",
+      "anims": [
+        115,
+        565,
+        566,
+        555,
+        43,
+        39,
+        40,
+        107,
+        31,
+        333
+      ]
+    },
+    {
+      "id": "m_salute",
+      "kind": "motion",
+      "rigOf": "c_guard",
+      "duration": 4,
+      "prompt": "A person stands upright, raises both hands to chest height with the right fist covered by the left palm in a traditional East Asian salute, bows the head and upper body slightly, holds for a moment, then lowers the hands and stands upright again"
+    },
+    {
+      "id": "m_bow_palms",
+      "kind": "motion",
+      "rigOf": "c_guard",
+      "duration": 4.5,
+      "prompt": "A person presses both palms together in front of the chest and bows deeply from the waist in a respectful greeting, pauses, then slowly straightens up with hands still together"
+    },
+    {
+      "id": "m_hands_behind",
+      "kind": "motion",
+      "rigOf": "c_guard",
+      "duration": 8,
+      "prompt": "A dignified old scholar stands still with both hands clasped behind the lower back, slowly turns the head to look left, then right, breathing calmly, weight shifting gently between the feet"
+    },
+    {
+      "id": "m_fan",
+      "kind": "motion",
+      "rigOf": "c_guard",
+      "duration": 6,
+      "prompt": "A person stands relaxed and fans their own face slowly with a small hand fan held in the right hand, left arm hanging loosely, occasionally shifting weight"
+    },
+    {
+      "id": "m_meditate",
+      "kind": "motion",
+      "rigOf": "c_guard",
+      "duration": 8,
+      "prompt": "A person sits cross-legged on the floor in meditation with a straight back, hands resting on the knees, breathing slowly with subtle chest and shoulder movement"
+    },
+    {
+      "id": "m_hawker",
+      "kind": "motion",
+      "rigOf": "c_guard",
+      "duration": 6,
+      "prompt": "A street vendor stands in place and calls out to passers-by, cupping the right hand beside the mouth, then beckons with an open hand, friendly and lively"
+    },
+    {
+      "id": "set_sit_stand",
+      "kind": "animset",
+      "rigOf": "c_guard",
+      "anims": [
+        57,
+        53,
+        52,
+        60,
+        269,
+        271,
+        362,
+        344,
+        277
+      ]
+    }
+  ]
+}

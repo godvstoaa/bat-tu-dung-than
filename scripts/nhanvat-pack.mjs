@@ -45,6 +45,49 @@ for (const [id, R] of Object.entries(ROLES)) R.anim = id === 'hero_f' ? [...ANIM
   // Thầy: giữ phong thái — bỏ đung đưa / nhún vai / gãi đầu / chống hông / cúi nhặt / đi run (ảnh output/nhanvat/preset/master.jpg)
   : id === 'master' ? [...ANIM_IDLE.filter((x) => x[0] !== 'sway'), PR('agree', 'Agree_Gesture'), PR('listen', 'Listening_Gesture')]
   : [...ANIM, ...(/npc_lao|npc_ba/.test(id) ? ANIM_OLD : []), ...(id === 'npc_merchant' ? [PR('rub', 'Scheming_Hand_Rub')] : [])];
+// --- Lô Meshy 12/2026 (docs/MESHY-CREDIT-2026-12-MANIFEST.md): 14 nhân vật đã gắn xương MeshyRig + 45 động tác mới ---
+// File gốc git-ignore ở assets-meshy/raw-2026-12/ (chạy lại cần thư mục này). Bản thường mang clip nền cũ (đã kiểm), động tác mới
+// vào <id>.anim.glb tải sau khi vào game. Clip đi của thư viện có trôi gốc → { inPlace: true } (tools/nhanvat.js bỏ trôi).
+const RS = (f) => '/assets-meshy/raw-2026-12/' + f;
+const SET_IT = RS('set_idle_talk.anim.glb'), SET_W = RS('set_walks.anim.glb'), SET_D = RS('set_sit_daily.anim.glb');
+const MX = (as, f, n, o) => (o ? [as, f, n, o] : [as, f, n]);
+const MX_IDLE = [9, 10, 11, 12, 13, 14, 15].map((k, i) => MX('idle' + (8 + i), SET_IT, 'Idle_' + k));
+const MX_TALK = [MX('talk2', SET_IT, 'Talk_with_Hands_Open'), MX('talk3', SET_IT, 'Talk_with_Right_Hand_Open'), MX('talk4', SET_IT, 'Talk_with_Left_Hand_Raised')];
+const MX_BEHIND = MX('behind', RS('m_hands_behind.anim.glb'), 'retarget_clip');
+const MX_GEST = { salute: MX('salute', RS('m_salute.anim.glb'), 'retarget_clip'), vai: MX('vai', RS('m_bow_palms.anim.glb'), 'retarget_clip'),
+  fan: MX('fan', RS('m_fan.anim.glb'), 'retarget_clip'), hawk: MX('hawk', RS('m_hawker.anim.glb'), 'retarget_clip'),
+  pant: MX('pant', SET_W, 'Catching_Breath'), gawk: MX('gawk', SET_W, 'Look_Around_Dumbfounded'), inspect: MX('inspect', SET_D, 'Female_Bend_Over_Pick_Up_Inspect') };
+// kiểu ngồi ghế (đợt 3, 18/12): characters.js › chairSit căn hông theo dáng clip đang chạy → tự khớp ghế; não NPC đổi kiểu ngồi
+const MX_SIT = [MX('sit2', SET_D, 'Sit_on_Chair_Arms_Crossed'), MX('sit3', SET_D, 'Sitting_Answering_Questions'), MX('sit4', SET_D, 'Sitting_Clap'), MX('doze', SET_D, 'Sit_and_Doze_Off'), MX('deskdoze', SET_D, 'Sleep_on_Desk')]; // deskdoze: chỉ khi characters.js dò thấy bàn trước ghế
+const MX_WALK = [MX('walk6', SET_W, 'Quick_Walk', { inPlace: true }), MX('walk7', SET_W, 'walking_2', { inPlace: true }), MX('walk8', SET_W, 'Confident_Strut', { inPlace: true })];
+// [id, nguồn, giới, cử chỉ được dùng] — người đứng đắn (thầy, quan, phu nhân, đạo sĩ, thư sinh) không rao hàng / thở dốc / ngơ ngác
+const NEW_CHARS = [
+  ['npc_thay', 'c_master', 'm', ['vai', 'salute', 'fan'], ['walk7']], ['npc_dan', 'c_villager', 'm', ['hawk', 'pant', 'gawk', 'inspect', 'vai'], ['walk6', 'walk7']],
+  ['npc_thuong', 'c_merchant', 'm', ['hawk', 'fan', 'vai', 'gawk'], ['walk7', 'walk8']], ['npc_linh', 'c_guard', 'm', ['salute', 'gawk'], ['walk6', 'walk8']],
+  ['npc_daosi', 'c_daoist', 'm', ['vai', 'salute', 'fan'], ['walk7']], ['npc_be', 'c_child', 'm', ['gawk', 'pant', 'inspect', 'vai'], ['walk6', 'walk7']],
+  ['npc_begai', 'c_girl', 'f', ['gawk', 'inspect', 'vai'], ['walk6', 'walk7']], ['npc_thusinh', 'c_scholar', 'm', ['vai', 'salute', 'fan'], ['walk7', 'walk8']],
+  ['npc_phunhan', 'c_lady', 'f', ['vai', 'fan'], ['walk7']], ['npc_phu', 'c_porter', 'm', ['pant', 'hawk', 'gawk', 'inspect'], ['walk6', 'walk7']],
+  ['npc_hautra', 'c_waitress', 'f', ['vai', 'hawk', 'inspect'], ['walk6', 'walk7']], ['npc_ngu', 'c_fisher', 'm', ['hawk', 'pant', 'gawk', 'inspect'], ['walk7']],
+  ['npc_lang', 'c_herbalist', 'f', ['inspect', 'vai', 'hawk'], ['walk6', 'walk7']], ['npc_quan', 'c_official', 'm', ['salute', 'vai', 'fan'], ['walk8', 'walk7']],
+];
+for (const [id, src, sex, gest, walks] of NEW_CHARS) {
+  const base = sex === 'f' ? BASE_F : BASE_M;
+  ROLES[id] = { src: RS(`${src}.rigged.glb`), tris: 30000, lod: 6000, clips: [...base, ...EXTRA.filter((x) => !['pick'].includes(x[0]))],
+    anim: [...ANIM_IDLE, ...MX_IDLE, ...MX_TALK, MX_BEHIND, ...gest.map((g) => MX_GEST[g]), ...MX_WALK.filter((w) => walks.includes(w[0])), ...ANIM_WALK, ...MX_SIT] };
+}
+// đợt 2 (18/12): động tác mới cho 8 rig CŨ vào file RIÊNG <id>.anim2.glb — <id>.anim.glb cũ giữ nguyên md5 (cổng charfix / char-arm-verify)
+const G = MX_GEST, W6 = MX_WALK[0], W7 = MX_WALK[1], W8 = MX_WALK[2];
+const ANIM2 = {
+  hero_m: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.salute, G.vai, G.fan, W6, W7, W8, ...MX_SIT],
+  hero_f: [...MX_IDLE, MX_BEHIND, W6, W7, ...MX_SIT], // tay áo rộng: không cử chỉ giơ tay (như bản cũ)
+  master: [...MX_IDLE, MX_BEHIND, G.vai, G.salute, G.fan, W7, ...MX_SIT],
+  npc_villager: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.inspect, G.hawk, W6, W7, ...MX_SIT],
+  npc_merchant: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.fan, G.hawk, G.gawk, W7, W8, ...MX_SIT],
+  npc_lao: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.pant, G.gawk, G.inspect, W7, ...MX_SIT],
+  npc_ba: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.inspect, G.hawk, W7, ...MX_SIT],
+  npc_nu: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.fan, G.inspect, W6, W7, ...MX_SIT],
+};
+const ANIM2_ONLY = process.argv.includes('--anim2');
 const ANIM_ONLY = process.argv.includes('--anim'); // chỉ sinh <id>.anim.glb (động tác thêm, tải muộn)
 const LOD_ONLY = process.argv.includes('--lod-only'); // chỉ sinh lại bản xa từ output/nhanvat/pack/<id>.raw.glb đã có
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -69,10 +112,10 @@ function makeLod(id, R) {
   console.log(`  ${id}.lod: ${t0} → ${t1}${R.lodVc ? ' (màu đỉnh)' : ''} tg · ${(fs.statSync(dst).size / 1e6).toFixed(2)} MB`);
 }
 // <id>.anim.glb: chỉ nút xương + clip (bỏ lưới / da / vật liệu), gộp khoá gần nhau, nén meshopt
-async function makeAnim(id, R, b) {
+async function makeAnim(id, R, b, suf = '.anim', list = R.anim) {
   const p = await b.newPage(); await p.goto('http://localhost:5180/tools/nhanvat.html'); await p.waitForFunction(() => window.nvReady);
-  const r = await p.evaluate(([s, c]) => window.nv.pack(s, c), [R.src, R.anim]); await p.close();
-  const raw = path.join(tmpDir, `${id}.animraw.glb`), a = path.join(tmpDir, `${id}.animA.glb`), rs = path.join(tmpDir, `${id}.animR.glb`), dst = path.join(OUT, `${id}.anim.glb`);
+  const r = await p.evaluate(([s, c]) => window.nv.pack(s, c), [R.src, list]); await p.close();
+  const tg = suf.slice(1), raw = path.join(tmpDir, `${id}.${tg}raw.glb`), a = path.join(tmpDir, `${id}.${tg}A.glb`), rs = path.join(tmpDir, `${id}.${tg}R.glb`), dst = path.join(OUT, `${id}${suf}.glb`);
   fs.writeFileSync(raw, Buffer.from(r.b64, 'base64'));
   const doc = await gio.read(raw), root = doc.getRoot();
   for (const n of root.listNodes()) { n.setMesh(null); n.setSkin(null); }
@@ -81,12 +124,13 @@ async function makeAnim(id, R, b) {
   await gio.write(a, doc);
   run('resample', a, rs, '--tolerance', '0.002');
   run('optimize', rs, dst, '--compress', 'meshopt', '--simplify', 'false', '--join', 'false', '--instance', 'false', '--flatten', 'false', '--prune', 'false');
-  console.log(`  ${id}.anim: ${r.clips.length} clip · ${(fs.statSync(dst).size / 1e6).toFixed(2)} MB${r.miss.length ? ' · THIẾU ' + r.miss.join(',') : ''}`);
+  console.log(`  ${id}${suf}: ${r.clips.length} clip · ${(fs.statSync(dst).size / 1e6).toFixed(2)} MB${r.miss.length ? ' · THIẾU ' + r.miss.join(',') : ''}`);
 }
 const b = await chromium.launch({ args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=8000'] });
 for (const id of ids) {
   const R = ROLES[id]; if (!R) { console.log('bỏ id lạ', id); continue; }
   if (LOD_ONLY) { makeLod(id, R); continue; }
+  if (ANIM2_ONLY) { if (ANIM2[id]) await makeAnim(id, R, b, '.anim2', ANIM2[id]); continue; }
   if (ANIM_ONLY) { await makeAnim(id, R, b); continue; }
   const p = await b.newPage(); await p.goto('http://localhost:5180/tools/nhanvat.html'); await p.waitForFunction(() => window.nvReady);
   const r = await p.evaluate(([s, c]) => window.nv.pack(s, c), [R.src, R.clips]); await p.close();

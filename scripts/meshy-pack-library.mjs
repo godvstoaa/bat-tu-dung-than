@@ -32,7 +32,9 @@ for (const f of fs.readdirSync(LIB).filter((x) => x.endsWith('.glb') && (!ids.le
     const rm80 = path.join(LIB, 'remesh', `${f.replace('.glb', '')}.80000.glb`);
     if (fs.existsSync(rm)) fs.copyFileSync(rm, t);
     else console.log(run([lod, suf === '.lod' && fs.existsSync(rm80) ? rm80 : src, t, `t:${tris}`, mode]).toString().trim());
-    run([cli, 'optimize', t, dst, '--texture-compress', 'webp', '--texture-size', String(tex), '--compress', 'meshopt', '--simplify', 'false']);
+    // --join false: GIỮ mesh con (lib_shrub_under fern/weed/bamboo_shoot loader tách theo mesh con
+    // citydress3d.js:127-147; join mặc định gộp mesh cùng vật liệu thành 1 — mất biến thể)
+    run([cli, 'optimize', t, dst, '--texture-compress', 'webp', '--texture-size', String(tex), '--compress', 'meshopt', '--simplify', 'false', '--join', 'false']);
     fs.rmSync(t);
     out.push(`${suf || 'base'} ${mb(dst)} MB`);
   }

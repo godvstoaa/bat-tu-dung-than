@@ -6,6 +6,8 @@
 //  Nhìn từ 30 m trở ra không thấy khác texture, mà không có mảnh vỡ.
 //  Dùng: node scripts/meshy-vclod.mjs [tam_giác_đích=9000] [id…]   (mặc định: mọi model nhà phố cityblocks.HOUSE_SPECS)
 //        SUFFIX=vc2 node scripts/meshy-vclod.mjs 2500   → <id>.vc2.glb cho nhà rất xa (thay khối hộp)
+//  PER-MESH-CON: nguồn nhiều mesh con (vd lib_shrub_under fern/weed/bamboo_shoot) → nướng + giản lược
+//  TỪNG mesh con, giữ node con theo tên mesh gốc (loader tách geometry citydress3d.js:127-147); 1 mesh → y như cũ.
 //  Giải mã ảnh texture bằng Chromium (Playwright) — máy dev không có sharp.
 // ============================================================================
 import fs from 'node:fs';
@@ -58,32 +60,45 @@ for (const id of ids) {
   const src = source(id), t0 = Date.now();
   const doc = await io.read(src);
   await doc.transform(dequantize());
-  const P = [], C = [], I = [];
+  // VCLOD PER-MESH-CON (vd lib_shrub_under: fern/weed/bamboo_shoot): nướng + giản lược
+  // TỪNG mesh con, GIỮ TÊN — loader tách geometry theo mesh con (citydress3d.js:127-147);
+  // nguồn 1 mesh thì output giữ nguyên hình cũ (1 node id mang 1 mesh duy nhất).
+  const groups = new Map();
   let before = 0;
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh(); if (!mesh) continue;
     const W = node.getWorldMatrix();
+    const g = groups.get(mesh) || { name: mesh.getName() || node.getName(), P: [], C: [], I: [] };
+    groups.set(mesh, g);
     for (const prim of mesh.listPrimitives()) {
       const pos = prim.getAttribute('POSITION'), uv = prim.getAttribute('TEXCOORD_0'), idx = prim.getIndices(); if (!pos) continue;
       const mat = prim.getMaterial(), tex = mat?.getBaseColorTexture(), fac = mat?.getBaseColorFactor() || [1, 1, 1, 1];
       const px = tex && uv ? await decode(tex.getImage(), tex.getMimeType() || 'image/png') : null;
-      const base = P.length / 3, v = [0, 0, 0], t = [0, 0];
+      const base = g.P.length / 3, v = [0, 0, 0], t = [0, 0];
       for (let i = 0; i < pos.getCount(); i++) {
         pos.getElement(i, v);
-        P.push(W[0] * v[0] + W[4] * v[1] + W[8] * v[2] + W[12], W[1] * v[0] + W[5] * v[1] + W[9] * v[2] + W[13], W[2] * v[0] + W[6] * v[1] + W[10] * v[2] + W[14]);
-        let r = 1, g = 1, b = 1;
+        g.P.push(W[0] * v[0] + W[4] * v[1] + W[8] * v[2] + W[12], W[1] * v[0] + W[5] * v[1] + W[9] * v[2] + W[13], W[2] * v[0] + W[6] * v[1] + W[10] * v[2] + W[14]);
+        let r = 1, gg = 1, b = 1;
         if (px) {
           uv.getElement(i, t);
           const x = Math.min(TEX - 1, Math.max(0, Math.floor((t[0] - Math.floor(t[0])) * TEX))), y = Math.min(TEX - 1, Math.max(0, Math.floor((t[1] - Math.floor(t[1])) * TEX)));
-          const o = (y * TEX + x) * 4; r = LIN[px[o]]; g = LIN[px[o + 1]]; b = LIN[px[o + 2]];
+          const o = (y * TEX + x) * 4; r = LIN[px[o]]; gg = LIN[px[o + 1]]; b = LIN[px[o + 2]];
         }
-        C.push(r * fac[0], g * fac[1], b * fac[2]);
+        g.C.push(r * fac[0], gg * fac[1], b * fac[2]);
       }
       const ia = idx ? idx.getArray() : Uint32Array.from({ length: pos.getCount() }, (_, i) => i);
-      for (let i = 0; i < ia.length; i++) I.push(base + ia[i]);
+      for (let i = 0; i < ia.length; i++) g.I.push(base + ia[i]);
       before += ia.length / 3;
     }
   }
+  const d2 = new Document(); const buf = d2.createBuffer();
+  const vcMat = d2.createMaterial('vc').setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(0).setRoughnessFactor(0.85).setDoubleSided(true);
+  const root = d2.createNode(id); d2.createScene().addChild(root);
+  const entries = [...groups.values()];
+  let after = 0, errMax = 0;
+  for (const g of entries) {
+    const { P, C, I } = g;
+    const gTarget = Math.max(60, Math.round(target * (I.length / 3) / (before || 1)));
   // hàn đỉnh theo vị trí (bỏ đường nối UV) — màu = trung bình các bản sao
   let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], P[i + k]); mx[k] = Math.max(mx[k], P[i + k]); }
@@ -99,10 +114,10 @@ for (const id of ids) {
   let idx = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) idx[i] = remap[I[i]];
   const pos32 = new Float32Array(WP), col32 = new Float32Array(WC);
   // giản lược có tính màu (sai số màu cũng tính vào), không khoá biên → đạt đích
-  const [out, err] = MeshoptSimplifier.simplifyWithAttributes(idx, pos32, 3, col32, 3, [0.6, 0.6, 0.6], null, Math.floor(Math.min(target, idx.length / 3)) * 3, Number(process.env.ERR || 0.05), []); // ERR: sai số cho phép (bản rất xa cần lớn hơn để đạt đích)
-  idx = out;
+  const [out, err] = MeshoptSimplifier.simplifyWithAttributes(idx, pos32, 3, col32, 3, [0.6, 0.6, 0.6], null, Math.floor(Math.min(gTarget, idx.length / 3)) * 3, Number(process.env.ERR || 0.05), []); // ERR: sai số cho phép (bản rất xa cần lớn hơn để đạt đích)
+  idx = out; errMax = Math.max(errMax, err);
   // mesh nhiều mảnh rời / mép hở (vd trống lầu): giản lược thường kẹt xa đích → «sloppy» (gộp theo lưới không gian)
-  if (idx.length / 3 > target * 1.5) { const [o2] = MeshoptSimplifier.simplifySloppy(idx, pos32, 3, null, Math.floor(target) * 3, 0.5); if (o2.length >= 300) idx = o2; }
+  if (idx.length / 3 > gTarget * 1.5) { const [o2] = MeshoptSimplifier.simplifySloppy(idx, pos32, 3, null, Math.floor(gTarget) * 3, 0.5); if (o2.length >= 300) idx = o2; }
   // nén đỉnh còn dùng
   const used = new Int32Array(WN.length).fill(-1), FP = [], FC = [];
   const FI = new Uint32Array(idx.length);
@@ -110,19 +125,23 @@ for (const id of ids) {
     const o = idx[i]; if (used[o] < 0) { used[o] = FP.length / 3; FP.push(pos32[o * 3], pos32[o * 3 + 1], pos32[o * 3 + 2]); FC.push(col32[o * 3], col32[o * 3 + 1], col32[o * 3 + 2]); }
     FI[i] = used[o];
   }
-  const d2 = new Document(); const buf = d2.createBuffer();
+  after += FI.length / 3;
   const prim = d2.createPrimitive()
     .setAttribute('POSITION', d2.createAccessor().setType('VEC3').setArray(new Float32Array(FP)).setBuffer(buf))
     .setAttribute('COLOR_0', d2.createAccessor().setType('VEC3').setArray(new Float32Array(FC)).setBuffer(buf))
     .setIndices(d2.createAccessor().setType('SCALAR').setArray(FI).setBuffer(buf))
-    .setMaterial(d2.createMaterial('vc').setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(0).setRoughnessFactor(0.85).setDoubleSided(true));
-  d2.createScene().addChild(d2.createNode(id).setMesh(d2.createMesh(id).addPrimitive(prim)));
+    .setMaterial(vcMat);
+  // nhiều mesh con → node cha id + node con mang TÊN mesh gốc (loader tách theo tên/con)
+  let nodeOut = root;
+  if (entries.length > 1) { nodeOut = d2.createNode(g.name); root.addChild(nodeOut); }
+  nodeOut.setMesh(d2.createMesh(g.name).addPrimitive(prim));
+  }
   await d2.transform(normals({ overwrite: true }));
   const SUF = process.env.SUFFIX || 'vc'; // SUFFIX=vc2: bản rất xa (~2,5k)
   const tmp = path.join(TMP, `${id}.${SUF}.glb`), dst = path.join(OUT, `${id}.${SUF}.glb`);
   await new NodeIO().write(tmp, d2);
   execFileSync(process.execPath, [cli, 'optimize', tmp, dst, '--compress', 'meshopt', '--simplify', 'false', '--join', 'false', '--instance', 'false'], { stdio: 'pipe' });
   fs.rmSync(tmp);
-  console.log(`${id}: ${before} → ${FI.length / 3} tam giác (sai số ${err.toFixed(4)}) · ${(fs.statSync(dst).size / 1024).toFixed(0)} KB · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${id}: ${before} → ${after} tam giác (sai số ${errMax.toFixed(4)}) · ${(fs.statSync(dst).size / 1024).toFixed(0)} KB · ${((Date.now() - t0) / 1000).toFixed(1)} s · ${entries.length} mesh con`);
 }
 await browser.close();

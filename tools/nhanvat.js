@@ -19,7 +19,7 @@ const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const CACHE = new Map();
 window.nv = {
   // url: đường dẫn GLB; h: chiều cao đích (m); anim: chỉ số / tên clip để dựng tư thế; t: giây trong clip
-  async glb(url, { h = 1.75, anim = null, t = 0.4, label = '', clipsFrom = null } = {}) {
+  async glb(url, { h = 1.75, anim = null, t = 0.4, label = '', clipsFrom = null, clipsDirect = null } = {}) {
     held.clear();
     let g = CACHE.get(url); if (!g) { g = await loader.loadAsync(url); CACHE.set(url, g); }
     const o = cloneSkinned(g.scene);
@@ -34,6 +34,8 @@ window.nv = {
     // clipsFrom: lấy clip của GLB khác (cùng tên xương MeshyRig) — kiểm tra ghép hoạt ảnh cũ vào model mới; bỏ rãnh vị trí (khác cỡ xương)
     let anims = g.animations;
     if (clipsFrom) { let g2 = CACHE.get(clipsFrom); if (!g2) { g2 = await loader.loadAsync(clipsFrom); CACHE.set(clipsFrom, g2); } anims = window.nvMode === 'local' ? window.nv.retarget(g2, g, 'pre') : window.nv.bake(g2, g); }
+    // clipsDirect: clip đã nướng sẵn cho đúng bộ xương này (<id>.anim.glb) — phát thẳng, không ghép lại
+    if (clipsDirect) { let g2 = CACHE.get(clipsDirect); if (!g2) { g2 = await loader.loadAsync(clipsDirect); CACHE.set(clipsDirect, g2); } anims = g2.animations; }
     const clips = anims.map((c) => `${c.name}(${c.duration.toFixed(1)}s)`);
     if (anims.length && anim != null) { const c = typeof anim === 'number' ? anims[anim] : anims.find((x) => x.name === anim); if (c) { mixer.clipAction(c).play(); mixer.update(t); } }
     o.updateMatrixWorld(true);
@@ -151,9 +153,20 @@ window.nv.pack = async (src, spec) => {
   out.sort((a, b) => spec.findIndex((x) => x[0] === a.name) - spec.findIndex((x) => x[0] === b.name));
   // spec[3] = { arms: 0..1 }: tay (vai → ngón) lấy theo clip idle, trộn arms phần của clip gốc
   // (tay áo rộng của hero_f vỡ khi giơ tay: cúi chào giữ tay như lúc đứng, vẫy tay giảm biên độ)
+  // spec[3] = { inPlace: true }: clip đi của thư viện Meshy 12/2026 có trôi gốc (hông tiến thẳng) — game tự dời NPC nên bỏ
+  // độ trôi tuyến tính của Hips.position (đầu = cuối → vòng lặp không giật), giữ lắc hông trong bước
+  for (const [as, , , opt] of spec) {
+    const c = out.find((x) => x.name === as); if (!opt?.inPlace || !c) continue;
+    for (const tr of c.tracks) {
+      if (tr.name !== 'Hips.position') continue;
+      const v = tr.values, n = tr.times.length, T = tr.times[n - 1] - tr.times[0] || 1;
+      const d = [v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 1] - v[1], v[(n - 1) * 3 + 2] - v[2]];
+      for (let i = 0; i < n; i++) { const f = (tr.times[i] - tr.times[0]) / T; for (let k = 0; k < 3; k++) v[i * 3 + k] -= d[k] * f; }
+    }
+  }
   const idle = out.find((c) => c.name === 'idle');
   for (const [as, , , opt] of spec) {
-    const c = out.find((x) => x.name === as); if (!opt || !c || !idle) continue;
+    const c = out.find((x) => x.name === as); if (!opt || opt.arms == null || !c || !idle) continue;
     for (const tr of c.tracks) {
       if (!/Shoulder|Arm|Hand/i.test(tr.name) || !tr.name.endsWith('.quaternion')) continue;
       const it = idle.tracks.find((x) => x.name === tr.name); if (!it) continue;
@@ -195,6 +208,20 @@ window.nv.pick = (pts) => {
     rc.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), FACE.cam);
     const hit = rc.intersectObject(FACE.o, true).find((h) => h.uv);
     out.push(hit ? [+hit.uv.x.toFixed(4), +hit.uv.y.toFixed(4)] : null);
+  }
+  return out;
+};
+// [Meshy 12/2026] mắt theo KHÔNG GIAN LƯỚI GỐC (thuộc tính position chưa skin, nội suy trọng tâm tam giác trúng tia) + uv —
+// cho mắt vắt qua mép mảnh UV (trẻ em mắt to): characters.js EYES3D tính mí theo vị trí gốc, không theo UV
+window.nv.pickRest = (pts) => {
+  const rc = new THREE.Raycaster(), out = [];
+  for (const [x, y] of pts) {
+    rc.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), FACE.cam);
+    const h = rc.intersectObject(FACE.o, true).find((q) => q.uv && q.face && q.object.geometry);
+    if (!h) { out.push(null); continue; }
+    const pos = h.object.geometry.attributes.position, b = h.barycoord || new THREE.Vector3(1 / 3, 1 / 3, 1 / 3), P = new THREE.Vector3(), t = new THREE.Vector3();
+    [h.face.a, h.face.b, h.face.c].forEach((i, k) => { t.fromBufferAttribute(pos, i); P.addScaledVector(t, b.getComponent(k)); });
+    out.push({ p: P.toArray().map((v) => +v.toFixed(5)), uv: [+h.uv.x.toFixed(4), +h.uv.y.toFixed(4)], mesh: h.object.name });
   }
   return out;
 };
