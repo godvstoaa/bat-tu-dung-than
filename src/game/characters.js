@@ -538,8 +538,8 @@ export function setRobeFix(on) { robeFixStats.on = !!on; }
 // THẢ RỦ VẢI PBD (trọng lực + độ dài cạnh lúc nghỉ + va chạm trụ đùi / cẳng / thân, biên ghim bằng dải mờ) rồi Taubin nhẹ, đổi độ dời về không gian nghỉ bằng nghịch đảo ma trận
 // skin trộn của từng đỉnh (kèm pháp tuyến), gắn thành morph thứ N+1 trên bản geometry riêng cho (lưới, clip ngồi). Không thêm
 // tam giác, không ghi master*.glb; đứng / đi vẫn bản gốc. Bộ đếm robeCorrStats.{built, verts, ms, apply}.
-const CORR = { master: { mode: 'pbd', y0: 0.1, y1: 0.56, fall: 0.07, it: 4, lam: 0.5, mu: -0.53, k: 1, fy: 1, fz: 0.15, steps: 28, iters: 3, g: 0.008, damp: 0.9, comp: 0.4, rT: 0.085, rS: 0.06, rH: 0.13 } }; // fy/fz: khoá mảng vạt trên lòng (trước, cao > fy) — chỗ hai tay đặt
-export const robeCorrStats = { on: true, built: 0, verts: 0, ms: 0, apply: 0, t: { weld: 0, pose: 0, sim: 0, out: 0 } };
+const CORR = { master: { mode: 'pbd', y0: 0.1, y1: 0.56, fall: 0.07, it: 4, lam: 0.5, mu: -0.53, k: 1, fy: 1, fz: 0.15, steps: 28, iters: 3, g: 0.008, damp: 0.9, comp: 0.4, rT: 0.085, rS: 0.06, rH: 0.13, hp: 0.2, K: 4 } }; // K pha / clip // fy/fz: khoá mảng vạt trên lòng (trước, cao > fy) — chỗ hai tay đặt
+export const robeCorrStats = { on: true, pinned: 0, built: 0, verts: 0, ms: 0, apply: 0, t: { weld: 0, pose: 0, sim: 0, out: 0 } };
 export function setRobeCorr(on) { robeCorrStats.on = !!on; }
 let corrLast = -1e9; // giãn việc dựng: tối đa một lưới mỗi 150 ms (mỗi lần dựng là một tác vụ dài ~0,1–0,2 s)
 function buildCorr(id, m, src) {
@@ -569,6 +569,12 @@ function buildCorr(id, m, src) {
   const X = new Float32Array(nr * 3), v = new THREE.Vector3();
   for (let r = 0; r < nr; r++) if (need[r]) { m.getVertexPosition(rv[r], v); X[r * 3] = v.x; X[r * 3 + 1] = v.y; X[r * 3 + 2] = v.z; }
   const tp = performance.now(); robeCorrStats.t.pose += tp - tw;
+  const pw = new Float32Array(nr).fill(1); // trọng số ghim: nhân vào độ dời CUỐI (va chạm đẩy đủ 100 % nên không ghim qua f được)
+  if (R.hp > 0) { // ghim vải dưới bàn tay Ở PHA NÀY (mỗi pha một morph → vải đi theo tay khi trộn pha)
+    const inv = new THREE.Matrix4().copy(m.matrixWorld).invert(), hp = R.hp / (m.matrixWorld.getMaxScaleOnAxis() || 1);
+    const H2 = ['LeftHand', 'RightHand'].map((nm) => m.skeleton.bones.find((b) => b.name === nm)).filter(Boolean).map((b) => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv));
+    for (let r = 0; r < nr; r++) { if (!f[r]) continue; let d = 1e9; for (const h of H2) d = Math.min(d, Math.hypot(X[r * 3] - h.x, X[r * 3 + 1] - h.y, X[r * 3 + 2] - h.z)); if (d < hp) { pw[r] = ss(d / hp); robeCorrStats.pinned++; } }
+  }
   const S = X.slice(), T = new Float32Array(nr * 3);
   const step = (w) => { T.set(S); for (let r = 0; r < nr; r++) { if (!f[r] || !nb[r].size) continue; let x = 0, y = 0, z = 0; for (const q of nb[r]) { x += S[q * 3]; y += S[q * 3 + 1]; z += S[q * 3 + 2]; } const c = nb[r].size, k = w * f[r]; T[r * 3] += k * (x / c - S[r * 3]); T[r * 3 + 1] += k * (y / c - S[r * 3 + 1]); T[r * 3 + 2] += k * (z / c - S[r * 3 + 2]); } S.set(T); };
   if (R.mode === 'pbd') { // thả rủ vải: trọng lực + giữ độ dài cạnh lúc nghỉ + va chạm trụ đùi / cẳng chân / hông; khối lượng nghịch = f (biên ghim)
@@ -614,7 +620,7 @@ function buildCorr(id, m, src) {
     mul3(Sm, bb3, T1); mul3(bi3, T1, L); // L = bindInv · Σw·B · bind (phần tuyến tính, cột-chính)
     const a0 = L[0], a1 = L[1], a2 = L[2], b0 = L[3], b1 = L[4], b2 = L[5], c0 = L[6], c1 = L[7], c2 = L[8];
     const det = a0 * (b1 * c2 - b2 * c1) - b0 * (a1 * c2 - a2 * c1) + c0 * (a1 * b2 - a2 * b1) || 1e-12;
-    const dx = (S[r * 3] - X[r * 3]) * R.k, dy = (S[r * 3 + 1] - X[r * 3 + 1]) * R.k, dz = (S[r * 3 + 2] - X[r * 3 + 2]) * R.k;
+    const kk = R.k * pw[r], dx = (S[r * 3] - X[r * 3]) * kk, dy = (S[r * 3 + 1] - X[r * 3 + 1]) * kk, dz = (S[r * 3 + 2] - X[r * 3 + 2]) * kk;
     // L⁻¹·d qua quy tắc Cramer (cột của L là a, b, c)
     dP[i * 3] = (dx * (b1 * c2 - b2 * c1) - b0 * (dy * c2 - dz * c1) + c0 * (dy * b2 - dz * b1)) / det;
     dP[i * 3 + 1] = (a0 * (dy * c2 - dz * c1) - dx * (a1 * c2 - a2 * c1) + c0 * (a1 * dz - a2 * dy)) / det;
@@ -625,15 +631,20 @@ function buildCorr(id, m, src) {
       const p0 = tr(N0, r * 3), p1 = tr(N1, r * 3); dN[i * 3] = (p1[0] - p0[0]) * f[r]; dN[i * 3 + 1] = (p1[1] - p0[1]) * f[r]; dN[i * 3 + 2] = (p1[2] - p0[2]) * f[r];
     }
   }
+  robeCorrStats.t.out += performance.now() - ts; robeCorrStats.built++; robeCorrStats.verts += nv; robeCorrStats.ms += performance.now() - t0;
+  return { dP, dN };
+}
+// gắn K pha (mỗi pha một morph) vào bản geometry riêng (lưới, clip); influence nội suy theo thời gian clip (robeCorrTick)
+function corrGeo(g, ph) {
   const g2 = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) g2.setAttribute(k, a);
-  g2.setIndex(ix); for (const gr of g.groups) g2.addGroup(gr.start, gr.count, gr.materialIndex);
-  const mp = new THREE.BufferAttribute(dP, 3); mp.name = 'robeCorr';
-  g2.morphAttributes = { ...g.morphAttributes, position: [...(g.morphAttributes.position || []), mp] };
-  if (hasN) g2.morphAttributes.normal = [...g.morphAttributes.normal, new THREE.BufferAttribute(dN, 3)];
+  g2.setIndex(g.index); for (const gr of g.groups) g2.addGroup(gr.start, gr.count, gr.materialIndex);
+  const base = (g.morphAttributes.position || []).length;
+  g2.morphAttributes = { ...g.morphAttributes, position: [...(g.morphAttributes.position || []), ...ph.map((x, k) => { const a = new THREE.BufferAttribute(x.dP, 3); a.name = `robeCorr${k}`; return a; })] };
+  if (g.morphAttributes.normal) g2.morphAttributes.normal = [...g.morphAttributes.normal, ...ph.map((x) => new THREE.BufferAttribute(x.dN || new Float32Array(x.dP.length), 3))];
   g2.morphTargetsRelative = true; g2.boundingBox = g.boundingBox; if (g.boundingSphere) g2.boundingSphere = g.boundingSphere;
-  g2.userData = { ...g.userData, corrSrc: g, corrIdx: g2.morphAttributes.position.length - 1 };
-  robeCorrStats.t.out += performance.now() - ts; robeCorrStats.built++; robeCorrStats.verts += nv; robeCorrStats.ms += performance.now() - t0;
+  g2.userData = { ...g.userData, corrSrc: g, corrIdx: base, corrK: ph.length };
+  return g2;
   return g2;
 }
 const FIT = new Map();
@@ -841,19 +852,34 @@ export async function createCharacter(id, { height = HEIGHT[id] || 1.72, tint = 
   // morph sửa váy theo dáng (§7.15): khi clip ngồi đã trộn xong (trọng số ≥ 0,98) → dựng một lần cho (lưới, clip), dùng chung mọi bản sao
   function robeCorrTick() {
     const clip = robeNow && robeCorrStats.on && current && current.getEffectiveWeight() >= 0.98 ? current.getClip().name : null;
+    const K = (CORR[id] && (globalThis.__corrP?.K ?? CORR[id].K)) || 1, dur = current ? current.getClip().duration || 1 : 1;
     for (const m of [...skinned, ...(near || [])]) {
       const g1 = m.userData.geo1; if (!g1) continue;
       let want = robeNow ? g1 : m.userData.geo0;
       if (!clip && robeNow && robeCorrStats.on && m.geometry.userData.corrSrc === g1) want = m.geometry; // đang trộn clip ngồi khác → giữ bản sửa cũ, không giật
       if (clip) {
-        const c = g1.userData.corr || (g1.userData.corr = {});
-        if (c[clip] === undefined && performance.now() - corrLast > 150) { if (m.geometry !== g1) m.geometry = g1; m.updateMatrixWorld(); c[clip] = buildCorr(id, m, g1); corrLast = performance.now(); }
-        if (c[clip]) want = c[clip];
+        const c = g1.userData.corr || (g1.userData.corr = {}), st = c[clip] || (c[clip] = { ph: [], geo: undefined });
+        // dựng TỪNG pha, mỗi lần một (lưới, pha), cách ≥ 150 ms: đặt clip về mốc pha, mixer.update(0), dựng, trả thời gian cũ
+        if (st.geo === undefined && performance.now() - corrLast > 150) {
+          const t0 = current.time, k = st.ph.length;
+          current.time = (dur * k) / K; mixer.update(0); obj.updateMatrixWorld(true);
+          if (m.geometry !== g1) m.geometry = g1;
+          const d = buildCorr(id, m, g1);
+          current.time = t0; mixer.update(0); obj.updateMatrixWorld(true); corrLast = performance.now();
+          if (!d) st.geo = null; else { st.ph.push(d); if (st.ph.length >= K) st.geo = corrGeo(g1, st.ph); }
+        }
+        if (st.geo) want = st.geo;
       }
       if (m.geometry !== want) m.geometry = want;
       const mi = m.morphTargetInfluences, ci = want.userData.corrIdx;
-      if (mi && ci !== undefined) { while (mi.length <= ci) mi.push(0); if (mi[ci] !== 1) { mi[ci] = 1; robeCorrStats.apply++; } }
-      else if (mi) { const nm = want.morphAttributes.position?.length || 0; if (mi.length > nm) mi.length = nm; } // về bản không sửa: bỏ ô ảnh hưởng thừa
+      if (mi && ci !== undefined) {
+        const k2 = want.userData.corrK; while (mi.length < ci + k2) mi.push(0);
+        // pha theo thời gian clip đang chạy (clip ngồi lặp): trộn tuyến tính hai mốc kề
+        const ac = current && current.getClip().name === Object.keys(g1.userData.corr || {}).find((nm) => g1.userData.corr[nm].geo === want) ? current : null;
+        const u = ac ? (((ac.time / (ac.getClip().duration || 1)) % 1) + 1) % 1 * k2 : 0, k0 = Math.floor(u) % k2, k1 = (k0 + 1) % k2, w = u - Math.floor(u);
+        for (let q = 0; q < k2; q++) mi[ci + q] = q === k0 ? (k2 === 1 ? 1 : 1 - w) : q === k1 ? w : 0;
+        robeCorrStats.apply++;
+      } else if (mi) { const nm = want.morphAttributes.position?.length || 0; if (mi.length > nm) mi.length = nm; } // về bản không sửa: bỏ ô ảnh hưởng thừa
     }
   }
   function fitDesk() {

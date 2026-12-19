@@ -87,7 +87,8 @@ chk(K.every((k) => r.on[k].every((x, m) => x.spread <= 0.8 * r.off[k][m].spread)
 chk(sm(r.on, (x) => x.st15) <= sm(r.off, (x) => x.st15) + 0.01 * sm(r.on, (x) => x.ne), `không rách / kéo căng: cạnh giãn > 1,5× lúc nghỉ ${sm(r.off, (x) => x.st15)} → ${sm(r.on, (x) => x.st15)} (trên ${sm(r.on, (x) => x.ne)} cạnh)`);
 chk(sm(r.on, (x) => x.inside) <= 0.5 * sm(r.off, (x) => x.inside), `xuyên đùi giảm ≥ 50 %: đỉnh váy trong trụ đùi ${sm(r.off, (x) => x.inside)} → ${sm(r.on, (x) => x.inside)}`);
 const hds = (o) => K.map((k) => o[k][1].hand); console.log(`(thông tin) tay → vải gần nhất (lưới gần, trái/phải, m): tắt ${JSON.stringify(hds(r.off))} · bật ${JSON.stringify(hds(r.on))}`);
-// tay → vải: chỉ thông tin — morph dựng một lần / clip nên không bám bàn tay đang chuyển động (đỡ lòng + ghim dưới tay đã thử – đo – bỏ, §7.15)
+chk(K.every((k) => Math.min(...r.on[k][1].hand) <= Math.max(0.06, Math.min(...r.off[k][1].hand) + 0.02)), `bàn tay gần lòng vẫn đặt trên vải (4 pha / clip + ghim vải dưới tay): ${K.map((k) => `${Math.min(...r.off[k][1].hand)}→${Math.min(...r.on[k][1].hand)}`).join(' · ')} m`);
+chk(r.stats.pinned > 0, `cổng ghim dưới tay chạy thật (pinned ${r.stats.pinned})`);
 chk(r.logic.dung === 'gốc/gốc' && K.every((k) => r.logic[k] === 'sửa/sửa' && r.logic[k + 'Tat'] === 'vá/vá') && r.logic.gucBan === 'gốc/gốc' && r.logic.dungLai === 'gốc/gốc', `đổi bản đúng: ${JSON.stringify(r.logic)}`);
 chk(r.stats.apply > 0, `cổng bật ảnh hưởng morph chạy thật (apply ${r.stats.apply})`);
 chk(r.stats.ms / Math.max(1, r.stats.built) < 200, `dựng một lần / (lưới, clip): trung bình ${(r.stats.ms / Math.max(1, r.stats.built)).toFixed(0)} ms`);
