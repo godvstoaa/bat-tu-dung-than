@@ -214,11 +214,12 @@ Số đo đợt 3:
 - Đã thử – đo – bỏ trong đợt: Taubin thuần (ảnh xấu), Taubin + khoá vạt lòng fy 0,2–0,3 (không hơn gốc).
 - Đợt 6b (19/12): đã thử – đo – BỎ hai cách làm tay đặt lên vải: (1) «mặt lòng» — hai trụ ngang nối giữa đùi + hai gối, bán kính 7 cm; (2) ghim vải trong 12–18 cm quanh xương bàn tay (342 đỉnh ghim, có bộ đếm). Đo A/B CÙNG khung (bài đo sửa: đổi geometry trực tiếp, không update giữa hai lần đo — bản trước lẫn chuyển động clip vào số đo): tay trái dáng sit → vải 1,5–4,5 cm (gốc) → 18–20 cm (cả hai cách, như không làm). Lý do: morph dựng MỘT lần / clip, tay vẫn chuyển động trong clip → không bám được. Khoá cả vạt lòng (fy 0,28–0,3) làm cạnh giãn ×2,3 (rách) → bỏ. Gỡ mã; chỉ số tay → vải để lại dạng thông tin.
 - Đợt 6c (19/12): tay đặt lên vải — ĐẠT. Đổi tầng: morph theo PHA clip (K = 4 mốc pha mỗi clip ngồi; dựng từng pha bằng cách đặt `action.time` về mốc, `mixer.update(0)`, dựng, trả thời gian; mỗi pha một morph, influence nội suy tuyến tính theo `action.time`) + ghim vải dưới bàn tay ở từng pha (bán kính 0,2 m, mờ smoothstep). Lỗi tìm ra nhờ bộ đếm `pinned`: lần đầu ghim qua khối lượng nghịch không có tác dụng vì va chạm trụ đùi đẩy đỉnh đủ 100 % → nhân trọng số ghim vào độ dời CUỐI. Đo A/B cùng khung: tay gần lòng → vải 1,0–4,7 cm (gốc) → 2,0–5,6 cm (bản cũ không ghim 18–20 cm); bề ngang váy vẫn −50…−64 %; xuyên đùi 941 → 34; cạnh giãn > 1,5× 2 349 → 2 876 / 54 054 (≤ 1 %); dựng TB 52 ms / (lưới, pha), 8 lần / clip, cách ≥ 150 ms. Ảnh `sit/rc-pin02.jpg`: hai tay đặt trên vải lòng ở góc chính diện. Còn: dải vải sáng lộ ngay dưới tay, mép dưới váy hơi răng cưa.
+- Đợt 6d (19/12): dải sáng dưới tay — đã thử – đo – BỎ giới hạn độ dời dải trên (cao > 0,32–0,40 thân, ≤ 2–3 cm): cạnh giãn > 1,5× 2 422 → 6 371 / 8 878 (rách), mép váy vỡ hơn, dải sáng vẫn còn. So ảnh: dải sáng (thắt lưng / áo trong) CÓ SẴN ở bản gốc góc chính diện (`sit/rc-cap.jpg` hàng trên) → không phải lỗi do bản sửa; gỡ mã.
 - Thời gian dựng đo lại 3 lần: trung bình 39–53 ms / (lưới, clip) < ngưỡng tác vụ dài 50 ms phần lớn lần → chưa cần Web Worker.
 
 ## Chưa đạt / chưa làm
 - **Nghe bằng tai**: tiếng thú đã render WAV + đo phổ; người phải bật âm nghe thử (`output/meshy-integrate-2026-12-18/audio/*.wav` hoặc trong game bấm 🔈 đứng cạnh đàn chó Sơn Môn) — agent không có tai.
-- Vạt dưới master khi ngồi: ĐÃ SỬA §7.15 (PBD + 4 pha / clip + ghim dưới tay). Còn nhỏ: dải vải sáng (lớp trong) lộ ngay dưới tay ở góc chính diện; mép dưới váy hơi răng cưa (lưới ít đa giác).
+- Vạt dưới master khi ngồi: ĐÃ SỬA §7.15 (PBD + 4 pha / clip + ghim dưới tay). Còn nhỏ: mép dưới váy hơi răng cưa (lưới ít đa giác). Dải sáng dưới tay là thắt lưng / áo trong CÓ SẴN ở bản gốc (đợt 6d).
 - Ngồi xếp bằng: cố ý không thay tư thế bồ đoàn đã kiểm.
 - Chưa commit (luật: chỉ commit khi user bảo), chưa deploy (chỉ integrator).
 
@@ -229,5 +230,5 @@ Số đo đợt 3:
 4. ~~Não utility cho NPC người~~ — xong đợt 3 (cặp đổi cùng clip cùng bước 0,1 /phút).
 4b. ~~Tâm trạng PAD JSD ≥ 0,3~~ — xong đợt 5 (0,342, lớp năng lượng clip). 4c. ~~Sự kiện luật chơi~~ — xong đợt 5d (4 loại qua móc một dòng, 8/8). Tiếp: đánh bạc / đấu giá / thi cử khi các dòng đó có hàm kết quả.
 4d. ~~Gục bàn theo chiều cao vai~~ — xong đợt 5b (`fitDesk`, 4/4 rig tay +0,05…+0,10 m).
-4e. ~~Vạt trước / vạt dưới áo master~~ — xong (§7.12, §7.15). Vòng sau: (a) che dải vải trong lộ dưới tay — thêm ràng buộc khoảng cách tới thân (không cho vạt ngoài tách khỏi lớp trong > 2 cm); tiêu chí 0 điểm ảnh vải sáng trong khung chính diện; (b) Web Worker chỉ khi đo được tác vụ > 50 ms trên máy yếu (hiện 39–53 ms trên RTX 4070); (c) áp cùng cơ chế cho rig khác mặc áo dài (npc_daosi, npc_thay) nếu đo thấy xoè.
+4e. ~~Vạt trước / vạt dưới áo master~~ — xong (§7.12, §7.15). Vòng sau: (a) mép dưới váy răng cưa — cần thêm vòng cạnh ở viền váy (vượt trần 15 500 tam giác của charfix → phải nới trần hoặc bớt tam giác chỗ khác, cần dòng WORK_RULES giữ master*.glb); (b) Web Worker chỉ khi đo được tác vụ > 50 ms trên máy yếu (hiện 39–53 ms trên RTX 4070); (c) áp cùng cơ chế cho rig khác mặc áo dài (npc_daosi, npc_thay) nếu đo thấy xoè.
 5. 57 credit vĩnh viễn: để dành (sinh lại khi phát hiện lỗi asset).
