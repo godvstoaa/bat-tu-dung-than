@@ -538,7 +538,7 @@ export function setRobeFix(on) { robeFixStats.on = !!on; }
 // THẢ RỦ VẢI PBD (trọng lực + độ dài cạnh lúc nghỉ + va chạm trụ đùi / cẳng / thân, biên ghim bằng dải mờ) rồi Taubin nhẹ, đổi độ dời về không gian nghỉ bằng nghịch đảo ma trận
 // skin trộn của từng đỉnh (kèm pháp tuyến), gắn thành morph thứ N+1 trên bản geometry riêng cho (lưới, clip ngồi). Không thêm
 // tam giác, không ghi master*.glb; đứng / đi vẫn bản gốc. Bộ đếm robeCorrStats.{built, verts, ms, apply}.
-const CORR = { master: { mode: 'pbd', y0: 0.1, y1: 0.56, fall: 0.07, it: 4, lam: 0.5, mu: -0.53, k: 1, fy: 1, fz: 0.15, steps: 28, iters: 3, g: 0.008, damp: 0.9, comp: 0.4, rT: 0.085, rS: 0.06, rH: 0.13, hp: 0.2, K: 4 } }; // K pha / clip // fy/fz: khoá mảng vạt trên lòng (trước, cao > fy) — chỗ hai tay đặt
+const CORR = { master: { mode: 'pbd', y0: 0.1, y1: 0.56, fall: 0.07, it: 4, lam: 0.5, mu: -0.53, k: 1, fy: 1, fz: 0.15, steps: 28, iters: 3, g: 0.008, damp: 0.9, comp: 0.4, rT: 0.085, rS: 0.06, rH: 0.13, hp: 0.2, K: 6 } }; // K pha / clip // fy/fz: khoá mảng vạt trên lòng (trước, cao > fy) — chỗ hai tay đặt
 export const robeCorrStats = { on: true, pinned: 0, built: 0, verts: 0, ms: 0, apply: 0, t: { weld: 0, pose: 0, sim: 0, out: 0 } };
 export function setRobeCorr(on) { robeCorrStats.on = !!on; }
 let corrLast = -1e9; // giãn việc dựng: tối đa một lưới mỗi 150 ms (mỗi lần dựng là một tác vụ dài ~0,1–0,2 s)
