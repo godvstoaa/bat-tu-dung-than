@@ -34,7 +34,7 @@ const r = await page.evaluate(async () => {
   // A/B trọng số: đặt geometry trực tiếp (không update → bộ não không đổi clip giữa hai lần đo)
   const ab = () => { const keep = meshes.map((m) => m.geometry); setG('geo0'); const x = band(); setG('geo1'); const y = band(); meshes.forEach((m, k) => { m.geometry = keep[k]; }); return [x, y]; };
   // logic đổi bản lúc chạy: danh tính geometry theo trạng thái
-  const which = () => meshes.map((m) => (m.geometry === m.userData.geo1 ? 'vá' : m.geometry === m.userData.geo0 ? 'gốc' : '?')).join('/');
+  const which = () => meshes.map((m) => (m.geometry === m.userData.geo1 || m.geometry.userData.corrSrc === m.userData.geo1 ? 'vá' : m.geometry === m.userData.geo0 ? 'gốc' : '?')).join('/');
   const tick = () => { for (let k = 0; k < 4; k++) ch.update(0.01); };
   res.logic = {}; ch.unseat(); ch.setBase('idle'); tick(); res.logic.dung = which();
   ch.setBase('sit'); ch.sitStyle('sit'); ch.chairSit(0.45, 0); tick(); res.logic.ngoi = which();

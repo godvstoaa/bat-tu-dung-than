@@ -532,6 +532,110 @@ function robeGeo(id, o) {
 }
 /** bật / tắt bản vá vạt áo toàn cục (A/B ảnh và số đo — scripts/meshy-robe-check.mjs); nhân vật đổi bản ở khung update kế tiếp */
 export function setRobeFix(on) { robeFixStats.on = !!on; }
+// [vạt dưới — MESHY-CREDIT §7.15] 5 cách lúc chạy trên TRỌNG SỐ đều không hơn gốc (§7.13–7.14): vẻ gãy khúc là nếp gấp của lưới
+// váy ít đa giác khi đùi gập 90°, không do xuyên lưới. Lưới master đã chạm trần 15 494 / 15 500 tam giác → không chia thêm vòng.
+// Kỹ thuật mới (dự án chưa dùng): MORPH SỬA THEO DÁNG tính lúc chạy — ở dáng ngồi đã ổn định, lấy vị trí đỉnh SAU skin trên CPU,
+// THẢ RỦ VẢI PBD (trọng lực + độ dài cạnh lúc nghỉ + va chạm trụ đùi / cẳng / thân, biên ghim bằng dải mờ) rồi Taubin nhẹ, đổi độ dời về không gian nghỉ bằng nghịch đảo ma trận
+// skin trộn của từng đỉnh (kèm pháp tuyến), gắn thành morph thứ N+1 trên bản geometry riêng cho (lưới, clip ngồi). Không thêm
+// tam giác, không ghi master*.glb; đứng / đi vẫn bản gốc. Bộ đếm robeCorrStats.{built, verts, ms, apply}.
+const CORR = { master: { mode: 'pbd', y0: 0.1, y1: 0.56, fall: 0.07, it: 4, lam: 0.5, mu: -0.53, k: 1, fy: 1, fz: 0.15, steps: 28, iters: 3, g: 0.008, damp: 0.9, comp: 0.4, rT: 0.085, rS: 0.06, rH: 0.13 } }; // fy/fz: khoá mảng vạt trên lòng (trước, cao > fy) — chỗ hai tay đặt
+export const robeCorrStats = { on: true, built: 0, verts: 0, ms: 0, apply: 0, t: { weld: 0, pose: 0, sim: 0, out: 0 } };
+export function setRobeCorr(on) { robeCorrStats.on = !!on; }
+let corrLast = -1e9; // giãn việc dựng: tối đa một lưới mỗi 150 ms (mỗi lần dựng là một tác vụ dài ~0,1–0,2 s)
+function buildCorr(id, m, src) {
+  const R = CORR[id] && { ...CORR[id], ...(globalThis.__corrP || {}) }; if (!R) return null;
+  const t0 = performance.now(), g = src, P = g.attributes.position, n = P.count, ix = g.index;
+  if (!ix || !g.attributes.skinWeight) return null;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const bb = g.boundingBox, H = bb.max.y - bb.min.y || 1;
+  // hàn theo vị trí (đường may UV tách đỉnh) → mỗi điểm hàn một đại diện
+  const key = new Map(), rep = new Int32Array(n); let nr = 0; const rv = [];
+  for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; let r = key.get(k); if (r === undefined) { r = nr++; key.set(k, r); rv.push(i); } rep[i] = r; }
+  const f = new Float32Array(nr); let any = 0;
+  const zMid = (bb.min.z + bb.max.z) / 2, zH = (bb.max.z - bb.min.z) / 2 || 1, ss = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a * a * (3 - 2 * a));
+  for (let r = 0; r < nr; r++) {
+    const y = (P.getY(rv[r]) - bb.min.y) / H, z = (P.getZ(rv[r]) - zMid) / zH;
+    f[r] = ss(Math.min((y - R.y0) / R.fall, (R.y1 - y) / R.fall));
+    if (R.fy < 1) f[r] *= 1 - ss((y - R.fy) / R.fall + 0.5) * ss((z - R.fz) / 0.2 + 0.5); // vạt trên lòng giữ nguyên
+    if (f[r] > 0) any++;
+  }
+  if (!any) return null;
+  const nb = Array.from({ length: nr }, () => new Set());
+  for (let t = 0; t < ix.count; t += 3) { const a = rep[ix.getX(t)], b = rep[ix.getX(t + 1)], c = rep[ix.getX(t + 2)]; if (!(f[a] || f[b] || f[c])) continue; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+  const tw = performance.now(); robeCorrStats.t.weld += tw - t0;
+  // vị trí sau skin (dáng hiện tại) cho vùng + vòng lân cận
+  m.skeleton.update();
+  const need = new Uint8Array(nr); for (let r = 0; r < nr; r++) if (f[r] > 0) { need[r] = 1; for (const q of nb[r]) need[q] = 1; }
+  const X = new Float32Array(nr * 3), v = new THREE.Vector3();
+  for (let r = 0; r < nr; r++) if (need[r]) { m.getVertexPosition(rv[r], v); X[r * 3] = v.x; X[r * 3 + 1] = v.y; X[r * 3 + 2] = v.z; }
+  const tp = performance.now(); robeCorrStats.t.pose += tp - tw;
+  const S = X.slice(), T = new Float32Array(nr * 3);
+  const step = (w) => { T.set(S); for (let r = 0; r < nr; r++) { if (!f[r] || !nb[r].size) continue; let x = 0, y = 0, z = 0; for (const q of nb[r]) { x += S[q * 3]; y += S[q * 3 + 1]; z += S[q * 3 + 2]; } const c = nb[r].size, k = w * f[r]; T[r * 3] += k * (x / c - S[r * 3]); T[r * 3 + 1] += k * (y / c - S[r * 3 + 1]); T[r * 3 + 2] += k * (z / c - S[r * 3 + 2]); } S.set(T); };
+  if (R.mode === 'pbd') { // thả rủ vải: trọng lực + giữ độ dài cạnh lúc nghỉ + va chạm trụ đùi / cẳng chân / hông; khối lượng nghịch = f (biên ghim)
+    m.updateMatrixWorld(true);
+    const sc = m.matrixWorld.getMaxScaleOnAxis() || 1, inv = new THREE.Matrix4().copy(m.matrixWorld).invert(), gv = new THREE.Vector3(0, -1, 0).transformDirection(inv);
+    const bones = m.skeleton.bones, bp = (nm) => { const b = bones.find((x) => x.name === nm); return b ? b.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv) : null; };
+    const caps = []; const cap = (a, b, rw) => { const A = bp(a), B = bp(b); if (A && B) caps.push([A, B, rw / sc]); };
+    cap('LeftUpLeg', 'LeftLeg', R.rT); cap('RightUpLeg', 'RightLeg', R.rT); cap('LeftLeg', 'LeftFoot', R.rS); cap('RightLeg', 'RightFoot', R.rS); cap('Hips', 'Spine02', R.rH);
+    const E0 = []; const seen = new Set();
+    for (let t = 0; t < ix.count; t += 3) { const tr = [rep[ix.getX(t)], rep[ix.getX(t + 1)], rep[ix.getX(t + 2)]]; for (let e = 0; e < 3; e++) { const a = tr[e], b = tr[(e + 1) % 3]; if (!(need[a] && need[b]) || !(f[a] || f[b])) continue; const k = a < b ? a * nr + b : b * nr + a; if (seen.has(k)) continue; seen.add(k); E0.push(a, b, Math.hypot(P.getX(rv[a]) - P.getX(rv[b]), P.getY(rv[a]) - P.getY(rv[b]), P.getZ(rv[a]) - P.getZ(rv[b]))); } }
+    const E = Float64Array.from(E0), Q = S.slice(), gg = R.g / sc, CP = new Float64Array(caps.length * 8);
+    caps.forEach(([A, B, rr], k) => { const u = B.clone().sub(A); CP.set([A.x, A.y, A.z, u.x, u.y, u.z, u.lengthSq() || 1e-9, rr], k * 8); });
+    for (let st = 0; st < R.steps; st++) {
+      for (let r = 0; r < nr; r++) { if (!f[r]) continue; for (let c = 0; c < 3; c++) { const x = S[r * 3 + c], vv = (x - Q[r * 3 + c]) * R.damp; Q[r * 3 + c] = x; S[r * 3 + c] = x + vv + gv.getComponent(c) * gg * f[r]; } }
+      for (let it = 0; it < R.iters; it++) for (let e = 0; e < E.length; e += 3) {
+        const a = E[e], b = E[e + 1], L = E[e + 2], wa = f[a], wb = f[b], ws = wa + wb; if (!ws) continue;
+        const dx = S[b * 3] - S[a * 3], dy = S[b * 3 + 1] - S[a * 3 + 1], dz = S[b * 3 + 2] - S[a * 3 + 2], d = Math.hypot(dx, dy, dz) || 1e-9;
+        let c = (d - L) / d; if (c < 0) c *= R.comp; c /= ws;
+        S[a * 3] += wa * c * dx; S[a * 3 + 1] += wa * c * dy; S[a * 3 + 2] += wa * c * dz; S[b * 3] -= wb * c * dx; S[b * 3 + 1] -= wb * c * dy; S[b * 3 + 2] -= wb * c * dz;
+      }
+      for (let r = 0; r < nr; r++) { if (!f[r]) continue; let x = S[r * 3], y = S[r * 3 + 1], z = S[r * 3 + 2];
+        for (let c = 0; c < CP.length; c += 8) { const ax = CP[c], ay = CP[c + 1], az = CP[c + 2], ux = CP[c + 3], uy = CP[c + 4], uz = CP[c + 5], ll = CP[c + 6], rr = CP[c + 7];
+          let t = ((x - ax) * ux + (y - ay) * uy + (z - az) * uz) / ll; t = t < 0 ? 0 : t > 1 ? 1 : t; const cx = ax + ux * t, cy = ay + uy * t, cz = az + uz * t, dx = x - cx, dy = y - cy, dz = z - cz, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < rr * rr) { const k = rr / (Math.sqrt(d2) || 1e-6); x = cx + dx * k; y = cy + dy * k; z = cz + dz * k; } }
+        S[r * 3] = x; S[r * 3 + 1] = y; S[r * 3 + 2] = z; }
+    }
+    for (let it = 0; it < R.it; it++) { step(R.lam); step(R.mu); }
+  } else for (let it = 0; it < R.it; it++) { step(R.lam); step(R.mu); }
+  const ts = performance.now(); robeCorrStats.t.sim += ts - tp;
+  // pháp tuyến dáng cũ / mới (theo mặt, trọng số diện tích) trên lưới hàn
+  const nrm = (A) => { const N = new Float32Array(nr * 3); for (let t = 0; t < ix.count; t += 3) { const a = rep[ix.getX(t)], b = rep[ix.getX(t + 1)], c = rep[ix.getX(t + 2)]; if (!(need[a] && need[b] && need[c])) continue; const ux = A[b * 3] - A[a * 3], uy = A[b * 3 + 1] - A[a * 3 + 1], uz = A[b * 3 + 2] - A[a * 3 + 2], wx = A[c * 3] - A[a * 3], wy = A[c * 3 + 1] - A[a * 3 + 1], wz = A[c * 3 + 2] - A[a * 3 + 2]; const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; for (const q of [a, b, c]) { N[q * 3] += nx; N[q * 3 + 1] += ny; N[q * 3 + 2] += nz; } } return N; };
+  const N0 = nrm(X), N1 = nrm(S);
+  // đổi về không gian nghỉ: M_i = bindInv · Σ w·boneMatrix · bind → Δnghỉ = M_i⁻¹(3×3)·Δdáng; pháp tuyến nghỉ ∝ M_iᵀ·n_dáng
+  const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, bm = m.skeleton.boneMatrices, Bi = m.bindMatrixInverse.elements, Bb = m.bindMatrix.elements;
+  const mul3 = (A, B, O) => { for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) O[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; }; // cột-chính 3×3
+  const bi3 = [Bi[0], Bi[1], Bi[2], Bi[4], Bi[5], Bi[6], Bi[8], Bi[9], Bi[10]], bb3 = [Bb[0], Bb[1], Bb[2], Bb[4], Bb[5], Bb[6], Bb[8], Bb[9], Bb[10]];
+  const Sm = new Float64Array(9), T1 = new Float64Array(9), L = new Float64Array(9);
+  const dP = new Float32Array(n * 3), NA = g.attributes.normal, hasN = !!(NA && g.morphAttributes.normal), dN = hasN ? new Float32Array(n * 3) : null; let nv = 0;
+  for (let i = 0; i < n; i++) {
+    const r = rep[i]; if (!f[r]) continue;
+    Sm.fill(0);
+    for (let c = 0; c < 4; c++) { const w = SW.getComponent(i, c); if (!w) continue; const o = SI.getComponent(i, c) * 16; Sm[0] += w * bm[o]; Sm[1] += w * bm[o + 1]; Sm[2] += w * bm[o + 2]; Sm[3] += w * bm[o + 4]; Sm[4] += w * bm[o + 5]; Sm[5] += w * bm[o + 6]; Sm[6] += w * bm[o + 8]; Sm[7] += w * bm[o + 9]; Sm[8] += w * bm[o + 10]; }
+    mul3(Sm, bb3, T1); mul3(bi3, T1, L); // L = bindInv · Σw·B · bind (phần tuyến tính, cột-chính)
+    const a0 = L[0], a1 = L[1], a2 = L[2], b0 = L[3], b1 = L[4], b2 = L[5], c0 = L[6], c1 = L[7], c2 = L[8];
+    const det = a0 * (b1 * c2 - b2 * c1) - b0 * (a1 * c2 - a2 * c1) + c0 * (a1 * b2 - a2 * b1) || 1e-12;
+    const dx = (S[r * 3] - X[r * 3]) * R.k, dy = (S[r * 3 + 1] - X[r * 3 + 1]) * R.k, dz = (S[r * 3 + 2] - X[r * 3 + 2]) * R.k;
+    // L⁻¹·d qua quy tắc Cramer (cột của L là a, b, c)
+    dP[i * 3] = (dx * (b1 * c2 - b2 * c1) - b0 * (dy * c2 - dz * c1) + c0 * (dy * b2 - dz * b1)) / det;
+    dP[i * 3 + 1] = (a0 * (dy * c2 - dz * c1) - dx * (a1 * c2 - a2 * c1) + c0 * (a1 * dz - a2 * dy)) / det;
+    dP[i * 3 + 2] = (a0 * (b1 * dz - b2 * dy) - b0 * (a1 * dz - a2 * dy) + dx * (a1 * b2 - a2 * b1)) / det;
+    nv++;
+    if (hasN) { // pháp tuyến nghỉ ∝ Lᵀ·n_dáng
+      const tr = (N, o) => { const x = N[o], y = N[o + 1], z = N[o + 2], u = a0 * x + a1 * y + a2 * z, v2 = b0 * x + b1 * y + b2 * z, w2 = c0 * x + c1 * y + c2 * z, l = Math.hypot(u, v2, w2) || 1; return [u / l, v2 / l, w2 / l]; };
+      const p0 = tr(N0, r * 3), p1 = tr(N1, r * 3); dN[i * 3] = (p1[0] - p0[0]) * f[r]; dN[i * 3 + 1] = (p1[1] - p0[1]) * f[r]; dN[i * 3 + 2] = (p1[2] - p0[2]) * f[r];
+    }
+  }
+  const g2 = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) g2.setAttribute(k, a);
+  g2.setIndex(ix); for (const gr of g.groups) g2.addGroup(gr.start, gr.count, gr.materialIndex);
+  const mp = new THREE.BufferAttribute(dP, 3); mp.name = 'robeCorr';
+  g2.morphAttributes = { ...g.morphAttributes, position: [...(g.morphAttributes.position || []), mp] };
+  if (hasN) g2.morphAttributes.normal = [...g.morphAttributes.normal, new THREE.BufferAttribute(dN, 3)];
+  g2.morphTargetsRelative = true; g2.boundingBox = g.boundingBox; if (g.boundingSphere) g2.boundingSphere = g.boundingSphere;
+  g2.userData = { ...g.userData, corrSrc: g, corrIdx: g2.morphAttributes.position.length - 1 };
+  robeCorrStats.t.out += performance.now() - ts; robeCorrStats.built++; robeCorrStats.verts += nv; robeCorrStats.ms += performance.now() - t0;
+  return g2;
+}
 const FIT = new Map();
 const VIEWER = new THREE.Vector3(), _wp = new THREE.Vector3();
 /** render3d gọi mỗi khung: vị trí camera (giãn nhịp hoạt ảnh nhân vật ở xa) */
@@ -733,6 +837,24 @@ export async function createCharacter(id, { height = HEIGHT[id] || 1.72, tint = 
     // gục bàn: fitDesk gập sâu thêm, bản vá làm lưới gần xấu đi +10 % → giữ bản gốc
     const want = robeFixStats.on && seated && !(actions.deskdoze && current === actions.deskdoze); if (want === robeNow) return; robeNow = want; robeFixStats.swaps++;
     for (const m of [...skinned, ...(near || [])]) { const g = want ? m.userData.geo1 : m.userData.geo0; if (g && m.geometry !== g) m.geometry = g; }
+  }
+  // morph sửa váy theo dáng (§7.15): khi clip ngồi đã trộn xong (trọng số ≥ 0,98) → dựng một lần cho (lưới, clip), dùng chung mọi bản sao
+  function robeCorrTick() {
+    const clip = robeNow && robeCorrStats.on && current && current.getEffectiveWeight() >= 0.98 ? current.getClip().name : null;
+    for (const m of [...skinned, ...(near || [])]) {
+      const g1 = m.userData.geo1; if (!g1) continue;
+      let want = robeNow ? g1 : m.userData.geo0;
+      if (!clip && robeNow && robeCorrStats.on && m.geometry.userData.corrSrc === g1) want = m.geometry; // đang trộn clip ngồi khác → giữ bản sửa cũ, không giật
+      if (clip) {
+        const c = g1.userData.corr || (g1.userData.corr = {});
+        if (c[clip] === undefined && performance.now() - corrLast > 150) { if (m.geometry !== g1) m.geometry = g1; m.updateMatrixWorld(); c[clip] = buildCorr(id, m, g1); corrLast = performance.now(); }
+        if (c[clip]) want = c[clip];
+      }
+      if (m.geometry !== want) m.geometry = want;
+      const mi = m.morphTargetInfluences, ci = want.userData.corrIdx;
+      if (mi && ci !== undefined) { while (mi.length <= ci) mi.push(0); if (mi[ci] !== 1) { mi[ci] = 1; robeCorrStats.apply++; } }
+      else if (mi) { const nm = want.morphAttributes.position?.length || 0; if (mi.length > nm) mi.length = nm; } // về bản không sửa: bỏ ô ảnh hưởng thừa
+    }
   }
   function fitDesk() {
     if (globalThis.__deskFitOff) return; // A/B ảnh kiểm (scripts/meshy-desk-check.mjs)
@@ -1165,7 +1287,7 @@ export async function createCharacter(id, { height = HEIGHT[id] || 1.72, tint = 
       root.getWorldPosition(_wp);
       const d = VIEWER.distanceTo(_wp), every = d > 35 ? 4 : d > 18 ? 2 : 1;
       tier(d); blink(dt); gearCtrl.update(d, seated, curSeatMode);
-      if (ROBE[id]) robeSwap(); // trước nhịp thưa: nhân vật xa (1/4 nhịp) cũng đổi bản ngay khi ngồi / đứng
+      if (ROBE[id]) { robeSwap(); if (CORR[id]) robeCorrTick(); } // trước nhịp thưa: nhân vật xa (1/4 nhịp) cũng đổi bản ngay khi ngồi / đứng
       if (tickN % every !== 0) return;
       perceive(acc, d);
       vary(acc);
