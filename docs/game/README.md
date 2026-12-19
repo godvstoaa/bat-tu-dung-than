@@ -64,11 +64,11 @@ Game là gì, trong một câu: **một thành phố huyền học sống trên 
 | Tệp | Nội dung |
 |---|---|
 | [A1](phu-luc/A1-ban-do-ma.md) | 218 mô-đun → chương → bộ phận → test |
-| [A2](phu-luc/A2-kiem-thu.md) | 119 bộ test, lệnh npm |
+| [A2](phu-luc/A2-kiem-thu.md) | 121 bộ test, lệnh npm |
 | [A3](phu-luc/A3-so-lieu.md) | Mọi bảng số liệu: nghề, món, vật phẩm, hạng nhà, cảnh giới… |
 | [A4](phu-luc/A4-giao-thuc.md) | Gói mạng, route HTTP, Durable Object |
 | [A5](phu-luc/A5-dia-diem.md) | Hằng số bố cục, vùng, trạm, số nhà và tiệm đếm thật |
-| [A6](phu-luc/A6-tai-san-3d.md) | 906 tệp model theo bậc và tiền tố |
+| [A6](phu-luc/A6-tai-san-3d.md) | 976 tệp model theo bậc và tiền tố |
 | [A7](phu-luc/A7-dieu-khien-luu-tru.md) | Phím, phần tử HUD, khoá lưu trên máy |
 
 ### Tài liệu chuyên đề đang hiệu lực (lớp L2)
@@ -124,4 +124,4 @@ Rồi:
 | Trong thành | 18.152 nhà; 8.560 cửa hàng thuộc 15 loại (100% có nội thất 3D, 2–7 NPC độc bản và 10 sản vật riêng/tiệm); 289 quầy thầy bói; 21 miếu và điện; 292 căn rao bán |
 | Nội dung mệnh | 13 thầy bói (8 thầy có persona riêng), 8 vị thần miếu, 8 sảnh nghề, 5 phép gieo quẻ |
 | Đời sống | 31 nghề theo ngũ hành, 6 bệnh, 5 bậc phương tiện, 7 cảnh giới, 11 pháp môn, 6 cõi luân hồi |
-| Kiểm thử | 120 bộ test; 44 bộ thuần đều đạt khi chạy lẻ (đo 16/11); 10 bộ career, 3 bộ saga, bộ danh hiệu và NPC Độc Bản đều đạt 100% (đo 24/11); 62 test hội thoại AI (đo 25/11); bổ sung kiểm toán Đợt 1–2 (`test-game-upgrade-gates`), App Bát Tự Studio/Clean/Visual (`test-battu-gfx`, `test-ai-chat-ux`, `test-studio-overhaul`, `test-interactive-clean`, `test-visual-wow`), và đại tu 8.560 cửa hàng AAA (`test-game-shops-aaa`, đo 27/11) |
+| Kiểm thử | 121 bộ test; 44 bộ thuần đều đạt khi chạy lẻ (đo 16/11); 10 bộ career, 3 bộ saga, bộ danh hiệu và NPC Độc Bản đều đạt 100% (đo 24/11); 62 test hội thoại AI (đo 25/11); bổ sung kiểm toán Đợt 1–2 (`test-game-upgrade-gates`), App Bát Tự Studio/Clean/Visual (`test-battu-gfx`, `test-ai-chat-ux`, `test-studio-overhaul`, `test-interactive-clean`, `test-visual-wow`), và đại tu 8.560 cửa hàng AAA (`test-game-shops-aaa`, đo 27/11) |

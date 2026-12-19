@@ -3,26 +3,26 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng: **218 tệp game, 80032 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
+Tổng: **218 tệp game, 80566 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
 
 ## A1.1 Theo chương
 
 | chương | tên | số tệp | số dòng |
 |---|---|---|---|
 | 10 | Thế giới | 41 | 13671 |
-| 11 | Mệnh và nhân vật | 18 | 10708 |
-| 12 | Bói toán và nội dung | 20 | 4152 |
+| 11 | Mệnh và nhân vật | 18 | 11184 |
+| 12 | Bói toán và nội dung | 20 | 4153 |
 | 13 | Đời sống | 4 | 663 |
-| 14 | Việc làm | 23 | 6959 |
-| 15 | Nhà ở và phương tiện | 15 | 5185 |
+| 14 | Việc làm | 23 | 6960 |
+| 15 | Nhà ở và phương tiện | 15 | 5188 |
 | 16 | Di chuyển | 8 | 1002 |
 | 17 | Sản xuất, ẩm thực, kinh doanh | 10 | 1841 |
 | 18 | Huyền học, tu luyện, luân hồi | 4 | 346 |
 | 19 | Luật và hình phạt | 5 | 500 |
 | 20 | Xã hội | 1 | 82 |
-| 21 | NPC và AI | 16 | 7454 |
-| 22 | Giao diện, điều khiển | 13 | 8519 |
-| 30 | Kỹ thuật client | 34 | 17889 |
+| 21 | NPC và AI | 16 | 7477 |
+| 22 | Giao diện, điều khiển | 13 | 8543 |
+| 30 | Kỹ thuật client | 34 | 17895 |
 | 31 | Máy chủ, mạng, dữ liệu | 6 | 1061 |
 
 ## A1.2 Mô-đun game `src/game/`
@@ -39,7 +39,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `archkit-style.js` | 342 | 30 | Client/3D |  | 9: styleMats, styledBuilding, styledPavilion, styledFence, styledGate, waterFeature, … |  |  |
 | `archkit.js` | 296 | 30 | Client/3D |  | 11: roofMatOf, kit, plinth, hall, gateHouse, walls, … |  |  |
 | `assets.js` | 596 | 30 | Client/3D | Nạp mô hình GLB (tạo bằng Meshy, nén bằng scripts/meshy-pack.mjs) — public/models/&lt;id>.glb - loadModel(id): tải 1 lần, cache; lỗi / thiếu file → null (game dùng mô hình procedural). - placeM | 26: enableKtx2, useKtx2, HD_IDS, hasLod, getModelQuality, setModelQuality, … |  | game-upgrade-gates |
-| `audio.js` | 183 | 22 | Client/UI |  | 12: setSound, bell, knock, rattle, splash, paddle, … |  |  |
+| `audio.js` | 207 | 22 | Client/UI |  | 13: setSound, bell, knock, rattle, splash, paddle, … |  |  |
 | `auth-core.js` | 124 | 31 | Backend + Client |  | 24: OTP_TTL_MS, OTP_TRIES, SESSION_DAYS, WS_TOKEN_MS, SAVE_MAX, SAVE_CHUNK, … |  | game-auth, game-recovery-account, game-titles, game-transfer-server, saga-core, save-conflict |
 | `bark-pool.js` | 162 | 21 | AI/NPC + Nội dung | NPC-AI G0 · BARK-POOL — MỘT NGUỒN dữ liệu bark của quán (docs/npc-ai/ 15-lo-trinh-tich-hop.md §15.5b; khuôn hàm mục 05 §05.3; nguyên tắc một nguồn mục 04). Thuần JS, không DOM, không state,  | 3: pickBark, BARK_POOLS, DYNAMIC_STATION_POOLS |  | bark-pool |
 | `batquai.js` | 284 | 10 | Thiết kế game + Client/3D |  | 33: OCT_A, TAN8, OCT_SIDE, OCT_V, WALL_T, RING_A, … |  | career-locations, game-batquai, game-city-v4, game-collide, game-items, game-mansion, game-npc-variety, game-shops-aaa, game-water |
@@ -51,7 +51,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `canals.js` | 107 | 10 | Thiết kế game + Client/3D |  | 19: MOAT, MOAT_LANE, AVE_CANAL, OUTLET, CANAL_BED, CANAL_CLEAR, … |  | game-motion, game-water |
 | `case-ui.js` | 530 | 12 | Thiết kế game + Nội dung |  | 9: npcCaseBody, openMaster, classicalBody, classicalListBody, masteryHtml, zheriCaseBody, … | constants |  |
 | `cases.js` | 233 | 12 | Thiết kế game + Nội dung | GIẢI ÁN — lõi chiều sâu của Huyền Quán (docs/GAME-MMO-PROMPT-PLAN.md §B2, P2). Khách NPC mang ngày sinh thật + câu hỏi đời thường; người chơi đi 6 bước luận, ĐÁP ÁN do engine cổ pháp tính (a | 26: WX, ADVICE_CARDS, tiaohouQuote, buildCase, STEP_WEIGHTS, STEP_ORDER, … | chart, constants, kb, classical-cases | game-cases |
-| `characters.js` | 868 | 11 | Client/3D |  | 7: CHAR_ANIMS, WX_HSV, NPC_TINT, enableHd, setViewer, HEIGHT, … |  | game-charfix, game-facegen, game-outfits, saga-world-ui |
+| `characters.js` | 1344 | 11 | Client/3D | Nhân vật Meshy có xương + động tác (scripts/meshy-gen.mjs rig/animate). Mỗi GLB gộp nhiều clip theo đúng thứ tự action_ids trong assets-meshy/manifest.json. createCharacter(id) → { obj, play | 12: CHAR_ANIMS, npcBrainStats, WX_HSV, NPC_TINT, enableHd, robeFixStats, … |  | game-charfix, game-facegen, game-outfits, saga-world-ui |
 | `chat-store.js` | 482 | 21 | AI/NPC + Nội dung | CHAT-STORE — kho lịch sử hội thoại + sổ lượt trả lời chạy nền (game Huyền Quán). Hợp đồng: output/ai-chat-2026-11-25/DESIGN.md §1 · test: scripts/test-game-chat-history.mjs (T0–T16). · MỘT k | 13: PREFIX, PROBE_KEY, LIMITS, uidOf, ownerOf, chartKeyOf, … |  | game-chat-contract, game-chat-history |
 | `citizens.js` | 188 | 21 | AI/NPC + Nội dung | DÂN THÀNH BÁT QUÁI — NPC từng khu (batquai.js › CITIZENS): đứng việc của mình hoặc đi lại trên đại lộ, quay nhìn + chào khi khách tới gần, nói câu theo vai (bark cục bộ, không qua mạng). Nhâ | 3: setCitizenCap, setHint, createCitizens |  |  |
 | `city4.js` | 282 | 10 | Thiết kế game + Client/3D |  | 12: allHouses, phuPlots, isRemoved, villaPlots, streetListings, inPhuPlot, … |  | career-locations, game-homes-interaction, game-homes, game-items, game-mansion, game-npc-variety, game-water |
@@ -93,7 +93,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `forest.js` | 151 | 30 | Client/3D |  | 2: FOREST_Q, createForest |  |  |
 | `fortune-npc.js` | 118 | 12 | Thiết kế game + Nội dung |  | 7: GUEST_DAILY, MASTERS, MASTER_OF_STATION, chartSource, framedQuestion, useGuestQuota, … |  | game-fortune |
 | `fortune-ui.js` | 71 | 12 | Thiết kế game + Nội dung |  | 3: playerChart, fortuneBody, openFortune |  | game-chat-contract, game-chat-history |
-| `fx-creatures.js` | 414 | 30 | Client/3D | HUYỀN QUÁN — SINH VẬT AMBIENT (thợ sinh vật & juice; docs/GAME-SIEU-THUC-THIET-KE.md §sinh vật) Không physics engine — CPU chỉ compose ma trận instance (pattern skyLanterns render3d.js:1261- | 3: flapMaterial, craneGeometry, createCreatures |  |  |
+| `fx-creatures.js` | 420 | 30 | Client/3D |  | 3: flapMaterial, craneGeometry, createCreatures |  |  |
 | `fx-foliage.js` | 157 | 30 | Client/3D | HUYỀN GIỚI — GIÓ LÁ THỐNG NHẤT WIND-V2 (docs/GAME-SIEU-THUC-THIET-KE.md §2.1–2.2, §4.3). • WIND: một bộ uniform dùng chung { uT, uDir, uGust } — hướng LẤY ĐÚNG water.wind(t) (cùng nguồn với  | 6: WIND, tickWind, applyWindV2, windDepthMat, windifyForest, sweepCityWind |  |  |
 | `fx-juice.js` | 325 | 30 | Client/3D | HUYỀN QUÁN — JUICE NGƯỜI CHƠI (thợ sinh vật & juice; docs/GAME-SIEU-THUC-THIET-KE.md §juice) Không physics engine — hiệu ứng rẻ, tắt được bằng lowQuality (ctx.cheap): • land(v): đáp đất — 6  | 5: land, applyCamFx, sitKick, sitDip, createJuice |  | game-impact-hooks |
 | `game.css` | 717 | 22 | Client/UI |  | 0 |  | css-narrow |
@@ -122,10 +122,10 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `interior-build.js` | 934 | 30 | Client/3D |  | 3: furnishZone, makeZoneCtx, createRoomBuilder |  | game-npc-variety, game-shops-aaa |
 | `interior.js` | 679 | 10 | Thiết kế game + Client/3D |  | 2: VILLA_ROOMS, createInteriors | taisui-general | saga-waypoint |
 | `inventory.js` | 140 | 17 | Thiết kế game + Backend |  | 17: BAG_MAX, freshness, checkpoint, newStack, rot, merge, … |  | game-econ |
-| `items.js` | 275 | 15 | Thiết kế game + Backend |  | 22: WX_NAME, SHOP_TYPES, ITEMS, resolveSpecialtyItem, ITEM, itemsOfShop, … |  | game-chat-history, game-city-v4, game-items, game-life, game-maps, game-shops-aaa |
+| `items.js` | 278 | 15 | Thiết kế game + Backend |  | 22: WX_NAME, SHOP_TYPES, ITEMS, resolveSpecialtyItem, ITEM, itemsOfShop, … |  | game-chat-history, game-city-v4, game-items, game-life, game-maps, game-shops-aaa |
 | `jobplaces.js` | 42 | 10 | Thiết kế game + Client/3D |  | 3: CART, BOSS, registerJobPlaces |  |  |
 | `jobplaces3d.js` | 83 | 10 | Thiết kế game + Client/3D |  | 2: createJobPlaces, makeParcel |  |  |
-| `jobs.js` | 173 | 14 | Thiết kế game + Backend |  | 22: relation, REL, HOUR_LUCK, JOBS, riskOf, settle, … |  | game-amduc, game-jobs, game-life |
+| `jobs.js` | 174 | 14 | Thiết kế game + Backend |  | 22: relation, REL, HOUR_LUCK, JOBS, riskOf, settle, … |  | game-amduc, game-jobs, game-life |
 | `jobzones.js` | 65 | 14 | Thiết kế game + Backend |  | 5: zones, inZone, moonAge, isRam, open |  | game-jobs |
 | `kinh-tu.js` | 43 | 12 | Thiết kế game + Nội dung | ĐƯỜNG THẦY · TAB «CHỌN KINH» (docs/GAME-THIET-KE-CHOT.md P0-1) — Đạo Tạng gợi kinh theo Dụng Thần + cách cục + việc đang hỏi. Module thuần logic, không DOM. Engine: suggestDaozangChartAware  | 1: kinhTu | daozang-data | game-thay-mo-rong |
 | `landmarks.js` | 750 | 10 | Thiết kế game + Client/3D |  | 1: createLandmarks |  | game-upgrade-gates |
@@ -160,7 +160,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `npc-gear3d.js` | 712 | 11 | Client/3D | PHỤ KIỆN & ĐẠO CỤ 3D CHO NPC (public/models/npc-gear-aaa.glb — 24 món Blender PBR). Bám theo vị trí thế giới của xương Meshy (Head / head_end / headfront / Spine02 / neck / RightHand) chuyển | 8: measureHeadBind, getHeadProbe, trianglesToKeep, trimmedGeometry, helmetSeat, bandGeometry, … |  | game-outfits, game-upgrade-gates |
 | `npc-navigation.js` | 205 | 21 | AI/NPC + Nội dung | Local NPC navigation: no renderer, world, or obstacle-registry dependency. blocked(x, z, y) must test the NPC BODY (true = obstructed); ground(x, z) returns the foot height. Optional segment | 4: npcSegmentClear, planNpcPath, settleNpc, advanceNpc |  | game-npc-navigation |
 | `npc-personas.js` | 156 | 21 | AI/NPC + Nội dung | NPC-AI G0 · NPC-PERSONAS — module THUẦN (không DOM, không state, không mạng) của chuỗi persona Huyền Quán (docs/npc-ai/04-kien-truc-persona-object.md §4.4.1; lộ trình docs/npc-ai/15-lo-trinh | 4: personaAiAllowed, getPersona, personaSystemPrompt, personaBark |  | game-ai-persona, game-fortune, persona-schema |
-| `npc-variety.js` | 875 | 21 | AI/NPC + Nội dung | ĐỊNH DANH & ĐA DẠNG HOÁ NPC TOÀN CẦU (thuần JS — 0 Three.js / 0 DOM). - 64 bảng màu 8 họ hài hoà (60-30-10, 0 neon, 0 đen thuần). - Kho > 20.000 tên thuần Việt phân giới/tuổi + khớp tuyệt đố | 26: hashStr, seededRng, RIG_META, MALE_RIGS, FEMALE_RIGS, ALL_RIGS, … |  | game-facegen, game-npc-variety, game-shops-aaa |
+| `npc-variety.js` | 898 | 21 | AI/NPC + Nội dung |  | 28: hashStr, seededRng, RIG_META, BAKED_OUTFIT, CHILD_RIGS, MALE_RIGS, … |  | game-facegen, game-npc-variety, game-shops-aaa |
 | `npc.js` | 71 | 21 | AI/NPC + Nội dung |  | 3: hashSeed, rng, makeNpc |  | game-npc-deep, game-npc-variety, story-gen |
 | `obstacles.js` | 520 | 30 | Client/3D |  | 53: CELL, addBlock, markSolidCell, unmarkSolidCell, staticSolidCell, cellOf, … |  | career-integration, career-locations, game-collide, game-estate-upgrade, game-heaven, game-impact, game-law, game-motion, game-sky, game-state, saga-core, tienphu |
 | `perf.js` | 30 | 30 | Client/3D | Đo giật khung (công cụ phát triển): đoạn việc nào chiếm luồng chính > 8 ms thì ghi lại. Xem trong console: __perf.top() — gộp theo tên, sắp theo tổng thời gian. | 2: record, span |  |  |
@@ -171,7 +171,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `production.js` | 117 | 17 | Thiết kế game + Backend |  | 15: SEASON, inSeason, plotsOf, rent, extend, plant, … |  | game-econ |
 | `progress.js` | 59 | 11 | Thiết kế game + Client/UI |  | 10: xpFor, levelOf, effLevel, GIATRI, WX_GIATRI, vipActive, … |  | achievements-long, game-goals-upgrade, game-progress, goals-path |
 | `protocol.js` | 291 | 31 | Backend + Client |  | 44: allowedTitle, VERSION, ROOM_CAP, MAX_ROOMS, MOVE_HZ, MSG_PER_SEC, … |  | estate-aaa-full, game-auth, game-city-v4, game-cosmetics, game-econ, game-estate-upgrade, game-estate, game-heaven, game-homes, game-jobs, game-law, game-seating, game-spawn, game-state, game-titles, … |
-| `que-ui.js` | 312 | 12 | Thiết kế game + Nội dung | THẦY GIẢI QUẺ (docs/GAME-V2-THIET-KE.md §S6 + docs/GAME-THIET-KE-CHOT.md P0-1) — 5 phép của trang chính, cùng engine: Mai Hoa Dịch Số (theo giờ / theo 2 số) · Lục Hào (gieo 3 xu × 6) · Tiểu  | 1: queBody | meihua, liuyao, xiaoliuren, jinkoujue, qiuqian, hexagram-meaning | game-thay-mo-rong |
+| `que-ui.js` | 313 | 12 | Thiết kế game + Nội dung | THẦY GIẢI QUẺ (docs/GAME-V2-THIET-KE.md §S6 + docs/GAME-THIET-KE-CHOT.md P0-1) — 5 phép của trang chính, cùng engine: Mai Hoa Dịch Số (theo giờ / theo 2 số) · Lục Hào (gieo 3 xu × 6) · Tiểu  | 1: queBody | meihua, liuyao, xiaoliuren, jinkoujue, qiuqian, hexagram-meaning | game-thay-mo-rong |
 | `raze.js` | 123 | 19 | Thiết kế game |  | 7: initRaze, targetNear, strike, applyRazed, tickRaze, razedCount, … |  |  |
 | `realm.js` | 91 | 18 | Thiết kế game |  | 14: REALMS, realmState, effectiveLevel, realmOf, canBreak, breakthrough, … |  | achievements-long, game-huyenhoc, game-recovery-state, game-titles, goals-path, hydrate-roundtrip |
 | `render.js` | 337 | 30 | Client/3D | HUYỀN QUÁN — vẽ sân quán bằng canvas (pixel art sinh bằng code, không file ảnh). Đơn vị vẽ = ô (TILE px logic); ctx đã scale sẵn theo độ phân giải màn hình. | 5: ROBE, nightLevel, drawPlayer, createRenderer, clientToTile |  |  |

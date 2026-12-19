@@ -3,17 +3,17 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng **906 tệp GLB**, khoảng **695 MB**.
+Tổng **976 tệp GLB**, khoảng **734 MB**.
 
 ## A6.1 Theo hậu tố bậc
 
 | khoá | số tệp | MB |
 |---|---|---|
-| (bản gốc) | 297 | 288.3 |
+| (bản gốc) | 339 | 305.9 |
 | .bk | 37 | 20.2 |
 | .far | 69 | 14.9 |
-| .hd | 90 | 272 |
-| .lod | 105 | 22.7 |
+| .hd | 104 | 288.3 |
+| .lod | 119 | 28.1 |
 | .lod1 | 25 | 6.4 |
 | .lod2 | 25 | 2 |
 | .mid | 61 | 41.2 |
@@ -25,11 +25,12 @@ Tổng **906 tệp GLB**, khoảng **695 MB**.
 | khoá | số model | ví dụ |
 |---|---|---|
 | lib | 140 | ["lib_blossom","lib_blossom.k2","lib_blossom.vch","lib_bonsai"] |
+| npc | 49 | ["npc_ba.anim","npc_ba.anim2","npc_ba","npc_be.anim"] |
 | bq | 39 | ["bq_alchemy_hall","bq_apothecary","bq_array_hall","bq_bookstore"] |
 | pr | 30 | ["pr_bed","pr_cabinet","pr_cabinet.k2","pr_cabinet2"] |
-| npc | 16 | ["npc_ba.anim","npc_ba","npc_lao.anim","npc_lao"] |
 | cq | 10 | ["cq_cargo","cq_cart","cq_chair","cq_documents"] |
-| hero | 7 | ["hero_f.anim","hero_f","hero_m.anim","hero_m"] |
+| hero | 9 | ["hero_f.anim","hero_f.anim2","hero_f","hero_m.anim"] |
+| fauna | 6 | ["fauna_buffalo","fauna_cat","fauna_deer","fauna_dog"] |
 | deity | 5 | ["deity_daode","deity_doumu","deity_lingbao","deity_wenchang"] |
 | tree | 3 | ["tree_peach","tree_peach.vch","tree_pine"] |
 | cliff | 2 | ["cliff_palace","cliff_palace.k2"] |
@@ -56,6 +57,7 @@ Tổng **906 tệp GLB**, khoảng **695 MB**.
 | impact-debris.k2 | 1 | ["impact-debris.k2"] |
 | library | 1 | ["library_tower"] |
 | master.anim | 1 | ["master.anim"] |
+| master.anim2 | 1 | ["master.anim2"] |
 | master | 1 | ["master"] |
 | master.hd.k2 | 1 | ["master.hd.k2"] |
 | master.k2 | 1 | ["master.k2"] |
