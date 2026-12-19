@@ -51,7 +51,8 @@ const r = await page.evaluate(async () => {
     const hips = bn('Hips').getWorldPosition(new THREE.Vector3()), side = new THREE.Vector3(1, 0, 0).transformDirection(ch.obj.matrixWorld);
     const lat = [...X.values()].filter((p) => p.y < hips.y).map((p) => p.clone().sub(hips).dot(side)).sort((x, y) => x - y);
     const spread = lat.length ? lat[Math.floor(lat.length * 0.98)] - lat[Math.floor(lat.length * 0.02)] : 0;
-    return { n45: ang.filter((x) => x > 45).length, p95: +ang[Math.floor(ang.length * 0.95)].toFixed(1), inside, st15, ne, spread: +spread.toFixed(3), dT: [...X.values()].map(thighD) };
+    const hd = ['LeftHand', 'RightHand'].map((h) => { const hp = bn(h).getWorldPosition(new THREE.Vector3()); let d = 9; for (const p of X.values()) d = Math.min(d, p.distanceTo(hp)); return +d.toFixed(3); });
+    return { hand: hd, n45: ang.filter((x) => x > 45).length, p95: +ang[Math.floor(ang.length * 0.95)].toFixed(1), inside, st15, ne, spread: +spread.toFixed(3), dT: [...X.values()].map(thighD) };
   });
   const res = { stats0: { ...C.robeCorrStats } };
   // bán kính trụ đùi: p10 khoảng cách đỉnh váy → trục đùi ở dáng đứng (váy chưa gập)
@@ -62,8 +63,9 @@ const r = await page.evaluate(async () => {
   res.off = {}; res.on = {};
   for (const n of ['sit', 'sit2', 'doze']) {
     await pose(n); res.logic[n] = which();
-    C.setRobeCorr(false); tick(1); const a = measure(rad); res.logic[n + 'Tat'] = which();
-    C.setRobeCorr(true); tick(1); const c = measure(rad);
+    // A/B công bằng: CÙNG một khung (không update giữa hai lần đo) — đổi geometry trực tiếp
+    const c = measure(rad); const keep = meshes.map((m) => m.geometry); meshes.forEach((m) => { m.geometry = m.userData.geo1; }); const a = measure(rad); meshes.forEach((m, k) => { m.geometry = keep[k]; });
+    C.setRobeCorr(false); tick(1); res.logic[n + 'Tat'] = which(); C.setRobeCorr(true); tick(1);
     res.off[n] = a.map((x) => ({ ...x, dT: undefined })); res.on[n] = c.map((x) => ({ ...x, dT: undefined }));
   }
   ch.sitStyle('deskdoze'); for (let k = 0; k < 30; k++) { ch.chairSit(0.45, k * 0.05); ch.update(0.05); } res.logic.gucBan = which();
@@ -84,6 +86,8 @@ console.log(`(thông tin) cặp mặt gập > 45°: ${sm(r.off, (x) => x.n45)} �
 chk(K.every((k) => r.on[k].every((x, m) => x.spread <= 0.8 * r.off[k][m].spread)), `vạt không xoè ngang: bề ngang váy dưới hông giảm ≥ 20 % mọi kiểu ngồi / lưới (${K.map((k) => r.off[k].map((x, m) => `${x.spread}→${r.on[k][m].spread}`).join(' ')).join(' · ')} m)`);
 chk(sm(r.on, (x) => x.st15) <= sm(r.off, (x) => x.st15) + 0.01 * sm(r.on, (x) => x.ne), `không rách / kéo căng: cạnh giãn > 1,5× lúc nghỉ ${sm(r.off, (x) => x.st15)} → ${sm(r.on, (x) => x.st15)} (trên ${sm(r.on, (x) => x.ne)} cạnh)`);
 chk(sm(r.on, (x) => x.inside) <= 0.5 * sm(r.off, (x) => x.inside), `xuyên đùi giảm ≥ 50 %: đỉnh váy trong trụ đùi ${sm(r.off, (x) => x.inside)} → ${sm(r.on, (x) => x.inside)}`);
+const hds = (o) => K.map((k) => o[k][1].hand); console.log(`(thông tin) tay → vải gần nhất (lưới gần, trái/phải, m): tắt ${JSON.stringify(hds(r.off))} · bật ${JSON.stringify(hds(r.on))}`);
+// tay → vải: chỉ thông tin — morph dựng một lần / clip nên không bám bàn tay đang chuyển động (đỡ lòng + ghim dưới tay đã thử – đo – bỏ, §7.15)
 chk(r.logic.dung === 'gốc/gốc' && K.every((k) => r.logic[k] === 'sửa/sửa' && r.logic[k + 'Tat'] === 'vá/vá') && r.logic.gucBan === 'gốc/gốc' && r.logic.dungLai === 'gốc/gốc', `đổi bản đúng: ${JSON.stringify(r.logic)}`);
 chk(r.stats.apply > 0, `cổng bật ảnh hưởng morph chạy thật (apply ${r.stats.apply})`);
 chk(r.stats.ms / Math.max(1, r.stats.built) < 200, `dựng một lần / (lưới, clip): trung bình ${(r.stats.ms / Math.max(1, r.stats.built)).toFixed(0)} ms`);

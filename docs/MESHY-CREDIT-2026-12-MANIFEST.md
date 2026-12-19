@@ -212,10 +212,12 @@ Số đo đợt 3:
 - Đo `node scripts/meshy-robe-corr.mjs` (**8/8 ĐẠT**), cùng một khung dáng, tắt / bật, 3 kiểu ngồi × 2 lưới: bề ngang váy dưới hông **1,16 → 0,53 · 1,05 → 0,42 · 1,11 → 0,39 m** (lưới xa; gần tương tự, −54…−64 %) · đỉnh váy trong trụ đùi **940 → 8** · cạnh giãn > 1,5× dáng đứng 2 429 → 2 528 / 54 054 (không rách) · (thông tin) cặp mặt gập > 45° 6 435 → 3 083 · đổi bản đúng 9/9 trạng thái · dựng trung bình **94 ms** / (lưới, clip), một lần mỗi phiên (lần đầu 331 ms → viết lại va chạm + đổi không gian bằng số thuần: sim 783 → 524 ms, out 1 329 → 48 ms tổng 8 bản).
 - Ảnh `sit/robe-corr.jpg` (chính diện / 3/4 / bên, tắt / bật): vạt rủ thẳng từ gối như vải thật, hết «cánh» xoè ngang và mảng vỡ — lần đầu trong 8 cách ảnh bật đẹp hơn rõ. Còn nhỏ: vải giữa hai đùi võng nhẹ → bàn tay hơi nổi trên lòng.
 - Đã thử – đo – bỏ trong đợt: Taubin thuần (ảnh xấu), Taubin + khoá vạt lòng fy 0,2–0,3 (không hơn gốc).
+- Đợt 6b (19/12): đã thử – đo – BỎ hai cách làm tay đặt lên vải: (1) «mặt lòng» — hai trụ ngang nối giữa đùi + hai gối, bán kính 7 cm; (2) ghim vải trong 12–18 cm quanh xương bàn tay (342 đỉnh ghim, có bộ đếm). Đo A/B CÙNG khung (bài đo sửa: đổi geometry trực tiếp, không update giữa hai lần đo — bản trước lẫn chuyển động clip vào số đo): tay trái dáng sit → vải 1,5–4,5 cm (gốc) → 18–20 cm (cả hai cách, như không làm). Lý do: morph dựng MỘT lần / clip, tay vẫn chuyển động trong clip → không bám được. Khoá cả vạt lòng (fy 0,28–0,3) làm cạnh giãn ×2,3 (rách) → bỏ. Gỡ mã; chỉ số tay → vải để lại dạng thông tin.
+- Thời gian dựng đo lại 3 lần: trung bình 39–53 ms / (lưới, clip) < ngưỡng tác vụ dài 50 ms phần lớn lần → chưa cần Web Worker.
 
 ## Chưa đạt / chưa làm
 - **Nghe bằng tai**: tiếng thú đã render WAV + đo phổ; người phải bật âm nghe thử (`output/meshy-integrate-2026-12-18/audio/*.wav` hoặc trong game bấm 🔈 đứng cạnh đàn chó Sơn Môn) — agent không có tai.
-- Vạt dưới master khi ngồi: ĐÃ SỬA §7.15 (PBD). Còn nhỏ: vải giữa hai đùi võng → tay hơi nổi trên lòng; dựng morph lần đầu mỗi clip là tác vụ ~0,1 s (một lần / phiên).
+- Vạt dưới master khi ngồi: ĐÃ SỬA §7.15 (PBD). Còn nhỏ: ở clip «sit» tay trái nổi ~18 cm trên vải (bản gốc 1,5–4,5 cm) — morph tĩnh theo clip không bám tay đang động; hai cách đỡ đã thử – bỏ (§7.15 đợt 6b).
 - Ngồi xếp bằng: cố ý không thay tư thế bồ đoàn đã kiểm.
 - Chưa commit (luật: chỉ commit khi user bảo), chưa deploy (chỉ integrator).
 
@@ -226,5 +228,5 @@ Số đo đợt 3:
 4. ~~Não utility cho NPC người~~ — xong đợt 3 (cặp đổi cùng clip cùng bước 0,1 /phút).
 4b. ~~Tâm trạng PAD JSD ≥ 0,3~~ — xong đợt 5 (0,342, lớp năng lượng clip). 4c. ~~Sự kiện luật chơi~~ — xong đợt 5d (4 loại qua móc một dòng, 8/8). Tiếp: đánh bạc / đấu giá / thi cử khi các dòng đó có hàm kết quả.
 4d. ~~Gục bàn theo chiều cao vai~~ — xong đợt 5b (`fitDesk`, 4/4 rig tay +0,05…+0,10 m).
-4e. ~~Vạt trước / vạt dưới áo master~~ — xong (§7.12, §7.15). Vòng sau: (a) thêm mặt «lòng» đỡ vải giữa hai đùi (đoạn nối hai gối làm vật va chạm) để tay đặt lên vải; tiêu chí khoảng cách bàn tay → vải ≤ 2 cm; (b) chuyển PBD sang Web Worker (đẩy vị trí dáng sang worker, nhận morph) — tiêu chí 0 tác vụ dài > 50 ms trên luồng chính; (c) áp cùng cơ chế cho rig khác mặc áo dài (npc_daosi, npc_thay) nếu đo thấy xoè.
+4e. ~~Vạt trước / vạt dưới áo master~~ — xong (§7.12, §7.15). Vòng sau: (a) tay đặt lên vải — đổi tầng: morph theo THỜI GIAN clip (dựng 3–4 mốc pha của clip ngồi, nội suy influence theo action.time) hoặc ghim vải theo quỹ đạo tay cả clip (lấy mẫu mixer); tiêu chí tay → vải ≤ 4 cm mọi pha, không tăng cạnh giãn; (b) Web Worker chỉ khi đo được tác vụ > 50 ms trên máy yếu (hiện 39–53 ms trên RTX 4070); (c) áp cùng cơ chế cho rig khác mặc áo dài (npc_daosi, npc_thay) nếu đo thấy xoè.
 5. 57 credit vĩnh viễn: để dành (sinh lại khi phát hiện lỗi asset).
