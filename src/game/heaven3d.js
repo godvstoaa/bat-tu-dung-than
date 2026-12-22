@@ -202,7 +202,7 @@ export function createHeaven(scene, { citizens = null } = {}) {
     const topMat = new THREE.MeshStandardMaterial({ map: tex, color: JADE, roughness: 0.7 });
     const topGeo = mergeGeometries(tops.map((g) => (g.index ? g.toNonIndexed() : g)), false);
     const topMesh = new THREE.Mesh(topGeo, topMat); topMesh.receiveShadow = true; grp.add(topMesh);
-    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }); rockMat.defines.QH_ROCK = '';
     const rockGeo = mergeGeometries(unders, false);
     const rockMesh = new THREE.Mesh(rockGeo, rockMat); grp.add(rockMesh);
     floatRockMat = createDecoupledFloatRockMat();

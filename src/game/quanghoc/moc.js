@@ -57,8 +57,8 @@ function leafMaterial(tex, bark, K) {
     vec4 q = texture2D( map, vMapUv ); vec2 a = dFdx( vMapUv ) * uAt, b = dFdy( vMapUv ) * uAt; float ml = 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 );
     q.a *= 1.0 + max( 0.0, ml ) * 0.30;                          // mip nhỏ giữ độ phủ: cây xa không bị thưa lá
     vec3 fn = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); q.a *= smoothstep( 0.04, 0.26, abs( dot( fn, normalize( vViewPosition ) ) ) ); // thẻ nhìn nghiêng: tan đi, không lộ thành vạch
-    if ( uHero.w > 0.5 ) { vec3 e = uHero.xyz - cameraPosition, p = - vViewPosition * mat3( viewMatrix ); float el = length( e ), t = dot( p, e ) / ( el * el ); if ( t < 1.0 ) { float d = length( p - e * max( t, 0.0 ) ); q.a *= smoothstep( 0.55, 1.55, d + ( fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5 ) * 0.5 ); } }
-    q.rgb *= mix( vec3( 0.78, 0.92, 0.70 ), vec3( 1.18, 1.07, 0.90 ), vM.w ) * mix( 0.52, 1.0, vM.z );
+    if ( uHero.w > 0.5 ) { vec3 e = uHero.xyz - cameraPosition, p = - vViewPosition * mat3( viewMatrix ); float el = length( e ), t = dot( p, e ) / ( el * el ); if ( t < 1.0 ) { float d = length( p - e * max( t, 0.0 ) ); float e1 = min( el * 0.30, 1.0 ); q.a *= smoothstep( 0.0, 0.42, d - e1 * ( 0.45 + 1.25 * vM.y ) ); } q.a *= smoothstep( 0.9, 1.5, length( p ) - vM.y * 0.9 ); }
+    q.rgb *= mix( vec3( 0.92, 1.08, 0.80 ), vec3( 1.42, 1.28, 1.04 ), vM.w ) * mix( 0.60, 1.0, vM.z );
     diffuseColor *= q;
     #ifdef QH_LIGHT
       gQhLeaf = uTr * vM.z; gQhLeafT = uTc;
@@ -68,14 +68,14 @@ function leafMaterial(tex, bark, K) {
   if ( vM.x > 0.5 ) normal = normalize( vNormal );
   else { vec3 n = normalize( vNormal ); float h = texture2D( tBark, vB ).a, hx = texture2D( tBark, vB + dFdx( vB ) ).a, hy = texture2D( tBark, vB + dFdy( vB ) ).a; normal = mocBump( - vViewPosition, n, h * 0.05, hx * 0.05, hy * 0.05 ); }`);
   };
-  m.customProgramCacheKey = () => 'moc-1|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
+  m.customProgramCacheKey = () => 'moc-2|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
 }
 
 // --------------------------------------------------------------------------------------------- ảnh xa
 const AZ = 8, EL = [0.14, 0.62, 1.22];
 const BAKE_V = 'attribute vec4 aM; attribute vec2 aB; varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; void main() { vM = aM; vB = aB; vU = uv; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
 const BAKE_F = /* glsl */`varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; uniform sampler2D tL, tBark; uniform float uMode;
-void main() { vec3 c; if ( vM.x > 0.5 ) { vec4 q = texture2D( tL, vU ); if ( q.a < 0.40 ) discard; c = q.rgb * mix( vec3( 0.78, 0.92, 0.70 ), vec3( 1.18, 1.07, 0.90 ), vM.w ) * mix( 0.52, 1.0, vM.z ); } else { vec4 b = texture2D( tBark, vB ); c = b.rgb * b.rgb * vM.z; }
+void main() { vec3 c; if ( vM.x > 0.5 ) { vec4 q = texture2D( tL, vU ); if ( q.a < 0.40 ) discard; c = min( q.rgb * mix( vec3( 0.92, 1.08, 0.80 ), vec3( 1.42, 1.28, 1.04 ), vM.w ) * mix( 0.60, 1.0, vM.z ), vec3( 1.0 ) ); } else { vec4 b = texture2D( tBark, vB ); c = b.rgb * b.rgb * vM.z; }
   gl_FragColor = uMode < 0.5 ? vec4( sqrt( c ), 1.0 ) : vec4( normalize( vN ) * 0.5 + 0.5, 1.0 ); }`;
 let bakeMat = null, bakeScene = null, bakeMesh = null, bakeCam = null;
 function impostor(geo, tex, bark, K, ww) {
@@ -182,6 +182,18 @@ export function mocPlant(parent, items) {
   });
   W?.add(s);
   return { group, ready, update() { if (W && !W.sets.has(s)) W.add(s); }, stats: () => ({ n: items.length, near: 0, mid: 0, far: 0, tris: 0, meshes: 0 }) };
+}
+/** Cây gần (px, pz) kèm màu / cỡ / độ dày lá rụng theo loài + mùa — thao.js rải lá và thả cánh hoa rơi. */
+const LEAFY = { blossom: [0.95, 0.040, 1], maple: [0.75, 0.062, 1], fan: [0.80, 0.055, 0], oval: [0.42, 0.060, 0], pinnate: [0.40, 0.044, 0], round: [0.45, 0.056, 0], lance: [0.30, 0.080, 1], willow: [0.45, 0.066, 1], needle: [0.16, 0.040, 1], spray: [0.05, 0.030, 1] };
+export function litterTrees(px, pz, rad, max) {
+  const o = [], se = SEASON[seasonOf()] ?? 1, c1 = new THREE.Color(), c2 = new THREE.Color(); if (!W) return o;
+  for (const s of W.sets) { if (!s.on || !s.items) continue; for (const q of s.items) { const d = Math.hypot(q.wx - px, q.wz - pz); if (d < rad) o.push({ d, q }); } }
+  o.sort((a, b) => a.d - b.d); o.length = Math.min(o.length, max);
+  return o.map(({ q }) => {
+    const K = KIND[q.kind], [am, size, shape] = LEAFY[K.leaf] || LEAFY.oval, c = K.col[se], cold = se >= 2 && K.leaf !== 'blossom', h = q.it.h; c1.setHSL(c[0] / 360, c[1] / 100, c[2] / 100);
+    if (K.leaf === 'blossom' && c[0] > 300) { c1.setRGB(0.80, 0.42, 0.50); c2.setRGB(0.86, 0.62, 0.66); } else { c1.setHSL((cold ? 34 : 48) / 360, 0.55, 0.34); c2.copy(c1).setHSL((cold ? 20 : 66) / 360, 0.52, cold ? 0.26 : 0.30); }
+    return { x: q.wx, y: q.m[13] + 0.05, z: q.wz, r: Math.max(1.4, h * q.tpl.ww * 0.62), h, size, amount: am * (cold ? 1.25 : 1), shape, a: c1.toArray(), b: c2.toArray() };
+  });
 }
 /** Khuôn cho rừng (world3d.createForestLib): cùng dạng libParts { parts, refH, refMax } nhưng chuẩn hoá cao 1. */
 const FOREST = { pinea: ['thongrung', 0], pineb: ['thongrung', 1], broad: ['longnao', 0], broad2: ['hoe', 1], willow: ['lieutang', 0], peach: ['sakura', 0] };

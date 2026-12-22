@@ -3,6 +3,7 @@
 //  Không dùng file ảnh. Mỗi hàm trả THREE.CanvasTexture (sRGB) đã cấu hình.
 // ============================================================================
 import * as THREE from 'three';
+import { isInstalled as QH } from './quanghoc/chunks.js';
 import { tx, fmtShan, fmtZhi, fmtTrigram, fmtGanZhi, registerCanvasRedraw } from './i18n.js';
 
 export const PAL = {
@@ -32,7 +33,9 @@ function tex(c, { repeat = [1, 1], srgb = true } = {}) {
 }
 
 // Sơn mài: nền màu + vệt mài ngang + chấm vàng quỳ.
-export function lacquerTex(base = PAL.son, { seed = 3, gold = 0.6, repeat = [1, 1], streak = 0.12 } = {}) {
+export function lacquerTex(base = PAL.son, { seed = 3, gold = 0.6, repeat = [1, 1], streak = 0.12, cloth = false } = {}) {
+  // Quang Học: cột / vách / bàn thờ sơn son tính trong shader theo mét (quanghoc/trongnha.js), ảnh chỉ giữ màu nền
+  if (QH() && !cloth && gold < 0.9 && repeat[0] < 8) { const [c, g] = canvas(4); g.fillStyle = base; g.fillRect(0, 0, 4, 4); const t = tex(c, { repeat }); t.name = repeat[0] > 1 ? 'qh-son-van' : 'qh-son'; return t; }
   const [c, g] = canvas(256);
   const r = rng(seed);
   g.fillStyle = base; g.fillRect(0, 0, 256, 256);

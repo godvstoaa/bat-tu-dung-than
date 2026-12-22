@@ -29,6 +29,7 @@ import { HALLS, PLACES } from './world.js';
 import { COURT } from './court.js';
 import { addLight, glowAll } from './lights.js';
 import { addFootprint } from './collide.js';
+import { bigLod } from './quanghoc/lodlon.js';
 import { mergeStatic } from './models.js';
 import * as AK from './archkit.js';
 import { riverBridges, bridgePlatforms, bridgeSolids3, deckTop, isWideBridge } from './bridges.js';
@@ -47,7 +48,7 @@ const faceTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 async function firstAvailable(ids) { for (const id of ids) if (await modelAvailable(id)) return id; return null; }
 async function place(g, ids, opts) {
   const id = await firstAvailable([].concat(ids));
-  const r = id ? await placeModel(g, id, opts) : null;
+  const r = id ? await placeModel(g, id, opts) : null; if (r) bigLod(r.obj, id, Object.values(opts.fit || {})[0] || 0); // công trình ≥ 60 m: bậc chi tiết riêng (Quang Học)
   if (r && opts.solid !== false) addFootprint(r.obj, { keep: opts.keep || null });
   return r;
 }
@@ -182,7 +183,7 @@ function terrace(g, { x, z, ry = 0, w, d, levels = 3, rise = 3, stepD = 1.6 }) {
   g.add(grp);
   return top;
 }
-const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex({ seed: 77, tiles: 2, repeat: [3, 6], base: '#6f665a' }), roughness: 0.95, flatShading: true });
+const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex({ seed: 77, tiles: 2, repeat: [3, 6], base: '#6f665a' }), roughness: 0.95, flatShading: true }); rockMat.defines.QH_ROCK = ''; // thớ đá, khe nứt: quanghoc/surface.js
 
 // Xoay toạ độ cục bộ (dx, dz) quanh tâm theo ry
 const local = (cx, cz, ry, dx, dz) => ({ x: cx + Math.cos(ry) * dx + Math.sin(ry) * dz, z: cz - Math.sin(ry) * dx + Math.cos(ry) * dz });

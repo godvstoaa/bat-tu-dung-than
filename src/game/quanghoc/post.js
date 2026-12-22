@@ -80,7 +80,8 @@ export function createPipeline({ renderer, scene, camera, fs, msaa = 4, smaa = f
   hdr.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); hdr.depthTexture.minFilter = hdr.depthTexture.magFilter = THREE.NearestFilter;
   const ldr = smaa ? rt(1, 1, { type: THREE.UnsignedByteType, name: 'qh-ldr' }) : null;
   // --- bloom
-  const down = Array.from({ length: LEVELS }, (_, i) => rt(1, 1, { name: `qh-d${i}` })), up = Array.from({ length: LEVELS - 1 }, (_, i) => rt(1, 1, { name: `qh-u${i}` }));
+  const down = Array.from({ length: LEVELS }, (_, i) => rt(1, 1, { name: `qh-d${i}` })); down[0].texture.generateMipmaps = true; down[0].texture.minFilter = THREE.LinearMipmapLinearFilter; U.qhPrev.value = down[0].texture; // ảnh khung trước cho phản chiếu
+  const up = Array.from({ length: LEVELS - 1 }, (_, i) => rt(1, 1, { name: `qh-u${i}` }));
   const mD = fsMat(F_DOWN, { tA: { value: null }, uT: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
   const mU = fsMat(F_UP, { tA: { value: null }, tB: { value: null }, uT: { value: new THREE.Vector2() }, uK: { value: 0.5 } });
   const lumRT = [0, 1].map((i) => rt(1, 1, { filter: THREE.NearestFilter, name: `qh-l${i}` })); let li = 0;
@@ -126,6 +127,8 @@ export function createPipeline({ renderer, scene, camera, fs, msaa = 4, smaa = f
     /** ngày ↔ vàng ↔ đêm: hai bảng gần nhất và tỉ lệ trộn */
     setLook(a, b, k) { mC.uniforms.tG0.value = lutOf(a); mC.uniforms.tG1.value = lutOf(b); mC.uniforms.uGm.value = k; },
     resetExposure() { reset = true; },
+    /** nướng lại bảng màu sau khi sửa LOOKS (chỉ dùng khi dò ảnh) */
+    rebake() { for (const n of Object.keys(luts)) luts[n] = mkLut(bakeLutNow(n)); pipe.relook?.(); },
     setPixelRatio(v) { if (v === pr) return; pr = v; alloc(); }, setSize(a, b) { w = a; h = b; alloc(); },
     render() {
       const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - tPrev) / 1000)); tPrev = now;

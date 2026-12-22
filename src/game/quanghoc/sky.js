@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fsMat, rt } from './gpu.js';
 import { ATM } from './atmos.js';
-import { U, I, GLSL_ATLAS } from './chunks.js';
+import { U, I, N_U, GLSL_ATLAS } from './chunks.js';
 
 const f = (v) => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; };
 const MEDIUM = /* glsl */`
@@ -97,7 +97,7 @@ export function createSky(renderer, fs, { half = THREE.HalfFloatType } = {}) {
 // --------------------------------------------------------------------------------------------------------- vòm trời
 const DOME_V = 'varying vec3 vD; void main(){ vD = position; vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(c.xy, c.w * 0.99999, c.w); }';
 export const SKY_PARS = /* glsl */`
-uniform highp vec4 qhU[20]; uniform highp sampler2DArray qhField;
+uniform highp vec4 qhU[${N_U}]; uniform highp sampler2DArray qhField;
 ${GLSL_ATLAS}
 vec3 qhSkyLut(vec3 d) {
   vec2 px = vec2(1.0, 0.5625) * qhU[${I.misc}].w, uv = clamp(qhSkyUv(d, qhU[${I.az}].xy) * px, vec2(0.5), px - 0.5) / qhU[${I.misc}].z;
@@ -123,7 +123,7 @@ export function createDome(shared) {
         vec3 disc = uSunDisc * step(r, 1.0) * (0.35 + 0.65 * mu) * up;
         float day = 1.0 - qhU[${I.art}].w, Tc = 1.0; vec3 cloud = vec3(0.0);
         if (uCloudOn > 0.0 && d.y > 0.0) {
-          vec4 cl = textureLod(tCloud, octa(d), 0.0); float k = smoothstep(0.0, 0.035, d.y) * uCloudOn, air = exp(-cl.b * 0.030) * k; // mây xa tan vào màu trời
+          vec2 cu = octa(d), cp = 0.62 / vec2(textureSize(tCloud, 0)); vec4 cl = 0.25 * (textureLod(tCloud, cu + cp, 0.0) + textureLod(tCloud, cu - cp, 0.0) + textureLod(tCloud, cu + vec2(cp.x, -cp.y), 0.0) + textureLod(tCloud, cu + vec2(-cp.x, cp.y), 0.0)); /* lọc hình lều 3×3: xoá vân nhiễu rải khung */ float k = smoothstep(0.0, 0.035, d.y) * uCloudOn, air = exp(-cl.b * 0.030) * k; // mây xa tan vào màu trời
           Tc = 1.0 - air * (1.0 - cl.a); cloud = (uCloudSun * cl.r + uCloudAmb * cl.g) * air;
         }
         // nhân sẵn alpha: ngày phủ kín vòm cũ; đêm chỉ còn mây, vòm ngân hà + sao lộ ra ở chỗ trời quang
@@ -141,7 +141,7 @@ export function createEnvScene() {
     name: 'QuangHocEnv', side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: u,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec3 vD; ${SKY_PARS} uniform vec3 uGround; uniform vec4 uCover;
-      void main() { vec3 d = normalize(vD); vec3 s = min(qhSkyLut(normalize(vec3(d.x, max(d.y, 0.02), d.z))), vec3(0.35)); s = mix(s, uCover.rgb, uCover.a * smoothstep(0.0, 0.25, d.y));
+      void main() { vec3 d = normalize(vD); vec3 s = min(qhSkyLut(normalize(vec3(d.x, max(d.y, 0.02), d.z))) * qhU[${I.sky}].rgb, vec3(0.35)); s = mix(s, uCover.rgb, uCover.a * smoothstep(0.0, 0.25, d.y));
         gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.05, 0.03, d.y)), 1.0); }`,
   });
   const s = new THREE.Scene(); const mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), m); s.add(mesh);

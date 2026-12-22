@@ -7,16 +7,21 @@
 //     gọi nó thì gắn uniform chung BẰNG THAM CHIẾU (đổi một chỗ, mọi chương trình đều thấy).
 // Phải được import trước khi vật liệu nào kịp biên dịch (render3d.js import ngay sau three).
 import * as THREE from 'three';
+import { NOISE, noiseData, surface, capture, ssr, shadow } from './surface.js';
+import { tagIndoor } from './trongnha.js';
 
-/** Uniform chung. `qhU` là MỘT mảng số thực 20 × vec4: mỗi lần đổi vật liệu chỉ tốn một lệnh uniform4fv. */
-export const N_U = 20;
+/** Uniform chung. `qhU` là MỘT mảng số thực 27 × vec4: mỗi lần đổi vật liệu chỉ tốn một lệnh uniform4fv. */
+export const N_U = 27;
 export const U = {
   qhU: { value: new Float32Array(N_U * 4) },
   qhField: { value: null },  // sampler2DArray: 0 tĩnh gần · 1 nắng gần · 2 tĩnh xa · 3 nắng xa · 4 tập ghép (đèn, vòm trời, bóng mây)
   qhScreen: { value: null }, // RGBA8: AO · bóng tiếp xúc · độ sâu 16 bit (khung trước)
+  qhNz: { value: null }, // nhiễu 64³ RGBA (surface.js › qhN4)
+  qhPrev: { value: null }, qhZ: { value: null }, // khung trước nửa phân giải: màu HDR có mip · độ sâu tuyến tính (chỉ vật liệu QH_SSR đọc)
 };
 // chỉ số ô trong qhU
-export const I = { cam: 0, L0: 1, L1: 2, light: 3, sun: 4, fog: 5, sky: 6, az: 7, amb: 8, lamp: 9, vp: 10, scr: 14, surf: 15, art: 16, bounce: 17, cloud: 18, misc: 19 };
+export const I = { cam: 0, L0: 1, L1: 2, light: 3, sun: 4, fog: 5, sky: 6, az: 7, amb: 8, lamp: 9, vp: 10, scr: 14, surf: 15, art: 16, bounce: 17, cloud: 18, misc: 19, fx: 20, chr: 21, ssr: 22, sh: 23, cap: 24, lreg: 25, hero: 26 };
+// fx: nổi khối theo ảnh màu (m) · thớ nhỏ (m) · bẩn / rêu · độ ướt — chr: da · viền trời · bóng vải · 0 — ssr: bật · tầm (m) · nhám trần · 0 — sh: PCSS bật · bán kính dò (uv) · hệ số vệt mờ · nhỏ nhất (uv) — cap: đang chụp mặt đất · trần cao (m) · bán kính thành · 0 (thao.js) — lamp: mạnh · 0 · cao độ sàn (trong nhà) · 0 — lreg: góc x, z · 1/cỡ của vùng đèn gần · 1 = ngoài trời (có mức xa) — hero: chân người chơi x, y, z · bật bóng
 export const setU = (i, x, y, z, w) => { const a = U.qhU.value, o = i * 4; a[o] = x; a[o + 1] = y; a[o + 2] = z; if (w !== undefined) a[o + 3] = w; };
 export const getU = (i, k) => U.qhU.value[i * 4 + k];
 
@@ -41,7 +46,7 @@ uniform highp sampler2DArray qhField;
 uniform highp sampler2D qhScreen;
 `;
 
-const FOG_FN = /* glsl */`
+export const FOG_FN = /* glsl */`
 ${GLSL_ATLAS}
 vec3 qhSkyLut(vec3 d) {
   // lớp ghép: vòm trời nằm ở gốc (0,5 · 0,5), rộng misc.w × 0,5625·misc.w điểm ảnh trên lớp cỡ misc.z
@@ -71,7 +76,7 @@ vec3 qhAerial(vec3 col, vec3 off) {
 
 // Trường thế giới (bóng xa, độ thoáng trời, hắt sáng, đèn đêm) + ảnh màn hình khung trước (AO, bóng tiếp xúc)
 const LIGHT_FN = /* glsl */`
-float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
+float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0, gQhSkin = 0.0, gQhRS = 0.0; bool gQhOk = false; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
 vec2 gQhS = vec2(-1e5); vec3 gQhW = vec3(0.0), gQhN = vec3(0.0, 1.0, 0.0);
 vec3 qhScreenAt(vec3 w) {
   vec4 c = mat4(qhU[${I.vp}], qhU[${I.vp + 1}], qhU[${I.vp + 2}], qhU[${I.vp + 3}]) * vec4(w, 1.0);
@@ -84,7 +89,7 @@ vec3 qhScreenAt(vec3 w) {
   return vec3(mix(1.0, s.r, ok), mix(1.0, s.g, ok), ok);
 }
 void qhPrepare(vec3 w, vec3 n) {
-  gQhW = w; gQhN = n;
+  gQhW = w; gQhN = n; if (gQhOk) return; gQhOk = true;
   if (qhU[${I.misc}].x < 0.5) return;
   vec3 sc = qhScreenAt(w);
   gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x); gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
@@ -123,23 +128,21 @@ vec3 qhBounce() {
   float side = 0.5 - 0.5 * gQhN.y;
   return qhU[${I.bounce}].rgb * gQhB * (side + 0.55 * (1.0 - gQhV));
 }
-// trường đèn: độ rọi RGB + hướng trội, một lần đọc cho cả nghìn đèn lồng
-vec3 qhLamps() {
-  vec4 L = qhU[${I.lamp}];
-  if (L.x < 0.002) return vec3(0.0);
-  vec4 lv = qhU[${I.L0}]; vec2 uv = (gQhW.xz - lv.xy) * lv.z, a = abs(uv - 0.5); float far = 0.0;
-  if (max(a.x, a.y) > 0.485) { lv = qhU[${I.L1}]; uv = (gQhW.xz - lv.xy) * lv.z; a = abs(uv - 0.5); far = 1.0; if (max(a.x, a.y) > 0.49) return vec3(0.0); }
-  vec2 q = clamp(uv, vec2(0.002), vec2(0.998)) * 0.5;
-  vec3 c = textureLod(qhField, vec3(q + vec2(0.0, far * 0.5), 4.0), 0.0).rgb;
-  vec4 d = far > 0.5 ? vec4(0.0, 0.0, 3.0, 0.0) : textureLod(qhField, vec3(q + vec2(0.5, 0.0), 4.0), 0.0);
-  float lum = max(dot(c, vec3(0.3, 0.6, 0.1)), 1e-4);
-  float h = gQhW.y - gQhG;                       // độ cao so với mặt đất
-  float dirK = clamp(length(d.xy) / lum, 0.0, 1.0);
-  vec3 ld = normalize(vec3(d.xy / lum, 0.55 + 0.25 * (d.z - h)));
-  ld = normalize(vec3(ld.x, clamp((d.z - h) * 0.35, -0.8, 0.9), ld.y));
-  float wrap = mix(0.55, clamp(dot(gQhN, ld) * 0.75 + 0.25, 0.0, 1.0), dirK * 0.85 + 0.1);
-  float fall = exp(-max(h - d.z, 0.0) * L.y);
-  return c * L.x * wrap * fall;
+// trường đèn: cả nghìn đèn lồng gộp thành MỘT đèn giả cho mỗi điểm. Trả độ rọi vuông góc; ld = hướng tới đèn, dk = độ đồng hướng (0 toả đều … 1 một ngọn)
+// Hai lớp gần giữ tổng có trọng số độ sáng của: màu · cự ly ngang | vectơ lệch (m) · độ cao đèn → một ngọn đèn cho ĐÚNG hướng và ĐÚNG suy giảm theo cự ly ba chiều
+vec3 qhLamps(out vec3 ld, out float dk) {
+  vec4 L = qhU[${I.lamp}], R = qhU[${I.lreg}], F = qhU[${I.L1}];
+  vec2 uv = (gQhW.xz - R.xy) * R.z, a = abs(uv - 0.5), q = clamp(uv, vec2(0.002), vec2(0.998)) * 0.5, uf = (gQhW.xz - F.xy) * F.z, af = abs(uf - 0.5);
+  float nr = 1.0 - smoothstep(0.42, 0.48, max(a.x, a.y)), fr = (1.0 - nr) * R.w * step(max(af.x, af.y), 0.49), h = gQhW.y - mix(L.z, gQhG, R.w);
+  vec4 c = textureLod(qhField, vec3(q, 4.0), 0.0), d = textureLod(qhField, vec3(q + vec2(0.5, 0.0), 4.0), 0.0);
+  float w = 1.0 / max(d.w, 1e-4), dh = d.z - h, rm = c.a * w, r2 = rm * rm, e2 = r2 + dh * dh;
+  vec3 v = vec3(d.x * w, dh, d.y * w); dk = clamp(length(v) / sqrt(e2 + 1e-3), 0.0, 1.0) * nr; ld = normalize(v + vec3(0.0, 0.01, 0.0));
+  return (c.rgb * nr * min((r2 + 8.0) / (e2 + 1.6), 2.4) + textureLod(qhField, vec3(clamp(uf, vec2(0.002), vec2(0.998)) * 0.5 + vec2(0.0, 0.5), 4.0), 0.0).rgb * fr * exp(-max(h - 3.0, 0.0) * 0.2)) * L.x;
+}
+// bóng mềm người chơi dưới đèn: tia tới đèn gặp viên con nhộng 1,7 m (cự ly gần nhất giữa tia và đoạn thẳng)
+float qhCap(vec3 l) {
+  vec4 H = qhU[${I.hero}]; vec3 o = gQhW - H.xyz - vec3(0.0, 0.28, 0.0); float D = dot(l, o), s = clamp((o.y - l.y * D) / max(1.0 - l.y * l.y, 1e-3), 0.0, 1.18), t = max(l.y * s - D, 0.04);
+  return mix(1.0, smoothstep(-0.05 - t * 0.10, 0.03 + t * 0.10, length(o + l * t - vec3(0.0, s, 0.0)) - 0.25), H.w);
 }
 `;
 
@@ -148,6 +151,33 @@ const PROLOGUE = /* glsl */`
 {
   mat3 qhV3 = mat3( viewMatrix );
   qhPrepare( cameraPosition - vViewPosition * qhV3, normalize( geometryNormal * qhV3 ) );
+}
+#endif
+`;
+
+// phản chiếu theo màn hình: thay phần môi trường ở nơi dò trúng; nước luôn soi, đá chỉ soi khi ướt / bóng
+const SSR_USE = /* glsl */`
+#if defined( QH_SSR ) && defined( USE_FOG ) && defined( RE_IndirectSpecular )
+if ( qhU[${I.ssr}].x > 0.0 && qhU[${I.misc}].x > 0.5 && material.roughness < qhU[${I.ssr}].z ) {
+	vec3 qhR = reflect( - geometryViewDir, geometryNormal ) * mat3( viewMatrix );
+	#ifdef QH_WATER
+		qhR.y = max( qhR.y, 0.015 ); qhR = normalize( qhR );
+	#endif
+	vec4 qhQ = qhSSR( gQhW, qhR, material.roughness );
+	gQhRS = qhQ.a * qhU[${I.ssr}].x * smoothstep( qhU[${I.ssr}].z, qhU[${I.ssr}].z * 0.6, material.roughness );
+	radiance = mix( radiance, qhQ.rgb, gQhRS );
+	#ifdef USE_CLEARCOAT
+		clearcoatRadiance = mix( clearcoatRadiance, qhQ.rgb, gQhRS );
+	#endif
+}
+#endif
+`;
+// nước: phần trong suốt chỉ áp cho màu khối nước; ánh phản chiếu giữ nguyên độ sáng dù nước nông
+const WATER_OUT = /* glsl */`
+#if defined( QH_WATER ) && defined( USE_FOG ) && defined( STANDARD )
+if ( qhU[${I.misc}].x > 0.5 ) {
+	float qhFr = 0.02 + 0.98 * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 5.0 ), qhA = 1.0 - ( 1.0 - diffuseColor.a ) * ( 1.0 - qhFr );
+	outgoingLight = ( totalDiffuse * diffuseColor.a + ( outgoingLight - totalDiffuse ) ) / max( qhA, 1e-3 ); diffuseColor.a = qhA;
 }
 #endif
 `;
@@ -172,6 +202,12 @@ const TRANSLUCENT = /* glsl */`
 			float qhBk = saturate( dot( - geometryViewDir, directLight.direction ) ), qhNb = saturate( 0.30 - 0.70 * dot( geometryNormal, directLight.direction ) );
 			reflectedLight.directDiffuse += directLight.color * ( qhNb * 0.62 + qhBk * qhBk * qhBk * qhBk * 1.5 ) * gQhLeaf * gQhLeafT * BRDF_Lambert( material.diffuseColor );
 		}
+		#ifdef USE_SKINNING
+		if ( gQhSkin > 0.0 ) { // máu dưới da: ánh sáng lan qua ranh sáng–tối, phần lan chỉ còn đỏ
+			float qhNl = dot( geometryNormal, directLight.direction ), qhWr = saturate( ( qhNl + 0.42 ) / 1.42 );
+			reflectedLight.directDiffuse += directLight.color * max( vec3( 0.0 ), qhWr * qhWr * vec3( 1.05, 0.98, 0.95 ) - saturate( qhNl ) ) * vec3( 1.0, 0.36, 0.22 ) * gQhSkin * qhU[${I.chr}].x * BRDF_Lambert( material.diffuseColor );
+		}
+		#endif
 		#endif
 `;
 
@@ -181,44 +217,31 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 	vec3 qhAlb = material.diffuseColor;
 	reflectedLight.indirectDiffuse *= qhAOTint( gQhAO * mix( 1.0, gQhV, 0.9 ), qhAlb );
 	reflectedLight.indirectDiffuse += qhBounce() * mix( 1.0, gQhAO, 0.8 ) * BRDF_Lambert( qhAlb );
-	reflectedLight.directDiffuse += qhLamps() * mix( 1.0, gQhAO, 0.7 ) * BRDF_Lambert( qhAlb );
+	if ( qhU[${I.lamp}].x > 0.002 ) {
+		vec3 qhLw; float qhDk; vec3 qhLc = qhLamps( qhLw, qhDk ) * mix( 1.0, gQhAO, 0.7 );
+		#ifndef USE_SKINNING
+			qhLc *= mix( 1.0, qhCap( qhLw ), qhDk );
+		#endif
+		reflectedLight.directDiffuse += qhLc * mix( 0.45, max( saturate( dot( gQhN, qhLw ) * 0.87 + 0.13 ), gQhLeaf * 0.5 ), qhDk ) * BRDF_Lambert( qhAlb );
+		#ifdef STANDARD
+		{ // vệt bóng của đèn: GGX rút gọn, đèn lồng rộng nên không nhọn hơn 0,04
+			vec3 l = ( viewMatrix * vec4( qhLw, 0.0 ) ).xyz; float al = material.roughness * material.roughness + 0.04, a2 = al * al, nh = saturate( dot( geometryNormal, normalize( l + geometryViewDir ) ) ), qd = nh * nh * ( a2 - 1.0 ) + 1.0;
+			reflectedLight.directSpecular += qhLc * saturate( dot( geometryNormal, l ) ) * material.specularColor * ( min( a2 / ( PI * qd * qd ), 24.0 ) * 0.25 * qhDk );
+		}
+		#endif
+	}
 	#if defined( STANDARD ) && defined( USE_ENVMAP )
-		reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), gQhAO * mix( 1.0, gQhV, 0.75 ), material.roughness );
+		reflectedLight.indirectSpecular *= mix( computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), gQhAO * mix( 1.0, gQhV, 0.75 ), material.roughness ), 1.0, gQhRS );
 	#endif
-}
-#endif
-`;
-
-// Bề mặt: kẹp albedo (tường trắng 1,0 không tồn tại ngoài đời — tuyết mới 0,85), loang màu diện rộng, vết bẩn chân tường
-const SURFACE = (rough) => /* glsl */`
-#if defined( USE_FOG )
-if ( qhU[${I.misc}].x > 0.5 ) {
-	float qhMx = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
-	float qhLim = qhU[${I.surf}].x;
-	float qhKnee = qhLim * 0.72;
-	if ( qhMx > qhKnee ) { float t = qhMx - qhKnee, r = qhLim - qhKnee; diffuseColor.rgb *= ( qhKnee + r * t / ( t + r ) ) / qhMx; }
-	#if defined( USE_ALPHATEST ) && defined( DOUBLE_SIDED ) && !defined( QH_LEAF ) && !defined( USE_SKINNING )
-		gQhLeaf = 0.55;
-	#endif
-	#if !defined( USE_SKINNING ) && !defined( USE_ALPHATEST )
-	{
-		vec3 qhWp = cameraPosition - vViewPosition * mat3( viewMatrix );
-		float qhD = length( vViewPosition );
-		float qhM = qhNoise3( qhWp * 0.31 ) * 0.6 + qhNoise3( qhWp * vec3( 1.7, 0.55, 1.7 ) + 7.3 ) * 0.4 - 0.5;
-		diffuseColor.rgb *= 1.0 + qhM * qhU[${I.surf}].z * ( 1.0 - smoothstep( 120.0, 420.0, qhD ) );
-		${rough ? `roughnessFactor = clamp( roughnessFactor + qhM * 0.22 * qhU[${I.surf}].z * 4.0, 0.04, 1.0 );` : ''}
+	#if defined( USE_SKINNING ) && ( NUM_HEMI_LIGHTS > 0 )
+	{ // viền trời: tách người khỏi nền; vải nhận thêm lớp lông tơ óng ở góc xiên
+		float qhNv = saturate( dot( geometryNormal, geometryViewDir ) ), qhF = pow( 1.0 - qhNv, 3.0 ), qhUpK = 0.35 + 0.65 * saturate( gQhN.y * 0.6 + 0.5 );
+		vec3 qhSky = hemisphereLights[ 0 ].skyColor * RECIPROCAL_PI * mix( 1.0, gQhV, 0.8 ) * gQhAO;
+		reflectedLight.indirectDiffuse += qhSky * qhF * qhUpK * ( qhU[${I.chr}].y * mix( vec3( 0.32 ), qhAlb, 0.55 ) + qhU[${I.chr}].z * ( 1.0 - gQhSkin ) * qhAlb );
 	}
 	#endif
 }
 #endif
-`;
-const NOISE_FN = /* glsl */`
-float qhH3( vec3 p ) { p = fract( p * 0.3183099 + vec3( 0.71, 0.113, 0.419 ) ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
-float qhNoise3( vec3 x ) {
-  vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( mix( qhH3( i ), qhH3( i + vec3( 1, 0, 0 ) ), f.x ), mix( qhH3( i + vec3( 0, 1, 0 ) ), qhH3( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
-              mix( mix( qhH3( i + vec3( 0, 0, 1 ) ), qhH3( i + vec3( 1, 0, 1 ) ), f.x ), mix( qhH3( i + vec3( 0, 1, 1 ) ), qhH3( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
-}
 `;
 
 // Đường cong hiển thị khi vẽ thẳng ra màn hình (mức thấp, không có đường ống hậu kỳ): GT7 theo kênh, đã rút gọn
@@ -233,13 +256,15 @@ vec3 qhCurve( vec3 x ) { // đỉnh 2,5 · α 0,25 · giữa 0,538 · tuyến t�
 }`;
 
 // ------------------------------------------------------------------------------------------------------------- cài đặt
-let installed = false;
+let installed = false, shadowBase = '';
+/** Bóng mềm dần (PCSS) hay PCF của three. Gọi trước lần biên dịch đầu tiên. */
+export const shadowMode = (soft) => { THREE.ShaderChunk.shadowmap_pars_fragment = shadowBase + shadow(I, soft); };
 const FN = Symbol('qh.fn'), RAW = Symbol('qh.raw');
-const wraps = new WeakMap();
+const wraps = new WeakMap(), tagged = new WeakSet();
 
 function attach(sh) {
   const u = sh.uniforms; if (!u || u.qhU) return;
-  u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; hookStats.attached++;
+  u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
 const defWrap = Object.assign(function (sh) { if (sh?.shaderID) attach(sh); }, { [RAW]: null });
 function wrapOf(f) {
@@ -261,35 +286,51 @@ const must = (name, from, to) => {
 };
 
 /** Cài một lần, trước lần biên dịch đầu tiên. Trả false (không đổi gì) nếu chunk của three khác bản đã kiểm. */
+const ROCK = /(^|_)(da|rock|cliff|vach)(_|$)|day_da/i; // tên vật liệu đá trong GLB của game: dao_vua_da, …
 export function installHook() {
   if (installed) return true;
+  { const t = new THREE.Data3DTexture(noiseData(64), 64, 64, 64); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; t.name = 'qh-nhieu'; U.qhNz.value = t; }
   const C = THREE.ShaderChunk, keep = { ...C };
   C.common += PARS;
   // --- sương: phối cảnh không khí theo hướng nhìn
-  C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n#endif\n';
-  C.fog_vertex = '#ifdef USE_FOG\n\tvQhOff = mvPosition.xyz * mat3( viewMatrix );\n#endif\n';
+  C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n\tvarying highp vec3 vQhLoc;\n#endif\n';
+  // vQhLoc: toạ độ của chính vật, tính bằng mét (đã nhân tỉ lệ) — vân bề mặt bám theo vật khi nó di chuyển
+  C.fog_vertex = `#ifdef USE_FOG
+	vQhOff = mvPosition.xyz * mat3( viewMatrix );
+	{ vec3 qs = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );
+	#ifdef USE_INSTANCING
+		qs *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
+	#endif
+	vQhLoc = position * qs; }
+#endif
+`;
   C.fog_pars_fragment = `#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n\tvarying highp vec3 vQhOff;\n${FOG_FN}\n\tvec3 qhFogged( vec3 c ) {\n\t\tvec3 r;\n\t\tif ( qhU[${I.misc}].x > 0.5 ) r = qhAerial( c, vQhOff );\n\t\telse {\n\t\t#ifdef FOG_EXP2\n\t\t\tfloat f = 1.0 - exp( - fogDensity * fogDensity * dot( vQhOff, vQhOff ) );\n\t\t#else\n\t\t\tfloat f = smoothstep( fogNear, fogFar, length( vQhOff ) );\n\t\t#endif\n\t\tr = mix( c, fogColor, f );\n\t\t}\n\t\treturn r;\n\t}\n#endif\n`;
   // vẽ thẳng ra màn hình thì tone-map nằm TRƯỚC chỗ tính sương của three → tính sương sớm hơn, ngay trước tone-map
   C.tonemapping_fragment = `#if defined( USE_FOG ) && defined( TONE_MAPPING )\n\tgl_FragColor.rgb = qhFogged( gl_FragColor.rgb );\n#endif\n${C.tonemapping_fragment}`;
   C.fog_fragment = '#if defined( USE_FOG ) && ! defined( TONE_MAPPING )\n\tgl_FragColor.rgb = qhFogged( gl_FragColor.rgb );\n#endif\n';
   // --- ánh sáng
-  C.lights_pars_begin += `\n#ifndef QH_LIGHT\n#define QH_LIGHT\n${LIGHT_FN}\n${NOISE_FN}\n#endif\n`;
+  C.lights_pars_begin += `\n#ifndef QH_LIGHT\n#define QH_LIGHT\n#ifdef USE_FOG\n\tvarying highp vec3 vQhLoc;\n#endif\n${NOISE}\n${LIGHT_FN}\n${ssr(I)}\n#endif\n`;
+  shadowBase = C.shadowmap_pars_fragment; shadowMode(false);
+  must('lights_fragment_begin', 'getShadow( directionalShadowMap[ i ]', 'qhShadow( directionalShadowMap[ i ]');
+  C.lights_fragment_maps += SSR_USE;
   must('lights_fragment_begin', 'vec3 geometryClearcoatNormal = vec3( 0.0 );', `vec3 geometryClearcoatNormal = vec3( 0.0 );\n${PROLOGUE}`);
   const RED = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); } #pragma unroll_loop_end #endif #if ( NUM_RECT_AREA_LIGHTS > 0 )';
   must('lights_fragment_begin', RED, `${DIR_SHADOW}\n\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n${TRANSLUCENT}\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_RECT_AREA_LIGHTS > 0 )`);
   // vật liệu PBR đã nhận trời qua môi trường: bớt đèn bán cầu để khỏi cộng hai lần
   must('lights_fragment_begin', '#if defined( RE_IndirectSpecular ) vec3 radiance = vec3( 0.0 );', `#if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( USE_ENVMAP ) && defined( USE_FOG )\n\tif ( qhU[${I.misc}].x > 0.5 ) irradiance *= qhU[${I.misc}].y;\n#endif\n\n#if defined( RE_IndirectSpecular )\n\tvec3 radiance = vec3( 0.0 );`);
   C.aomap_fragment += INDIRECT;
+  C.opaque_fragment = WATER_OUT + C.opaque_fragment;
   // soi từng thành phần: ?qhdbg=1 rồi đặt qh.dbg = 1 AO · 2 bóng tiếp xúc · 3 độ thoáng · 4 hắt sáng · 5 bóng xa · 6 đèn · 7 gián tiếp · 8 trực tiếp
   if (typeof location !== 'undefined' && /[?&]qhdbg/.test(location.search)) C.opaque_fragment += `
 #if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
-{ float m = qhU[${I.cloud + 1}].x > 0.5 ? qhU[${I.scr}].z : 0.0; if ( m > 0.5 ) { vec3 q = m < 1.5 ? vec3( gQhAO ) : m < 2.5 ? vec3( gQhCS ) : m < 3.5 ? vec3( gQhV ) : m < 4.5 ? vec3( gQhB ) : m < 5.5 ? vec3( 1.0 - smoothstep( 0.45, 1.75, gQhS.x ), 1.0 - smoothstep( 0.45, 1.75, gQhS.y ), 0.0 ) : m < 6.5 ? qhLamps() : m < 7.5 ? reflectedLight.indirectDiffuse * 4.0 : reflectedLight.directDiffuse; gl_FragColor.rgb = q * 0.8; } }
+{ vec3 qhLD; float qhLK; vec3 qhLT = qhLamps( qhLD, qhLK ); float m = qhU[${I.cloud + 1}].x > 0.5 ? qhU[${I.scr}].z : 0.0; if ( m > 0.5 ) { vec3 q = m < 1.5 ? vec3( gQhAO ) : m < 2.5 ? vec3( gQhCS ) : m < 3.5 ? vec3( gQhV ) : m < 4.5 ? vec3( gQhB ) : m < 5.5 ? vec3( 1.0 - smoothstep( 0.45, 1.75, gQhS.x ), 1.0 - smoothstep( 0.45, 1.75, gQhS.y ), 0.0 ) : m < 6.5 ? qhLT : m < 7.5 ? reflectedLight.indirectDiffuse * 4.0 : reflectedLight.directDiffuse; gl_FragColor.rgb = q * 0.8; } }
 #endif
 `;
   // --- bề mặt
-  must('lights_physical_fragment', 'PhysicalMaterial material;', `${SURFACE(true)}\nPhysicalMaterial material;`);
-  must('lights_lambert_fragment', 'LambertMaterial material;', `${SURFACE(false)}\nLambertMaterial material;`);
-  must('lights_phong_fragment', 'BlinnPhongMaterial material;', `${SURFACE(false)}\nBlinnPhongMaterial material;`);
+  must('lights_physical_fragment', 'PhysicalMaterial material;', `${surface(I, true)}\nPhysicalMaterial material;`);
+  must('lights_lambert_fragment', 'LambertMaterial material;', `${surface(I, false)}\nLambertMaterial material;`);
+  must('lights_phong_fragment', 'BlinnPhongMaterial material;', `${surface(I, false)}\nBlinnPhongMaterial material;`);
+  C.dithering_fragment += capture(I);
   // --- đường cong hiển thị cho lượt vẽ thẳng
   must('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `${GLSL_CURVE}\nvec3 CustomToneMapping( vec3 color ) { return qhCurve( color * toneMappingExposure ); }`);
   if (hookStats.missing.length) { // three đổi chunk → trả lại nguyên trạng, game vẽ như cũ
@@ -304,6 +345,7 @@ export function installHook() {
     set(f) { this[FN] = f ? (f[RAW] !== undefined ? f[RAW] : f) : null; },
   });
   P.customProgramCacheKey = function () {
+    if (this.defines && !tagged.has(this)) { tagged.add(this); if (ROCK.test(this.name)) this.defines.QH_ROCK = ''; tagIndoor(this); } // gắn cờ trước khi three băm khoá chương trình
     // vật liệu tạo trước khi móc được cài: hàm nằm ở thuộc tính riêng → chuyển vào móc
     if (Object.hasOwn(this, 'onBeforeCompile')) { const f = this.onBeforeCompile; delete this.onBeforeCompile; this.onBeforeCompile = f; hookStats.late++; }
     return `${this[FN] ? this[FN].toString() : ''}|qh1`;

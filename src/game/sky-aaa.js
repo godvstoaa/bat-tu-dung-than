@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { seasonOf } from './season.js';
 import { wind } from './water.js';
 import { rng } from './textures.js';
+import { LOCAL } from './quanghoc/mayle.js'; // Quang Học: mây khối (null khi ?qh=off / máy yếu → lưới cũ)
 
 // --- 1. HẰNG SỐ MÙA & 9 CÕI CỬU TRỌNG THIÊN --------------------------------
 export const SEASON_ATM = {
@@ -1138,8 +1139,10 @@ export function createCumulusMaterial({
   });
 }
 
+const REALM_K = { get value() { return SHARED_ATM.uRealmMix.value * 0.22; } }; // sắc khí 9 cõi trên mây khối
 /** Tạo nhóm 4 InstancedMesh mây 3D từ danh sách cụm [{ x, y, z, sx, sy, sz, ry, v, drift, phase, span, alpha }]. */
 function buildCloudInstancedGroup(items, mat, { name = 'clouds-3d', renderOrder = 3 } = {}) {
+  if (LOCAL.banks && name !== 'world-rim-clouds') { mat.dispose(); return LOCAL.banks(items, { name, renderOrder, ...(name === 'heaven-cloud-banks-3d' ? { tint: { color: SHARED_ATM.uRealmTint, k: REALM_K } } : { keep: 0.7 }) }); } // Quang Học: mây khối dò tia
   const grp = new THREE.Group();
   grp.name = name;
   const variants = getCumulusVariants();
@@ -1334,7 +1337,8 @@ export function createSkyDistrictAtmosphere(skyDistrict, skyBridges, skyY = 460,
   deckMesh.position.set(0, 355, 0);
   deckMesh.renderOrder = 2;
   deckMesh.frustumCulled = false;
-  group.add(deckMesh);
+  if (LOCAL.sea) group.add(LOCAL.sea({ y0: 318, y1: 386, radius: 2600, cover: 0.50, size: 520, opacity: 0.075 }).group); // Quang Học: biển mây khối, thấy thành phố qua khe
+  else group.add(deckMesh);
 
   // B) 4 biến thể cụm mây 3D bồng bềnh ôm kín vành & đáy chóp nón của CẢ 9 đảo bay + 4 cầu vân
   //    (từ dưới phố ngước lên thấy tiên đảo ẩn hiện trong mây bồng, KHÔNG còn đáy nón trơ trụi như UFO;
@@ -1686,7 +1690,7 @@ export function createFloatingKarstIslets() {
   g.name = 'floating-karst-islets';
   const r = rng(41);
 
-  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02, flatShading: false });
+  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02, flatShading: false }); rockMat.defines.QH_ROCK = '';
   const collarMat = new THREE.ShaderMaterial({
     name: 'IsletCloudCollarAAA',
     uniforms: {
@@ -1854,6 +1858,7 @@ export function createHeavenRealmBlender(plots) {
 
 /** Biển mây Cửu Trọng Thiên 3 lớp volumetric FBM (3 draw calls, 0 texture VRAM, 0 đường nối UV). */
 export function createHeavenCloudSea(cx, cz) {
+  if (LOCAL.sea) return LOCAL.sea({ cx, cz, y0: -86, y1: -9, radius: 5600, cover: 0.86, size: 560, opacity: 0.085, tint: { color: SHARED_ATM.uRealmTint, k: REALM_K }, name: 'heaven-cloud-sea-aaa' });
   const group = new THREE.Group();
   group.name = 'heaven-cloud-sea-aaa';
   const center = new THREE.Vector2(cx, cz);
@@ -2157,7 +2162,7 @@ export function createHeavenCloudBanks(layout, cx, cz) {
 
 // --- 15. VẬT LIỆU ĐÁ NỔI LỆCH PHA ĐỘC LẬP TRÊN GPU (1 DRAW CALL, 0 CPU) -----
 export function createDecoupledFloatRockMat() {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: true });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: true }); mat.defines.QH_ROCK = '';
   mat.customProgramCacheKey = () => 'heaven-float-rock-phase-v1';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = SHARED_ATM.uTime;

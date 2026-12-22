@@ -14,7 +14,7 @@ export const VIEWS = {
   pho: { x: 300, z: 2060, cam: { yaw: 1.2, pitch: 0.26, dist: 13 } },
   pho_doc: { x: 300, z: 2060, cam: { yaw: -1.57, pitch: 0.16, dist: 9 } },
   thanh_cao: { x: 300, z: 2060, eye: [470, 95, 2230], look: [180, 0, 1960] },
-  hauson: { x: -52, z: -156, cam: { yaw: 2.4, pitch: 0.24, dist: 13 } },
+  hauson: { x: -52, z: -156, cam: { yaw: 0.9, pitch: 0.24, dist: 13 } },
   hosen: { x: 77, z: 123, cam: { yaw: 0.8, pitch: 0.3, dist: 14 } },
   // tầm mắt người chơi ở từng loại cảnh (yaw 0 = nhìn về −z)
   dailo: { x: 5, z: 560, cam: { yaw: 0, pitch: 0.13, dist: 9 } },
@@ -26,7 +26,12 @@ export const VIEWS = {
   rung: { x: -2600, z: 900, cam: { yaw: 0.6, pitch: 0.12, dist: 9 } },
   nui: { x: -2086, z: -2010, cam: { yaw: 0.3, pitch: 0.16, dist: 11 } },
   thienban: { x: 0, z: 205, y: 460, cam: { yaw: 0, pitch: 0.16, dist: 12 } },
-  cuutrong: { x: 5526, z: 2055, y: 460, cam: { yaw: 0, pitch: 0.16, dist: 14 } },
+  cuutrong: { x: 5526, z: 2055, y: 0, cam: { yaw: 0, pitch: 0.16, dist: 14 } },
+  vuon: { x: 82, z: 118, cam: { yaw: -0.9, pitch: 0.34, dist: 7 } },
+  chinhdien: { x: 4591, z: 9, cam: { yaw: 0, pitch: 0.16, dist: 8 } },
+  vanmenh: { x: 4991, z: 26, cam: { yaw: 0, pitch: 0.14, dist: 7 } },
+  vanxuong: { x: 4691, z: 6, cam: { yaw: 0.3, pitch: 0.16, dist: 7 } },
+  toancanh: { x: 0, z: 1180, eye: [160, 120, 1500], look: [0, 30, 0] },
   nguoi: { x: 24, z: 52, cam: { yaw: 0.6, pitch: 0.08, dist: 3.2 } },
 };
 
@@ -55,8 +60,9 @@ export async function enter(ctx, { q = '', quality = 'high', hour = 10 } = {}) {
   const go = page.locator('#hq-gate button', { hasText: /Mặc phẩm phục|Bước qua cổng/ });
   await go.first().waitFor({ timeout: 30000 }); await go.first().click();
   // renderer chỉ có sau khi 3D dựng xong; #hq-loading ẩn sẵn trước cú bấm nên phải chờ CẢ HAI
-  await page.waitForFunction(() => window.__hq?.renderer?.mode === '3d' && document.getElementById('hq-loading')?.hidden, null, { timeout: 180000, polling: 250 }).catch(async (e) => { console.log('không vào được cảnh; lỗi trang:', errs.slice(0, 6)); await page.screenshot({ path: 'output/enter-fail.png' }); throw e; });
-  const enterMs = Date.now() - t0;
+  const hong = (async () => { for (;;) { await new Promise((r) => setTimeout(r, 500)); if (errs.some((e) => /3D không khởi tạo được/.test(e))) throw new Error('3D không khởi tạo được'); if (page.isClosed() || errs.xong) return; } })(); hong.catch(() => {}); // hỏng thì dừng ngay, không chờ hết giờ
+  await Promise.race([page.waitForFunction(() => window.__hq?.renderer?.mode === '3d' && document.getElementById('hq-loading')?.hidden, null, { timeout: 180000, polling: 250 }), hong.then(() => new Promise(() => {}))]).catch(async (e) => { console.log('không vào được cảnh; lỗi trang:', errs.slice(0, 6)); await page.screenshot({ path: 'output/enter-fail.png' }); throw e; });
+  errs.xong = true; const enterMs = Date.now() - t0;
   await page.evaluate((h) => { window.__hq?.renderer?.setDebugHour?.(h); }, hour);
   await page.addStyleTag({ content: '.hq-tut,.hq-digest,.hq-toast,.hq-label,.hq-bubble,.hq-hud,.hq-minimap-wrap,.hq-saga-track,.hq-panel,.hq-travel,.hq-near,.hq-joy,.hq-lowq{visibility:hidden!important}' });
   await hideHud(page);

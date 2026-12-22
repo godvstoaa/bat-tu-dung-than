@@ -15,14 +15,15 @@ let SHARED = null;
 function shared() {
   if (SHARED) return SHARED;
   // lá: chén nông, khuyết rẻo (như lá sen thật), gân màu đậm giữa lá bằng màu đỉnh
-  const leaf = new THREE.CircleGeometry(0.34, 20, 0.22, Math.PI * 1.88); leaf.rotateX(-Math.PI / 2);
-  const lp = leaf.attributes.position, lc = new Float32Array(lp.count * 3);
-  for (let i = 0; i < lp.count; i++) {
-    const x = lp.getX(i), z = lp.getZ(i), r = Math.hypot(x, z) / 0.34;
-    lp.setY(i, 0.055 * r * r);
-    const k = 0.75 + 0.25 * r; lc.set([0.24 * k, 0.48 * k, 0.22 * k], i * 3);
-  }
-  leaf.setAttribute('color', new THREE.BufferAttribute(lc, 3)); leaf.computeVertexNormals();
+  const LS = 28, LR = [0, 0.30, 0.66, 0.92, 1], lpos = [], lc = [], lidx = [];
+  LR.forEach((r, j) => { for (let i = 0; i <= LS; i++) {
+    const a = 0.10 + (i / LS) * (Math.PI * 2 - 0.20), v = i % 2 ? 0 : 1, wave = r * r * (0.030 * Math.sin(a * 5) + 0.018 * Math.sin(a * 9 + 1.3)), rr = 0.36 * r * (1 + 0.03 * Math.sin(a * 7) * r); // mép lượn
+    lpos.push(Math.cos(a) * rr, 0.020 + 0.075 * Math.pow(r, 2.4) + wave - v * 0.006 * r, Math.sin(a) * rr);
+    const k = (0.80 + 0.35 * r) * (v ? 1.22 : 0.92), e = r > 0.95 ? 1.25 : 1, c = j === 0 ? [0.170, 0.230, 0.085] : [0.052 * k * e, 0.128 * k, 0.046 * k]; lc.push(...c); // gân sáng, tâm vàng lục
+    if (j && i < LS) { const q = j * (LS + 1) + i, p = q - LS - 1; if (j === 1) lidx.push(p, q + 1, q); else lidx.push(p, p + 1, q, p + 1, q + 1, q); }
+  } });
+  { const o = lpos.length / 3; for (let k = 0; k < 3; k++) { const a = k * 2.094; lpos.push(Math.cos(a) * 0.012, 0.02, Math.sin(a) * 0.012, Math.cos(a) * 0.014, -0.75, Math.sin(a) * 0.014); lc.push(0.075, 0.110, 0.035, 0.045, 0.060, 0.022); } for (let k = 0; k < 3; k++) { const a = o + k * 2, b = o + ((k + 1) % 3) * 2; lidx.push(a, a + 1, b, b, a + 1, b + 1); } } // cuống chìm dưới nước
+  const leaf = new THREE.BufferGeometry(); leaf.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3)); leaf.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); leaf.setIndex(lidx); leaf.computeVertexNormals();
   // hoa: cuống + 2 vòng cánh + đài sen vàng (màu đỉnh → một lệnh vẽ cho mọi hoa)
   const parts = [];
   const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); const col = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
@@ -85,6 +86,7 @@ export function lotusLife(group, { x0, x1, z0, z1, y = 0.12, ellipse = false, de
     if (!inside(x, z)) continue;
     pads.push({ x, z, s: 0.6 + r() * 0.75, ry: r() * Math.PI * 2, ph: r() * 6.28, tint: 0.85 + r() * 0.3 });
   }
+  for (const p of pads) p.up = p.ph > 4.1 ? 0.14 + ((p.ph * 13.7) % 1) * 0.42 : 0; // một phần ba lá đứng trên cuống
   const flowers = Array.from({ length: Math.min(nFlower, pads.length) }, (_, i) => { const p = pads[(i * 7) % pads.length]; return { x: p.x + (r() - 0.5) * 0.3, z: p.z + (r() - 0.5) * 0.3, h: 0.15 + r() * 0.3, s: r() < 0.3 ? 0.55 : 0.85 + r() * 0.35, ph: r() * 6.28, bud: r() < 0.25 }; });
   const padIM = new THREE.InstancedMesh(S.leaf, S.leafMat, Math.max(1, pads.length));
   const flIM = new THREE.InstancedMesh(S.flower, S.flowerMat, Math.max(1, flowers.length));
@@ -115,7 +117,7 @@ export function lotusLife(group, { x0, x1, z0, z1, y = 0.12, ellipse = false, de
       pads.forEach((p, i) => {
         const bob = Math.sin(t * 0.9 + p.ph) * 0.012 + Math.sin(t * 1.7 + p.x * 0.8 + p.z * 0.6) * 0.008;
         E.set(Math.sin(t * 1.1 + p.ph) * 0.05, p.ry + Math.sin(t * 0.13 + p.ph) * 0.08, Math.cos(t * 0.95 + p.ph * 1.3) * 0.05);
-        M.compose(P.set(p.x, y + 0.012 + bob, p.z), Q.setFromEuler(E), SC.setScalar(p.s)); padIM.setMatrixAt(i, M);
+        M.compose(P.set(p.x, y + 0.012 + bob + p.up, p.z), Q.setFromEuler(E), SC.setScalar(p.s)); padIM.setMatrixAt(i, M);
       });
       padIM.instanceMatrix.needsUpdate = true;
       flowers.forEach((f, i) => {

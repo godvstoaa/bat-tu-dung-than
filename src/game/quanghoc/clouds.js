@@ -88,7 +88,7 @@ export function createClouds({ renderer, fs, field, size = 1024 }) {
     fs.pass(mS, tg, 4); tg.viewport.set(0, 0, N, N); tg.scissor.set(0, 0, N, N); tg.scissorTest = false; stats.shadow++;
   }
   return {
-    texture: pano.texture, stats, uW: uW.value, bytes: () => rtBytes(pano) + 64 ** 3 * 4,
+    texture: pano.texture, noise: n3.texture, stats, uW: uW.value, bytes: () => rtBytes(pano) + 64 ** 3 * 4,
     invalidate() { first = true; },
     update({ dir, dt, x, z, strength }) {
       t += dt; wind.x += dt * 0.011; wind.y += dt * 0.0046; // ~12 m/s, đơn vị km — cùng hướng gió chung của game
@@ -97,7 +97,7 @@ export function createClouds({ renderer, fs, field, size = 1024 }) {
       uW.value.x = wind.x; uW.value.y = wind.y; uL.value.copy(dir);
       const jump = first || last.angleTo(dir) > 0.06;
       if (jump) { first = false; stats.full++; for (let j = 0; j < 3; j++) { uJ.value = j * 0.382; for (let i = 0; i < 16; i++) tile(i, j ? 1 / (j + 1) : 1); } last.copy(dir); }
-      else { uJ.value = (uJ.value + 0.61803) % 1; tile(order[k], 0.3); k = (k + 1) % 16; if (k === 0) last.copy(dir); }
+      else { uJ.value = (uJ.value + 0.61803) % 1; tile(order[k], 0.17); k = (k + 1) % 16; if (k === 0) last.copy(dir); }
       pano.viewport.set(0, 0, size, size); pano.scissor.set(0, 0, size, size); pano.scissorTest = false;
       if (jump || t - so.t > 12 || Math.hypot(x - so.x, z - so.z) > 900) shadow(x, z);
       fs.end();

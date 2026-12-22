@@ -19,8 +19,8 @@ if (cmd === 'serve') {
     if (m.cmd === 'eval') return S.page.evaluate(m.js);
     if (m.cmd === 'shots') {
       const r = { shots: [], errs: null };
-      for (const v of m.views) for (const h of m.hours) {
-        await goto(S.page, VIEWS[v], { settle: m.settle ?? 4000, hour: h }); if (m.js) { await S.page.evaluate(m.js); } await S.page.waitForTimeout(m.wait ?? 900);
+      for (const [v, V] of m.views) for (const h of m.hours) {
+        await goto(S.page, V, { settle: m.settle ?? 4000, hour: h }); if (m.js) { await S.page.evaluate(m.js); } await S.page.waitForTimeout(m.wait ?? 900);
         const path = `${m.out}/${v}-h${h}.jpg`; await shoot(S.page, path); const it = { path };
         if (m.measure) it.perf = await measure(S.page, m.measure); r.shots.push(it);
       }
@@ -39,7 +39,8 @@ if (cmd === 'serve') {
   srv.listen(PORT, '127.0.0.1', () => console.log('sẵn sàng ở', PORT));
 } else {
   const m = { cmd };
-  if (cmd === 'shots') Object.assign(m, { out: arg('out', 'output/live'), views: arg('views', 'sonmon').split(','), hours: arg('hours', '10').split(',').map(Number), settle: +arg('settle', 4000), wait: +arg('wait', 900), measure: +arg('measure', 0), js: arg('js', null) });
+  if (cmd === 'shots') Object.assign(m, { out: arg('out', 'output/live'), views: arg('views', 'sonmon').split(',').map((k) => [k, VIEWS[k]]), // gửi cả điểm nhìn: sửa quanghoc-lib.mjs không cần mở lại phiên
+    hours: arg('hours', '10').split(',').map(Number), settle: +arg('settle', 4000), wait: +arg('wait', 900), measure: +arg('measure', 0), js: arg('js', null) });
   if (cmd === 'eval') m.js = rest[0]?.startsWith('@') ? readFileSync(rest[0].slice(1), 'utf8') : rest[0];
   if (cmd === 'reload') { if (rest.includes('--q')) m.q = arg('q', ''); if (rest.includes('--quality')) m.quality = arg('quality'); }
   const t = Date.now();

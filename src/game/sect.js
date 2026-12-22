@@ -131,9 +131,10 @@ export function buildSect(scene, { ripple, onBig = null }) {
 
   // --- sân lát đá + thần đạo + vòng Đại Đỉnh
   const pave = mk(new THREE.PlaneGeometry(W + 2, D + 2), m.pave, 0, 0, 0, root, { rx: -Math.PI / 2, shadow: false }); pick.push(pave);
-  pick.push(mk(new THREE.PlaneGeometry(8, COURT.z1 - 13), m.path, 0, 0.015, (COURT.z1 + 13) / 2, root, { rx: -Math.PI / 2, shadow: false }));
-  pick.push(mk(new THREE.PlaneGeometry(76, 5), m.path, 0, 0.012, 30, root, { rx: -Math.PI / 2, shadow: false }));
-  pick.push(mk(new THREE.CircleGeometry(8, 48), m.path, 0, 0.02, 27.5, root, { rx: -Math.PI / 2, shadow: false }));
+  const PL = COURT.z1 - 13, met = (g) => { const p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / 8 + 0.5, p.getY(i) / PL + 0.5); return g; }; // vân đá theo MÉT: lối ngang và vòng tròn không còn bị kéo thành sọc
+  pick.push(mk(met(new THREE.PlaneGeometry(8, COURT.z1 - 13)), m.path, 0, 0.015, (COURT.z1 + 13) / 2, root, { rx: -Math.PI / 2, shadow: false }));
+  pick.push(mk(met(new THREE.PlaneGeometry(76, 5)), m.path, 0, 0.012, 30, root, { rx: -Math.PI / 2, shadow: false }));
+  pick.push(mk(met(new THREE.CircleGeometry(8, 48)), m.path, 0, 0.02, 27.5, root, { rx: -Math.PI / 2, shadow: false }));
   mk(new THREE.TorusGeometry(8, 0.12, 6, 64), m.gold, 0, 0.03, 27.5, deco, { rx: Math.PI / 2, shadow: false });
   mk(new THREE.TorusGeometry(6.6, 0.08, 6, 64), m.gold, 0, 0.03, 27.5, deco, { rx: Math.PI / 2, shadow: false });
 

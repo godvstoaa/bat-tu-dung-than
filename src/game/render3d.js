@@ -5,7 +5,7 @@
 // ============================================================================
 import { crisisActive } from '../engine/crisis.js';
 import * as THREE from 'three';
-import { createQuangHoc, QH_ON, initMoc } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
+import { createQuangHoc, QH_ON, initMoc, initThao } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
 // gió v2 cây phố (fx-foliage.js — mô-đun của phiên đồ hoạ cỏ / gió): nạp mềm qua glob → thiếu file thì bỏ qua (compileLike vẫn chạy)
 let sweepCityWind = () => {};
 for (const ld of Object.values(import.meta.glob('./fx-foliage.js'))) ld().then((m) => { if (m.sweepCityWind) sweepCityWind = m.sweepCityWind; }).catch(() => {});
@@ -291,6 +291,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   const noop = new Proxy({}, { get: () => () => undefined });
   const safeInit = (name, fn, stub = noop) => { try { return fn(); } catch (e) { console.error(`[huyenquan] 3D: bỏ phần «${name}» vì lỗi`, e); initErrors.push(`${name}: ${e?.message || e}`); return stub; } };
   const moc = QH_ON ? initMoc(renderer, scene, quality === 'low' || coarse || IOS) : null; // Quang Học › Mộc: mọi cây dựng bằng code, gom chung lệnh vẽ (quanghoc/moc.js)
+  const thao = QH_ON && quality !== 'low' && !coarse && !IOS ? safeInit('cỏ quang học', () => initThao({ renderer, scene, high: quality === 'high' }), null) : null; // Quang Học › Thảo: cỏ GPU mọc theo ảnh chụp mặt đất (quanghoc/thao.js)
   const world = span('init:world', () => createWorld(scene, renderer, { quality }));
   // --- mây tầng trên đỉnh đầu (volumetric FBM, 0 VRAM, 1 lệnh vẽ) + hạt linh khí vàng trên Cửu Trọng Thiên & Quận Đảo Bay
   const skyCloudsAAA = createSkyClouds({ quality }); scene.add(skyCloudsAAA.mesh);
@@ -317,7 +318,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   const interiors = span('init:interiors', () => createInteriors(scene)); // điện thờ vào được (world.js › ROOMS) // tài sản Meshy theo vùng (nạp khi tới gần)
   sun.shadow.mapSize.set(QUALITY[quality].shadow, QUALITY[quality].shadow);
   // nhóm đèn điểm động (lights.js): gán cho các đèn lồng / nến gần người chơi nhất
-  const POOL_N = quality === 'high' ? 6 : quality === 'mid' ? 4 : 3; // mỗi đèn điểm = thêm chi phí cho MỌI điểm ảnh lit
+  const POOL_N = QH_ON ? 0 : quality === 'high' ? 6 : quality === 'mid' ? 4 : 3; // Quang Học: trường đèn (quanghoc/field.js) thay hẳn nhóm này · mỗi đèn điểm = thêm chi phí cho MỌI điểm ảnh lit
   const lightPool = Array.from({ length: POOL_N }, () => { const l = new THREE.PointLight('#ffa04a', 0, 26, 1.6); l.position.set(0, -500, 0); scene.add(l); return l; });
   // (đèn đêm §a) 2 đèn GẦN NHẤT đổ bóng thật (chỉ high) — SPOT HƯỚNG XUỐNG thay vì đèn điểm:
   // bóng loang đúng dưới ngọn đèn, MỘT lượt vẽ bóng thay vì 6 mặt cube. Đo 2026-11-16 đêm tại
@@ -339,7 +340,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   // của MỌI vật liệu (khựng 250–400 ms mỗi lần đi qua vùng có đèn). Đèn rỗi: cường độ 0, cất dưới đất.
   let lightNight = 0, lightTick = 0, lightRoom = null, anchorTick = 0, absorbT = 5;
   function updateLightPool(px, py, pz, dt) {
-    lightTick -= dt; if (lightTick > 0) return; lightTick = 0.3;
+    lightTick -= dt; if (lightTick > 0) return; lightTick = 0.3; if (!POOL_N) { blob.visible = false; return; }
     const near = [];
     for (const L of LIGHTS) {
       if ((L.room || null) !== lightRoom || !(L.power > 0)) continue;
@@ -378,7 +379,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     if (bn) blob.instanceMatrix.needsUpdate = true;
   }
   let composer = null, bloomPass = null, smaaPass = null;
-  const qh = QH_ON ? createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse, ios: IOS, moc }) : null; // ?qh=off → đường ống cũ bên dưới
+  const qh = QH_ON ? createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse, ios: IOS, moc, thao }) : null; // ?qh=off → đường ống cũ bên dưới
   if (qh?.pipeline) { composer = qh.pipeline; bloomPass = composer.bloom; smaaPass = composer.smaa; composer.setPixelRatio(renderer.getPixelRatio()); }
   else if (!qh && QUALITY[quality].bloom) {
     composer = new EffectComposer(renderer);
@@ -942,7 +943,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   const fleet = safeInit('fleet', () => createFleet(scene)); // thuyền NPC trên sông, hồ
   const spawnRipple = (x, y, z, s = 1, life = 1.6) => {
     waterRipple(x, z, Math.min(1.5, 0.35 + s * 0.55)); // vòng sóng thật: hồ sen / kênh / sông cùng nhoẻn
-    const r = ripples[rippleNext]; rippleNext = (rippleNext + 1) % ripples.length; r.age = 0; r.life = life; r.s = s; r.m.position.set(x, y + 0.03, z); r.m.visible = true;
+    const r = ripples[rippleNext]; rippleNext = (rippleNext + 1) % ripples.length; r.age = 0; r.life = life; r.s = s; r.m.position.set(x, y + 0.03, z); r.m.visible = !qh; // Quang Học: chỉ sóng thật (uRipples) + phản chiếu, không vòng trắng đè lên
   };
   const tickRipples = (dt) => { for (const r of ripples) { if (!r.m.visible) continue; r.age += dt; const k = r.age / r.life; if (k >= 1) { r.m.visible = false; continue; } r.m.scale.setScalar(r.s * (0.6 + k * 4.2)); r.m.material.opacity = 0.55 * (1 - k) * Math.min(1, k * 6); } };
   // === (fx-juice / fx-creatures) SINH VẬT + JUICE — thợ sinh vật & juice ====================
@@ -1928,7 +1929,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
 
     {
       const p0 = renderer.info.programs.length, t0 = renderer.info.memory.textures, a = performance.now();
-      qh?.frame({ x: w.x, z: w.z, t, dt, hero: headV });
+      qh?.frame({ x: w.x, y: headV.y - 1.2, z: w.z, t, dt, hero: headV, room: lightRoom, floor: gy, stand: !p.flying });
       if (composer) composer.render(); else renderer.render(scene, camera); // KHÔNG đổi giữa composer ↔ vẽ thẳng lúc chơi: đổi đường vẽ = biên dịch lại mọi shader
       const d = performance.now() - a, dp = renderer.info.programs.length - p0, dt2 = renderer.info.memory.textures - t0;
       lastRenderMs = d;
@@ -2098,7 +2099,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   const isDrawable = (o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !!o.material;
   /** `freshOnly`: chỉ biên dịch vật mới kể từ lần trước (dành cho lượt hâm nóng lại cả cảnh sau khi vào game). */
   function compileLike(obj, tScene = obj, freshOnly = false) {
-    CL.hotCount('biên dịch');
+    CL.hotCount('biên dịch'); if (QH_ON && !warmSceneSig) absorbLights(); // Quang Học không có đèn điểm nào trong cảnh: gom trước lượt biên dịch đầu tiên
     try { sweepCityWind(obj); } catch (e) { /* cây phố chưa đủ dữ liệu — world3d quét lại sau */ } // vá gió v2 + vật liệu bóng TRƯỚC khi biên dịch (world3d quét mỗi 2 s → sau làm nóng: khoá ':w2' / ':depth' biên dịch lúc vẽ)
     const hidden = []; obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     try {
@@ -2114,7 +2115,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
         if (composer) renderer.setRenderTarget(composer.readBuffer);
         // mọi vật đều phải đi qua → compile thẳng vào cảnh; chỉ một phần → «cửa sổ» thăm đúng phần đó (đèn lấy ở targetScene)
         const view = list.length === all.length ? obj : { traverse: (fn) => { for (const o of list) fn(o); }, traverseVisible() {} };
-        const p = renderer.compileAsync(view, camera, tScene);
+        const p = renderer.compileAsync(view, camera, tScene); { const a = performance.now(), n0 = renderer.info.programs.length; p.then(() => record(`làm nóng ${list.length} vật · ${n0} chương trình`, performance.now() - a), () => {}); } // __perf.top()
         if (renderer.shadowMap.enabled && !globalThis.__noDepthWarm) { renderer.setRenderTarget(depthRT); const pd = renderer.compileAsync(depthProxies(list), camera, tScene); return Promise.all([p, pd]); }
         return p;
       } finally { renderer.setRenderTarget(prev); }

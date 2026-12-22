@@ -14,6 +14,7 @@
 //  Vị trí hook: render3d.js (tạo + update + applyCamFx), main.js (land / sitKick).
 // ============================================================================
 import * as THREE from 'three';
+import { thaoOn } from './quanghoc/thao.js';
 import * as T from './terrain.js';
 import { groundAt } from './terrain-mesh.js';
 import { platformTop } from './obstacles.js';
@@ -163,7 +164,7 @@ export function createJuice(scene, {
     const se = seasonOf();
     leafSeason = se;
     const pal = LEAF_SEASON[se];
-    leaves.visible = !!pal && !cheapNow;
+    leaves.visible = !!pal && !cheapNow && !thaoOn(); // Quang Học › Thảo rải lá thật quanh từng cây
     if (!pal) return;
     for (let i = 0; i < LEAF_N; i++) {
       const d = leafData[i];

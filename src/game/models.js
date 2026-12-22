@@ -222,7 +222,7 @@ export function lantern(scale = 1, { light = false, m = materials() } = {}) {
 export function avatar(robeColor = '#b0843a', { hat = true, m = materials() } = {}) {
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
-  const robeMat = std({ map: TX.lacquerTex(robeColor, { seed: 21, gold: 0.25, streak: 0.08 }), roughness: 0.6 });
+  const robeMat = std({ map: TX.lacquerTex(robeColor, { seed: 21, gold: 0.25, streak: 0.08, cloth: true }), roughness: 0.6 });
   const trouser = std({ color: '#efe6d2', roughness: 0.8 });
   const mk = (geo, mat, o) => mesh(geo, mat, o);
   const legs = [];
@@ -284,7 +284,7 @@ export function poseAvatar(av, { walk = 0, phase = 0, sitting = false, seatPose 
 
 export function master(m = materials()) {
   const g = new THREE.Group();
-  const robe = std({ map: TX.lacquerTex('#262445', { seed: 31, gold: 0.35, streak: 0.06 }), roughness: 0.6 });
+  const robe = std({ map: TX.lacquerTex('#262445', { seed: 31, gold: 0.35, streak: 0.06, cloth: true }), roughness: 0.6 });
   g.add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 20), m.cushion, { y: 0.04 }));
   g.add(lathe([[0.001, 0.08], [0.55, 0.1], [0.5, 0.3], [0.3, 0.5], [0.24, 0.8], [0.2, 0.98], [0.001, 1.02]], robe, {}, 20));
   g.add(mesh(new THREE.TorusGeometry(0.22, 0.03, 6, 18), m.gold, { y: 0.62, rx: Math.PI / 2 }));

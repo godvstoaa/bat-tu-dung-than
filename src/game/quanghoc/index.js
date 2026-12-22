@@ -4,7 +4,7 @@
 //  Tắt để so sánh: ?qh=off — mọi thứ trở về đường ống cũ, không đổi một vật liệu nào.
 // ============================================================================
 import * as THREE from 'three';
-import { installHook, isInstalled, U, I, setU, getU, hookStats } from './chunks.js';
+import { installHook, isInstalled, shadowMode, U, I, setU, getU, hookStats } from './chunks.js';
 import { createFS, rtBytes } from './gpu.js';
 import { solar, luma } from './atmos.js';
 import { createSky, createDome, createEnvScene } from './sky.js';
@@ -14,8 +14,13 @@ import { createScreen } from './screen.js';
 import { createClouds } from './clouds.js';
 import { createFarlands } from './farlands.js';
 import { createGlow } from './glow.js';
+import { seasonOf } from '../season.js';
 import { mocStats } from './moc.js';
+import { installLocalClouds, LOCAL } from './mayle.js';
+import { createRoomEnv, nhaStats } from './trongnha.js';
+import { tickBigLods, lodStats } from './lodlon.js';
 export { initMoc } from './moc.js';
+export { initThao } from './thao.js';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const QH_ON = Q.get('qh') !== 'off' && installHook();
@@ -27,27 +32,29 @@ const mix = (a, b, t) => a + (b - a) * t;
 // đơn vị game: độ rọi mặt trời ngoài khí quyển. 4,2 → tường trắng có nắng rơi vào 78 % sRGB ở phơi sáng ngày
 /** Bảng số chỉnh tay (đọc / sửa sống khi dò ảnh: __hq.renderer.qh.P). */
 export const P = {
-  sun: 4.2, sky: 2.7, ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
+  sun: 4.2, sky: 1.9, skyTint: [1.16, 1.0, 0.82], ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
   moon: 0.95, moonSky: 2.7,                            // trăng: đèn hướng, trời
-  exp: [2.45, 3.1], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
+  exp: [2.55, 3.1], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
   fog: 0.00036, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
   bounce: 1.5, vis: 0.85, ao: 1, contact: 0.85,
-  lamp: 2.4, lampFall: 0.20, volSun: 0.0011, volLamp: 0.0028,
+  lamp: 2.4, lampIn: 2.6, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
   bloom: [0.045, 0.075], cloudSun: 2.2, cloudAmb: 1.25, cloudCover: 0.47, cloudShadow: [0.72, 0.4], glow: 5.5, albedo: 0.66, macro: 0.16,
+  relief: 0.016, micro: 0.0030, grime: 1, wet: [0, 0.75], skin: 1, rim: [1.5, 0.9], ssr: 1, ssrLen: 420, ssrRough: 0.5, sunSize: 3.2,
 };
 const GROUND = [0.30, 0.265, 0.215]; // màu đất đá trung bình của thành (ART_BIBLE §5, tông chủ đạo)
 const MOON = [0.50, 0.66, 1.0];
+const DRY = { xuan: 0.06, ha: 0.02, thu: 0.30, dong: 0.20 }[seasonOf()] ?? 0.2; // cỏ úa theo mùa (0 non mướt … 1 khô)
 
 export function capsOf({ quality, coarse, ios }) {
   if (quality === 'low') return { tier: 1, N: 256, lutW: 96, msaa: 0, smaa: false, ao: false, vol: false, cloud: 0, pipe: false };
   if (coarse || ios) return { tier: 1, N: 256, lutW: 96, msaa: 0, smaa: false, ao: false, vol: false, cloud: 0, pipe: true };
   if (quality === 'mid') return { tier: 2, N: 512, lutW: 192, msaa: 0, smaa: false, ao: true, vol: false, cloud: 512, pipe: true };
-  return { tier: 3, N: 1024, lutW: 192, msaa: 4, smaa: true, ao: true, vol: true, cloud: 1024, pipe: true };
+  return { tier: 3, N: 1024, lutW: 192, msaa: 4, smaa: true, ao: true, vol: true, cloud: 1536, pipe: true };
 }
 
-export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse = false, ios = false, moc = null }) {
+export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse = false, ios = false, moc = null, thao = null }) {
   if (!QH_ON || !isInstalled()) return null;
-  const caps = capsOf({ quality, coarse, ios });
+  const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft);
   const fs = createFS(renderer), state = { bloomK: 0.055 };
   const glow = createGlow(); scene.add(glow.points);
   const field = createField(renderer, fs, { N: caps.N, world, on: !off.has('field'), onLamps: (a) => { glow.fill((put) => { for (let i = 0; i < a.length; i += 8) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]); }); } });
@@ -57,15 +64,17 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const pipeline = caps.pipe ? createPipeline({ renderer, scene, camera, fs, msaa: caps.msaa, smaa: caps.smaa, bloom: !off.has('bloom'), state }) : null;
   const screen = pipeline && caps.ao && !off.has('ao') ? createScreen({ renderer, fs, camera, sun, pipeline, high: caps.tier >= 3, vol: caps.vol && !off.has('vol') }) : null;
   if (!screen) caps.ao = false;
+  scene.remove(fill, fill.target); // đèn phụ cũ: gỡ hẳn (ẩn không đủ: lượt làm nóng shader bật mọi vật ẩn → hai bộ chương trình, đo 22/12: 383 thay vì ~230)
   renderer.toneMapping = THREE.CustomToneMapping; // đường vẽ thẳng (mức thấp) dùng cùng đường cong
 
   const domeU = { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunDisc: { value: new THREE.Vector3() }, tCloud: { value: null }, uCloudOn: { value: 0 }, uCloudSun: { value: new THREE.Vector3() }, uCloudAmb: { value: new THREE.Vector3() }, uTime: { value: 0 } };
   const dome = createDome(domeU); scene.add(dome);
   const clouds = pipeline && caps.cloud && !off.has('cloud') ? createClouds({ renderer, fs, field, size: caps.cloud }) : null;
   if (clouds) { domeU.tCloud.value = clouds.texture; domeU.uCloudOn.value = 1; } else caps.cloud = 0;
-  const far = off.has('far') ? null : createFarlands({ high: caps.tier >= 2 });
+  const local = clouds && screen && caps.tier >= 2 && !off.has('mayle') ? installLocalClouds({ camera, shared: { tN: { value: clouds.noise }, uCloudSun: domeU.uCloudSun, uCloudAmb: domeU.uCloudAmb } }) : null; // render3d dựng đảo bay SAU dòng này → sky-aaa.js thấy LOCAL
+  const far = off.has('far') ? null : createFarlands({ renderer, fs, high: caps.tier >= 2, uT: domeU.uTime });
   if (far) { scene.add(far.group); camera.far = 16000; camera.updateProjectionMatrix(); }
-  const env = createEnvScene(), pmrem = new THREE.PMREMGenerator(renderer);
+  const env = createEnvScene(), roomEnv = createRoomEnv(), pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, envKey = '';
 
   const A = U.qhU.value;
@@ -94,13 +103,14 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     shadowDir.copy(lightDir);
     // --- trời
     const skyK = mLut ? P.moonSky : P.sky * K, M = mLut ? S.moon : D;
-    setU(I.sky, 1, 1, 1, skyK);
+    const tint = P.skyTint; setU(I.sky, tint[0], tint[1], tint[2], skyK);
     setU(I.art, fogColor.r * 0.9, fogColor.g * 0.9, fogColor.b * 0.95, nm);
-    const E = M.sky.map((v) => v * skyK);
+    const E = M.sky.map((v, i) => v * skyK * tint[i]);
     hemi.color.setRGB(...E.map((v) => v / Math.max(...E, 1e-4)), THREE.LinearSRGBColorSpace); hemi.intensity = Math.max(...E, 1e-4) * (indoor ? 0.6 : 1);
     const g = GROUND.map((r, i) => r * (E[i] * 0.7 + I3[i] * Math.max(0, lightDir.y) * 0.25) / Math.max(hemi.intensity, 1e-4));
     hemi.groundColor.setRGB(g[0], g[1], g[2], THREE.LinearSRGBColorSpace);
-    scene.environmentIntensity = skyK * (indoor ? 0.45 : 1);
+    scene.environmentIntensity = indoor ? P.envIn : skyK; if (indoor !== S.indoor) S.lutDirty = true;
+    if (indoor) roomEnv.u.uWin.value.setRGB(...E.map((v, i) => v * [0.30, 0.26, 0.20][i]), THREE.LinearSRGBColorSpace);
     const G = GROUND.map((r, i) => r * M.sky[i] / Math.PI * 0.75); env.u.uGround.value.setRGB(G[0], G[1], G[2], THREE.LinearSRGBColorSpace);
     // --- sương: đặc sát đất, mỏng dần theo cao; Rayleigh làm vật xa ngả lam
     const dusk = ss(0.1, 0.5, night) * (1 - ss(0.75, 1, night));
@@ -109,16 +119,18 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     setU(I.light, lightDir.x, lightDir.y, lightDir.z, field.ready && !indoor ? 1 : 0);
     setU(I.sun, I3[0], I3[1], I3[2], 1);
     const hy = Math.max(0, lightDir.y); { const b = hy * P.bounce; setU(I.bounce, I3[0] * b * GROUND[0], I3[1] * b * GROUND[1], I3[2] * b * GROUND[2], 1); }
-    setU(I.lamp, off.has('lamp') || indoor ? 0 : P.lamp * ss(0.32, 0.8, night), P.lampFall, 0, 0);
+    S.lampBase = off.has('lamp') ? 0 : indoor ? P.lampIn : P.lamp * ss(0.32, 0.8, night); setU(I.lamp, S.lampBase, 0);
     setU(I.amb, caps.ao ? P.ao : 0, caps.ao ? P.contact : 0, field.ready && !indoor ? P.vis : 0, indoor ? 1 : 0);
-    setU(I.surf, P.albedo, 0.35, P.macro, 0); if (screen?.volU) { screen.volU.x = P.volSun; screen.volU.w = indoor ? 0 : P.volLamp; }
-    A[I.misc * 4 + 1] = indoor ? 0.7 : 0.0; // hemi trên vật liệu PBR: ngoài trời đã có môi trường lo
+    setU(I.surf, P.albedo, 0.35, P.macro, DRY); setU(I.fx, P.relief, P.micro, P.grime, mix(P.wet[0], P.wet[1], S.damp = ss(0.55, 0.95, night) * (indoor || heaven ? 0 : 1)));
+    setU(I.chr, P.skin, P.rim[0] * (indoor ? 0.04 : 1), P.rim[1] * (indoor ? 0.12 : 1), 0); setU(I.ssr, screen && !off.has('ssr') ? P.ssr : 0, P.ssrLen, P.ssrRough, 0);
+    { const c = sun.shadow.camera, w = c.right - c.left, k = 0.0093 * P.sunSize * (c.far - c.near) / w; setU(I.sh, soft ? 1 : 0, 0.42 / w, k, 1.15 / sun.shadow.mapSize.x); } if (screen?.volU) { screen.volU.x = P.volSun; screen.volU.w = indoor ? P.volLamp * 0.12 : P.volLamp; }
+    A[I.misc * 4 + 1] = indoor ? 0.10 : 0.0; // hemi trên vật liệu PBR: ngoài trời đã có môi trường lo
     // --- vòm trời
     domeU.uSunDir.value.copy(sunDir); const dk = Math.min(26, 90 / Math.max(1, K)) * K;
     domeU.uSunDisc.value.set(D.sun[0] * dk, D.sun[1] * dk, D.sun[2] * dk);
     // mây: nắng (hoặc trăng) tán xạ + trời; hệ số 2,2 bù phần tán xạ nhiều lần không dò
     const mvC = MOON.map((v) => v * mv);
-    domeU.uCloudSun.value.set(...[0, 1, 2].map((i) => (sunI[i] * 1.06 + mvC[i]) * P.cloudSun)); domeU.uCloudAmb.value.set(...[0, 1, 2].map((i) => mix(D.avg[i] * P.sky * K, (S.moon || D).avg[i] * P.moonSky * 0.55, nm) * P.cloudAmb));
+    domeU.uCloudSun.value.set(...[0, 1, 2].map((i) => (sunI[i] * 1.06 + mvC[i]) * P.cloudSun)); domeU.uCloudAmb.value.set(...[0, 1, 2].map((i) => mix(D.avg[i] * P.sky * K, (S.moon || D).avg[i] * P.moonSky * 0.55, nm) * P.cloudAmb * tint[i]));
     if (clouds) env.u.uCover.value.set(...[0, 1, 2].map((i) => (I3[i] * P.cloudSun * 0.07 + E[i] / Math.PI) / skyK), 0.32);
     S.heaven = heaven; S.indoor = indoor; S.lampK = off.has('lamp') ? 0 : ss(0.32, 0.8, night);
     dome.visible = nm < 0.995 || !!clouds; if (world.sky) world.sky.visible = nm > 0.01;
@@ -135,30 +147,42 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   if (pipeline) pipeline.relook = () => S.look && pipeline.setLook(...S.look);
 
   function bakeEnv() {
-    const key = S.lk.slice(0, 1) + [lutDir.x, lutDir.y, lutDir.z].map((v) => Math.round(v * 28)).join(',');
+    const key = S.indoor ? `phong${roomEnv.u.uWin.value.r.toFixed(2)}` : S.lk.slice(0, 1) + [lutDir.x, lutDir.y, lutDir.z].map((v) => Math.round(v * 28)).join(',');
     if (key === envKey) return; envKey = key;
     const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    const next = pmrem.fromScene(env.scene, 0.015); renderer.toneMapping = tm;
+    const next = pmrem.fromScene((S.indoor ? roomEnv : env).scene, 0.015); renderer.toneMapping = tm;
     envRT?.dispose(); envRT = next; scene.environment = next.texture; stats.env++;
   }
 
+  // Môi trường phải có NGAY LÚC DỰNG, trước mọi lượt biên dịch: thiếu envMap thì khoá chương trình đổi khi có nó → biên dịch lại
+  // (đo 22/12: thiếu tới khung đầu = khung đầu 30,6 s; thiếu tới applyTime đầu = thừa 55 chương trình)
+  lutDir.set(0.42, 0.78, 0.46).normalize(); S.lk = 's'; field.ensure(); sky.update(lutDir, field.target, 4, caps.lutW); bakeEnv();
+
+  // Cột sáng nhiệm vụ (saga-world.js) là ống trụ 16 cạnh: camera chui vào trong thì thành mảng xanh trùm màn hình → mờ dần khi lại gần
+  let beacon = null, bTick = 0;
+  function fadeBeacon(dt) {
+    if (!beacon && (bTick -= dt) < 0) { bTick = 1; beacon = scene.children.find((c) => c.name === 'saga_waypoint_beacon') || null; }
+    if (!beacon?.visible) return; const d = Math.hypot(camera.position.x - beacon.position.x, camera.position.z - beacon.position.z), k = ss(1.4, 4.5, d);
+    for (const m of beacon.children) if (m.material?.blending === THREE.AdditiveBlending) { m.material.userData.op ??= m.material.opacity; m.material.opacity = m.material.userData.op * k; m.visible = k > 0.01; }
+  }
   /** Mỗi khung, trước khi vẽ: cập nhật trường quanh người chơi, vị trí camera, LUT nếu giờ đổi. */
-  function frame({ x, z, t = 0, dt = 0.016, hero = null }) {
-    moc?.update(x, z, t, hero);
+  function frame({ x, y = 0, z, t = 0, dt = 0.016, hero = null, room = null, floor = 0, stand = true }) {
+    moc?.update(x, z, t, hero); thao?.update({ x, y, z, camera, dt, active: !S.indoor });
     field.ensure();
     A[0] = camera.position.x; A[1] = camera.position.y; A[2] = camera.position.z; A[3] = t;
     if (S.lutDirty) { S.lutDirty = false; sky.update(lutDir, field.target, 4, caps.lutW); stats.lut++; bakeEnv(); }
-    field.update({ x, z, dir: shadowDir, night: S.nightMix, dt });
+    field.update({ x, y: floor, z, dir: shadowDir, night: S.nightMix, dt, room });
+    { const o = I.lamp * 4, f = t * 7.3, n = Math.sin(f) * Math.sin(f * 0.37 + 1.3) * Math.sin(f * 0.11 + 4.1); A[o] = (S.lampBase || 0) * (1 + n * 0.05); A[o + 2] = floor; if (hero) setU(I.hero, hero.x, hero.y - 1.62, hero.z, stand && !off.has('cap') ? 0.9 : 0); } // lửa đèn hơi động; bóng người dưới đèn
     if (clouds) { clouds.uW.z = P.cloudCover; clouds.update({ dir: shadowDir, dt, x, z, strength: S.indoor || S.heaven ? 0 : mix(P.cloudShadow[0], P.cloudShadow[1], S.nightMix) }); }
     if (far) { if (!far.done) far.step(); far.group.visible = !S.indoor && !S.heaven; }
     glow.update(camera, t, S.indoor || S.heaven ? 0 : (S.lampK || 0) * P.glow, renderer.domElement.height);
-    if (dome.visible) { domeU.uTime.value = t; }
+    domeU.uTime.value = t; local?.update(t); fadeBeacon(dt); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt);
   }
   return {
-    P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, U, state: S, applyTime, frame, dome,
+    P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, U, state: S, applyTime, frame, dome,
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

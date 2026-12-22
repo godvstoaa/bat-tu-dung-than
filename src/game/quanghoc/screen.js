@@ -7,7 +7,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { fsMat, rt, rtBytes } from './gpu.js';
-import { U, I, setU } from './chunks.js';
+import { U, I, N_U, setU } from './chunks.js';
 
 const COMMON = /* glsl */`
 uniform vec4 uTan; // xy: tan nửa góc nhìn, zw: cỡ ảnh nửa phân giải
@@ -88,7 +88,7 @@ void main() { // về đủ phân giải: 12 ô nửa phân giải quanh điểm
 // ánh sáng thể tích: nắng xuyên khe mái, tán cây; quầng đèn trong sương đêm
 const F_VOL = /* glsl */`${COMMON}
 #include <packing>
-uniform highp sampler2D tZ, tSh; uniform highp sampler2DArray qhField; uniform highp vec4 qhU[20]; uniform mat4 uCam, uSh; uniform vec4 uV; uniform float uFr, uShOn; uniform vec2 uRes;
+uniform highp sampler2D tZ, tSh; uniform highp sampler2DArray qhField; uniform highp vec4 qhU[${N_U}]; uniform mat4 uCam, uSh; uniform vec4 uV; uniform float uFr, uShOn; uniform vec2 uRes;
 float near(vec3 w) {
   vec4 c = uSh * vec4(w, 1.0); vec3 p = c.xyz / c.w; if (uShOn < 0.5 || p.x < 0.01 || p.y < 0.01 || p.x > 0.99 || p.y > 0.99 || p.z > 1.0) return -1.0;
   return step(p.z - 0.0012, unpackRGBAToDepth(textureLod(tSh, p.xy, 0.0)));
@@ -102,9 +102,9 @@ void main() {
     float q = (float(i) + n) / 22.0, t = T * q * (0.35 + 0.65 * q), dt = t - pt; pt = t; vec3 w = o + wd * t;
     vec2 u0 = (w.xz - qhU[${I.L0}].xy) * qhU[${I.L0}].z; bool in0 = max(abs(u0.x - 0.5), abs(u0.y - 0.5)) < 0.49;
     vec2 S = in0 ? textureLod(qhField, vec3(u0, 1.0), 0.0).rg : vec2(-1000.0); float a = near(w), v = a < 0.0 ? 1.0 - smoothstep(-0.6, 0.9, S.x - w.y) : a * (1.0 - smoothstep(-0.6, 0.9, S.y - w.y));
-    float g = in0 ? textureLod(qhField, vec3(u0, 0.0), 0.0).r : 0.0, h = max(0.0, w.y - g), rho = exp(-h * uV.z);
+    vec4 R = qhU[${I.lreg}]; float g = R.w < 0.5 ? qhU[${I.lamp}].z : in0 ? textureLod(qhField, vec3(u0, 0.0), 0.0).r : 0.0, h = max(0.0, w.y - g), rho = exp(-h * uV.z); vec2 ul = (w.xz - R.xy) * R.z, al = abs(ul - 0.5);
     vec3 l = qhU[${I.sun}].rgb * v * ph * uV.x;
-    if (qhU[${I.lamp}].x > 0.01 && in0) l += textureLod(qhField, vec3(clamp(u0, 0.002, 0.998) * 0.5, 4.0), 0.0).rgb * uV.w * exp(-abs(h - 2.2) * 0.42);
+    if (qhU[${I.lamp}].x > 0.01) l += textureLod(qhField, vec3(clamp(ul, 0.002, 0.998) * 0.5, 4.0), 0.0).rgb * (1.0 - smoothstep(0.42, 0.48, max(al.x, al.y))) * uV.w * exp(-abs(h - 2.2) * 0.42);
     L += l * rho * dt * ln;
   }
   gl_FragColor = vec4(min(L, vec3(6.0)), z);
@@ -117,7 +117,7 @@ void main() { vec2 uv = gl_FragCoord.xy / uRes; vec4 c = textureLod(tA, uv, 0.0)
 export function createScreen({ renderer, fs, camera, sun, pipeline, high = true, vol = true }) {
   const F = THREE.FloatType, NEAR = THREE.NearestFilter;
   const zH = rt(1, 1, { type: F, format: THREE.RedFormat, filter: NEAR, name: 'qh-z' }), raw = rt(1, 1, { filter: NEAR, name: 'qh-ao0' }), h = [0, 1].map((i) => rt(1, 1, { name: `qh-aoH${i}` }));
-  const scr = rt(1, 1, { type: THREE.UnsignedByteType, filter: NEAR, name: 'qh-scr' });
+  const scr = rt(1, 1, { type: THREE.UnsignedByteType, filter: NEAR, name: 'qh-scr' }); U.qhZ.value = zH.texture;
   const v = vol ? [0, 1, 2, 3].map((i) => rt(1, 1, { name: `qh-v${i}` })) : [];
   const uTan = { value: new THREE.Vector4() }, uNF = { value: new THREE.Vector2() }, uFr = { value: 0 }, uCam = { value: new THREE.Matrix4() }, uPrev = { value: new THREE.Matrix4() };
   const mZ = fsMat(F_Z, { tD: { value: pipeline.hdr.depthTexture }, uNF });

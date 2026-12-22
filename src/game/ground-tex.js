@@ -409,6 +409,7 @@ export function stoneMaterial({ seed = 7, rows = 8, base = '#8f877a', repeat = [
     map: dataTex(flat(rgb), 4, true, repeat), normalMap: dataTex(flat([128, 128, 255]), 4, false, repeat),
     normalScale: new THREE.Vector2(normalScale, normalScale), roughness,
   });
+  mat.defines.QH_SSR = ''; // đá ướt soi đèn (quanghoc/surface.js); khô thì nhám > 0,5 nên không tốn
   const p = paveAsync({ seed, rows, base, S: S || (rows > 6 ? 512 : 256), grout }).then((d) => {
     if (!d) return;
     const old = [mat.map, mat.normalMap];
