@@ -170,11 +170,11 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
   }
   // -------------------------------------------------------------------------------------------- đèn đêm
   const col = new THREE.Color();
-  function buildLamps(room, floor) {
+  function buildLamps(room, floor, extra) {
     const A = lampG.attributes.aA.array, B = lampG.attributes.aB.array, cap = lampG.attributes.aA.count; let n = 0;
     const pts = []; const put = (x, z, y, r, g, b, p, base, house, dot = true) => { if (n >= cap) return; if (dot) pts.push(x, base + y, z, r, g, b, p, house); A[n * 4] = x; A[n * 4 + 1] = z; A[n * 4 + 2] = house; A[n * 4 + 3] = y; B[n * 4] = r * p; B[n * 4 + 1] = g * p; B[n * 4 + 2] = b * p; n++; };
     const gy = (x, z) => world.groundY ? world.groundY(x, z) : 0;
-    if (room) { for (const l of LIGHTS) if (l.room === room && l.power > 0) { col.set(l.color); put(l.x, l.z, Math.max(0.3, l.y - floor), col.r, col.g, col.b, l.power, floor, 0); } }
+    if (room) { for (const l of LIGHTS) if (l.room === room && l.power > 0) { col.set(l.color); put(l.x, l.z, Math.max(0.3, l.y - floor), col.r, col.g, col.b, l.power, floor, 0); } if (extra) for (const e of extra) put(e[0], e[1], e[2], e[3], e[4], e[5], 1, floor, 0, false); }
     else for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(8, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power, l.gy, 0, l.color !== '#ff7a2f'); } // than hương (incense3d): chỉ rọi, không có đốm sáng
     // cửa nhà phố: ~65 % nhà còn thắp đèn, vị trí trước hiên (mặt +z cục bộ), độ sáng khác nhau từng nhà
     if (!room) for (const r of tallList) {
@@ -183,8 +183,8 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
     }
     lampG.attributes.aA.needsUpdate = lampG.attributes.aB.needsUpdate = true; lampG.instanceCount = n; stats.lamps = n; if (!room) onLamps?.(pts);
   }
-  function drawLamps(room = null, floor = 0) {
-    stats.lamp++; buildLamps(room, floor); const region = (x, y, w) => { target.viewport.set(x, y, w, w); target.scissor.set(x, y, w, w); target.scissorTest = true; };
+  function drawLamps(room = null, floor = 0, extra = null) {
+    stats.lamp++; buildLamps(room, floor, extra); const region = (x, y, w) => { target.viewport.set(x, y, w, w); target.scissor.set(x, y, w, w); target.scissorTest = true; };
     const one = (L, d, rad, h0, x, y) => {
       uR.value.set(L.cx - L.size / 2, L.cz - L.size / 2, L.size, M); uDir.value = d; uRad.value = rad; uH0.value = h0; mClear.uniforms.uC.value.set(0, 0, 0, 0); fs.pass(mClear, lampT); drawInst('lamp', lampT);
       const c = d ? mLDir : mCopy; c.uniforms.tS.value = lampT.texture; region(x, y, M); fs.pass(c, target, 4);
@@ -202,14 +202,14 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
     /** Xoá nền một lần, TRƯỚC khi vòm trời ghi LUT vào lớp ghép (xoá sau là mất LUT của khung đầu). */
     ensure() { if (!inited) clearAll(); },
     bytes: () => rtBytes(target) + all.reduce((a, t) => a + rtBytes(t), 0),
-    update({ x, y = 0, z, dir: d, night = 0, dt = 0.016, room = null }) {
+    update({ x, y = 0, z, dir: d, night = 0, dt = 0.016, room = null, extra = null, extraKey = '' }) { // extra: nguồn sáng phụ của phòng (cửa sổ, nắng dội) — phong.js
       if (!inited) clearAll();
       if (!on || !(world?.depthTex?.image?.width >= 256)) return;
       now += dt; dir.copy(d);
       if (room) { // trong nhà: chỉ đèn của phòng này, thắp mọi giờ; ra ngoài thì dựng lại trọn trường
         boot = true; ready = false; stats.ready = false; job = null; if (now - lampAt < 0.25) return; let k = room, n = 0;
-        for (const l of LIGHTS) if (l.room === room) { n += l.power * 7.3 + l.x + l.z * 1.7 + l.y * 3.1; } k += n.toFixed(2);
-        if (k !== lampKey || Math.hypot(x - LP.cx, z - LP.cz) > 26) { lampKey = k; lampAt = now; LP.size = 96; LP.cx = snap(x, 8); LP.cz = snap(z, 8); LP.room = room; setU(I.L0, 1e7, 1e7, 1 / 1024, 1); setU(I.L1, 1e7, 1e7, 1 / 4096, 4); fs.begin(); drawLamps(room, y); fs.end(); }
+        for (const l of LIGHTS) if (l.room === room) { n += l.power * 7.3 + l.x + l.z * 1.7 + l.y * 3.1; } k += n.toFixed(2) + extraKey;
+        if (k !== lampKey || Math.hypot(x - LP.cx, z - LP.cz) > 26) { lampKey = k; lampAt = now; LP.size = 96; LP.cx = snap(x, 8); LP.cz = snap(z, 8); LP.room = room; setU(I.L0, 1e7, 1e7, 1 / 1024, 1); setU(I.L1, 1e7, 1e7, 1 / 4096, 4); fs.begin(); drawLamps(room, y, extra?.()); fs.end(); }
         return;
       }
       if (tallVersion.n !== ver && (now - verAt > 2.5 || boot)) { ver = tallVersion.n; verAt = now; loadBoxes(); for (const L of lv) L.stale = true; }

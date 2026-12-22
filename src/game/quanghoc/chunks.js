@@ -8,10 +8,10 @@
 // Phải được import trước khi vật liệu nào kịp biên dịch (render3d.js import ngay sau three).
 import * as THREE from 'three';
 import { NOISE, noiseData, surface, capture, ssr, shadow } from './surface.js';
-import { tagIndoor } from './trongnha.js';
+import { tagIndoor, cuaSo, vong } from './trongnha.js';
 
-/** Uniform chung. `qhU` là MỘT mảng số thực 27 × vec4: mỗi lần đổi vật liệu chỉ tốn một lệnh uniform4fv. */
-export const N_U = 27;
+/** Uniform chung. `qhU` là MỘT mảng số thực 30 × vec4: mỗi lần đổi vật liệu chỉ tốn một lệnh uniform4fv. */
+export const N_U = 30;
 export const U = {
   qhU: { value: new Float32Array(N_U * 4) },
   qhField: { value: null },  // sampler2DArray: 0 tĩnh gần · 1 nắng gần · 2 tĩnh xa · 3 nắng xa · 4 tập ghép (đèn, vòm trời, bóng mây)
@@ -20,8 +20,8 @@ export const U = {
   qhPrev: { value: null }, qhZ: { value: null }, // khung trước nửa phân giải: màu HDR có mip · độ sâu tuyến tính (chỉ vật liệu QH_SSR đọc)
 };
 // chỉ số ô trong qhU
-export const I = { cam: 0, L0: 1, L1: 2, light: 3, sun: 4, fog: 5, sky: 6, az: 7, amb: 8, lamp: 9, vp: 10, scr: 14, surf: 15, art: 16, bounce: 17, cloud: 18, misc: 19, fx: 20, chr: 21, ssr: 22, sh: 23, cap: 24, lreg: 25, hero: 26 };
-// fx: nổi khối theo ảnh màu (m) · thớ nhỏ (m) · bẩn / rêu · độ ướt — chr: da · viền trời · bóng vải · cửa sổ sáng đèn — ssr: bật · tầm (m) · nhám trần · 0 — sh: PCSS bật · bán kính dò (uv) · hệ số vệt mờ · nhỏ nhất (uv) — cap: đang chụp mặt đất · trần cao (m) · bán kính thành · 0 (thao.js) — lamp: mạnh · 0 · cao độ sàn (trong nhà) · 0 — lreg: góc x, z · 1/cỡ của vùng đèn gần · 1 = ngoài trời (có mức xa) — hero: chân người chơi x, y, z · bật bóng
+export const I = { cam: 0, L0: 1, L1: 2, light: 3, sun: 4, fog: 5, sky: 6, az: 7, amb: 8, lamp: 9, vp: 10, scr: 14, surf: 15, art: 16, bounce: 17, cloud: 18, misc: 19, fx: 20, chr: 21, ssr: 22, sh: 23, cap: 24, lreg: 25, hero: 26, win: 27, win2: 28, winS: 29 };
+// fx: nổi khối theo ảnh màu (m) · thớ nhỏ (m) · bẩn / rêu · độ ướt — chr: da · viền trời · bóng vải · cửa sổ sáng đèn — ssr: bật · tầm (m) · nhám trần · 0 — sh: PCSS bật · bán kính dò (uv) · hệ số vệt mờ · nhỏ nhất (uv) — cap: đang chụp mặt đất · trần cao (m) · bán kính thành · 0 (thao.js) — lamp: mạnh · 0 · cao độ sàn (trong nhà) · 0 — lreg: góc x, z · 1/cỡ của vùng đèn gần · 1 = ngoài trời (có mức xa) — hero: chân người chơi x, y, z · bật bóng — win: x vách trái, phải · z ô cửa đầu · bước — win2: số ô + 32 × kiểu song · cao tâm · nửa rộng · nửa cao — winS: hướng nắng qua cửa · độ mạnh (0 = phòng không cửa sổ) (phong.js)
 export const setU = (i, x, y, z, w) => { const a = U.qhU.value, o = i * 4; a[o] = x; a[o + 1] = y; a[o + 2] = z; if (w !== undefined) a[o + 3] = w; };
 export const getU = (i, k) => U.qhU.value[i * 4 + k];
 
@@ -139,6 +139,7 @@ vec3 qhLamps(out vec3 ld, out float dk) {
   vec3 v = vec3(d.x * w, dh, d.y * w); dk = clamp(length(v) / sqrt(e2 + 1e-3), 0.0, 1.0) * nr; ld = normalize(v + vec3(0.0, 0.01, 0.0));
   return (c.rgb * nr * min((r2 + 8.0) / (e2 + 1.6), 2.4) + textureLod(qhField, vec3(clamp(uf, vec2(0.002), vec2(0.998)) * 0.5 + vec2(0.0, 0.5), 4.0), 0.0).rgb * fr * exp(-max(h - 3.0, 0.0) * 0.2)) * L.x;
 }
+${cuaSo(I)}
 // bóng mềm người chơi dưới đèn: tia tới đèn gặp viên con nhộng 1,7 m (cự ly gần nhất giữa tia và đoạn thẳng)
 float qhCap(vec3 l) {
   vec4 H = qhU[${I.hero}]; vec3 o = gQhW - H.xyz - vec3(0.0, 0.28, 0.0); float D = dot(l, o), s = clamp((o.y - l.y * D) / max(1.0 - l.y * l.y, 1e-3), 0.0, 1.18), t = max(l.y * s - D, 0.04);
@@ -158,12 +159,18 @@ const PROLOGUE = /* glsl */`
 // phản chiếu theo màn hình: thay phần môi trường ở nơi dò trúng; nước luôn soi, đá chỉ soi khi ướt / bóng
 const SSR_USE = /* glsl */`
 #if defined( QH_SSR ) && defined( USE_FOG ) && defined( RE_IndirectSpecular )
+vec4 qhQ = vec4( 0.0 );
 if ( qhU[${I.ssr}].x > 0.0 && qhU[${I.misc}].x > 0.5 && material.roughness < qhU[${I.ssr}].z ) {
 	vec3 qhR = reflect( - geometryViewDir, geometryNormal ) * mat3( viewMatrix );
 	#ifdef QH_WATER
 		qhR.y = max( qhR.y, 0.015 ); qhR = normalize( qhR );
 	#endif
-	vec4 qhQ = qhSSR( gQhW, qhR, material.roughness );
+	qhQ = qhSSR( gQhW, qhR, material.roughness ); qhQ.rgb *= qhQ.a;
+}
+// bốn điểm ảnh của một ô 2 × 2 mang bốn độ lệch dò khác nhau: lấy trung bình qua đạo hàm (Drobot 2014) → bớt nửa hạt mà không tốn lần đọc nào
+{ vec2 o = 0.5 - mod( floor( gl_FragCoord.xy ), 2.0 ); qhQ += dFdx( qhQ ) * o.x; qhQ += dFdy( qhQ ) * o.y; qhQ = max( qhQ, vec4( 0.0 ) ); }
+if ( qhQ.a > 0.002 ) {
+	qhQ.rgb /= qhQ.a;
 	gQhRS = qhQ.a * qhU[${I.ssr}].x * smoothstep( qhU[${I.ssr}].z, qhU[${I.ssr}].z * 0.6, material.roughness );
 	radiance = mix( radiance, qhQ.rgb, gQhRS );
 	#ifdef USE_CLEARCOAT
@@ -184,7 +191,8 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 
 const DIR_SHADOW = /* glsl */`
 		#if ( UNROLLED_LOOP_INDEX == 0 ) && defined( USE_FOG )
-		{
+		if ( qhU[${I.winS}].w > 0.0 ) directLight.color *= qhWin( gQhW, length( vViewPosition ) * 0.0009 ) * gQhCS; // trong phòng: nắng lọt qua song cửa
+		else {
 			#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
 				vec2 qhC = abs( vDirectionalShadowCoord[ 0 ].xy / vDirectionalShadowCoord[ 0 ].w - 0.5 ) * 2.0;
 				directLight.color *= qhSunVis( receiveShadow ? smoothstep( 0.80, 0.97, max( qhC.x, qhC.y ) ) : 1.0 );
@@ -304,7 +312,7 @@ export function installHook() {
 	vQhLoc = position * qs; }
 #endif
 `;
-  C.fog_pars_fragment = `#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n\tvarying highp vec3 vQhOff;\n${FOG_FN}\n\tvec3 qhFogged( vec3 c ) {\n\t\tvec3 r;\n\t\tif ( qhU[${I.misc}].x > 0.5 ) r = qhAerial( c, vQhOff );\n\t\telse {\n\t\t#ifdef FOG_EXP2\n\t\t\tfloat f = 1.0 - exp( - fogDensity * fogDensity * dot( vQhOff, vQhOff ) );\n\t\t#else\n\t\t\tfloat f = smoothstep( fogNear, fogFar, length( vQhOff ) );\n\t\t#endif\n\t\tr = mix( c, fogColor, f );\n\t\t}\n\t\treturn r;\n\t}\n#endif\n`;
+  C.fog_pars_fragment = `#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n\tvarying highp vec3 vQhOff;\n\t#if defined( QH_VONG ) || defined( QH_COT )\n\t\tvarying highp vec3 vQhLoc;\n\t#endif\n${FOG_FN}\n\tvec3 qhFogged( vec3 c ) {\n\t\tvec3 r;\n\t\tif ( qhU[${I.misc}].x > 0.5 ) r = qhAerial( c, vQhOff );\n\t\telse {\n\t\t#ifdef FOG_EXP2\n\t\t\tfloat f = 1.0 - exp( - fogDensity * fogDensity * dot( vQhOff, vQhOff ) );\n\t\t#else\n\t\t\tfloat f = smoothstep( fogNear, fogFar, length( vQhOff ) );\n\t\t#endif\n\t\tr = mix( c, fogColor, f );\n\t\t}\n\t\treturn r;\n\t}\n#endif\n`;
   // vẽ thẳng ra màn hình thì tone-map nằm TRƯỚC chỗ tính sương của three → tính sương sớm hơn, ngay trước tone-map
   C.tonemapping_fragment = `#if defined( USE_FOG ) && defined( TONE_MAPPING )\n\tgl_FragColor.rgb = qhFogged( gl_FragColor.rgb );\n#endif\n${C.tonemapping_fragment}`;
   C.fog_fragment = '#if defined( USE_FOG ) && ! defined( TONE_MAPPING )\n\tgl_FragColor.rgb = qhFogged( gl_FragColor.rgb );\n#endif\n';
@@ -319,6 +327,7 @@ export function installHook() {
   // vật liệu PBR đã nhận trời qua môi trường: bớt đèn bán cầu để khỏi cộng hai lần
   must('lights_fragment_begin', '#if defined( RE_IndirectSpecular ) vec3 radiance = vec3( 0.0 );', `#if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( USE_ENVMAP ) && defined( USE_FOG )\n\tif ( qhU[${I.misc}].x > 0.5 ) irradiance *= qhU[${I.misc}].y;\n#endif\n\n#if defined( RE_IndirectSpecular )\n\tvec3 radiance = vec3( 0.0 );`);
   C.aomap_fragment += INDIRECT;
+  C.specularmap_fragment += vong(I);
   C.opaque_fragment = WATER_OUT + C.opaque_fragment;
   // soi từng thành phần: ?qhdbg=1 rồi đặt qh.dbg = 1 AO · 2 bóng tiếp xúc · 3 độ thoáng · 4 hắt sáng · 5 bóng xa · 6 đèn · 7 gián tiếp · 8 trực tiếp
   if (typeof location !== 'undefined' && /[?&]qhdbg/.test(location.search)) C.opaque_fragment += `

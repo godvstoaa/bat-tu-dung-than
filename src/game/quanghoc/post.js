@@ -42,10 +42,16 @@ void main() {
   gl_FragColor = vec4(uReset > 0.5 || !(p > -30.0 && p < 30.0) ? n : mix(p, n, 1.0 - exp(-uDt * sp)), 0.0, 0.0, 1.0);
 }`;
 const F_COMP = /* glsl */`varying vec2 vUv;
-uniform sampler2D tH, tB, tL, tV; uniform highp sampler3D tG0, tG1;
+uniform sampler2D tH, tB, tL; uniform highp sampler2D tV, tD; uniform highp sampler3D tG0, tG1; uniform vec2 uNF;
 uniform vec2 uPx; uniform vec4 uExp, uFx; uniform float uGm, uT, uVol, uDbg;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// ánh sáng thể tích ở 1/4 phân giải → đủ phân giải: 9 ô quanh điểm, trọng số theo độ sâu
+vec3 thetich() {
+  float z = uNF.x * uNF.y / (uNF.y - texelFetch(tD, ivec2(gl_FragCoord.xy), 0).r * (uNF.y - uNF.x)), w = 0.0; ivec2 m = textureSize(tV, 0) - 1; vec2 p = vUv * vec2(m + 1) - 0.5, f = floor(p + 0.5); vec3 s = vec3(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = f + vec2(float(x), float(y)), d = o - p; vec4 a = texelFetch(tV, clamp(ivec2(o), ivec2(0), m), 0); float k = exp(-dot(d, d) * 1.3) * (exp(-abs(a.a - z) / (0.02 * z + 0.05)) + 1e-4); s += a.rgb * k; w += k; }
+  return s / w;
+}
 vec3 lut(vec3 c) {
   vec3 q = clamp((log2(max(c, vec3(0.0)) + ${Math.pow(2, EV_MIN).toFixed(8)}) - ${EV_MIN.toFixed(1)}) / ${(EV_MAX - EV_MIN).toFixed(1)}, 0.0, 1.0) * ${((LUT_N - 1) / LUT_N).toFixed(8)} + ${(0.5 / LUT_N).toFixed(8)};
   vec3 a = textureLod(tG0, q, 0.0).rgb; return uGm > 0.004 ? mix(a, textureLod(tG1, q, 0.0).rgb, uGm) : a;
@@ -58,7 +64,7 @@ void main() {
   float amp = sqrt(clamp(min(mn, 4.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
   c = max(c + (4.0 * c - n - s - e - w) * amp * uFx.x, vec3(0.0));
   if (!(lum(c) >= 0.0)) c = vec3(0.0);                // NaN từ vật liệu lỗi không được lan ra bloom
-  if (uVol > 0.0) c += textureLod(tV, vUv, 0.0).rgb * uVol;
+  if (uVol > 0.0) c += thetich() * uVol;
   vec3 b = textureLod(tB, vUv, 0.0).rgb;
   c = mix(c, b, uFx.y);
   // phơi sáng: giá trị tay theo giờ kéo về phía số đo, kẹp ±
@@ -95,7 +101,7 @@ export function createPipeline({ renderer, scene, camera, fs, msaa = 4, smaa = f
     return luts.day;
   };
   const mC = fsMat(F_COMP, {
-    tH: { value: hdr.texture }, tB: { value: null }, tL: { value: null }, tV: { value: null }, tG0: { value: luts.day }, tG1: { value: luts.day },
+    tH: { value: hdr.texture }, tB: { value: null }, tL: { value: null }, tV: { value: null }, tD: { value: hdr.depthTexture }, uNF: { value: new THREE.Vector2(0.3, 1000) }, tG0: { value: luts.day }, tG1: { value: luts.day },
     uPx: { value: new THREE.Vector2() }, uExp: { value: new THREE.Vector4(2.4, 0.42, 0.4, 0.9) }, uFx: { value: new THREE.Vector4(0.07, 0.055, 0.16, 0.012) }, uGm: { value: 0 }, uT: { value: 0 }, uVol: { value: 0 }, uDbg: { value: 0 },
   });
   // công tắc giữ tên cũ để đoạn hạ bậc theo fps trong render3d.js dùng nguyên
@@ -143,7 +149,7 @@ export function createPipeline({ renderer, scene, camera, fs, msaa = 4, smaa = f
       if (bloomCtl.enabled) { c.tB.value = doBloom(); c.uFx.value.y = state.bloomK; } else { c.tB.value = hdr.texture; c.uFx.value.y = 0; if (!stats.lumLow) { mD.uniforms.tA.value = hdr.texture; mD.uniforms.uT.value.set(1 / W, 1 / H); mD.uniforms.uFirst.value = 1; fs.pass(mD, down[0]); } }
       const l = mL.uniforms; l.tA.value = (bloomCtl.enabled ? down[3] : down[0]).texture; l.tP.value = lumRT[li].texture; l.uDt.value = dt; l.uReset.value = reset ? 1 : 0; reset = false; li ^= 1; fs.pass(mL, lumRT[li]); stats.lum++;
       c.tL.value = lumRT[li].texture; c.uT.value = (now / 1000) % 64;
-      const useS = smaaPass?.enabled;
+      const useS = smaaPass?.enabled; c.uNF.value.set(camera.near, camera.far);
       fs.pass(mC, useS ? ldr : null);
       if (useS) { stats.smaa++; smaaPass.render(renderer, null, ldr); }
       fs.end(); stats.frames++;

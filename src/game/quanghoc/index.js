@@ -17,8 +17,9 @@ import { createGlow } from './glow.js';
 import { seasonOf } from '../season.js';
 import { mocStats } from './moc.js';
 import { installLocalClouds, LOCAL } from './mayle.js';
-import { createRoomEnv, nhaStats } from './trongnha.js';
+import { createRoomEnv, nhaStats, restyle } from './trongnha.js';
 import { tickBigLods, lodStats } from './lodlon.js';
+import { createPhong, phongStats } from './phong.js';
 export { initMoc } from './moc.js';
 export { initThao } from './thao.js';
 
@@ -37,7 +38,7 @@ export const P = {
   exp: [2.55, 3.1], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
   fog: 0.00036, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
   bounce: 1.5, vis: 0.85, ao: 1, contact: 0.85,
-  lamp: 2.9, cua: 1.5, lampIn: 2.6, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
+  lamp: 2.9, cua: 1.5, lampIn: 2.6, lampDay: 0.45, winSun: 1.9, winMoon: 2.8, winSky: 1.0, winDoi: 0.30, volPhong: 0.080, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
   bloom: [0.045, 0.075], cloudSun: 2.2, cloudAmb: 1.25, cloudCover: 0.47, cloudShadow: [0.72, 0.4], glow: 5.5, albedo: 0.66, macro: 0.16,
   relief: 0.016, micro: 0.0030, grime: 1, wet: [0, 0.75], skin: 1, rim: [1.5, 0.9], ssr: 1, ssrLen: 420, ssrRough: 0.5, sunSize: 3.2,
 };
@@ -74,6 +75,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const local = clouds && screen && caps.tier >= 2 && !off.has('mayle') ? installLocalClouds({ camera, shared: { tN: { value: clouds.noise }, uCloudSun: domeU.uCloudSun, uCloudAmb: domeU.uCloudAmb } }) : null; // render3d dựng đảo bay SAU dòng này → sky-aaa.js thấy LOCAL
   const far = off.has('far') ? null : createFarlands({ renderer, fs, high: caps.tier >= 2, uT: domeU.uTime });
   if (far) { scene.add(far.group); camera.far = 16000; camera.updateProjectionMatrix(); }
+  const phong = off.has('phong') ? null : createPhong({ scene, sun });
   const env = createEnvScene(), roomEnv = createRoomEnv(), pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, envKey = '';
 
@@ -85,6 +87,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const S = { key: '', day: null, moon: null, nightMix: 0, adapt: 1, moonLut: false, sunCol: [1, 1, 1] };
   const _c = new THREE.Color(), lutDir = new THREE.Vector3(), shadowDir = new THREE.Vector3(0, 1, 0);
 
+  const setSh = () => { const c = sun.shadow.camera, w = c.right - c.left, k = 0.0093 * P.sunSize * (c.far - c.near) / w; S.shW = w; setU(I.sh, soft ? 1 : 0, 0.42 / w, k, 1.15 / sun.shadow.mapSize.x); };
   /** Gọi mỗi khi giờ đổi (render3d.applyTime): đặt nắng, trời, sương, môi trường, phơi sáng theo hướng mặt trời thật. */
   function applyTime({ night, sunDir, moonDir, lightDir, fogColor, indoor = false, heaven = false }) {
     stats.time++;
@@ -119,11 +122,11 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     setU(I.light, lightDir.x, lightDir.y, lightDir.z, field.ready && !indoor ? 1 : 0);
     setU(I.sun, I3[0], I3[1], I3[2], 1);
     const hy = Math.max(0, lightDir.y); { const b = hy * P.bounce; setU(I.bounce, I3[0] * b * GROUND[0], I3[1] * b * GROUND[1], I3[2] * b * GROUND[2], 1); }
-    S.lampBase = off.has('lamp') ? 0 : indoor ? P.lampIn : P.lamp * ss(0.32, 0.8, night); setU(I.lamp, S.lampBase, 0);
+    S.lampBase = off.has('lamp') ? 0 : indoor ? P.lampIn * mix(P.lampDay, 1, nm) : P.lamp * ss(0.32, 0.8, night); setU(I.lamp, S.lampBase, 0);
     setU(I.amb, caps.ao ? P.ao : 0, caps.ao ? P.contact : 0, field.ready && !indoor ? P.vis : 0, indoor ? 1 : 0);
     setU(I.surf, P.albedo, 0.35, P.macro, DRY); setU(I.fx, P.relief, P.micro, P.grime, mix(P.wet[0], P.wet[1], S.damp = ss(0.55, 0.95, night) * (indoor || heaven ? 0 : 1)));
     setU(I.chr, P.skin, P.rim[0] * (indoor ? 0.04 : 1), P.rim[1] * (indoor ? 0.12 : 1), P.cua); setU(I.ssr, screen && !off.has('ssr') ? P.ssr : 0, P.ssrLen, P.ssrRough, 0);
-    { const c = sun.shadow.camera, w = c.right - c.left, k = 0.0093 * P.sunSize * (c.far - c.near) / w; setU(I.sh, soft ? 1 : 0, 0.42 / w, k, 1.15 / sun.shadow.mapSize.x); } if (screen?.volU) { screen.volU.x = P.volSun; screen.volU.w = indoor ? P.volLamp * 0.12 : P.volLamp; }
+    setSh(); if (screen?.volU) { screen.volU.x = indoor ? P.volPhong : P.volSun; screen.volU.w = indoor ? P.volLamp * 0.12 : P.volLamp; }
     A[I.misc * 4 + 1] = indoor ? 0.10 : 0.0; // hemi trên vật liệu PBR: ngoài trời đã có môi trường lo
     // --- vòm trời
     domeU.uSunDir.value.copy(sunDir); const dk = Math.min(26, 90 / Math.max(1, K)) * K;
@@ -141,7 +144,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
       S.look = nm > 0.01 ? ['golden', 'night', nm] : ['day', 'golden', gold]; pipeline.setLook(...S.look);
       state.bloomK = mix(P.bloom[0], P.bloom[1], Math.max(nm, gold * 0.6)); pipeline.fx.z = mix(0.14, 0.24, nm);
     } else renderer.toneMappingExposure = mix(P.exp[0], P.exp[1], nm);
-    Object.assign(S, { nightMix: nm, adapt: ad, K, skyK, sunCol: I3, horizon: M.horizon.map((v) => v * skyK) });
+    S.sky3 = E; Object.assign(S, { nightMix: nm, adapt: ad, K, skyK, sunCol: I3, horizon: M.horizon.map((v) => v * skyK) });
     return S;
   }
   if (pipeline) pipeline.relook = () => S.look && pipeline.setLook(...S.look);
@@ -158,31 +161,33 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   // (đo 22/12: thiếu tới khung đầu = khung đầu 30,6 s; thiếu tới applyTime đầu = thừa 55 chương trình)
   lutDir.set(0.42, 0.78, 0.46).normalize(); S.lk = 's'; field.ensure(); sky.update(lutDir, field.target, 4, caps.lutW); bakeEnv();
 
-  // Cột sáng nhiệm vụ (saga-world.js) là ống trụ 16 cạnh: camera chui vào trong thì thành mảng xanh trùm màn hình → mờ dần khi lại gần
-  let beacon = null, bTick = 0;
-  function fadeBeacon(dt) {
-    if (!beacon && (bTick -= dt) < 0) { bTick = 1; beacon = scene.children.find((c) => c.name === 'saga_waypoint_beacon') || null; }
-    if (!beacon?.visible) return; const d = Math.hypot(camera.position.x - beacon.position.x, camera.position.z - beacon.position.z), k = ss(1.4, 4.5, d);
-    for (const m of beacon.children) if (m.material?.blending === THREE.AdditiveBlending) { m.material.userData.op ??= m.material.opacity; m.material.opacity = m.material.userData.op * k; m.visible = k > 0.01; }
-  }
   /** Mỗi khung, trước khi vẽ: cập nhật trường quanh người chơi, vị trí camera, LUT nếu giờ đổi. */
   function frame({ x, y = 0, z, t = 0, dt = 0.016, hero = null, room = null, floor = 0, stand = true }) {
     moc?.update(x, z, t, hero); thao?.update({ x, y, z, camera, dt, active: !S.indoor });
     field.ensure();
     A[0] = camera.position.x; A[1] = camera.position.y; A[2] = camera.position.z; A[3] = t;
     if (S.lutDirty) { S.lutDirty = false; sky.update(lutDir, field.target, 4, caps.lutW); stats.lut++; bakeEnv(); }
-    field.update({ x, y: floor, z, dir: shadowDir, night: S.nightMix, dt, room });
+    // trong phòng: đèn hướng xoay về phía cửa sổ, trời và nắng dội thành đèn giả
+    let W = null; if (S.indoor && phong) W = phong.update({ key: room, light: shadowDir, dt, floor }); else phong?.leave();
+    let extra = null, ek = '';
+    if (W) {
+      const kn = mix(P.winSun, P.winMoon, S.nightMix), s3 = S.sunCol, m = Math.max(...s3, 1e-4), L = Math.max(S.lampBase, 0.1); sun.intensity = m * kn; setU(I.sun, s3[0] * kn, s3[1] * kn, s3[2] * kn, 1);
+      sun.position.copy(sun.target.position).addScaledVector(W.dir, 60); setU(I.light, W.dir.x, W.dir.y, W.dir.z, 0);
+      const sk = S.sky3.map((v) => v * P.winSky / L), wm = s3.map((v, i) => v * kn * W.k * W.dir.y * [0.34, 0.24, 0.15][i] * P.winDoi / L); extra = () => W.fill(sk, wm); ek = `|${[...sk, ...wm].map((v) => (Math.log2(Math.max(v, 1e-3)) * 6).toFixed(0)).join()},${(Math.atan2(W.dir.z, W.dir.x) * 12).toFixed(0)}`;
+    } else if (S.wasW) { sun.intensity = Math.max(...S.sunCol, 1e-4); setU(I.sun, ...S.sunCol, 1); setU(I.light, shadowDir.x, shadowDir.y, shadowDir.z, 0); }
+    S.wasW = !!W; { const c = sun.shadow.camera; if (c.right - c.left !== S.shW) setSh(); }
+    field.update({ x, y: floor, z, dir: shadowDir, night: S.nightMix, dt, room, extra, extraKey: ek });
     { const o = I.lamp * 4, f = t * 7.3, n = Math.sin(f) * Math.sin(f * 0.37 + 1.3) * Math.sin(f * 0.11 + 4.1); A[o] = (S.lampBase || 0) * (1 + n * 0.05); A[o + 2] = floor; if (hero) setU(I.hero, hero.x, hero.y - 1.62, hero.z, stand && !off.has('cap') ? 0.9 : 0); } // lửa đèn hơi động; bóng người dưới đèn
     if (clouds) { clouds.uW.z = P.cloudCover; clouds.update({ dir: shadowDir, dt, x, z, strength: S.indoor || S.heaven ? 0 : mix(P.cloudShadow[0], P.cloudShadow[1], S.nightMix) }); }
     if (far) { if (!far.done) far.step(); far.group.visible = !S.indoor && !S.heaven; }
     glow.update(camera, t, S.indoor || S.heaven ? 0 : (S.lampK || 0) * P.glow, renderer.domElement.height);
-    domeU.uTime.value = t; local?.update(t); fadeBeacon(dt); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt);
+    domeU.uTime.value = t; local?.update(t); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt);
   }
   return {
-    P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, U, state: S, applyTime, frame, dome,
+    restyle: () => restyle(scene), P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, U, state: S, applyTime, frame, dome,
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

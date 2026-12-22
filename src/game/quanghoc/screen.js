@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { fsMat, rt, rtBytes } from './gpu.js';
 import { U, I, N_U, setU } from './chunks.js';
+import { cuaSo } from './trongnha.js';
 
 const COMMON = /* glsl */`
 uniform vec4 uTan; // xy: tan nửa góc nhìn, zw: cỡ ảnh nửa phân giải
@@ -93,6 +94,7 @@ float near(vec3 w) {
   vec4 c = uSh * vec4(w, 1.0); vec3 p = c.xyz / c.w; if (uShOn < 0.5 || p.x < 0.01 || p.y < 0.01 || p.x > 0.99 || p.y > 0.99 || p.z > 1.0) return -1.0;
   return step(p.z - 0.0012, unpackRGBAToDepth(textureLod(tSh, p.xy, 0.0)));
 }
+${cuaSo(I)}
 float hg(float c, float g) { return (1.0 - g * g) / (12.566371 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes; float z = texelFetch(tZ, ivec2(uv * uTan.zw), 0).r;
@@ -103,6 +105,7 @@ void main() {
     vec2 u0 = (w.xz - qhU[${I.L0}].xy) * qhU[${I.L0}].z; bool in0 = max(abs(u0.x - 0.5), abs(u0.y - 0.5)) < 0.49;
     vec2 S = in0 ? textureLod(qhField, vec3(u0, 1.0), 0.0).rg : vec2(-1000.0); float a = near(w), v = a < 0.0 ? 1.0 - smoothstep(-0.6, 0.9, S.x - w.y) : a * (1.0 - smoothstep(-0.6, 0.9, S.y - w.y));
     vec4 R = qhU[${I.lreg}]; float g = R.w < 0.5 ? qhU[${I.lamp}].z : in0 ? textureLod(qhField, vec3(u0, 0.0), 0.0).r : 0.0, h = max(0.0, w.y - g), rho = exp(-h * uV.z); vec2 ul = (w.xz - R.xy) * R.z, al = abs(ul - 0.5);
+    if (qhU[${I.winS}].w > 0.0) v = max(a, 0.0) * qhWin(w, 0.012); // luồng nắng qua song cửa
     vec3 l = qhU[${I.sun}].rgb * v * ph * uV.x;
     if (qhU[${I.lamp}].x > 0.01) l += textureLod(qhField, vec3(clamp(ul, 0.002, 0.998) * 0.5, 4.0), 0.0).rgb * (1.0 - smoothstep(0.42, 0.48, max(al.x, al.y))) * uV.w * exp(-abs(h - 2.2) * 0.42);
     L += l * rho * dt * ln;
@@ -112,7 +115,7 @@ void main() {
 const F_VBLUR = /* glsl */`uniform highp sampler2D tA, tP; uniform vec2 uRes, uD; uniform float uK;
 void main() { vec2 uv = gl_FragCoord.xy / uRes; vec4 c = textureLod(tA, uv, 0.0); vec3 s = c.rgb; float w = 1.0;
   for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec4 a = textureLod(tA, uv + uD * float(i), 0.0); float k = exp(-float(i * i) * 0.14) * exp(-abs(a.a - c.a) / (0.06 * c.a + 0.3)); s += a.rgb * k; w += k; }
-  gl_FragColor = vec4(mix(textureLod(tP, uv, 0.0).rgb, s / w, uK), uK < 1.0 ? 1.0 : c.a); }`;
+  gl_FragColor = vec4(mix(textureLod(tP, uv, 0.0).rgb, s / w, uK), c.a); } // a = độ sâu, để lúc phóng lên đủ phân giải không tràn qua mép vật`;
 
 export function createScreen({ renderer, fs, camera, sun, pipeline, high = true, vol = true }) {
   const F = THREE.FloatType, NEAR = THREE.NearestFilter;

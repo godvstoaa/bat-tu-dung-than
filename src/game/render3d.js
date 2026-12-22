@@ -2099,7 +2099,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   const isDrawable = (o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !!o.material;
   /** `freshOnly`: chỉ biên dịch vật mới kể từ lần trước (dành cho lượt hâm nóng lại cả cảnh sau khi vào game). */
   function compileLike(obj, tScene = obj, freshOnly = false) {
-    CL.hotCount('biên dịch'); if (QH_ON && !warmSceneSig) absorbLights(); // Quang Học không có đèn điểm nào trong cảnh: gom trước lượt biên dịch đầu tiên
+    CL.hotCount('biên dịch'); if (QH_ON && !warmSceneSig) { absorbLights(); qh?.restyle(); } // Quang Học không có đèn điểm nào trong cảnh: gom trước lượt biên dịch đầu tiên
     try { sweepCityWind(obj); } catch (e) { /* cây phố chưa đủ dữ liệu — world3d quét lại sau */ } // vá gió v2 + vật liệu bóng TRƯỚC khi biên dịch (world3d quét mỗi 2 s → sau làm nóng: khoá ':w2' / ':depth' biên dịch lúc vẽ)
     const hidden = []; obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     try {

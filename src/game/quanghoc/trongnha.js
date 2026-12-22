@@ -13,8 +13,31 @@
 import * as THREE from 'three';
 import { LAT_NAME } from './lat.js';
 
-const SIGN = { '3a4f7a': 'QH_LUOI', '1f5a55': 'QH_HOA', c62a1c: 'QH_DEN' };
-export const nhaStats = { son: 0, cua: 0, luoi: 0, hoa: 0, den: 0 };
+const SIGN = { ffd27a: 'QH_NGOC', f3e7c8: 'QH_SONG', '3a4f7a': 'QH_LUOI', '1f5a55': 'QH_HOA', c62a1c: 'QH_DEN' };
+export const nhaStats = { ngoc: 0, vong: 0, son: 0, cua: 0, luoi: 0, hoa: 0, den: 0, song: 0 };
+
+/** Song gỗ và nắng qua cửa sổ (chèn vào LIGHT_FN và vào lượt thể tích): qhSong = phần gỗ che ở toạ độ u (m) trong ô cửa, qhWin = phần nắng tới điểm p. */
+export const cuaSo = (I) => /* glsl */`
+float qhDai(float d, float h, float s) { return clamp((min(d + s, h) - max(d - s, -h)) / (2.0 * s), 0.0, 1.0); } // thanh nửa rộng h nhìn qua cửa trượt nửa rộng s
+float qhLuoiD(float x, float S) { return abs(fract(x / S + 0.5) - 0.5) * S; }
+float qhSong(vec2 u, vec2 b, float kieu, float s) {
+  vec2 a = abs(u), e = b - a; float d, h = 0.013, tb = 0.15;
+  if (kieu < 0.5) { // khung đèn lồng 燈籠框: lòng để trống, nan ngắn nối ra khung
+    vec2 q = a - b + 0.27; d = min(abs(q.x), abs(q.y)); if (q.y > 0.0) d = min(d, qhLuoiD(u.x, 0.30)); if (q.x > 0.0) d = min(d, qhLuoiD(u.y, 0.24)); tb = 0.08;
+  } else if (kieu < 1.5) d = min(qhLuoiD((u.x + u.y) * 0.7071, 0.155), qhLuoiD((u.x - u.y) * 0.7071, 0.155)); // ô chéo 斜格
+  else if (kieu < 2.5) { float v = u.y + b.y, r = floor(v / 0.25); d = min(qhLuoiD(v, 0.25), qhLuoiD(u.x + mod(r, 2.0) * 0.15, 0.30)); tb = 0.17; } // bước gấm 步步錦
+  else { vec3 k = vec3(u.x, dot(u, vec2(0.5, 0.8660254)), dot(u, vec2(-0.5, 0.8660254))); d = min(qhLuoiD(k.x, 0.17), min(qhLuoiD(k.y, 0.17), qhLuoiD(k.z, 0.17))); tb = 0.38; h = 0.0105; } // tam giao lục uyển
+  float w = mix(qhDai(d, h, s), tb, smoothstep(0.045, 0.12, s));
+  return max(w, 1.0 - smoothstep(0.055 - s, 0.055 + s, min(e.x, e.y)));
+}
+float qhWin(vec3 p, float px) {
+  vec4 A = qhU[${I.win}], B = qhU[${I.win2}], D = qhU[${I.winS}];
+  float t = ((D.x > 0.0 ? A.y : A.x) - p.x) / D.x; if (t <= 0.0) return 0.0;
+  vec3 q = p + D.xyz * t; float k = clamp(floor((q.z - A.z) / A.w + 0.5), 0.0, mod(B.x, 32.0) - 1.0), s = 0.003 + t * 0.0052 + px; // nửa bóng: mặt trời rộng 0,53°
+  vec2 u = vec2(q.z - A.z - k * A.w, q.y - B.y), e = B.zw - abs(u); float m = min(e.x, e.y); if (m < -s) return 0.0;
+  return smoothstep(-s, s, m) * (1.0 - qhSong(u, B.zw, floor(B.x / 32.0), s)) * D.w;
+}
+`;
 /** Gắn cờ một lần cho mỗi vật liệu (gọi trong customProgramCacheKey). */
 export function tagIndoor(m) {
   const d = m.defines; if (!d || m.isMeshPhysicalMaterial) return;
@@ -22,12 +45,12 @@ export function tagIndoor(m) {
   if (tn.startsWith('qh-son')) { d.QH_SON = ''; if (tn === 'qh-son-van') d.QH_SON_VAN = ''; nhaStats.son++; return; }
   const im = m.map?.image; if (im && im.width === 128 && im.height === 320) { d.QH_CUA = ''; nhaStats.cua++; return; }
   if (m.map || !m.color) return; const k = SIGN[m.color.getHexString()]; if (!k) return;
-  d[k] = ''; nhaStats[k === 'QH_LUOI' ? 'luoi' : k === 'QH_HOA' ? 'hoa' : 'den']++;
+  d[k] = ''; nhaStats[{ QH_NGOC: 'ngoc', QH_SONG: 'song', QH_LUOI: 'luoi', QH_HOA: 'hoa', QH_DEN: 'den' }[k]]++;
 }
 
 /** Chèn đầu khối bề mặt: đã có qhWp, qhNw, qhD, qhQa/qhQb (đạo hàm vQhLoc), diffuseColor, roughnessFactor, metalnessFactor, totalEmissiveRadiance, qhDH. */
 export const indoorSurface = (I) => /* glsl */`
-      #if defined( QH_SON ) || defined( QH_HOA ) || defined( QH_LUOI ) || defined( QH_DEN )
+      #if defined( QH_SON ) || defined( QH_HOA ) || defined( QH_LUOI ) || defined( QH_DEN ) || defined( QH_SONG ) || defined( QH_NGOC )
         #define QH_VE
         float qhPx = qhD * 0.0011 + 0.0012, qhHh = qhWp.y - mix( qhU[${I.lamp}].z, gQhG, qhU[${I.lreg}].w );
       #endif
@@ -75,9 +98,29 @@ export const indoorSurface = (I) => /* glsl */`
         wood = mix( 1.0, wood, face ); gd *= face; float gt = qhN4( vec3( p.x * 22.0, p.y * 0.9, p.z * 22.0 ) ).b, pp = qhN4( vec3( q * 7.0, 3.0 ) ).b;
         diffuseColor.rgb = mix( mix( vec3( 0.46, 0.40, 0.29 ) * ( 0.8 + pp * 0.4 ), vec3( 0.200, 0.030, 0.018 ) * ( 0.75 + gt * 0.5 ), wood ), vec3( 0.72, 0.46, 0.15 ), gd ); metalnessFactor = gd * 0.85; roughnessFactor = mix( mix( 0.85, 0.40, wood ), 0.32, gd );
         #if NUM_HEMI_LIGHTS > 0
-          totalEmissiveRadiance += hemisphereLights[ 0 ].skyColor * vec3( 1.0, 0.86, 0.66 ) * 0.42 * ( 0.7 + pp * 0.6 ) * ( 1.0 - wood ) * ( 1.0 - gd );
+          totalEmissiveRadiance += ( hemisphereLights[ 0 ].skyColor * vec3( 1.0, 0.92, 0.78 ) * 0.42 + qhU[${I.sun}].rgb * vec3( 1.0, 0.88, 0.66 ) * 0.10 * qhU[${I.winS}].w * step( 0.0, - qhNw.x * qhU[${I.winS}].x ) ) * ( 0.7 + pp * 0.6 ) * ( 1.0 - wood ) * ( 1.0 - gd );
         #endif
         float h = max( wood * 0.012, fr * 0.02 ) * qhNear; qhDH += vec2( dFdx( h ), dFdy( h ) );
+      }
+      #endif
+      #ifdef QH_SONG
+      { // cửa sổ song gỗ dán giấy của tiệm, nhà, miếu: nan nổi 3 cm trước mặt giấy (thấy thành nan khi nhìn xiên), giấy sáng theo trời và nắng thật
+        vec3 p = vQhLoc, vw = normalize( cameraPosition - qhWp ); vec4 B = qhU[${I.win2}]; vec2 u = p.zy, hb = B.z > 0.1 ? B.zw : vec2( 0.9, 0.75 ); float face = step( 0.6, abs( qhNw.x ) ), kd = floor( B.x / 32.0 );
+        float wood = qhSong( u, hb, kd, qhPx ), bk = qhSong( u - vw.zy / max( abs( vw.x ), 0.2 ) * 0.032, hb, kd, qhPx + 0.004 ), nan = mix( 1.0, wood, face ), hong = clamp( bk - wood, 0.0, 1.0 ) * face, giay = ( 1.0 - nan ) * ( 1.0 - hong );
+        float gt = qhN4( vec3( p.x * 22.0, p.y * 2.0, p.z * 2.0 ) ).b, pp = qhN4( vec3( u * vec2( 9.0, 26.0 ), 3.0 ) ).b, lo = qhN4( vec3( u * 1.6, qhWp.z * 0.2 ) ).r;
+        diffuseColor.rgb = mix( vec3( 0.50, 0.44, 0.33 ) * ( 0.8 + pp * 0.4 ), vec3( 0.120, 0.050, 0.026 ) * ( 0.65 + gt * 0.7 ), max( nan, hong ) ) * ( 1.0 - hong * 0.45 ); roughnessFactor = mix( 0.88, 0.46, nan ); metalnessFactor = 0.0;
+        float nang = qhU[${I.winS}].w * step( 0.0, - qhNw.x * qhU[${I.winS}].x ); totalEmissiveRadiance = vec3( 0.0 );
+        #if NUM_HEMI_LIGHTS > 0
+          totalEmissiveRadiance = ( hemisphereLights[ 0 ].skyColor * vec3( 1.0, 0.92, 0.78 ) * 0.40 + qhU[${I.sun}].rgb * vec3( 1.0, 0.88, 0.66 ) * 0.10 * nang ) * ( 0.72 + pp * 0.30 + lo * 0.35 ) * giay * ( 0.80 + 0.35 * smoothstep( - hb.y, hb.y, u.y ) );
+        #endif
+        float h = nan * 0.014 * qhNear; qhDH += vec2( dFdx( h ), dFdy( h ) );
+      }
+      #endif
+      #ifdef QH_NGOC
+      { // dấu trạm: tinh thể hổ phách — cạnh bắt sáng, lòng sâu, một vệt sáng trôi từ dưới lên (cũ: khối vàng phẳng)
+        vec3 a = abs( vQhLoc ); float R = max( a.x + a.y + a.z, 1e-3 ), eg = min( a.x, min( a.y, a.z ) ) / R, fr = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.2 ), ed = 1.0 - smoothstep( 0.0, 0.055, eg ), bd = smoothstep( 0.16, 0.0, abs( fract( vQhLoc.y / R * 0.42 - qhU[${I.cam}].w * 0.28 ) - 0.5 ) ), iv = qhN4( vQhLoc * 9.0 ).b;
+        if ( qhIgn( gl_FragCoord.xy ) > smoothstep( 1.0, 3.2, qhD ) ) discard; diffuseColor.rgb = vec3( 0.090, 0.036, 0.007 ); roughnessFactor = 0.10; metalnessFactor = 0.0;
+        totalEmissiveRadiance = vec3( 1.0, 0.40, 0.06 ) * ( 0.05 + 0.22 * iv + 0.55 * fr ) + vec3( 1.0, 0.70, 0.28 ) * ( ed * 0.75 + bd * 0.28 );
       }
       #endif
       #ifdef QH_CUA
@@ -95,6 +138,30 @@ export const indoorSurface = (I) => /* glsl */`
       }
       #endif
 `;
+
+/** Vòng dưới chân trạm (MeshBasicMaterial + RingGeometry): vành phẳng → vòng bát quái quay chậm, mỗi ô một quẻ. Chèn vào specularmap_fragment (chỉ Basic / Lambert / Phong có). */
+export const vong = (I) => /* glsl */`
+#if defined( QH_VONG ) && defined( USE_FOG )
+{
+  float r = length( vQhLoc.xy ); vec2 R = r > 1.55 ? vec2( 1.6, 2.1 ) : r > 1.1 ? vec2( 1.2, 1.45 ) : r > 0.41 ? vec2( 0.42, 0.55 ) : vec2( 0.28, 0.40 );
+  float t = ( r - R.x ) / ( R.y - R.x ), w = fwidth( t ) + 0.02, a = ( atan( vQhLoc.y, vQhLoc.x ) + qhU[${I.cam}].w * 0.12 ) * 1.27323954, id = mod( floor( a ), 8.0 ), f = abs( fract( a ) - 0.5 );
+  float vi = 1.0 - smoothstep( 0.05, 0.05 + w, min( t, 1.0 - t ) ), h = ( t - 0.20 ) / 0.60 * 3.0, k = floor( h ), bit = mod( floor( id / exp2( clamp( k, 0.0, 2.0 ) ) ), 2.0 ), wf = fwidth( a ) + 0.01;
+  float hao = step( 0.0, h ) * step( h, 3.0 ) * ( 1.0 - smoothstep( 0.26, 0.26 + w * 3.0, abs( fract( h ) - 0.5 ) ) ) * ( 1.0 - smoothstep( 0.33, 0.33 + wf, f ) ) * mix( smoothstep( 0.045, 0.045 + wf, f ), 1.0, bit );
+  diffuseColor = vec4( mix( vec3( 1.0, 0.56, 0.16 ), vec3( 1.0, 0.76, 0.38 ), hao ) * 1.35, diffuseColor.a * clamp( vi * 0.85 + hao + 0.07, 0.0, 1.0 ) );
+}
+#endif
+#if defined( QH_COT ) && defined( USE_FOG )
+{ // cột lụa dẫn đường: ống trụ mép cứng → cột sáng mềm rìa, vệt trôi lên, tan khi camera lại gần
+  vec3 n = normalize( cross( dFdx( vQhOff ), dFdy( vQhOff ) ) ); float nv = abs( dot( n, normalize( vQhOff ) ) ), a = atan( vQhLoc.z, vQhLoc.x ), t = qhU[${I.cam}].w;
+  diffuseColor.a *= nv * nv * ( 1.05 + 0.55 * sin( a * 7.0 + vQhLoc.y * 2.1 - t * 1.7 ) * sin( a * 3.0 - vQhLoc.y * 1.3 + t * 0.9 ) ) * smoothstep( 1.4, 4.6, length( vQhOff ) );
+}
+#endif
+`;
+/** Gắn cờ cho vòng trạm có sẵn trong cảnh; phải chạy trước lần biên dịch đầu. */
+export function restyle(root) {
+  const silk = root.getObjectByName?.('saga_waypoint_beacon')?.children.find((c) => c.material?.blending === THREE.AdditiveBlending); if (silk && !silk.material.defines) { silk.material.defines = { QH_COT: '' }; silk.material.needsUpdate = true; nhaStats.vong++; }
+  root.traverse((m) => { const t = m.material; if (!m.isMesh || !t?.isMeshBasicMaterial || t.map || t.defines || m.geometry.type !== 'RingGeometry') return; const h = t.color.getHexString(); if (h !== 'ffd27a' && h !== 'ffd36a') return; t.defines = { QH_VONG: '' }; t.needsUpdate = true; nhaStats.vong++; });
+}
 
 /** Ảnh môi trường của căn phòng: vách sơn son, sàn đá tối, trần khuất, một vòng đèn + dải cửa giấy. Đồ vàng và sàn bóng phản chiếu đúng căn phòng thay vì trời. */
 export function createRoomEnv() {
