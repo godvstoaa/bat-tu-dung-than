@@ -5,7 +5,7 @@
 // ============================================================================
 import { crisisActive } from '../engine/crisis.js';
 import * as THREE from 'three';
-import { createQuangHoc, QH_ON } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
+import { createQuangHoc, QH_ON, initMoc } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
 // gió v2 cây phố (fx-foliage.js — mô-đun của phiên đồ hoạ cỏ / gió): nạp mềm qua glob → thiếu file thì bỏ qua (compileLike vẫn chạy)
 let sweepCityWind = () => {};
 for (const ld of Object.values(import.meta.glob('./fx-foliage.js'))) ld().then((m) => { if (m.sweepCityWind) sweepCityWind = m.sweepCityWind; }).catch(() => {});
@@ -290,6 +290,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   const initErrors = [];
   const noop = new Proxy({}, { get: () => () => undefined });
   const safeInit = (name, fn, stub = noop) => { try { return fn(); } catch (e) { console.error(`[huyenquan] 3D: bỏ phần «${name}» vì lỗi`, e); initErrors.push(`${name}: ${e?.message || e}`); return stub; } };
+  const moc = QH_ON ? initMoc(renderer, scene, quality === 'low' || coarse || IOS) : null; // Quang Học › Mộc: mọi cây dựng bằng code, gom chung lệnh vẽ (quanghoc/moc.js)
   const world = span('init:world', () => createWorld(scene, renderer, { quality }));
   // --- mây tầng trên đỉnh đầu (volumetric FBM, 0 VRAM, 1 lệnh vẽ) + hạt linh khí vàng trên Cửu Trọng Thiên & Quận Đảo Bay
   const skyCloudsAAA = createSkyClouds({ quality }); scene.add(skyCloudsAAA.mesh);
@@ -377,7 +378,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     if (bn) blob.instanceMatrix.needsUpdate = true;
   }
   let composer = null, bloomPass = null, smaaPass = null;
-  const qh = QH_ON ? createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse, ios: IOS }) : null; // ?qh=off → đường ống cũ bên dưới
+  const qh = QH_ON ? createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse, ios: IOS, moc }) : null; // ?qh=off → đường ống cũ bên dưới
   if (qh?.pipeline) { composer = qh.pipeline; bloomPass = composer.bloom; smaaPass = composer.smaa; composer.setPixelRatio(renderer.getPixelRatio()); }
   else if (!qh && QUALITY[quality].bloom) {
     composer = new EffectComposer(renderer);
@@ -1577,7 +1578,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     });
     starsAAA.update(camera);
     moonAAA.update(camera);
-    skyCloudsAAA.update(camera);
+    skyCloudsAAA.update(camera); if (qh?.clouds) skyCloudsAAA.mesh.visible = false; // mây thể tích thay lớp mây phẳng
     const moteAct = !reduced && !inHall?.cutaway
       ? (camInHeaven ? 1.0 : THREE.MathUtils.smoothstep(camera.position.y, 260, 420))
       : 0;
@@ -1588,11 +1589,11 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
       : mtnHeavenK + (mtnGoal - mtnHeavenK) * Math.min(1, dt * 4);
     prevUpSky = camInHeaven;
     mtnUni.uFade.value = 1 - mtnHeavenK;
-    mountains.visible = mtnHeavenK < 0.99;
+    mountains.visible = mtnHeavenK < 0.99 && !qh?.far; // Quang Học: dãy núi thật (quanghoc/farlands.js)
     if (mountains.visible) mountains.position.set(camera.position.x, -mtnHeavenK * 1400, camera.position.z);
     skyDistrictAAA.group.visible = !inHall?.cutaway && !camInHeaven;
     rocks.visible = !inHall?.cutaway && !camInHeaven;
-    if (world.clouds) world.clouds.visible = !inHall?.cutaway && !camInHeaven;
+    if (world.clouds) world.clouds.visible = !inHall?.cutaway && !camInHeaven && !qh?.far; // Quang Học: núi thật + sương thay biển mây rìa
 
     // làm mờ công trình che khuất khách
     headV.set(w.x, gy + 1.2, w.z);
@@ -1927,7 +1928,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
 
     {
       const p0 = renderer.info.programs.length, t0 = renderer.info.memory.textures, a = performance.now();
-      qh?.frame({ x: w.x, z: w.z, t, dt });
+      qh?.frame({ x: w.x, z: w.z, t, dt, hero: headV });
       if (composer) composer.render(); else renderer.render(scene, camera); // KHÔNG đổi giữa composer ↔ vẽ thẳng lúc chơi: đổi đường vẽ = biên dịch lại mọi shader
       const d = performance.now() - a, dp = renderer.info.programs.length - p0, dt2 = renderer.info.memory.textures - t0;
       lastRenderMs = d;

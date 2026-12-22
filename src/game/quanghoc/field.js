@@ -56,8 +56,8 @@ void main() {
   vec2 p = vUv + uD; float far = all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? textureLod(tS, p, 0.0).r - uDrop : -1000.0;
   gl_FragColor = vec4(textureLod(tS, vUv, 0.0).r, far, textureLod(tB, vUv, 0.0).r, 0.0);
 }`;
-const V_LAMP = /* glsl */`attribute vec4 aA, aB; varying vec2 vL; varying vec4 vC; uniform vec4 uR; uniform float uRad;
-void main() { vL = position.xy * uRad; vC = vec4(aB.rgb, aA.w); gl_Position = vec4((aA.xy + vL - uR.xy) / uR.z * 2.0 - 1.0, 0.0, 1.0); }`;
+const V_LAMP = /* glsl */`attribute vec4 aA, aB; varying vec2 vL; varying vec4 vC; uniform vec4 uR; uniform float uRad, uHouse;
+void main() { vL = position.xy * uRad; vC = vec4(aB.rgb * mix(1.0, uHouse, aA.z), aA.w); gl_Position = vec4((aA.xy + vL - uR.xy) / uR.z * 2.0 - 1.0, 0.0, 1.0); }`;
 const F_LAMP = /* glsl */`varying vec2 vL; varying vec4 vC; uniform float uRad, uDir, uH0;
 void main() {
   float r2 = dot(vL, vL), q = r2 / (uRad * uRad); if (q > 1.0) discard;
@@ -80,7 +80,7 @@ function instGeo(cap) {
   g.instanceCount = 0; return g;
 }
 
-export function createField(renderer, fs, { N, world, on = true }) {
+export function createField(renderer, fs, { N, world, on = true, onLamps = null }) {
   const HF = THREE.HalfFloatType, M = N >> 1, R = THREE.RedFormat, RG = THREE.RGFormat;
   const target = new THREE.WebGLArrayRenderTarget(N, N, 5, { depthBuffer: false });
   Object.assign(target.texture, { type: HF, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, name: 'qh-field' });
@@ -99,8 +99,8 @@ export function createField(renderer, fs, { N, world, on = true }) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scn = new THREE.Scene(); scn.matrixWorldAutoUpdate = false;
   let boxCap = 16384, boxG = instGeo(boxCap); const uMin = { value: 0 };
   const boxes = new THREE.Mesh(boxG, inst(V_BOX, F_BOX, { uR, uMin }, THREE.MaxEquation)); boxes.frustumCulled = false; scn.add(boxes);
-  const lampG = instGeo(20480), uRad = { value: 18 }, uDir = { value: 0 }, uH0 = { value: 9 };
-  const lamps = new THREE.Mesh(lampG, inst(V_LAMP, F_LAMP, { uR, uRad, uDir, uH0 }, THREE.AddEquation)); lamps.frustumCulled = false; scn.add(lamps);
+  const lampG = instGeo(20480), uRad = { value: 18 }, uDir = { value: 0 }, uH0 = { value: 9 }, uHouse = { value: 1 };
+  const lamps = new THREE.Mesh(lampG, inst(V_LAMP, F_LAMP, { uR, uRad, uDir, uH0, uHouse }, THREE.AddEquation)); lamps.frustumCulled = false; scn.add(lamps);
   const drawInst = (which, tgt) => { boxes.visible = which === 'box'; lamps.visible = which === 'lamp'; renderer.setRenderTarget(tgt); renderer.render(scn, cam); };
 
   const lv = [{ size: 1024, layer: 0, cx: 1e9, cz: 1e9, u: I.L0, reach: 110, min: 0.45 }, { size: 4096, layer: 2, cx: 1e9, cz: 1e9, u: I.L1, reach: 460, min: 2.2 }];
@@ -170,15 +170,15 @@ export function createField(renderer, fs, { N, world, on = true }) {
   const col = new THREE.Color();
   function buildLamps() {
     const A = lampG.attributes.aA.array, B = lampG.attributes.aB.array, cap = lampG.attributes.aA.count; let n = 0;
-    const put = (x, z, y, r, g, b, p) => { if (n >= cap) return; A[n * 4] = x; A[n * 4 + 1] = z; A[n * 4 + 2] = 0; A[n * 4 + 3] = y; B[n * 4] = r * p; B[n * 4 + 1] = g * p; B[n * 4 + 2] = b * p; n++; };
+    const pts = []; const put = (x, z, y, r, g, b, p, base, house) => { if (n >= cap) return; pts.push(x, base + y, z, r, g, b, p, house); A[n * 4] = x; A[n * 4 + 1] = z; A[n * 4 + 2] = house; A[n * 4 + 3] = y; B[n * 4] = r * p; B[n * 4 + 1] = g * p; B[n * 4 + 2] = b * p; n++; };
     const gy = (x, z) => world.groundY ? world.groundY(x, z) : 0;
-    for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(8, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power); }
+    for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(8, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power, l.gy, 0); }
     // cửa nhà phố: ~65 % nhà còn thắp đèn, vị trí trước hiên (mặt +z cục bộ), độ sáng khác nhau từng nhà
     for (const r of tallList) {
       if (!r.ridge || !(r.top > -1000)) continue; const q = Math.abs(Math.sin(r.x * 12.9898 + r.z * 78.233) * 43758.5453) % 1; if (q > 0.65) continue;
-      const d = r.hd + 1.1; put(r.x + r.s * d, r.z + r.c * d, 2.3, 1.0, 0.50 + q * 0.16, 0.16 + q * 0.1, 0.42 + q * 0.7);
+      const d = r.hd + 1.1; put(r.x + r.s * d, r.z + r.c * d, 2.3, 1.0, 0.50 + q * 0.16, 0.16 + q * 0.1, 0.42 + q * 0.7, r.ridge - (r.ridge - r.top) / 0.38, 1);
     }
-    lampG.attributes.aA.needsUpdate = lampG.attributes.aB.needsUpdate = true; lampG.instanceCount = n; stats.lamps = n;
+    lampG.attributes.aA.needsUpdate = lampG.attributes.aB.needsUpdate = true; lampG.instanceCount = n; stats.lamps = n; onLamps?.(pts);
   }
   function drawLamps() {
     stats.lamp++; buildLamps(); const region = (x, y, w) => { target.viewport.set(x, y, w, w); target.scissor.set(x, y, w, w); target.scissorTest = true; };
@@ -186,7 +186,7 @@ export function createField(renderer, fs, { N, world, on = true }) {
       setR(L, L.cx, L.cz); uDir.value = d; uRad.value = rad; uH0.value = h0; mClear.uniforms.uC.value.set(0, 0, 0, 0); fs.pass(mClear, lampT); drawInst('lamp', lampT);
       const c = d ? mLDir : mCopy; c.uniforms.tS.value = lampT.texture; region(x, y, M); fs.pass(c, target, 4);
     };
-    one(lv[0], 0, 19, 8, 0, 0); one(lv[0], 1, 19, 8, M, 0); one(lv[1], 0, 26, 30, 0, M);
+    uHouse.value = 0.5; one(lv[0], 0, 19, 8, 0, 0); one(lv[0], 1, 19, 8, M, 0); uHouse.value = 1.6; one(lv[1], 0, 26, 30, 0, M);
     target.viewport.set(0, 0, N, N); target.scissor.set(0, 0, N, N); target.scissorTest = false; stats.passes += 9;
   }
   // -------------------------------------------------------------------------------------------- mỗi khung
@@ -195,6 +195,8 @@ export function createField(renderer, fs, { N, world, on = true }) {
     target, texture: target.texture, stats, lv, tH,
     get ready() { return ready && on; },
     invalidate() { boot = true; },
+    /** Xoá nền một lần, TRƯỚC khi vòm trời ghi LUT vào lớp ghép (xoá sau là mất LUT của khung đầu). */
+    ensure() { if (!inited) clearAll(); },
     bytes: () => rtBytes(target) + all.reduce((a, t) => a + rtBytes(t), 0),
     update({ x, z, dir: d, night = 0, dt = 0.016 }) {
       if (!inited) clearAll();

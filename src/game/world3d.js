@@ -6,6 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { QH_ON } from './quanghoc/index.js';
+import { mocForest, FOREST_LOD } from './quanghoc/moc.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { span } from './perf.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -218,7 +219,7 @@ const fHash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0
  * @param roadAt (x, z) → khoảng cách chuẩn hoá tới đường (điều kiện bỏ cây như lưới 41 m)
  */
 async function createForestLib(group, renderer, lists, quality = 'mid', roadAt = null) {
-  const Q = LIB_FOREST_Q[quality] || LIB_FOREST_Q.mid;
+  let Q = LIB_FOREST_Q[quality] || LIB_FOREST_Q.mid;
   // phân lại loài từ toạ độ (treeKindAt — §4.1 vùng loài); biến thể a/b chia chẵn lẻ
   const buckets = new Map();
   let flip = 0;
@@ -234,13 +235,13 @@ async function createForestLib(group, renderer, lists, quality = 'mid', roadAt =
   const kinds = [], byKey = new Map();
   for (const [key, trees] of buckets) {
     if (!trees.length) continue;
-    const S = LIB_SPECIES[key];
-    const near = (await libParts(S.id, '', S.filter)) || (await libParts(S.id, S.mid, S.filter));
+    const S = LIB_SPECIES[key], MF = QH_ON ? await mocForest(key) : null; if (MF) Q = FOREST_LOD; // Quang Học › Mộc: cây sinh bằng code
+    const near = MF?.near || (await libParts(S.id, '', S.filter)) || (await libParts(S.id, S.mid, S.filter));
     if (!near) {
       for (const m of owned) { group.remove(m); m.geometry?.dispose?.(); } // hết cây đôi + hết mesh rò trong group
       return null; // thiếu model gốc → cả hệ về rừng thủ tục cũ (không bán cắt hình)
     }
-    const mid = (await libParts(S.id, S.mid, S.filter)) || near;
+    const mid = MF?.mid || (await libParts(S.id, S.mid, S.filter)) || near;
     for (const src of [near, mid]) for (const { mat } of src.parts) windifyLibMat(mat, S.H);
     const k0 = S.H / near.refH;
     trees.forEach((t, i) => {
@@ -257,7 +258,7 @@ async function createForestLib(group, renderer, lists, quality = 'mid', roadAt =
     });
     const nearIms = mk(near, Q.nNear, true);  // gần: đổ bóng (§5.2 — bóng chỉ lấy từ tầng gần)
     const midIms = mk(mid, Q.nMid, false);    // vừa: TẮT bóng (§4.1)
-    const imp = bakeLibImpostor(renderer, near, S.H, Q.imp);
+    const imp = MF?.far || bakeLibImpostor(renderer, near, S.H, Q.imp);
     const far = new THREE.InstancedMesh(imp.geo, imp.mat, trees.length + FINE.MAX); // dư chỗ cho cây tầng mịn
     far.frustumCulled = false; far.count = trees.length; // (2026-11-19) chỗ dư FINE.MAX chưa ghi = ma trận đơn vị → 700 tấm cây 11×13 m chồng ở (0,0) trên bệ thầy
     far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((trees.length + FINE.MAX) * 3).fill(1), 3);
@@ -371,6 +372,7 @@ async function createForestLib(group, renderer, lists, quality = 'mid', roadAt =
   // cây gần chắn giữa camera và người chơi → thu nhỏ về 0 (giữ lối nhìn như forest.js)
   const segDist = (x, z, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az; const tt = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - ax - vx * tt, z - az - vz * tt); };
   function occlusion(px, pz, cx, cz) {
+    if (Q === FOREST_LOD) return; // Mộc: chỉ lá che tầm nhìn tan ra (moc.js uHero), không giấu cả cây
     for (const K of kinds) {
       let changed = false;
       K.nearList.forEach((e) => {

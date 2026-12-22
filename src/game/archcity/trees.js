@@ -7,6 +7,7 @@
 // ============================================================================
 import { plantBigTrees, bigProxy, BIG } from '../tienphu/bigtrees.js';
 import { addSolidCircle } from '../obstacles.js';
+import { QH_ON } from '../quanghoc/index.js';
 
 /** list: [{ kind, x, z, s?, ry?, row? }] — s 0,85 → thấp nhất khoảng cao của loài, 1,15 → cao nhất */
 export function cityTrees(parent, list, { solid = true } = {}) {
@@ -20,7 +21,7 @@ export function cityTrees(parent, list, { solid = true } = {}) {
 const STREET = {
   c_hoe: { m: 'hoe', H: [7, 10], r: 0.35, w: 0.95 }, c_du: { m: 'keyaki', H: [8, 11], r: 0.35, w: 0.8 },
   c_dao: { m: 'sakura', H: [4.5, 6], r: 0.25, w: 1.2 }, c_anhdao: { m: 'sakura', H: [5, 6.5], r: 0.25, w: 1.25 },
-  c_phong: { m: 'keyaki', H: [5, 7], r: 0.3, w: 0.85 }, c_lieu: { m: 'lieutang', H: [6, 9], r: 0.4, w: 1.0 },
+  c_phong: { m: QH_ON ? 'phong' : 'keyaki', H: [5, 7], r: 0.3, w: 0.85 }, c_lieu: { m: 'lieutang', H: [6, 9], r: 0.4, w: 1.0 },
   c_tung: { m: 'kuromatsu', H: [5, 8], r: 0.3, w: 0.9 },
 };
 for (const [k, v] of Object.entries(STREET)) if (!BIG[k]) BIG[k] = v;

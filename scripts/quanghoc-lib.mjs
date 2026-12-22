@@ -14,10 +14,20 @@ export const VIEWS = {
   pho: { x: 300, z: 2060, cam: { yaw: 1.2, pitch: 0.26, dist: 13 } },
   pho_doc: { x: 300, z: 2060, cam: { yaw: -1.57, pitch: 0.16, dist: 9 } },
   thanh_cao: { x: 300, z: 2060, eye: [470, 95, 2230], look: [180, 0, 1960] },
-  rung: { x: -600, z: -400, cam: { yaw: 0.6, pitch: 0.22, dist: 12 } },
   hauson: { x: -52, z: -156, cam: { yaw: 2.4, pitch: 0.24, dist: 13 } },
   hosen: { x: 77, z: 123, cam: { yaw: 0.8, pitch: 0.3, dist: 14 } },
-  nguoi: { x: 0, z: 34, cam: { yaw: 0.35, pitch: 0.1, dist: 3.4 } },
+  // tầm mắt người chơi ở từng loại cảnh (yaw 0 = nhìn về −z)
+  dailo: { x: 5, z: 560, cam: { yaw: 0, pitch: 0.13, dist: 9 } },
+  phothay: { x: 70, z: 290, cam: { yaw: 1.57, pitch: 0.14, dist: 8 } },
+  cho: { x: 60, z: 640, cam: { yaw: 0.9, pitch: 0.18, dist: 9 } },
+  bosong: { x: 40, z: 1292, cam: { yaw: 2.7, pitch: 0.14, dist: 9 } },
+  cau: { x: 6, z: 1330, cam: { yaw: -1.2, pitch: 0.16, dist: 9 } },
+  ho: { x: 930, z: 728, cam: { yaw: -1.57, pitch: 0.14, dist: 9 } },
+  rung: { x: -2600, z: 900, cam: { yaw: 0.6, pitch: 0.12, dist: 9 } },
+  nui: { x: -2086, z: -2010, cam: { yaw: 0.3, pitch: 0.16, dist: 11 } },
+  thienban: { x: 0, z: 205, y: 460, cam: { yaw: 0, pitch: 0.16, dist: 12 } },
+  cuutrong: { x: 5526, z: 2055, y: 460, cam: { yaw: 0, pitch: 0.16, dist: 14 } },
+  nguoi: { x: 24, z: 52, cam: { yaw: 0.6, pitch: 0.08, dist: 3.2 } },
 };
 
 export async function launch({ uncapped = false, w = 1600, h = 900, mobile = false } = {}) {

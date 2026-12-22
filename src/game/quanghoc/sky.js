@@ -107,11 +107,12 @@ vec3 qhSkyLut(vec3 d) {
 export function createDome(shared) {
   const m = new THREE.ShaderMaterial({
     name: 'QuangHocDome', side: THREE.BackSide, depthWrite: false, depthTest: true, transparent: true, fog: false, toneMapped: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: { qhU: U.qhU, qhField: U.qhField, ...shared },
     vertexShader: DOME_V,
     fragmentShader: /* glsl */`
       varying vec3 vD; ${SKY_PARS}
-      uniform vec3 uSunDir, uSunDisc; uniform sampler2D tCloud; uniform float uCloudOn, uTime;
+      uniform vec3 uSunDir, uSunDisc, uCloudSun, uCloudAmb; uniform sampler2D tCloud; uniform float uCloudOn, uTime;
       vec2 octa(vec3 d) { vec2 p = d.xz / (abs(d.x) + abs(d.y) + abs(d.z)); return vec2(p.x + p.y, p.x - p.y) * 0.5 + 0.5; }
       void main() {
         vec3 d = normalize(vD), dh = normalize(vec3(d.x, max(d.y, 0.012), d.z));
@@ -120,14 +121,17 @@ export function createDome(shared) {
         // đĩa nắng: mép tối dần (limb darkening) — sáng thật để bloom tự nở, không vẽ quầng giả
         float r = acos(clamp(c, -1.0, 1.0)) / 0.0072, mu = sqrt(max(0.0, 1.0 - r * r));
         vec3 disc = uSunDisc * step(r, 1.0) * (0.35 + 0.65 * mu) * up;
-        vec4 cl = vec4(0.0, 0.0, 0.0, 1.0);
-        if (uCloudOn > 0.0 && d.y > 0.004) { cl = textureLod(tCloud, octa(d), 0.0); float k = smoothstep(0.004, 0.07, d.y) * uCloudOn; cl = mix(vec4(0.0, 0.0, 0.0, 1.0), cl, k); }
-        col = (col + disc) * cl.a + cl.rgb;
-        gl_FragColor = vec4(col, 1.0 - qhU[${I.art}].w);
+        float day = 1.0 - qhU[${I.art}].w, Tc = 1.0; vec3 cloud = vec3(0.0);
+        if (uCloudOn > 0.0 && d.y > 0.0) {
+          vec4 cl = textureLod(tCloud, octa(d), 0.0); float k = smoothstep(0.0, 0.035, d.y) * uCloudOn, air = exp(-cl.b * 0.030) * k; // mây xa tan vào màu trời
+          Tc = 1.0 - air * (1.0 - cl.a); cloud = (uCloudSun * cl.r + uCloudAmb * cl.g) * air;
+        }
+        // nhân sẵn alpha: ngày phủ kín vòm cũ; đêm chỉ còn mây, vòm ngân hà + sao lộ ra ở chỗ trời quang
+        gl_FragColor = vec4((col + disc) * day * Tc + cloud, 1.0 - (1.0 - day) * Tc);
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), m);
-  mesh.name = 'qh-dome'; mesh.frustumCulled = false; mesh.renderOrder = -19; mesh.matrixAutoUpdate = false;
+  mesh.name = 'qh-dome'; mesh.frustumCulled = false; mesh.renderOrder = -16; mesh.matrixAutoUpdate = false; // vẽ sau sao (−19) và trăng (−18): mây che được cả hai
   return mesh;
 }
 /** Cảnh nguồn cho PMREM: nửa trên là trời (không đĩa nắng — nắng đã có đèn hướng), nửa dưới là đất nhận trời. */

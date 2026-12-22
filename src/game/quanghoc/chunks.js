@@ -71,7 +71,7 @@ vec3 qhAerial(vec3 col, vec3 off) {
 
 // Trường thế giới (bóng xa, độ thoáng trời, hắt sáng, đèn đêm) + ảnh màn hình khung trước (AO, bóng tiếp xúc)
 const LIGHT_FN = /* glsl */`
-float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0;
+float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
 vec2 gQhS = vec2(-1e5); vec3 gQhW = vec3(0.0), gQhN = vec3(0.0, 1.0, 0.0);
 vec3 qhScreenAt(vec3 w) {
   vec4 c = mat4(qhU[${I.vp}], qhU[${I.vp + 1}], qhU[${I.vp + 2}], qhU[${I.vp + 3}]) * vec4(w, 1.0);
@@ -103,14 +103,14 @@ void qhPrepare(vec3 w, vec3 n) {
 // k: 0 = trong vùng bản đồ bóng gần, 1 = ra ngoài
 float qhSunVis(float k) {
   if (qhU[${I.misc}].x < 0.5) return 1.0;
-  float all = 1.0 - smoothstep(0.45, 1.75, gQhS.x), far = 1.0 - smoothstep(0.45, 1.75, gQhS.y);
-  float v = mix(far, all, k);
+  float nearS = 1.0 - smoothstep(0.45, 1.75, gQhS.x), far = 1.0 - smoothstep(0.45, 1.75, gQhS.y);
+  float v = mix(far, nearS, k);
   v = mix(1.0, v, qhU[${I.light}].w);
   // bóng mây trôi trên mặt đất
   vec4 cl = qhU[${I.cloud}];
   if (cl.w > 0.0) {
-    float cn = qhU[${I.misc}].z * 0.25; vec2 q = fract((gQhW.xz + cl.xy) * cl.z); q = clamp(q * cn, vec2(0.5), vec2(cn - 0.5)) / cn;
-    v *= mix(1.0, textureLod(qhField, vec3(vec2(0.5, 0.75) + q * 0.25, 4.0), 0.0).r, cl.w);
+    vec2 q = (gQhW.xz + cl.xy) * cl.z;
+    if (all(greaterThan(q, vec2(0.004))) && all(lessThan(q, vec2(0.996)))) v *= mix(1.0, textureLod(qhField, vec3(vec2(0.5, 0.75) + q * 0.25, 4.0), 0.0).r, cl.w);
   }
   return v * gQhCS;
 }
@@ -165,6 +165,16 @@ const DIR_SHADOW = /* glsl */`
 		#endif
 `;
 
+// lá mỏng: nắng xuyên qua phiến lá (mặt khuất nắng sáng lên màu vàng lục) + rực khi nhìn ngược nắng
+const TRANSLUCENT = /* glsl */`
+		#if ( UNROLLED_LOOP_INDEX == 0 ) && defined( USE_FOG )
+		if ( gQhLeaf > 0.0 ) {
+			float qhBk = saturate( dot( - geometryViewDir, directLight.direction ) ), qhNb = saturate( 0.30 - 0.70 * dot( geometryNormal, directLight.direction ) );
+			reflectedLight.directDiffuse += directLight.color * ( qhNb * 0.62 + qhBk * qhBk * qhBk * qhBk * 1.5 ) * gQhLeaf * gQhLeafT * BRDF_Lambert( material.diffuseColor );
+		}
+		#endif
+`;
+
 const INDIRECT = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
 if ( qhU[${I.misc}].x > 0.5 ) {
@@ -187,6 +197,9 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 	float qhLim = qhU[${I.surf}].x;
 	float qhKnee = qhLim * 0.72;
 	if ( qhMx > qhKnee ) { float t = qhMx - qhKnee, r = qhLim - qhKnee; diffuseColor.rgb *= ( qhKnee + r * t / ( t + r ) ) / qhMx; }
+	#if defined( USE_ALPHATEST ) && defined( DOUBLE_SIDED ) && !defined( QH_LEAF ) && !defined( USE_SKINNING )
+		gQhLeaf = 0.55;
+	#endif
 	#if !defined( USE_SKINNING ) && !defined( USE_ALPHATEST )
 	{
 		vec3 qhWp = cameraPosition - vViewPosition * mat3( viewMatrix );
@@ -263,7 +276,7 @@ export function installHook() {
   C.lights_pars_begin += `\n#ifndef QH_LIGHT\n#define QH_LIGHT\n${LIGHT_FN}\n${NOISE_FN}\n#endif\n`;
   must('lights_fragment_begin', 'vec3 geometryClearcoatNormal = vec3( 0.0 );', `vec3 geometryClearcoatNormal = vec3( 0.0 );\n${PROLOGUE}`);
   const RED = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); } #pragma unroll_loop_end #endif #if ( NUM_RECT_AREA_LIGHTS > 0 )';
-  must('lights_fragment_begin', RED, `${DIR_SHADOW}\n\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_RECT_AREA_LIGHTS > 0 )`);
+  must('lights_fragment_begin', RED, `${DIR_SHADOW}\n\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n${TRANSLUCENT}\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_RECT_AREA_LIGHTS > 0 )`);
   // vật liệu PBR đã nhận trời qua môi trường: bớt đèn bán cầu để khỏi cộng hai lần
   must('lights_fragment_begin', '#if defined( RE_IndirectSpecular ) vec3 radiance = vec3( 0.0 );', `#if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( USE_ENVMAP ) && defined( USE_FOG )\n\tif ( qhU[${I.misc}].x > 0.5 ) irradiance *= qhU[${I.misc}].y;\n#endif\n\n#if defined( RE_IndirectSpecular )\n\tvec3 radiance = vec3( 0.0 );`);
   C.aomap_fragment += INDIRECT;

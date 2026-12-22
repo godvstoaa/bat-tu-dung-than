@@ -1,0 +1,191 @@
+// ============================================================================
+//  QUANG HỌC › MỘC (2/2) — vật liệu lá, ảnh xa 24 hướng, và BỘ GOM: mọi cây của thành vẽ chung vài chục lệnh
+//
+//  Trước: mỗi ô phố tự nhân bản cây riêng → đo được 566 cây xa trên 419 lưới (1,35 cây một lệnh vẽ). Ở đây mọi cây đăng ký vào một
+//  chỗ, chia theo (loài, biến thể, cấp) rồi mỗi nhóm một InstancedMesh; đi 5 m mới chia lại một lần.
+//  Ảnh xa: chụp chính cây đó 8 phương × 3 góc cao ngay lúc chạy, kèm pháp tuyến → xa vẫn ăn nắng đúng hướng, nhìn từ trên vẫn ra cây.
+// ============================================================================
+import * as THREE from 'three';
+import { WIND } from '../fx-foliage.js';
+import { seasonOf } from '../season.js';
+import { KIND, OF_MODEL, growTree, rngOf } from './moc-gen.js';
+import { leafAtlas, barkTexture } from './moc-tex.js';
+
+let R = null, LITE = false; // renderer + mức gọn, index.js đặt
+export const setMoc = (renderer, lite = false) => { R = renderer; LITE = lite; };
+/** render3d gọi một lần, trước khi dựng thế giới: từ đây bigtrees.js và rừng trồng cây bằng Mộc. */
+export function initMoc(renderer, scene, lite) { setMoc(renderer, lite); return createMocWorld(scene); }
+/** đầu nhân vật + mắt máy quay: lá nằm giữa hai điểm này tan ra (không giấu cả cây như trước) */
+export const HERO = { uHero: { value: new THREE.Vector4(0, -1e4, 0, 0) } };
+export const mocReady = () => !!R;
+export const mocKind = (model) => OF_MODEL[model] || (KIND[model] ? model : null);
+const SEASON = { xuan: 0, ha: 1, thu: 2, dong: 3 };
+export const mocStats = { kinds: 0, buildMs: 0, trees: 0, near: 0, mid: 0, far: 0, tris: 0, draws: 0, rebuilds: 0 };
+
+const WIND_V = /* glsl */`
+#ifdef USE_INSTANCING
+  mat3 qI = mat3( instanceMatrix ); float qP = dot( instanceMatrix[ 3 ].xz, vec2( 0.131, 0.173 ) );
+  vec2 qW = vec2( dot( uDir, qI[ 0 ].xz ), dot( uDir, qI[ 2 ].xz ) ) / max( length( qI[ 0 ] ), 1e-4 );
+#else
+  float qP = 0.0; vec2 qW = uDir;
+#endif
+  float qG = ( 0.55 + 0.30 * sin( uT * 0.41 + qP * 0.37 ) + 0.15 * sin( uT * 0.17 + qP * 0.11 ) ) * uGust;`;
+const V_PARS = 'attribute vec4 aM; attribute vec2 aB; varying vec4 vM; varying vec2 vB; uniform float uT, uGust; uniform vec2 uDir;\n';
+const V_MOVE = /* glsl */`#include <begin_vertex>
+  vM = aM; vB = aB;
+  ${WIND_V}
+  float qA = ( sin( uT * 0.9 + qP ) * 0.011 + sin( uT * 2.1 + qP * 1.7 + aM.y * 6.2832 ) * 0.0045 * aM.x ) * position.y * position.y * qG;
+  float qF = sin( uT * ( 4.6 + aM.y * 3.0 ) + aM.y * 40.0 + qP ) * 0.0024 * aM.x * ( 0.35 + aB.x ) * qG;
+  float qH = aM.x * max( 0.0, aB.x - 0.75 ) * ( sin( uT * 1.35 + qP + position.y * 8.0 + aM.y * 3.0 ) * 0.014 + 0.010 ) * qG; // tơ liễu
+  transformed.xz += qW * ( qA + qH ); transformed += normal * qF;`;
+const F_BUMP = /* glsl */`
+vec3 mocBump( vec3 P, vec3 N, float h, float hx, float hy ) { vec3 a = dFdx( P ), b = dFdy( P ), r1 = cross( b, N ), r2 = cross( N, a ); float d = dot( a, r1 ); return normalize( abs( d ) * N - sign( d ) * ( ( hx - h ) * r1 + ( hy - h ) * r2 ) ); }`;
+
+// màu ánh nắng xuyên lá: lá xanh → vàng lục; hoa → hồng; lá thu → cam
+const transTint = (K) => { const h = K.col[SEASON[seasonOf()] ?? 1][0]; return K.leaf === 'blossom' && (h > 300 || h < 20) ? new THREE.Vector3(1.05, 0.92, 0.96) : h < 58 || h > 330 ? new THREE.Vector3(1.25, 0.98, 0.50) : new THREE.Vector3(1.10, 1.22, 0.42); };
+function leafMaterial(tex, bark, K) {
+  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, envMapIntensity: 0.9 });
+  m.name = 'moc'; m.defines = { ...m.defines, QH_LEAF: '' };
+  const u = { tBark: { value: bark }, uAt: { value: tex.image.width }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.35 : K.leaf === 'blossom' ? 0.7 : 0.8 }, uTc: { value: transTint(K) } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, WIND, HERO, u);
+    sh.vertexShader = V_PARS + sh.vertexShader.replace('#include <begin_vertex>', V_MOVE);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec2 vB; uniform sampler2D tBark; uniform float uAt, uTr; uniform vec3 uTc; uniform vec4 uHero;' + F_BUMP)
+      .replace('#include <map_fragment>', /* glsl */`
+  if ( vM.x > 0.5 ) {
+    vec4 q = texture2D( map, vMapUv ); vec2 a = dFdx( vMapUv ) * uAt, b = dFdy( vMapUv ) * uAt; float ml = 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 );
+    q.a *= 1.0 + max( 0.0, ml ) * 0.30;                          // mip nhỏ giữ độ phủ: cây xa không bị thưa lá
+    vec3 fn = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); q.a *= smoothstep( 0.04, 0.26, abs( dot( fn, normalize( vViewPosition ) ) ) ); // thẻ nhìn nghiêng: tan đi, không lộ thành vạch
+    if ( uHero.w > 0.5 ) { vec3 e = uHero.xyz - cameraPosition, p = - vViewPosition * mat3( viewMatrix ); float el = length( e ), t = dot( p, e ) / ( el * el ); if ( t < 1.0 ) { float d = length( p - e * max( t, 0.0 ) ); q.a *= smoothstep( 0.55, 1.55, d + ( fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5 ) * 0.5 ); } }
+    q.rgb *= mix( vec3( 0.78, 0.92, 0.70 ), vec3( 1.18, 1.07, 0.90 ), vM.w ) * mix( 0.52, 1.0, vM.z );
+    diffuseColor *= q;
+    #ifdef QH_LIGHT
+      gQhLeaf = uTr * vM.z; gQhLeafT = uTc;
+    #endif
+  } else { vec4 b = texture2D( tBark, vB ); diffuseColor.rgb *= b.rgb * b.rgb * vM.z; }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
+  if ( vM.x > 0.5 ) normal = normalize( vNormal );
+  else { vec3 n = normalize( vNormal ); float h = texture2D( tBark, vB ).a, hx = texture2D( tBark, vB + dFdx( vB ) ).a, hy = texture2D( tBark, vB + dFdy( vB ) ).a; normal = mocBump( - vViewPosition, n, h * 0.05, hx * 0.05, hy * 0.05 ); }`);
+  };
+  m.customProgramCacheKey = () => 'moc-1|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
+}
+
+// --------------------------------------------------------------------------------------------- ảnh xa
+const AZ = 8, EL = [0.14, 0.62, 1.22];
+const BAKE_V = 'attribute vec4 aM; attribute vec2 aB; varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; void main() { vM = aM; vB = aB; vU = uv; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
+const BAKE_F = /* glsl */`varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; uniform sampler2D tL, tBark; uniform float uMode;
+void main() { vec3 c; if ( vM.x > 0.5 ) { vec4 q = texture2D( tL, vU ); if ( q.a < 0.40 ) discard; c = q.rgb * mix( vec3( 0.78, 0.92, 0.70 ), vec3( 1.18, 1.07, 0.90 ), vM.w ) * mix( 0.52, 1.0, vM.z ); } else { vec4 b = texture2D( tBark, vB ); c = b.rgb * b.rgb * vM.z; }
+  gl_FragColor = uMode < 0.5 ? vec4( sqrt( c ), 1.0 ) : vec4( normalize( vN ) * 0.5 + 0.5, 1.0 ); }`;
+let bakeMat = null, bakeScene = null, bakeMesh = null, bakeCam = null;
+function impostor(geo, tex, bark, K, ww) {
+  const F = LITE ? 64 : 128, S = Math.max(1.06, ww * 1.03), mk = (name) => { const t = new THREE.WebGLRenderTarget(F * AZ, F * EL.length, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); t.texture.name = name; t.texture.anisotropy = 2; return t; };
+  const rt = [mk('moc-xa'), mk('moc-xa-n')];
+  if (!bakeScene) { bakeMat = new THREE.ShaderMaterial({ vertexShader: BAKE_V, fragmentShader: BAKE_F, side: THREE.DoubleSide, toneMapped: false, fog: false, uniforms: { tL: { value: null }, tBark: { value: null }, uMode: { value: 0 } } }); bakeMesh = new THREE.Mesh(geo, bakeMat); bakeMesh.frustumCulled = false; bakeScene = new THREE.Scene(); bakeScene.add(bakeMesh); bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20); }
+  bakeMesh.geometry = geo; bakeMat.uniforms.tL.value = tex; bakeMat.uniforms.tBark.value = bark; const h = S / 2; bakeCam.left = bakeCam.bottom = -h; bakeCam.right = bakeCam.top = h; bakeCam.updateProjectionMatrix();
+  const keep = { t: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), ac: R.autoClear, sh: R.shadowMap.autoUpdate }, c = K.col[SEASON[seasonOf()] ?? 1], cc = new THREE.Color().setHSL(c[0] / 360, c[1] / 100, c[2] / 100 * 0.8);
+  R.autoClear = false; R.shadowMap.autoUpdate = false;
+  for (let m = 0; m < 2; m++) {
+    bakeMat.uniforms.uMode.value = m; if (m) R.setClearColor(new THREE.Color().setRGB(0.5, 0.85, 0.5, THREE.LinearSRGBColorSpace), 0); else R.setClearColor(new THREE.Color().setRGB(Math.sqrt(cc.r), Math.sqrt(cc.g), Math.sqrt(cc.b), THREE.LinearSRGBColorSpace), 0);
+    rt[m].scissorTest = false; rt[m].viewport.set(0, 0, F * AZ, F * EL.length); R.setRenderTarget(rt[m]); R.clear();
+    for (let e = 0; e < EL.length; e++) for (let a = 0; a < AZ; a++) { const an = a / AZ * Math.PI * 2, ce = Math.cos(EL[e]); bakeCam.position.set(Math.sin(an) * ce * 8, 0.5 + Math.sin(EL[e]) * 8, Math.cos(an) * ce * 8); bakeCam.lookAt(0, 0.5, 0); bakeCam.updateMatrixWorld(); rt[m].viewport.set(a * F, e * F, F, F); R.setRenderTarget(rt[m]); R.render(bakeScene, bakeCam); }
+    rt[m].viewport.set(0, 0, F * AZ, F * EL.length); // mip dựng khi rời đích vẽ
+  }
+  R.setRenderTarget(keep.t); R.setClearColor(keep.c, keep.a); R.autoClear = keep.ac; R.shadowMap.autoUpdate = keep.sh;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), S * 0.75); g.boundingBox = new THREE.Box3(new THREE.Vector3(-h, 0, -h), new THREE.Vector3(h, 1, h));
+  const mt = new THREE.MeshStandardMaterial({ map: rt[0].texture, alphaTest: 0.38, roughness: 0.85, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide }); mt.name = 'moc-xa'; mt.defines = { ...mt.defines, QH_LEAF: '' };
+  const u = { tNrm: { value: rt[1].texture }, uS: { value: S }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.25 : 0.55 }, uTc: { value: transTint(K) } };
+  mt.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, WIND, u);
+    sh.vertexShader = 'uniform float uT, uGust, uS; uniform vec2 uDir; varying vec4 vF; varying float vK; varying vec2 vY;\n' + sh.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+  vec3 transformed;
+  { ${WIND_V}
+    #ifdef USE_INSTANCING
+      mat3 qR = mat3( modelMatrix ) * qI; vec3 qC = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.5, 0.0, 1.0 ) ).xyz;
+    #else
+      mat3 qR = mat3( modelMatrix ); vec3 qC = ( modelMatrix * vec4( 0.0, 0.5, 0.0, 1.0 ) ).xyz;
+    #endif
+    qR[ 0 ] = normalize( qR[ 0 ] ); qR[ 1 ] = normalize( qR[ 1 ] ); qR[ 2 ] = normalize( qR[ 2 ] );
+    vec3 l = normalize( ( cameraPosition - qC ) * qR ); if ( length( l.xz ) < 0.02 ) l = normalize( l + vec3( 0.03, 0.0, 0.0 ) );
+    float fa = atan( l.x, l.z ) / 6.2831853 * ${AZ}.0; fa += fa < 0.0 ? ${AZ}.0 : 0.0; float a0 = floor( fa ), a1 = mod( a0 + 1.0, ${AZ}.0 ); vK = smoothstep( 0.25, 0.75, fa - a0 );
+    float el = asin( clamp( l.y, -1.0, 1.0 ) ), row = el < ${((EL[0] + EL[1]) / 2).toFixed(3)} ? 0.0 : el < ${((EL[1] + EL[2]) / 2).toFixed(3)} ? 1.0 : 2.0; vec2 f = vec2( ${(1 / AZ).toFixed(6)}, ${(1 / EL.length).toFixed(6)} ), q = uv * 0.985 + 0.0075;
+    vF = vec4( ( vec2( mod( a0, ${AZ}.0 ), row ) + q ) * f, ( vec2( a1, row ) + q ) * f );
+    vec3 rt = normalize( vec3( l.z, 0.0, - l.x ) ), up = cross( l, rt ); transformed = vec3( 0.0, 0.5, 0.0 ) + ( rt * position.x + up * position.y ) * uS;
+    transformed.xz += qW * sin( uT * 0.9 + qP ) * 0.009 * max( 0.0, uv.y ) * uv.y * qG; vY = normalize( vec2( qR[ 0 ].x, qR[ 0 ].z ) ); }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tNrm; uniform float uTr; uniform vec3 uTc; varying vec4 vF; varying float vK; varying vec2 vY;')
+      .replace('#include <map_fragment>', /* glsl */`
+  { vec4 q = mix( texture2D( map, vF.xy ), texture2D( map, vF.zw ), vK ); vec2 a = dFdx( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ), b = dFdy( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ); q.a *= 1.0 + max( 0.0, 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 ) ) * 0.22; diffuseColor *= vec4( q.rgb * q.rgb, q.a );
+    #ifdef QH_LIGHT
+      gQhLeaf = uTr; gQhLeafT = uTc;
+    #endif
+  }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */`{ vec3 n = mix( texture2D( tNrm, vF.xy ).xyz, texture2D( tNrm, vF.zw ).xyz, vK ) * 2.0 - 1.0; n = normalize( vec3( n.x * vY.x - n.z * vY.y, n.y, n.x * vY.y + n.z * vY.x ) ); normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`);
+  };
+  mt.customProgramCacheKey = () => `moc-xa-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
+  return { geo: g, mat: mt, rt };
+}
+
+// ------------------------------------------------------------------------------------------- khuôn theo loài
+const TPL = new Map(), rest = () => new Promise((r) => setTimeout(r, 0));
+export const VARIANTS = () => (LITE ? 1 : 3);
+/** Khuôn loài: [{ near, mid, far: { geo, mat }, ww }] theo biến thể. Dựng rải: mỗi bước nhường luồng chính. */
+export function mocTemplate(kind) {
+  if (TPL.has(kind)) return TPL.get(kind);
+  const pr = (async () => {
+    const K = KIND[kind]; if (!K || !R) return null; const t0 = performance.now(), se = SEASON[seasonOf()] ?? 1, tex = leafAtlas(kind, K, se, LITE ? 512 : 1024); let ms = performance.now() - t0; await rest();
+    let t1 = performance.now(); const bark = barkTexture(K.bark), mat = leafMaterial(tex, bark, K), out = []; ms += performance.now() - t1;
+    for (let v = 0; v < VARIANTS(); v++) { await rest(); t1 = performance.now(); const g = growTree(kind, v + 1, { lite: LITE }), far = impostor(g.near, tex, bark, K, g.ww); out.push({ near: { geo: g.near, mat }, mid: { geo: g.mid, mat }, far, ww: g.ww, stats: g.stats }); ms += performance.now() - t1; }
+    mocStats.kinds++; mocStats.buildMs += Math.round(ms); return out;
+  })();
+  TPL.set(kind, pr); return pr;
+}
+
+// ----------------------------------------------------------------------------------------------- bộ gom
+const LOD = { near: 46, mid: 120, far: 760 };
+let W = null;
+export function createMocWorld(scene) {
+  const root = new THREE.Group(); root.name = 'moc'; root.userData.noCollide = true; scene.add(root);
+  const sets = new Set(), bk = new Map(); let lx = 1e9, lz = 1e9, dirty = true, last = 0, sig = '';
+  const attached = (g) => { for (let o = g; o; o = o.parent) { if (!o.visible) return false; if (o === scene) return true; } return false; };
+  const buf = (key, geo, mat, need, shadow) => {
+    let b = bk.get(key); if (b && b.cap >= need) return b; const cap = Math.max(16, Math.ceil(need * 1.5)); if (b) { root.remove(b.im); b.im.dispose(); }
+    const im = new THREE.InstancedMesh(geo, mat, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.matrixAutoUpdate = false; im.name = `moc:${key}`; im.userData.noCollide = true; root.add(im); b = { im, cap, n: 0 }; bk.set(key, b); return b;
+  };
+  function rebuild(px, pz) {
+    const L = new Map(); let n = 0; mocStats.near = mocStats.mid = mocStats.far = 0;
+    for (const s of sets) { if (!s.on || !s.items) continue; for (const it of s.items) { const d = Math.hypot(it.wx - px, it.wz - pz); if (d > LOD.far) continue; const l = d < LOD.near ? 'near' : d < LOD.mid ? 'mid' : 'far', k = `${it.kind}|${it.v}|${l}`; let a = L.get(k); if (!a) L.set(k, (a = [])); a.push(it); n++; mocStats[l]++; } }
+    for (const b of bk.values()) b.n = 0; mocStats.trees = n; mocStats.tris = 0; mocStats.draws = 0;
+    for (const [k, a] of L) { const t = a[0].tpl, l = k.slice(k.lastIndexOf('|') + 1), b = buf(k, t[l].geo, t[l].mat, a.length, l === 'near'), M = b.im.instanceMatrix, C = b.im.instanceColor; a.forEach((it, i) => { M.array.set(it.m, i * 16); C.array.set(it.c, i * 3); }); b.n = a.length; M.needsUpdate = C.needsUpdate = true; mocStats.tris += a.length * t[l].geo.index.count / 3; mocStats.draws++; }
+    for (const b of bk.values()) { b.im.count = b.n; b.im.visible = b.n > 0; } mocStats.rebuilds++;
+  }
+  W = {
+    root, sets,
+    add(s) { sets.add(s); dirty = true; },
+    update(px, pz, t, hero) {
+      if (hero) HERO.uHero.value.set(hero.x, hero.y, hero.z, 1);
+      if (t - last > 0.4) { last = t; for (const s of sets) { const on = attached(s.group); if (on !== s.on) { s.on = on; dirty = true; if (on && s.items) s.place(); } if (!on) { s.off = (s.off || 0) + 1; if (s.off > 150) sets.delete(s); } else s.off = 0; } }
+      if (!dirty && Math.hypot(px - lx, pz - lz) < 5) return; dirty = false; lx = px; lz = pz; rebuild(px, pz);
+    },
+    touch() { dirty = true; },
+  };
+  return W;
+}
+/** Thay plantBigTrees khi Quang Học bật: cùng giao diện { group, update, ready, stats }. items: [{ kind (loài Mộc), x, z, h, w, lean, yaw, tint }] cục bộ của parent. */
+export function mocPlant(parent, items) {
+  const group = new THREE.Group(); group.name = 'bigtrees'; group.userData.noCollide = true; parent.add(group);
+  const s = { group, on: false, items: null, place: null }, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
+  const ready = Promise.all([...new Set(items.map((i) => i.kind))].map((k) => mocTemplate(k).then((t) => [k, t]))).then((T) => {
+    const by = new Map(T); const list = []; for (const it of items) { const t = by.get(it.kind); if (!t) continue; const v = Math.floor(it.r * 997) % t.length, tp = t[v]; list.push({ kind: it.kind, v, tpl: tp, it, m: new Float32Array(16), c: it.tint, wx: 0, wz: 0 }); }
+    s.place = () => { group.updateWorldMatrix(true, false); for (const q of list) { const { it, tpl } = q, w = it.h * Math.min(1.3, Math.max(0.72, it.w / tpl.ww)) * it.kw; E.set(Math.cos(it.r * 6.28) * it.lean, it.yaw, Math.sin(it.r * 6.28) * it.lean); M.compose(V.set(it.x, -0.05, it.z), Q.setFromEuler(E), S.set(w, it.h, w)).premultiply(group.matrixWorld); M.toArray(q.m); q.wx = q.m[12]; q.wz = q.m[14]; } };
+    s.items = list; s.on = false; W?.touch();
+  });
+  W?.add(s);
+  return { group, ready, update() { if (W && !W.sets.has(s)) W.add(s); }, stats: () => ({ n: items.length, near: 0, mid: 0, far: 0, tris: 0, meshes: 0 }) };
+}
+/** Khuôn cho rừng (world3d.createForestLib): cùng dạng libParts { parts, refH, refMax } nhưng chuẩn hoá cao 1. */
+const FOREST = { pinea: ['thongrung', 0], pineb: ['thongrung', 1], broad: ['longnao', 0], broad2: ['hoe', 1], willow: ['lieutang', 0], peach: ['sakura', 0] };
+export const FOREST_LOD = { near: 42, mid: 105, nNear: 56, nMid: 170, imp: 128 };
+export async function mocForest(key) {
+  const e = FOREST[key], t = e && R && await mocTemplate(e[0]); if (!t) return null; const q = t[e[1] % t.length], f = (l) => ({ parts: [{ geo: q[l].geo, mat: q[l].mat }], refH: 1, refMax: Math.max(1, q.ww) }); return { near: f('near'), mid: f('mid'), far: q.far };
+}
