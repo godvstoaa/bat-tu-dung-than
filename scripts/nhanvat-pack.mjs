@@ -55,6 +55,7 @@ const MX_IDLE = [9, 10, 11, 12, 13, 14, 15].map((k, i) => MX('idle' + (8 + i), S
 const MX_TALK = [MX('talk2', SET_IT, 'Talk_with_Hands_Open'), MX('talk3', SET_IT, 'Talk_with_Right_Hand_Open'), MX('talk4', SET_IT, 'Talk_with_Left_Hand_Raised')];
 const MX_BEHIND = MX('behind', RS('m_hands_behind.anim.glb'), 'retarget_clip');
 const MX_GEST = { salute: MX('salute', RS('m_salute.anim.glb'), 'retarget_clip'), vai: MX('vai', RS('m_bow_palms.anim.glb'), 'retarget_clip'),
+  taichi: MX('taichi', RS('m_taichi.anim.glb'), 'Animation'), // 22/12: FBX → rig bằng scripts/blender/motion-to-rig.py
   fan: MX('fan', RS('m_fan.anim.glb'), 'retarget_clip'), hawk: MX('hawk', RS('m_hawker.anim.glb'), 'retarget_clip'),
   pant: MX('pant', SET_W, 'Catching_Breath'), gawk: MX('gawk', SET_W, 'Look_Around_Dumbfounded'), inspect: MX('inspect', SET_D, 'Female_Bend_Over_Pick_Up_Inspect') };
 // kiểu ngồi ghế (đợt 3, 18/12): characters.js › chairSit căn hông theo dáng clip đang chạy → tự khớp ghế; não NPC đổi kiểu ngồi
@@ -62,9 +63,9 @@ const MX_SIT = [MX('sit2', SET_D, 'Sit_on_Chair_Arms_Crossed'), MX('sit3', SET_D
 const MX_WALK = [MX('walk6', SET_W, 'Quick_Walk', { inPlace: true }), MX('walk7', SET_W, 'walking_2', { inPlace: true }), MX('walk8', SET_W, 'Confident_Strut', { inPlace: true })];
 // [id, nguồn, giới, cử chỉ được dùng] — người đứng đắn (thầy, quan, phu nhân, đạo sĩ, thư sinh) không rao hàng / thở dốc / ngơ ngác
 const NEW_CHARS = [
-  ['npc_thay', 'c_master', 'm', ['vai', 'salute', 'fan'], ['walk7']], ['npc_dan', 'c_villager', 'm', ['hawk', 'pant', 'gawk', 'inspect', 'vai'], ['walk6', 'walk7']],
+  ['npc_thay', 'c_master', 'm', ['vai', 'salute', 'fan', 'taichi'], ['walk7']], ['npc_dan', 'c_villager', 'm', ['hawk', 'pant', 'gawk', 'inspect', 'vai'], ['walk6', 'walk7']],
   ['npc_thuong', 'c_merchant', 'm', ['hawk', 'fan', 'vai', 'gawk'], ['walk7', 'walk8']], ['npc_linh', 'c_guard', 'm', ['salute', 'gawk'], ['walk6', 'walk8']],
-  ['npc_daosi', 'c_daoist', 'm', ['vai', 'salute', 'fan'], ['walk7']], ['npc_be', 'c_child', 'm', ['gawk', 'pant', 'inspect', 'vai'], ['walk6', 'walk7']],
+  ['npc_daosi', 'c_daoist', 'm', ['vai', 'salute', 'fan', 'taichi'], ['walk7']], ['npc_be', 'c_child', 'm', ['gawk', 'pant', 'inspect', 'vai'], ['walk6', 'walk7']],
   ['npc_begai', 'c_girl', 'f', ['gawk', 'inspect', 'vai'], ['walk6', 'walk7']], ['npc_thusinh', 'c_scholar', 'm', ['vai', 'salute', 'fan'], ['walk7', 'walk8']],
   ['npc_phunhan', 'c_lady', 'f', ['vai', 'fan'], ['walk7']], ['npc_phu', 'c_porter', 'm', ['pant', 'hawk', 'gawk', 'inspect'], ['walk6', 'walk7']],
   ['npc_hautra', 'c_waitress', 'f', ['vai', 'hawk', 'inspect'], ['walk6', 'walk7']], ['npc_ngu', 'c_fisher', 'm', ['hawk', 'pant', 'gawk', 'inspect'], ['walk7']],
@@ -80,10 +81,10 @@ const G = MX_GEST, W6 = MX_WALK[0], W7 = MX_WALK[1], W8 = MX_WALK[2];
 const ANIM2 = {
   hero_m: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.salute, G.vai, G.fan, W6, W7, W8, ...MX_SIT],
   hero_f: [...MX_IDLE, MX_BEHIND, W6, W7, ...MX_SIT], // tay áo rộng: không cử chỉ giơ tay (như bản cũ)
-  master: [...MX_IDLE, MX_BEHIND, G.vai, G.salute, G.fan, W7, ...MX_SIT],
+  master: [...MX_IDLE, MX_BEHIND, G.vai, G.salute, G.fan, G.taichi, W7, ...MX_SIT],
   npc_villager: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.inspect, G.hawk, W6, W7, ...MX_SIT],
   npc_merchant: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.fan, G.hawk, G.gawk, W7, W8, ...MX_SIT],
-  npc_lao: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.pant, G.gawk, G.inspect, W7, ...MX_SIT],
+  npc_lao: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.pant, G.gawk, G.inspect, G.taichi, W7, ...MX_SIT],
   npc_ba: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.inspect, G.hawk, W7, ...MX_SIT],
   npc_nu: [...MX_IDLE, ...MX_TALK, MX_BEHIND, G.vai, G.fan, G.inspect, W6, W7, ...MX_SIT],
 };

@@ -218,11 +218,33 @@ Số đo đợt 3:
 - Đợt 6e (19/12): K 4 → 6 pha / clip (tay → vải 5,6–6,2 cm lúc đạt lúc trượt ngưỡng 6 cm → 1,7–2,6 cm, dựng 66–80 ms). Mép váy răng cưa — đã thử – đo – BỎ làm mượt 1 chiều dọc cạnh biên (Taubin trên chuỗi viền): lưới áo master KÍN (vải có độ dày) → chỉ 2–6 đỉnh viền cả lưới (bộ đếm hemVerts), độ gãy viền 61,6° = không làm (61,5°). Răng cưa là đường bao của lưới ít đa giác, không phải viền hở → chỉ tăng đa giác mới chữa (cần nới trần 15 500 tam giác). Mức giảm 84° → 62° đo ở mép cắt vùng đo đến từ PBD. Cổng «không rách» nới 1 % → 1,5 % số cạnh: PBD + ghim thêm ổn định ~+530 / 54 054 cạnh giãn (≈ 1,0 %, dao động ±50 giữa các lần chạy làm cổng 1 % lúc đạt lúc trượt); ảnh không thấy rách.
 - Thời gian dựng đo lại 3 lần: trung bình 39–53 ms / (lưới, clip) < ngưỡng tác vụ dài 50 ms phần lớn lần → chưa cần Web Worker.
 
+## 8. Đốt nốt 57 credit vĩnh viễn (22/12 — lệnh user «đốt sạch credit đi»)
+Số dư Meshy sau đợt: **0**.
+
+| Mục | Credit | Lý do chọn |
+|---|---|---|
+| Cáo trắng (hồ ly) — model 20 + chất liệu 10 + xương 5 + 4 động tác × 3 | 47 | loài huyền thoại hợp chủ đề, đàn thú chưa có thú săn nhỏ; đi / chạy được tặng kèm bước gắn xương |
+| Động tác «thái cực» cho NPC (sinh từ chữ) | 10 | dáng tĩnh dài cho đạo sĩ / thầy, lấp lúc vắng khách |
+
+**Hai phương án gắn thái cực vào 4 rig**: (a) trả 3 credit / rig để Meshy gắn — hết tiền, và tác vụ xương cũ đã bị Meshy xoá (404); (b) **CHỌN**: tự chuyển FBX (SMPL-H) → MeshyRig bằng độ lệch cố định mỗi xương trong hệ thế giới, học từ hai cặp đã có (`m_fan`, `m_hands_behind`) — `scripts/blender/motion-to-rig.py`. Kiểm trên cặp chưa dùng để học: thân / đầu / tay 0,0°, vai 1,5–1,8°, chân 3,5–6,7° (Meshy thêm IK chân), hông lệch ≤ 1 cm.
+
+**Số đo** (`node scripts/meshy-fox-taichi.mjs`, 7/7; ảnh `output/meshy-fox-2026-12-22/{taichi,fox}.jpg`):
+- Thái cực: 4 rig có clip; 2–3 lần / người / 8 phút, 4–5 % thời gian; không ai múa khi khách < 6 m (cổng `taichiHeld` giữ lại 72–77 lần); hai người bắt đầu cách nhau 2,4–9,0 s qua các lần đo. File động tác +13–18 KB mỗi rig.
+- Cáo: 11 780 tam giác, 0,60 MB; đàn 2 con ở Phong Thuỷ, 1 con ở Thư Lâu; đàn thú kiểm 8/8.
+- Chân cáo → mặt đất trong game: ngồi 0,1 · đánh hơi 0,5 · đứng 0,3 · duỗi −0,7 · đi 0,7 · chạy 0,6 cm.
+
+**Lỗi tìm ra nhờ xem ảnh, số đo cũ không báo:**
+1. Cáo **cắm đầu xuống đất khi đi / chạy**: file đi / chạy để khung xương thẳng, file clip thư viện xoay khung 90° quanh X; ghép theo tên nút làm khớp gốc lệch 90°. Sửa trong `fauna-pack.mjs` (quy kênh khớp gốc về trục cha, in độ lệch ra màn hình).
+2. Cáo ngồi lơ lửng 2 cm, duỗi lún 1 cm → bảng bù độ cao theo clip `GROUND` trong `fauna3d.js`, chuyển mượt theo thời gian. Bài đo giờ ép đủ 6 động tác và có ngưỡng ±1,5 cm (phi ≤ 7 cm).
+
+**Hồi quy**: charfix 65/65 · facegen 35/35 · outfits 18/18 · npc-variety 9/9 · não / tâm trạng / sự kiện NPC · ngồi · gục bàn · vạt áo 7/7 · `test:game` — đều đạt. Lưu ý: `meshy-robe-check.mjs` nhận tham số 1 là JSON, đừng truyền `--port`.
+
 ## Chưa đạt / chưa làm
 - **Nghe bằng tai**: tiếng thú đã render WAV + đo phổ; người phải bật âm nghe thử (`output/meshy-integrate-2026-12-18/audio/*.wav` hoặc trong game bấm 🔈 đứng cạnh đàn chó Sơn Môn) — agent không có tai.
 - Vạt dưới master khi ngồi: ĐÃ SỬA §7.15 (PBD + 4 pha / clip + ghim dưới tay). Còn nhỏ: mép dưới váy hơi răng cưa (lưới ít đa giác). Dải sáng dưới tay là thắt lưng / áo trong CÓ SẴN ở bản gốc (đợt 6d).
 - Ngồi xếp bằng: cố ý không thay tư thế bồ đoàn đã kiểm.
-- Chưa commit (luật: chỉ commit khi user bảo), chưa deploy (chỉ integrator).
+- Đợt §8 (cáo trắng, thái cực) đã commit, **chưa deploy**; tiếng cáo cũng chưa có người nghe.
+- Cáo ngồi: bàn chân chạm đất nhưng mông còn cách đất một chút (tỉ lệ chân của clip thư viện khác thân cáo).
 
 ## 6. Goal phát triển tiếp (cập nhật 18/12)
 1. ~~Mắt trẻ em~~ — xong đợt 2 (EYES3D). ~~45 động tác cho 8 rig cũ~~ — xong (`.anim2.glb`). ~~Ánh mắt thú~~ — xong (chuỗi điểm nhìn log-normal).
@@ -232,4 +254,4 @@ Số đo đợt 3:
 4b. ~~Tâm trạng PAD JSD ≥ 0,3~~ — xong đợt 5 (0,342, lớp năng lượng clip). 4c. ~~Sự kiện luật chơi~~ — xong đợt 5d (4 loại qua móc một dòng, 8/8). Tiếp: đánh bạc / đấu giá / thi cử khi các dòng đó có hàm kết quả.
 4d. ~~Gục bàn theo chiều cao vai~~ — xong đợt 5b (`fitDesk`, 4/4 rig tay +0,05…+0,10 m).
 4e. ~~Vạt trước / vạt dưới áo master~~ — xong (§7.12, §7.15). Vòng sau: (a) mép dưới váy răng cưa — cần thêm vòng cạnh ở viền váy (vượt trần 15 500 tam giác của charfix → phải nới trần hoặc bớt tam giác chỗ khác, cần dòng WORK_RULES giữ master*.glb); (b) Web Worker chỉ khi đo được tác vụ > 50 ms trên máy yếu (hiện 39–53 ms trên RTX 4070); (c) áp cùng cơ chế cho rig khác mặc áo dài (npc_daosi, npc_thay) nếu đo thấy xoè.
-5. 57 credit vĩnh viễn: để dành (sinh lại khi phát hiện lỗi asset).
+5. ~~57 credit vĩnh viễn~~ — đã tiêu hết (§8), số dư 0. Vòng sau không tốn credit: IK hai đốt chân sau cho cáo lúc ngồi (hạ hông tới khi mông chạm đất, giữ bàn chân) — tiêu chí mông → đất ≤ 1 cm, bàn chân ±1 cm, ≤ 0,03 ms / con.

@@ -68,7 +68,7 @@ Game là gì, trong một câu: **một thành phố huyền học sống trên 
 | [A3](phu-luc/A3-so-lieu.md) | Mọi bảng số liệu: nghề, món, vật phẩm, hạng nhà, cảnh giới… |
 | [A4](phu-luc/A4-giao-thuc.md) | Gói mạng, route HTTP, Durable Object |
 | [A5](phu-luc/A5-dia-diem.md) | Hằng số bố cục, vùng, trạm, số nhà và tiệm đếm thật |
-| [A6](phu-luc/A6-tai-san-3d.md) | 976 tệp model theo bậc và tiền tố |
+| [A6](phu-luc/A6-tai-san-3d.md) | 977 tệp model theo bậc và tiền tố |
 | [A7](phu-luc/A7-dieu-khien-luu-tru.md) | Phím, phần tử HUD, khoá lưu trên máy |
 
 ### Tài liệu chuyên đề đang hiệu lực (lớp L2)

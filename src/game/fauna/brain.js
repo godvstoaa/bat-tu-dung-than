@@ -27,6 +27,7 @@ export const SPECIES = {
   buffalo: { bold: 0.80, curious: 0.20, active: 0.25, social: 0.30, calm: 0.85, walk: 0.9, run: 3.0, flee: 3, home: 26, acts: ['idle', 'wander', 'eat', 'alert', 'flee', 'rest'] },
   horse:   { bold: 0.50, curious: 0.40, active: 0.50, social: 0.45, calm: 0.60, walk: 1.5, run: 6.5, flee: 6, home: 24, acts: ['idle', 'wander', 'eat', 'alert', 'flee', 'rest'] },
   deer:    { bold: 0.18, curious: 0.35, active: 0.45, social: 0.10, calm: 0.40, walk: 1.2, run: 7.5, flee: 16, home: 40, acts: ['idle', 'wander', 'eat', 'alert', 'flee'] },
+  fox:     { bold: 0.30, curious: 0.80, active: 0.50, social: 0.30, calm: 0.55, walk: 1.1, run: 5.8, flee: 8, home: 26, acts: ['idle', 'wander', 'eat', 'happy', 'approach', 'flee', 'rest'] }, // linh hồ: nhát nhưng tò mò — rình lại gần rồi giữ khoảng cách; rest = ngồi (idle2)
   rabbit:  { bold: 0.12, curious: 0.45, active: 0.60, social: 0.08, calm: 0.30, walk: 0.9, run: 5.5, flee: 11, home: 16, acts: ['idle', 'wander', 'eat', 'alert', 'flee'] },
 };
 // việc → clip (fauna3d phát; thiếu clip thì rơi về idle). rest của mèo = ngủ; loài khác = idle2 nếu có.

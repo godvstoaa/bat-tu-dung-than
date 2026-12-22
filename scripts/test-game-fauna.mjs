@@ -1,7 +1,7 @@
 // Đo bộ não thú (src/game/fauna/brain.js) — luật §3 mục 7: mô phỏng 10 phút, không cần trình duyệt.
 //   node scripts/test-game-fauna.mjs   → in số đo + ĐẠT/KHÔNG ĐẠT từng ngưỡng (ngưỡng ghi ở docs/MESHY-CREDIT-2026-12-MANIFEST.md §7)
 import { makeAnimal, step, blackboard, SPECIES } from '../src/game/fauna/brain.js';
-const HERDS = [['dog', 3, 0, 0], ['cat', 2, 30, 0], ['buffalo', 3, 120, 40], ['horse', 3, -100, 60], ['deer', 5, 0, -300], ['rabbit', 5, 40, -320]];
+const HERDS = [['dog', 3, 0, 0], ['cat', 2, 30, 0], ['buffalo', 3, 120, 40], ['horse', 3, -100, 60], ['deer', 5, 0, -300], ['rabbit', 5, 40, -320], ['fox', 2, -240, 48]];
 const animals = [];
 for (const [sp, n, x, z] of HERDS) for (let i = 0; i < n; i++) animals.push(makeAnimal(`${sp}#${i}`, sp, { x, z }));
 const dt = 1 / 30, DUR = 600;

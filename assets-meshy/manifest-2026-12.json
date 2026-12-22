@@ -275,6 +275,24 @@
         344,
         277
       ]
+    },
+    {
+      "id": "a_fox",
+      "kind": "quadruped",
+      "prompt": "A slender white fox spirit animal with pointed ears, narrow muzzle, amber eyes, black nose, dark grey paws and one large fluffy tail held low behind",
+      "anims": [
+        1146,
+        1149,
+        1151,
+        1147
+      ]
+    },
+    {
+      "id": "m_taichi",
+      "kind": "motion",
+      "duration": 10,
+      "noRig": true,
+      "prompt": "A calm old master practices slow tai chi in place: knees softly bent, both arms float up to shoulder height, then the hands circle and push forward slowly with open palms, weight shifting from one leg to the other, smooth continuous flowing movement, ending in a relaxed standing pose with arms lowered"
     }
   ]
 }

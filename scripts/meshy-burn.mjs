@@ -126,7 +126,7 @@ async function pumpAnim(s, label, rigId, ids, file) {
 async function pumpSet(a) {
   const s = (state[a.id] ||= {});
   const rig = state[a.rigOf]?.rig;
-  if (!done(rig)) return log(a.id, '… chờ rig', a.rigOf);
+  if (!a.noRig && !done(rig)) return log(a.id, '… chờ rig', a.rigOf);
   if (a.kind === 'animset') return pumpAnim(s, a.id, rig.id, a.anims, a.id);
   // motion: text-to-motion (prime) → áp lên rig
   const t = await step(s, 'motion', (id) => `/openapi/v1/text-to-motion/${id}`, () => api('POST', '/openapi/v1/text-to-motion', { prompt: a.prompt, mode: 'prime', duration: a.duration }));
@@ -134,6 +134,7 @@ async function pumpSet(a) {
   if (failed(t)) return log(a.id, '✗ motion', t.error);
   if (!done(t)) return log(a.id, '… motion', t.status, t.progress + '%');
   if (t.result?.motion_url) await download(t.result.motion_url, path.join(RAW, `${a.id}.motion.${t.result.motion_format || 'fbx'}`));
+  if (a.noRig) return log(a.id, '✓ xong (chỉ FBX — ghép xương miễn phí bằng scripts/blender/motion-to-rig.py)');
   const t2 = await step(s, 'anim', (id) => `/openapi/v1/animations/${id}`, () => api('POST', '/openapi/v1/animations', { rig_task_id: rig.id, motion_task_id: s.motion.id }));
   if (t2.created) return log(a.id, '+ áp lên rig', s.anim.id);
   if (failed(t2)) return log(a.id, '✗ áp', t2.error);

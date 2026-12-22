@@ -47,11 +47,14 @@ function pickGaze(a, dP, mates) {
   if ((x -= wG) < 0) return { k: 'ground' };
   return { k: 'fwd' };
 }
-const CALL_OF = { dog: 'dog', cat: 'cat', buffalo: 'buffalo', horse: 'horse', deer: 'deer', rabbit: 'rabbit' };
+const CALL_OF = { dog: 'dog', cat: 'cat', buffalo: 'buffalo', horse: 'horse', deer: 'deer', fox: 'fox', rabbit: 'rabbit' };
 
 const LOAD = 140, THINK = 160, HIDE = 110;
 // chiều cao toàn thân (m) theo khung bao lúc nghỉ
-const SIZE = { dog: 0.62, cat: 0.32, buffalo: 1.5, horse: 1.75, deer: 1.25, rabbit: 0.34 };
+const SIZE = { dog: 0.62, cat: 0.32, buffalo: 1.5, horse: 1.75, deer: 1.25, fox: 0.52, rabbit: 0.34 };
+
+// bù độ cao theo clip (phần chiều cao thân): clip thư viện nhắm tỉ lệ chân khác → ngồi hở 2 cm, duỗi lún 1 cm (đo 22/12 trên lưới sau xương, output/meshy-fox-2026-12-22/ground.py)
+const GROUND = { fox: { idle2: -0.040, eat: -0.018, happy: 0.016 } };
 
 function herdPlan() {
   const out = [];
@@ -70,6 +73,7 @@ function herdPlan() {
   const tl = R('thulau'), pt = R('phongthuy'), ld = R('lichduong');
   if (tl) { add('deer', 4, tl.x + 40, tl.z + 60, 'thu-lau'); add('rabbit', 4, tl.x - 30, tl.z + 40, 'thu-lau'); }
   if (pt) { add('rabbit', 3, pt.x + 25, pt.z - 20, 'phong-thuy'); add('deer', 2, pt.x - 30, pt.z + 35, 'phong-thuy'); }
+  if (pt) add('fox', 2, pt.x + 4, pt.z + 48, 'phong-thuy'); if (tl) add('fox', 1, tl.x - 48, tl.z + 78, 'thu-lau'); // cáo trắng: vườn Phong Thủy + bìa rừng Thư Lâu
   if (ld) add('horse', 2, ld.x - 20, ld.z + 25, 'lich-duong');
   return out;
 }
@@ -148,7 +152,7 @@ export function createFauna(scene, { quality = 'mid' } = {}) {
       a.mirrorFixed = a.r() < 0.5; if (a.mirrorFixed) { root.scale.x = -1; stats.mirrored++; }
       const bones = findBones(obj); if (bones.head) stats.withHead++;
       a.voice = 0.86 + a.r() * 0.28; a.nextCall = logn(a.r, 45, 0.7); a.lastAct = a.act;
-      a.view = { root, mixer, actions, meshes, cur: null, clipName: null, shadow: true, obj, ...bones, gaze: { k: 'fwd' }, gazeUntil: 0, gy: 0, gp: 0 };
+      a.view = { root, mixer, actions, meshes, cur: null, clipName: null, shadow: true, obj, ...bones, gaze: { k: 'fwd' }, gazeUntil: 0, gy: 0, gp: 0, y0: obj.position.y, dy: 0 };
       playFor(a, 0);
       stats.loaded++;
     }
@@ -249,6 +253,7 @@ export function createFauna(scene, { quality = 'mid' } = {}) {
           const every = d < 30 ? 1 : d < 60 ? 2 : 4;
           a.acc = (a.acc || 0) + dtc;
           if ((frame + a.tick) % every === 0) {
+            const gd = GROUND[a.species]; if (gd) { v.dy += ((gd[v.clipName] || 0) * a.size - v.dy) * Math.min(1, a.acc * 7); v.obj.position.y = v.y0 + v.dy; }
             v.mixer.update(a.acc); a.acc = 0; stats.mixerTicks++;
             if (d < GAZE_NEAR && v.head) gaze(a, v, d, c, h_of(a));
           }

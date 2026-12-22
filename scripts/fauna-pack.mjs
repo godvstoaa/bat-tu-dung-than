@@ -22,6 +22,8 @@ export const FAUNA = {
   buffalo: { tris: 8000, clips: [['idle', 'cattle_idle'], ['idle2', 'cattle_idle01'], ['eat', 'cattle_idle02'], ['walk', 'cattle_Fwalk', 1], ['run', 'cattle_Frun', 1], ['alert', 'cattle_alert']] },
   horse: { tris: 12000, err: 0.004, clips: [['idle', 'horse_Idle'], ['idle2', 'horse_Idle1'], ['walk', 'horse_Walk', 1], ['run', 'horse_Canter', 1]] },
   deer: { tris: 6000, clips: [['idle', 'deer_idle'], ['eat', 'deer_idle01'], ['walk', 'deer_walk', 1], ['run', 'deer_run', 1]] },
+  // cáo trắng (22/12): đi / chạy lấy từ 2 file Meshy TẶNG kèm rig (cùng bộ xương) → không tốn 6 credit
+  fox: { tris: 6000, extra: [['a_fox.walking.glb', 'Walking'], ['a_fox.running.glb', 'Running']], clips: [['idle', 'fox_idle'], ['idle2', 'fox_sit'], ['eat', 'fox_sniff_with_head_down'], ['happy', 'fox_stretch'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
   rabbit: { tris: 3500, clips: [['idle', 'rabbit_Idle'], ['alert', 'rabbit_ANIM_Rabbit_IdleAlertBreathe'], ['look', 'rabbit_ANIM_Rabbit_IdleAlertLookAround'], ['eat', 'rabbit_ANIM_Rabbit_IdleSniffleAround'], ['walk', 'rabbit_ANIM_Rabbit_1Hop', 1], ['run', 'rabbit_ANIM_Rabbit_Gallop', 1]] },
 };
 const glbTris = (f) => { const bf = fs.readFileSync(f), j = JSON.parse(bf.slice(20, 20 + bf.readUInt32LE(12)).toString()); let t = 0; for (const m of j.meshes || []) for (const pr of m.primitives) t += (pr.indices != null ? j.accessors[pr.indices].count : j.accessors[pr.attributes.POSITION].count) / 3; return Math.round(t); };
@@ -31,6 +33,24 @@ if (isMain) {
   for (const id of ids) {
     const F = FAUNA[id]; if (!F) { console.log('bỏ id lạ', id); continue; }
     const doc = await io.read(path.join(RAW, `a_${id}.anim.glb`)), root = doc.getRoot();
+    for (const [f, name] of F.extra || []) { // ghép clip từ file khác cùng xương (khớp theo tên nút)
+      const d2 = await io.read(path.join(RAW, f)), src = d2.getRoot().listAnimations().find((x) => x.getName() === name), byName = new Map(root.listNodes().map((n) => [n.getName(), n]));
+      const A = doc.createAnimation(name), buf = root.listBuffers()[0], acc = new Map(); let miss = 0;
+      const cp = (x) => { if (!acc.has(x)) acc.set(x, doc.createAccessor().setType(x.getType()).setArray(x.getArray().slice()).setNormalized(x.getNormalized()).setBuffer(buf)); return acc.get(x); };
+      for (const ch of src.listChannels()) { const n = byName.get(ch.getTargetNode().getName()); if (!n) { miss++; continue; } const s0 = ch.getSampler(), s = doc.createAnimationSampler().setInput(cp(s0.getInput())).setOutput(cp(s0.getOutput())).setInterpolation(s0.getInterpolation()); A.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(n).setTargetPath(ch.getTargetPath()).setSampler(s)); }
+      if (miss) console.log(`  ${id} ${name}: ${miss} kênh không khớp tên nút`);
+      // file đi/chạy để khung xương đứng thẳng, file clip thư viện xoay khung 90° quanh X → quy kênh của khớp gốc về trục cha của file chính (thiếu bước này cáo cắm đầu xuống đất khi đi)
+      const mul = (p, q) => [p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1], p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0], p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3], p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2]], inv = (q) => [-q[0], -q[1], -q[2], q[3]];
+      const parentQ = (D, n) => { for (const p of D.getRoot().listNodes()) if (p.listChildren().includes(n)) return p.getWorldRotation(); return [0, 0, 0, 1]; };
+      const J2 = new Set(d2.getRoot().listSkins()[0].listJoints());
+      for (const n2 of J2) { if ([...J2].some((j) => j.listChildren().includes(n2))) continue;
+        const n = byName.get(n2.getName()), Q = mul(inv(parentQ(doc, n)), parentQ(d2, n2)); if (Math.abs(Q[3]) > 0.9999) continue;
+        for (const ch of A.listChannels()) { if (ch.getTargetNode() !== n || ch.getTargetPath() === 'scale') continue;
+          const o = ch.getSampler().getOutput(), rot = ch.getTargetPath() === 'rotation', N = rot ? 4 : 3, out = new Float32Array(o.getCount() * N), e = [];
+          for (let i = 0; i < o.getCount(); i++) { o.getElement(i, e); out.set(rot ? mul(Q, e) : mul(mul(Q, [e[0], e[1], e[2], 0]), inv(Q)).slice(0, 3), i * N); }
+          ch.getSampler().setOutput(doc.createAccessor().setType(o.getType()).setArray(out).setBuffer(buf)); }
+        console.log(`  ${id} ${name}: quy trục khớp gốc «${n.getName()}» (lệch ${(2 * Math.acos(Math.min(1, Math.abs(Q[3]))) * 57.2958).toFixed(0)}°)`); }
+    }
     const skin = root.listSkins()[0], joints = new Set(skin.listJoints());
     // xương gốc = khớp không có cha là khớp
     const parentOf = new Map(); for (const n of root.listNodes()) for (const c of n.listChildren()) parentOf.set(c, n);

@@ -3,14 +3,14 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng: **218 tệp game, 80566 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
+Tổng: **218 tệp game, 80569 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
 
 ## A1.1 Theo chương
 
 | chương | tên | số tệp | số dòng |
 |---|---|---|---|
 | 10 | Thế giới | 41 | 13671 |
-| 11 | Mệnh và nhân vật | 18 | 11184 |
+| 11 | Mệnh và nhân vật | 18 | 11186 |
 | 12 | Bói toán và nội dung | 20 | 4153 |
 | 13 | Đời sống | 4 | 663 |
 | 14 | Việc làm | 23 | 6960 |
@@ -21,7 +21,7 @@ Tổng: **218 tệp game, 80566 dòng**; **14 tệp máy chủ**. Chưa gán ch�
 | 19 | Luật và hình phạt | 5 | 500 |
 | 20 | Xã hội | 1 | 82 |
 | 21 | NPC và AI | 16 | 7477 |
-| 22 | Giao diện, điều khiển | 13 | 8543 |
+| 22 | Giao diện, điều khiển | 13 | 8544 |
 | 30 | Kỹ thuật client | 34 | 17895 |
 | 31 | Máy chủ, mạng, dữ liệu | 6 | 1061 |
 
@@ -39,7 +39,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `archkit-style.js` | 342 | 30 | Client/3D |  | 9: styleMats, styledBuilding, styledPavilion, styledFence, styledGate, waterFeature, … |  |  |
 | `archkit.js` | 296 | 30 | Client/3D |  | 11: roofMatOf, kit, plinth, hall, gateHouse, walls, … |  |  |
 | `assets.js` | 596 | 30 | Client/3D | Nạp mô hình GLB (tạo bằng Meshy, nén bằng scripts/meshy-pack.mjs) — public/models/&lt;id>.glb - loadModel(id): tải 1 lần, cache; lỗi / thiếu file → null (game dùng mô hình procedural). - placeM | 26: enableKtx2, useKtx2, HD_IDS, hasLod, getModelQuality, setModelQuality, … |  | game-upgrade-gates |
-| `audio.js` | 207 | 22 | Client/UI |  | 13: setSound, bell, knock, rattle, splash, paddle, … |  |  |
+| `audio.js` | 208 | 22 | Client/UI |  | 13: setSound, bell, knock, rattle, splash, paddle, … |  |  |
 | `auth-core.js` | 124 | 31 | Backend + Client |  | 24: OTP_TTL_MS, OTP_TRIES, SESSION_DAYS, WS_TOKEN_MS, SAVE_MAX, SAVE_CHUNK, … |  | game-auth, game-recovery-account, game-titles, game-transfer-server, saga-core, save-conflict |
 | `bark-pool.js` | 162 | 21 | AI/NPC + Nội dung | NPC-AI G0 · BARK-POOL — MỘT NGUỒN dữ liệu bark của quán (docs/npc-ai/ 15-lo-trinh-tich-hop.md §15.5b; khuôn hàm mục 05 §05.3; nguyên tắc một nguồn mục 04). Thuần JS, không DOM, không state,  | 3: pickBark, BARK_POOLS, DYNAMIC_STATION_POOLS |  | bark-pool |
 | `batquai.js` | 284 | 10 | Thiết kế game + Client/3D |  | 33: OCT_A, TAN8, OCT_SIDE, OCT_V, WALL_T, RING_A, … |  | career-locations, game-batquai, game-city-v4, game-collide, game-items, game-mansion, game-npc-variety, game-shops-aaa, game-water |
@@ -51,7 +51,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `canals.js` | 107 | 10 | Thiết kế game + Client/3D |  | 19: MOAT, MOAT_LANE, AVE_CANAL, OUTLET, CANAL_BED, CANAL_CLEAR, … |  | game-motion, game-water |
 | `case-ui.js` | 530 | 12 | Thiết kế game + Nội dung |  | 9: npcCaseBody, openMaster, classicalBody, classicalListBody, masteryHtml, zheriCaseBody, … | constants |  |
 | `cases.js` | 233 | 12 | Thiết kế game + Nội dung | GIẢI ÁN — lõi chiều sâu của Huyền Quán (docs/GAME-MMO-PROMPT-PLAN.md §B2, P2). Khách NPC mang ngày sinh thật + câu hỏi đời thường; người chơi đi 6 bước luận, ĐÁP ÁN do engine cổ pháp tính (a | 26: WX, ADVICE_CARDS, tiaohouQuote, buildCase, STEP_WEIGHTS, STEP_ORDER, … | chart, constants, kb, classical-cases | game-cases |
-| `characters.js` | 1344 | 11 | Client/3D | Nhân vật Meshy có xương + động tác (scripts/meshy-gen.mjs rig/animate). Mỗi GLB gộp nhiều clip theo đúng thứ tự action_ids trong assets-meshy/manifest.json. createCharacter(id) → { obj, play | 12: CHAR_ANIMS, npcBrainStats, WX_HSV, NPC_TINT, enableHd, robeFixStats, … |  | game-charfix, game-facegen, game-outfits, saga-world-ui |
+| `characters.js` | 1346 | 11 | Client/3D | Nhân vật Meshy có xương + động tác (scripts/meshy-gen.mjs rig/animate). Mỗi GLB gộp nhiều clip theo đúng thứ tự action_ids trong assets-meshy/manifest.json. createCharacter(id) → { obj, play | 12: CHAR_ANIMS, npcBrainStats, WX_HSV, NPC_TINT, enableHd, robeFixStats, … |  | game-charfix, game-facegen, game-outfits, saga-world-ui |
 | `chat-store.js` | 482 | 21 | AI/NPC + Nội dung | CHAT-STORE — kho lịch sử hội thoại + sổ lượt trả lời chạy nền (game Huyền Quán). Hợp đồng: output/ai-chat-2026-11-25/DESIGN.md §1 · test: scripts/test-game-chat-history.mjs (T0–T16). · MỘT k | 13: PREFIX, PROBE_KEY, LIMITS, uidOf, ownerOf, chartKeyOf, … |  | game-chat-contract, game-chat-history |
 | `citizens.js` | 188 | 21 | AI/NPC + Nội dung | DÂN THÀNH BÁT QUÁI — NPC từng khu (batquai.js › CITIZENS): đứng việc của mình hoặc đi lại trên đại lộ, quay nhìn + chào khi khách tới gần, nói câu theo vai (bark cục bộ, không qua mạng). Nhâ | 3: setCitizenCap, setHint, createCitizens |  |  |
 | `city4.js` | 282 | 10 | Thiết kế game + Client/3D |  | 12: allHouses, phuPlots, isRemoved, villaPlots, streetListings, inPhuPlot, … |  | career-locations, game-homes-interaction, game-homes, game-items, game-mansion, game-npc-variety, game-water |

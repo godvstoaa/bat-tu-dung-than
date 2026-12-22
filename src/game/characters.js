@@ -21,7 +21,7 @@ export const CHAR_ANIMS = {
 };
 // cử chỉ thêm (preset Meshy đợt 2, file <id>.anim.glb tải sau khi vào game — manifest §11)
 // [Meshy 12/2026] rig mới (npc_thay … npc_begai) thêm: chào ôm quyền, vái, phe phẩy quạt, rao hàng, thở dốc, ngơ ngác, cúi xem
-const GEST_X = ['agree', 'scratch', 'hip', 'listen', 'shrug', 'pickup', 'rub', 'salute', 'vai', 'fan', 'hawk', 'pant', 'gawk', 'inspect'];
+const GEST_X = ['agree', 'scratch', 'hip', 'listen', 'shrug', 'pickup', 'rub', 'salute', 'vai', 'fan', 'hawk', 'pant', 'gawk', 'inspect', 'taichi'];
 const ONCE = new Set(['bow', 'wave', 'hello', 'pick', ...GEST_X]);
 const SIT_V = ['sit2', 'sit3', 'sit4', 'doze'];
 const DESK_V = ['deskdoze']; // ngủ gục bàn (Sleep_on_Desk) — chỉ khi dò thấy mặt bàn trước ghế (characters.js › hasDesk) // kiểu ngồi ghế thư viện Meshy 12/2026 (.anim / .anim2) — chairSit tự căn theo dáng
@@ -48,7 +48,7 @@ const NPC_TRAIT = { npc_lao: { E: 0.35, calm: 0.8 }, npc_ba: { E: 0.45, calm: 0.
   npc_daosi: { E: 0.3, calm: 0.85 }, npc_quan: { E: 0.4, calm: 0.75 }, npc_thusinh: { E: 0.4, calm: 0.6 }, npc_linh: { E: 0.35, calm: 0.7 },
   npc_merchant: { E: 0.75, calm: 0.4 }, npc_thuong: { E: 0.75, calm: 0.4 }, npc_hautra: { E: 0.7, calm: 0.45 }, npc_be: { E: 0.85, calm: 0.2 },
   npc_begai: { E: 0.8, calm: 0.25 }, npc_phu: { E: 0.55, calm: 0.45 }, npc_ngu: { E: 0.5, calm: 0.6 } };
-export const npcBrainStats = { decisions: 0, gestures: 0, syncAvoided: 0, sitDecisions: 0, sitRejected: 0, deskProbes: 0, deskFound: 0, deskDoze: 0, deskFit: 0, deskFitRad: 0, deskHits: [], perceived: 0, reacted: 0, ignored: 0, delays: [], evP: {}, evR: {}, gameEv: {} };
+export const npcBrainStats = { decisions: 0, gestures: 0, taichi: 0, taichiHeld: 0, syncAvoided: 0, sitDecisions: 0, sitRejected: 0, deskProbes: 0, deskFound: 0, deskDoze: 0, deskFit: 0, deskFitRad: 0, deskHits: [], perceived: 0, reacted: 0, ignored: 0, delays: [], evP: {}, evR: {}, gameEv: {} };
 // sự kiện LUẬT CHƠI (đợt 5d): items.js (mua / bán), jobs.js › settle (xong việc / gặp sự cố), que-ui.js (xin xăm cát / hung / bình)
 // gọi globalThis.__hqGameEvent?.(kind, data) — một dòng, không import. Ghi lại vị trí người chơi lúc đó; mỗi NPC trong 8 m tự nhận
 // thức (trễ, xác suất theo tính cách) ở perceive(). Bộ đếm npcBrainStats.gameEv.
@@ -960,13 +960,15 @@ export async function createCharacter(id, { height = HEIGHT[id] || 1.72, tint = 
       if (now - (NB.last.get(n) ?? -9) < 2) { u *= 0.08; npcBrainStats.syncAvoided++; } // ai vừa chọn kiểu này → tránh cùng khung
       cand.push([n, u]); W += u;
     }
-    if (gestures.length) { const gw = (W * 0.14 * (0.4 + 1.2 * bT.E) * (0.6 + 1.2 * mood.A) * (0.8 + 0.4 * mood.P)) / gestures.length; for (const gname of gestures) { let u = gw * Math.pow(0.3, bMem.filter((m) => m === gname).length); if (now - (NB.last.get(gname) ?? -9) < 2) u *= 0.08; cand.push([gname, u]); } }
+    if (gestures.length) { const gw = (W * 0.14 * (0.4 + 1.2 * bT.E) * (0.6 + 1.2 * mood.A) * (0.8 + 0.4 * mood.P)) / gestures.length; for (const gname of gestures) { let u = gw * Math.pow(0.3, bMem.filter((m) => m === gname).length); if (now - (NB.last.get(gname) ?? -9) < 2) u *= 0.08;
+      if (gname === 'taichi') { if (pc.lastD < 6) { npcBrainStats.taichiHeld++; continue; } u = W * 0.1 * bT.calm * (1.2 - mood.A) * Math.pow(0.3, bMem.filter((m) => m === gname).length); } // bài thái cực 10 s (22/12): người điềm tĩnh, lúc vắng khách (> 6 m) — không múa trước mặt người đang tới hỏi
+      cand.push([gname, u]); } }
     if (!cand.length) return;
     const temp = 0.75 + 0.35 * (1 - bT.calm);                             // softmax trên log-utility = lấy mẫu ∝ u^(1/T)
     let tot = 0; const w = cand.map(([, u]) => (tot += Math.pow(Math.max(u, 1e-6), 1 / temp)));
     const x = bR() * tot; const pick = cand[w.findIndex((c) => c >= x)][0];
     bMem.push(pick); if (bMem.length > 5) bMem.shift(); NB.last.set(pick, now); npcBrainStats.decisions++;
-    if (ONCE.has(pick)) { npcBrainStats.gestures++; fadeTo(pick, 0.3); return; }
+    if (ONCE.has(pick)) { npcBrainStats.gestures++; if (pick === 'taichi') npcBrainStats.taichi++; fadeTo(pick, 0.3); return; }
     setIdle(pick); fadeTo('idle', 0.6);
   }
   // động tác thêm (<id>.anim.glb): gắn vào CÙNG mixer — rãnh khớp theo tên xương

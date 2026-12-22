@@ -181,7 +181,7 @@ export function plip(vol = 0.08) {
 // [impact] Đạo Diễn Va Chạm mượn AudioContext + cờ «âm thanh bật» của game — không tạo AudioContext riêng
 export const impactAudio = { ctx: () => (enabled ? ctx() : null) };
 
-// [Meshy 12/2026] Tiếng thú (fauna/fauna3d.js): tổng hợp, không file. kind: dog | cat | buffalo | horse | deer | rabbit;
+// [Meshy 12/2026] Tiếng thú (fauna/fauna3d.js): tổng hợp, không file. kind: dog | cat | buffalo | horse | deer | fox | rabbit;
 // pitch: hệ số cao độ riêng từng con (0,85–1,15) → hai con cùng loài không kêu y hệt nhau. Trả true nếu đã phát.
 export function animalCall(kind, vol = 0.12, pitch = 1, variant = 0.5) { // variant ∈ [0,1): lấy từ RNG riêng của con thú
   if (!enabled) return false;
@@ -200,6 +200,7 @@ export function animalCall(kind, vol = 0.12, pitch = 1, variant = 0.5) { // vari
   else if (kind === 'buffalo') tone('sawtooth', 118, 104, 86, 0, 1.3, vol, ['lowpass', 520, 0.8]);
   else if (kind === 'horse') { tone('sawtooth', 720, 1050, 480, 0, 0.95, vol * 0.6, ['bandpass', 1300, 1.5]); tone('sawtooth', 300, 260, 200, 0.95, 0.35, vol * 0.35, ['lowpass', 700]); } // hí + khịt mũi
   else if (kind === 'deer') tone('square', 1250, 1350, 820, 0, 0.26, vol * 0.45, ['bandpass', 1600, 2]);
+  else if (kind === 'fox') { const n = 1 + Math.floor(variant * 3); for (let i = 0; i < n; i++) { const t0 = i * 0.21; tone('triangle', 760, 1120, 640, t0, 0.13, vol * 0.75 * (1 - 0.18 * i), ['bandpass', 1500, 1.4]); breath(t0, 0.09, vol * 0.35, 2400); } } // cáo: 1–3 tiếng «yip» cao, ngắn, khàn
   else if (kind === 'rabbit') { const s = a.createBufferSource(); s.buffer = noiseBuffer(a, 0.06); const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220; const g = a.createGain(); g.gain.setValueAtTime(Math.min(0.5, vol * 2.4), now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06); s.connect(f).connect(g).connect(a.destination); s.start(now); } // thỏ dậm chân
   else return false;
   return true;
