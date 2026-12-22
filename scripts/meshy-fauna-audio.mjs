@@ -2,7 +2,7 @@
 // node scripts/meshy-fauna-audio.mjs [--port 5180] → output/meshy-integrate-2026-12-18/audio/{<loài>.wav, spectro.png, audio.json}
 import { chromium } from 'playwright'; import fs from 'node:fs'; import sharp from 'sharp';
 const PORT = +(process.argv.find((a, i) => process.argv[i - 1] === '--port') || 5180), OUT = 'output/meshy-integrate-2026-12-18/audio';
-const KINDS = ['dog', 'cat', 'buffalo', 'horse', 'deer', 'rabbit'], SR = 44100, DUR = 2;
+const KINDS = ['dog', 'cat', 'buffalo', 'horse', 'deer', 'rabbit', 'fox', 'nghe', 'tiger', 'wolf', 'panda', 'qilin', 'goat', 'pig'], SR = 44100, DUR = 2.6;
 const b = await chromium.launch({ headless: true }); const p = await b.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`http://localhost:${PORT}/tools/nhanvat.html`, { timeout: 240000 });
 const res = await p.evaluate(async ([KINDS, SR, DUR]) => {
@@ -35,11 +35,11 @@ for (const k of KINDS) {
   for (let x = 0; x < W; x++) { const c = cols[Math.min(cols.length - 1, Math.floor((x / W) * cols.length))]; for (let y = 0; y < Hh; y++) { const v = Math.pow(c[Math.floor(((Hh - 1 - y) / Hh) * NB)] / mx, 0.5), o = (y * W + x) * 3; px[o] = Math.round(255 * Math.min(1, v * 1.6)); px[o + 1] = Math.round(255 * v * v); px[o + 2] = Math.round(90 * (1 - v)); } }
   tiles.push(await sharp(px, { raw: { width: W, height: Hh, channels: 3 } }).composite([{ input: Buffer.from(`<svg width="${W}" height="22"><rect width="${W}" height="22" fill="#000a"/><text x="5" y="16" font-size="14" fill="#fff" font-family="Arial">${k} · ${report[k].keoDaiS}s · mạnh ${report[k].tanSoManhNhatHz} Hz · tâm ${report[k].trongTamPhoHz} Hz (0–4 kHz, 2 s)</text></svg>`), top: 0, left: 0 }]).png().toBuffer());
 }
-await sharp({ create: { width: W * 2, height: Hh * 3, channels: 3, background: '#000' } }).composite(tiles.map((t, i) => ({ input: t, left: (i % 2) * W, top: Math.floor(i / 2) * Hh }))).png().toFile(`${OUT}/spectro.png`);
+await sharp({ create: { width: W * 2, height: Hh * Math.ceil(KINDS.length / 2), channels: 3, background: '#000' } }).composite(tiles.map((t, i) => ({ input: t, left: (i % 2) * W, top: Math.floor(i / 2) * Hh }))).png().toFile(`${OUT}/spectro.png`);
 fs.writeFileSync(`${OUT}/audio.json`, JSON.stringify({ report, errs }, null, 1));
 console.table(report); console.log('errs', errs.length);
 const chk = (ok, t) => console.log((ok ? 'ĐẠT ' : 'TRƯỢT') + '  ' + t);
-chk(KINDS.every((k) => report[k].phat && report[k].dinh > 0.01), '6/6 loài phát ra tín hiệu (đỉnh > 0,01)');
+chk(KINDS.every((k) => report[k].phat && report[k].dinh > 0.01), 'mọi loài phát ra tín hiệu (đỉnh > 0,01)');
 chk(KINDS.every((k) => report[k].dinh < 0.99), 'không vỡ tiếng (đỉnh < 0,99)');
 chk(report.buffalo.trongTamPhoHz < report.dog.trongTamPhoHz && report.buffalo.trongTamPhoHz < report.cat.trongTamPhoHz, 'trâu trầm hơn chó và mèo (trọng tâm phổ)');
 chk(report.buffalo.keoDaiS > report.dog.keoDaiS && report.cat.keoDaiS > report.deer.keoDaiS, 'trâu rống dài hơn chó sủa; mèo kêu dài hơn hươu');

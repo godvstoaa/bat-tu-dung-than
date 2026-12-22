@@ -3,13 +3,13 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng **977 tệp GLB**, khoảng **735 MB**.
+Tổng **984 tệp GLB**, khoảng **740 MB**.
 
 ## A6.1 Theo hậu tố bậc
 
 | khoá | số tệp | MB |
 |---|---|---|
-| (bản gốc) | 340 | 306.5 |
+| (bản gốc) | 347 | 311.6 |
 | .bk | 37 | 20.2 |
 | .far | 69 | 14.9 |
 | .hd | 104 | 288.3 |
@@ -28,9 +28,9 @@ Tổng **977 tệp GLB**, khoảng **735 MB**.
 | npc | 49 | ["npc_ba.anim","npc_ba.anim2","npc_ba","npc_be.anim"] |
 | bq | 39 | ["bq_alchemy_hall","bq_apothecary","bq_array_hall","bq_bookstore"] |
 | pr | 30 | ["pr_bed","pr_cabinet","pr_cabinet.k2","pr_cabinet2"] |
+| fauna | 14 | ["fauna_buffalo","fauna_cat","fauna_deer","fauna_dog"] |
 | cq | 10 | ["cq_cargo","cq_cart","cq_chair","cq_documents"] |
 | hero | 9 | ["hero_f.anim","hero_f.anim2","hero_f","hero_m.anim"] |
-| fauna | 7 | ["fauna_buffalo","fauna_cat","fauna_deer","fauna_dog"] |
 | deity | 5 | ["deity_daode","deity_doumu","deity_lingbao","deity_wenchang"] |
 | tree | 3 | ["tree_peach","tree_peach.vch","tree_pine"] |
 | cliff | 2 | ["cliff_palace","cliff_palace.k2"] |

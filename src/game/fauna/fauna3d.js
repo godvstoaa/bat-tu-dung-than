@@ -1,5 +1,5 @@
 // ============================================================================
-//  THÚ SỐNG (docs/MESHY-CREDIT-2026-12-MANIFEST.md §7) — 6 loài Meshy 12/2026, mỗi con một bộ não (fauna/brain.js).
+//  THÚ SỐNG (docs/MESHY-CREDIT-2026-12-MANIFEST.md §7) — 14 loài Meshy 12/2026, mỗi con một bộ não (fauna/brain.js).
 //  Móc: fx-creatures.js › createCreatures tạo + update mỗi khung (2 dòng). Không sửa file lõi.
 //  Ngân sách: mô hình chỉ tải khi người chơi tới gần đàn (≤ LOAD m) · não chạy ≤ THINK m · mixer theo bậc khoảng cách
 //  (≤ 30 m mỗi khung, ≤ 60 m 1/2, ≤ 100 m 1/4, xa hơn ẩn) · đổ bóng ≤ 35 m. Bộ đếm `stats` đọc được khi đo (luật §4.6).
@@ -11,7 +11,9 @@ import { loadModel } from '../assets.js';
 import { blockedStatic, platformTop, tallTopAt } from '../obstacles.js';
 import { plazas } from '../citylayout.js';
 import { docks } from '../boats.js';
+import { COURT } from '../court.js';
 import { makeAnimal, step, blackboard, logn } from './brain.js';
+import { GROUND } from './ground.js';
 import { animalCall } from '../audio.js';
 import { makePaddy } from './paddy.js';
 
@@ -47,19 +49,32 @@ function pickGaze(a, dP, mates) {
   if ((x -= wG) < 0) return { k: 'ground' };
   return { k: 'fwd' };
 }
-const CALL_OF = { dog: 'dog', cat: 'cat', buffalo: 'buffalo', horse: 'horse', deer: 'deer', fox: 'fox', rabbit: 'rabbit' };
+const CALL_OF = { dog: 'dog', cat: 'cat', buffalo: 'buffalo', horse: 'horse', deer: 'deer', fox: 'fox', rabbit: 'rabbit', nghe: 'nghe', tiger: 'tiger', wolf: 'wolf', panda: 'panda', qilin: 'qilin', goat: 'goat', pig: 'pig' };
 
 const LOAD = 140, THINK = 160, HIDE = 110;
 // chiều cao toàn thân (m) theo khung bao lúc nghỉ
-const SIZE = { dog: 0.62, cat: 0.32, buffalo: 1.5, horse: 1.75, deer: 1.25, fox: 0.52, rabbit: 0.34 };
+const SIZE = { dog: 0.62, cat: 0.32, buffalo: 1.5, horse: 1.75, deer: 1.25, fox: 0.52, rabbit: 0.34, nghe: 1.6, tiger: 1.05, wolf: 0.8, panda: 0.9, qilin: 2.0, goat: 0.85, pig: 0.55 }; // kỳ lân tính cả gạc
 
-// bù độ cao theo clip (phần chiều cao thân): clip thư viện nhắm tỉ lệ chân khác → ngồi hở 2 cm, duỗi lún 1 cm (đo 22/12 trên lưới sau xương, output/meshy-fox-2026-12-22/ground.py)
-const GROUND = { fox: { idle2: -0.040, eat: -0.018, happy: 0.016 } };
+// bù chạm đất theo PHA clip (ground.js do scripts/fauna-ground.mjs sinh từ lưới sau xương): clip thư viện nhắm tỉ lệ chân khác
+// → hở / lún tới 14 % chiều cao, đổi trong một chu kỳ nên một hằng số không đủ. Trộn theo trọng số crossfade thật của mixer.
+function groundCurve(sp, v) {
+  const g = GROUND[sp]; if (!g) return 0;
+  let s = 0, w = 0;
+  for (const n in v.actions) {
+    const ac = v.actions[n], k = ac.isRunning() ? ac.getEffectiveWeight() : 0; if (k < 0.001) continue;
+    w += k; const c = g[n]; if (!c) continue;
+    if (c.length === 1) { s += k * c[0]; continue; }
+    const N = c.length - 1, f = Math.max(0, Math.min(1, ac.time / ac.getClip().duration)) * N, i = Math.min(N - 1, f | 0); s += k * (c[i] + (c[i + 1] - c[i]) * (f - i));
+  }
+  return w > 0 ? s / w / 1000 : 0;
+}
 
 function herdPlan() {
   const out = [];
-  const add = (sp, n, x, z, tag) => { if (Number.isFinite(x) && Number.isFinite(z)) out.push({ sp, n, x, z, tag }); };
+  const add = (sp, n, x, z, tag, posts) => { if (Number.isFinite(x) && Number.isFinite(z)) out.push({ sp, n, x, z, tag, posts }); };
   add('dog', 2, 24, 46, 'son-mon'); add('cat', 1, 10, 30, 'son-mon');
+  // cặp nghê chầu hai bên vòm giữa Sơn Môn, mặt ra ngoài (tục nghê đứng đôi ở lối vào đình chùa); trụ giữa vòm giữa và vòm bên
+  const gz = COURT.z1 + 7.6; /* ngoài mép mái cổng (mái tính là vật cản tới z1 + 6,9 → đứng dưới mái thì nghê kẹt) */ add('nghe', 2, 0, gz, 'son-mon', [{ x: -3.65, z: gz, yaw: -0.12, mirror: false }, { x: 3.65, z: gz, yaw: 0.12, mirror: true }]);
   const pn = plazas().find((p) => p.id === 'plaza-noi');
   if (pn) { add('dog', 2, pn.centre.x + 12, pn.centre.z - 8, 'plaza-noi'); add('cat', 2, pn.centre.x - 14, pn.centre.z + 10, 'plaza-noi'); }
   const D = docks(), lake = D.find((d) => d.id === 'lake'), cua = D.find((d) => d.id === 'river_cuasong'), nam = D.find((d) => d.id === 'river_nammon');
@@ -75,11 +90,20 @@ function herdPlan() {
   if (pt) { add('rabbit', 3, pt.x + 25, pt.z - 20, 'phong-thuy'); add('deer', 2, pt.x - 30, pt.z + 35, 'phong-thuy'); }
   if (pt) add('fox', 2, pt.x + 4, pt.z + 48, 'phong-thuy'); if (tl) add('fox', 1, tl.x - 48, tl.z + 78, 'thu-lau'); // cáo trắng: vườn Phong Thủy + bìa rừng Thư Lâu
   if (ld) add('horse', 2, ld.x - 20, ld.z + 25, 'lich-duong');
+  // đợt 22/12 (manifest §9): hổ / sói xa đàn hươu ≥ 60 m để thỉnh thoảng mới chạm mặt
+  if (tl) { add('tiger', 1, tl.x + 95, tl.z + 5, 'thu-lau'); add('wolf', 2, tl.x - 95, tl.z + 10, 'thu-lau'); }
+  if (pt) add('panda', 2, pt.x + 45, pt.z + 80, 'phong-thuy');
+  if (ld) add('qilin', 1, ld.x + 20, ld.z + 85, 'lich-duong');
+  if (nam) add('goat', 3, nam.spawn.x + 24, nam.spawn.z + 22, 'nam-mon');
+  if (lake) add('pig', 3, lake.spawn.x + 20, lake.spawn.z - 26, 'ben-ho');
   return out;
 }
 const groundY = (x, z) => { const h = T.heightAt(x, z), p = platformTop(x, z, h + 2); return p != null && p > h - 0.5 && p < h + 2.5 ? p : h; };
 // không đi lên tường / bệ lan can / mái (ảnh kiểm 18/12: chó đứng trên bệ lan can cầu Sơn Môn): mặt nền phải gần đất (≤ 0,35 m)
-const badGround = (x, z) => { if (!T.walkable(x, z) || blockedStatic(x, z) || tallTopAt(x, z) != null) return true; const h = T.heightAt(x, z); if (h < T.WATER + 0.25) return true; const p = platformTop(x, z, h + 2); return p != null && p > h + 0.35; };
+// mép nước 4 m — địa hình tĩnh nên nhớ theo ô 2 m (không nhớ: chi phí cả đàn 0,3 → 0,6 ms / khung)
+const WET = new Map();
+const nearWater = (x, z) => { const i = Math.round(x / 2), j = Math.round(z / 2), k = i * 100003 + j; let v = WET.get(k); if (v === undefined) { const X = i * 2, Z = j * 2, w = T.WATER; v = T.heightAt(X + 4, Z) < w || T.heightAt(X - 4, Z) < w || T.heightAt(X, Z + 4) < w || T.heightAt(X, Z - 4) < w; if (WET.size > 20000) WET.clear(); WET.set(k, v); } return v; };
+const badGround = (x, z) => { if (!T.walkable(x, z) || blockedStatic(x, z) || tallTopAt(x, z) != null) return true; const h = T.heightAt(x, z); if (h < T.WATER + 0.25 || nearWater(x, z)) return true; /* bờ kè đá cao hơn địa hình: dê lún nửa thân (ảnh 22/12) → tránh mép nước 4 m */ const p = platformTop(x, z, h + 2); return p != null && p > h + 0.35; };
 /** chỗ đặt ruộng W×D: xoắn ốc tới ~90 m, lưới 6×5 điểm đều đi được, chênh cao ≤ 0,45 m; thử 4 góc xoay */
 function paddySite(x0, z0, W = 12, D = 9) {
   for (let k = 0; k < 220; k++) {
@@ -111,18 +135,22 @@ const OFF = typeof location !== 'undefined' && /[?&]nofauna=1(&|$)/.test(locatio
 export function createFauna(scene, { quality = 'mid' } = {}) {
   if (OFF) return { stats: { off: true }, herds: [], update() {}, dispose() {} };
   const low = quality === 'low';
-  const stats = { herds: 0, animals: 0, loaded: 0, visible: 0, mixerTicks: 0, brainSteps: 0, gazeShifts: 0, gazePlayer: 0, headTurns: 0, calls: 0, callsWanted: 0, wantByCause: {}, callsByCause: {}, mirrored: 0, withHead: 0, decisions: 0, clipChanges: 0, ms: 0, frames: 0, skipped: [] };
+  const stats = { herds: 0, animals: 0, loaded: 0, visible: 0, mixerTicks: 0, brainSteps: 0, grounded: 0, unheld: 0, apart: 0, gazeShifts: 0, gazePlayer: 0, headTurns: 0, calls: 0, callsWanted: 0, wantByCause: {}, callsByCause: {}, mirrored: 0, withHead: 0, decisions: 0, clipChanges: 0, ms: 0, frames: 0, skipped: [] };
   const herds = []; let paddy = null;
   for (const h of herdPlan()) {
-    let p = settle(h.x, h.z);
+    let p = h.posts ? { x: h.x, z: h.z } : settle(h.x, h.z);
     if (h.sp === 'buffalo' && h.tag === 'nam-mon') { const st = paddySite(h.x, h.z); if (st) { paddy = makePaddy(scene, st.x, st.z, st.yaw, groundY, { seed: 4021 }); p = { x: st.x, z: st.z }; stats.paddy = { x: +st.x.toFixed(1), z: +st.z.toFixed(1), yaw: st.yaw, ...paddy.stats }; } else stats.paddy = null; }
     if (!p) { stats.skipped.push(h.tag + ':' + h.sp); continue; }
     const n = low ? Math.max(1, Math.ceil(h.n / 2)) : h.n;
     const hd = { ...h, x: p.x, z: p.z, members: [], state: 'idle' };
     for (let i = 0; i < n; i++) {
       const a = makeAnimal(`${h.tag}:${h.sp}#${i}`, h.sp, p);
+      // chỗ xuất phát: đi được và cách con khác ≥ 1,3 thân (trước 22/12 hai con cùng vướng thì cùng rơi về tâm đàn → chồng lên nhau)
+      const tight = () => hd.members.some((m) => Math.hypot(m.x - a.x, m.z - a.z) < 1.3 * SIZE[h.sp]);
+      for (let k = 0; k < 24 && (badGround(a.x, a.z) || tight()); k++) { const an = a.r() * 6.283, d = 1.5 + a.r() * (2 + k * 0.5); a.x = p.x + Math.cos(an) * d; a.z = p.z + Math.sin(an) * d; }
       if (badGround(a.x, a.z)) { a.x = p.x; a.z = p.z; }
-      if (paddy && h.tag === 'nam-mon') a.S = { ...a.S, home: 7 };                 // trâu ở ruộng: gặm quanh thửa 12×9 m
+      if (h.posts) { const q = a.post = h.posts[i % h.posts.length]; a.x = q.x; a.z = q.z; a.yaw = q.yaw; }
+      if (paddy && h.tag === 'nam-mon' && h.sp === 'buffalo') a.S = { ...a.S, home: 7 };                 // trâu ở ruộng: gặm quanh thửa 12×9 m
       a.view = null; a.size = SIZE[h.sp] * (0.92 + a.r() * 0.14); a.tick = (a.r() * 4) | 0;
       hd.members.push(a);
     }
@@ -149,7 +177,7 @@ export function createFauna(scene, { quality = 'mid' } = {}) {
       const mixer = new THREE.AnimationMixer(obj), actions = {};
       for (const c of g.animations) actions[c.name] = mixer.clipAction(c);
       // soi gương cố định theo con (không lật giữa chừng → không giật): nửa đàn bước/ăn/nhìn theo dáng đối xứng
-      a.mirrorFixed = a.r() < 0.5; if (a.mirrorFixed) { root.scale.x = -1; stats.mirrored++; }
+      a.mirrorFixed = a.r() < 0.5; if (a.post) a.mirrorFixed = a.post.mirror; if (a.mirrorFixed) { root.scale.x = -1; stats.mirrored++; }
       const bones = findBones(obj); if (bones.head) stats.withHead++;
       a.voice = 0.86 + a.r() * 0.28; a.nextCall = logn(a.r, 45, 0.7); a.lastAct = a.act;
       a.view = { root, mixer, actions, meshes, cur: null, clipName: null, shadow: true, obj, ...bones, gaze: { k: 'fwd' }, gazeUntil: 0, gy: 0, gp: 0, y0: obj.position.y, dy: 0 };
@@ -195,6 +223,8 @@ export function createFauna(scene, { quality = 'mid' } = {}) {
     if (Math.abs(v.gy) < 0.01 && Math.abs(v.gp) < 0.01) return;
     const chain = [...v.necks, v.head], w = 1 / chain.length, sy = a.mirrorFixed ? -1 : 1; // gốc lật X: trái thế giới = phải mô hình
     _qd.setFromAxisAngle(UP, v.gy * w * sy).multiply(_qb.setFromAxisAngle(XN, v.gp * w));
+    // mixer chỉ ghi xương khi giá trị clip ĐỔI → cổ đứng yên trong clip sẽ cộng dồn góc nhìn mỗi khung (22/12: cổ gấu trúc xoắn, lưới vỡ) → nhớ dáng gốc, trả lại trước lần update sau
+    v.held = chain.map((b) => [b, b.quaternion.clone()]);
     for (const b of chain) {
       turnBone(b, v.obj, _qd);
     }
@@ -233,12 +263,14 @@ export function createFauna(scene, { quality = 'mid' } = {}) {
       }
       let vis = 0;
       if (near) {
-        const bb = blackboard(near);
+        const bb = blackboard(near); ctx.preds = near.filter((a) => a.S.pred);
         for (const a of near) {
           stats.brainSteps++;
           const was = a.stats.decisions;
           const changed = step(a, dtc, ctx, bb);
           if (a.stats.decisions !== was) stats.decisions++;
+          // khoảng riêng: đang đi mà lấn vào con cùng đàn thì lách ra (con đứng yên không bị đẩy → không trượt chân)
+          if (a.speed > 0.1) for (const m of h_of(a).members) { if (m === a) continue; const ex = a.x - m.x, ez = a.z - m.z, ed = Math.hypot(ex, ez), R0 = 0.65 * (a.size + m.size); if (ed < R0 && ed > 1e-3) { const q = Math.min(R0 - ed, a.speed * dtc * 0.9) / ed; if (!badGround(a.x + ex * q, a.z + ez * q)) { a.x += ex * q; a.z += ez * q; stats.apart++; } } }
           const v = a.view; if (!v) continue;
           const d = Math.hypot(a.x - c.px, a.z - c.pz);
           const show = d < HIDE && !c.cheapHide;
@@ -253,8 +285,8 @@ export function createFauna(scene, { quality = 'mid' } = {}) {
           const every = d < 30 ? 1 : d < 60 ? 2 : 4;
           a.acc = (a.acc || 0) + dtc;
           if ((frame + a.tick) % every === 0) {
-            const gd = GROUND[a.species]; if (gd) { v.dy += ((gd[v.clipName] || 0) * a.size - v.dy) * Math.min(1, a.acc * 7); v.obj.position.y = v.y0 + v.dy; }
-            v.mixer.update(a.acc); a.acc = 0; stats.mixerTicks++;
+            if (v.held) { for (const [b, q] of v.held) b.quaternion.copy(q); v.held = null; stats.unheld++; }
+            v.mixer.update(a.acc); v.dy = groundCurve(a.species, v) * a.size; v.obj.position.y = v.y0 + v.dy; stats.grounded++; a.acc = 0; stats.mixerTicks++;
             if (d < GAZE_NEAR && v.head) gaze(a, v, d, c, h_of(a));
           }
           voice(a, d, c);

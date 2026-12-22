@@ -239,11 +239,50 @@ Số dư Meshy sau đợt: **0**.
 
 **Hồi quy**: charfix 65/65 · facegen 35/35 · outfits 18/18 · npc-variety 9/9 · não / tâm trạng / sự kiện NPC · ngồi · gục bàn · vạt áo 7/7 · `test:game` — đều đạt. Lưu ý: `meshy-robe-check.mjs` nhận tham số 1 là JSON, đừng truyền `--port`.
 
+## 9. Tiêu 200 Agent credit (22/12 — lệnh user «còn 200 credit»)
+
+Agent credit chỉ dùng được trên web (không qua API). Chạy trong trình duyệt của app bằng phiên người dùng tự đăng nhập. 200 + 50 thưởng → **còn 2**.
+Giá thấy trên thẻ duyệt: ảnh tham chiếu 4–9 · ảnh → 3D (Meshy 7.5, texture 2048) 30 · **remesh, rig 4 chân, động tác thư viện: 0**.
+
+**7 loài mới (14 con)** — đàn thú lên 14 loài, 21 đàn, 47 con:
+
+| Loài | Đàn | Cao (m) | Tam giác | MB | Vai |
+|---|---|---|---|---|---|
+| nghê ×2 | Sơn Môn | 1,6 | 8 000 | 0,71 | chầu hai bên vòm giữa, đối xứng gương, mặt ra ngoài |
+| hổ ×1 | Thư Lâu | 1,05 | 8 000 | 0,65 | thú săn |
+| sói ×2 | Thư Lâu | 0,8 | 7 000 | 0,86 | thú săn |
+| gấu trúc ×2 | Phong Thuỷ | 0,9 | 11 988 | 0,98 | chậm, ngồi / nằm nhiều |
+| kỳ lân ×1 | Lịch Đường | 2,0 (cả gạc) | 9 000 | 0,70 | linh thú |
+| dê ×3 | Nam Môn | 0,85 | 6 000 | 0,78 | thú mồi, hay húc |
+| lợn Móng Cái ×3 | bến hồ | 0,55 | 6 000 | 0,57 | thú mồi, ủi đất |
+
+Nguồn đặt nghê: tục nghê đứng đôi hai bên lối vào đình / chùa / miếu, mặt ra ngoài; không có quy ước đực–cái cầu–con như sư tử Trung Hoa.
+
+**Kỹ thuật mới (dự án chưa từng dùng)**
+1. **Đường bù chạm đất theo pha clip** — `scripts/fauna-ground.mjs` bọc lưới theo xương ngoài trình duyệt, lấy điểm thấp nhất (bỏ đuôi) mỗi 0,03 s, sinh `src/game/fauna/ground.js` (9,5 KB, nén 3 KB); lúc chạy trộn theo trọng số crossfade thật. Thay bảng hằng số `GROUND` của §8. Lộ ra thú CŨ cũng sai: mèo ngủ hở 15 % thân, thỏ lún 14 %. Sau: 81/81 clip của 14 loài có 80 % thời gian trong ±1,5 cm, chớp nhoáng ≤ 4 cm (chạy / nhảy có pha bay: chỉ kiểm không lún). `--check` báo khi model đổi mà quên sinh lại.
+2. **Thú mồi thấy thú săn** (16 m, trễ riêng, chạy xa con đó): 3 dê + 2 sói, người chơi ở xa, 5 phút → chạy 60 s tổng; tắt nhận thức → 0 s.
+3. **Chỗ gác**: nghê đi dạo rồi về đúng chỗ, bước tại chỗ xoay mặt ra ngoài. Đo 5 phút trong thế giới thật: ở chỗ 92 %, mặt ra ngoài 92 %, đi dạo 11 %, hai con trùng clip 39 %.
+
+**Lỗi có sẵn tìm ra và sửa**
+- **Cổ xoắn dần**: mixer của three chỉ ghi xương khi giá trị clip đổi → góc «nhìn theo» cộng dồn mỗi khung ở clip cổ đứng yên (gấu trúc vỡ lưới, sói vẹo cổ). Sửa: nhớ dáng gốc, trả lại trước mỗi `mixer.update` (bộ đếm `unheld`).
+- **Lây sợ vô hạn**: con chạy theo cũng lây lại cả đàn. Giây chạy / con / 10 phút: ngựa 159 → 8, hươu 146 → 38, thỏ 114 → 43. Giờ chỉ con tận mắt thấy mối nguy mới lây.
+- Hai con chồng lên nhau ở tâm đàn → tìm chỗ cách ≥ 1,3 thân, đang đi mà lấn thì lách.
+- Đứng lún trong bờ kè đá → tránh mép nước 4 m (nhớ theo ô 2 m: 0,62 → 0,16–0,31 ms / khung cả đàn).
+- Nghê kẹt vì mép mái cổng tính là vật cản tới z1 + 6,9 → đặt ở z1 + 7,6.
+
+**Thử – đo – bỏ**
+- Bù chạm đất bám tuyệt đối: thân nảy tới 3,7 % chiều cao / mốc theo cú giậm móng → làm mượt Gauss 0,08 s (đi 0,025 s).
+- Gấu trúc 7 000 tam giác, sai số 0,02: rách đường nối UV thành vệt đen → 12 000, sai số 0,004.
+- Clip thư viện hỏng trên thân khác loài, xem ảnh rồi bỏ: `leopard_sit` (chân sau duỗi thẳng), `leopard_yangbodengsi` và `leopard_lying` cho nghê, `fawn_idle01` cho gấu trúc / lợn, `cat_shuijiao` cho gấu trúc / lợn.
+
+**Kiểm**: `meshy-fauna7.mjs` (4 nhóm chạy song song, 0 lỗi trang) · `test-game-fauna` 10/10 · charfix 65/65 · outfits 18/18 · facegen 35/35 · fox-taichi · npc-gameevents · `test:game` · docs 14/14 · build, 0 chỗ lộ khoá. Tiếng 14 loài render WAV + phổ (đỉnh ≤ 0,31, không vỡ).
+
 ## Chưa đạt / chưa làm
 - **Nghe bằng tai**: tiếng thú đã render WAV + đo phổ; người phải bật âm nghe thử (`output/meshy-integrate-2026-12-18/audio/*.wav` hoặc trong game bấm 🔈 đứng cạnh đàn chó Sơn Môn) — agent không có tai.
 - Vạt dưới master khi ngồi: ĐÃ SỬA §7.15 (PBD + 4 pha / clip + ghim dưới tay). Còn nhỏ: mép dưới váy hơi răng cưa (lưới ít đa giác). Dải sáng dưới tay là thắt lưng / áo trong CÓ SẴN ở bản gốc (đợt 6d).
 - Ngồi xếp bằng: cố ý không thay tư thế bồ đoàn đã kiểm.
-- Đợt §8 (cáo trắng, thái cực) đã commit, **chưa deploy**; tiếng cáo cũng chưa có người nghe.
+- Đợt §8 và §9 đã commit, **chưa deploy**; tiếng cáo và 7 loài mới chưa có người nghe.
+- Gấu trúc: đuôi còn hơi dài so với gấu thật (lưới gốc Meshy). Lợn nằm: chân trước chìa về trước hơi cứng (clip báo).
 - Cáo ngồi: bàn chân chạm đất nhưng mông còn cách đất một chút (tỉ lệ chân của clip thư viện khác thân cáo).
 
 ## 6. Goal phát triển tiếp (cập nhật 18/12)
@@ -255,3 +294,4 @@ Số dư Meshy sau đợt: **0**.
 4d. ~~Gục bàn theo chiều cao vai~~ — xong đợt 5b (`fitDesk`, 4/4 rig tay +0,05…+0,10 m).
 4e. ~~Vạt trước / vạt dưới áo master~~ — xong (§7.12, §7.15). Vòng sau: (a) mép dưới váy răng cưa — cần thêm vòng cạnh ở viền váy (vượt trần 15 500 tam giác của charfix → phải nới trần hoặc bớt tam giác chỗ khác, cần dòng WORK_RULES giữ master*.glb); (b) Web Worker chỉ khi đo được tác vụ > 50 ms trên máy yếu (hiện 39–53 ms trên RTX 4070); (c) áp cùng cơ chế cho rig khác mặc áo dài (npc_daosi, npc_thay) nếu đo thấy xoè.
 5. ~~57 credit vĩnh viễn~~ — đã tiêu hết (§8), số dư 0. Vòng sau không tốn credit: IK hai đốt chân sau cho cáo lúc ngồi (hạ hông tới khi mông chạm đất, giữ bàn chân) — tiêu chí mông → đất ≤ 1 cm, bàn chân ±1 cm, ≤ 0,03 ms / con.
+5b. ~~200 Agent credit~~ — đã tiêu (§9), còn 2. Vòng sau không tốn credit: **IK chân theo mặt dốc** (đọc `heightAt` dưới 4 bàn chân, nghiêng thân + co chân) — tiêu chí mỗi bàn chân trụ ±2 cm trên dốc 15°, ≤ 0,03 ms / con; hiện thân thú luôn thẳng đứng nên trên dốc hai chân hở / lún.

@@ -1,7 +1,7 @@
 // Đo bộ não thú (src/game/fauna/brain.js) — luật §3 mục 7: mô phỏng 10 phút, không cần trình duyệt.
 //   node scripts/test-game-fauna.mjs   → in số đo + ĐẠT/KHÔNG ĐẠT từng ngưỡng (ngưỡng ghi ở docs/MESHY-CREDIT-2026-12-MANIFEST.md §7)
 import { makeAnimal, step, blackboard, SPECIES } from '../src/game/fauna/brain.js';
-const HERDS = [['dog', 3, 0, 0], ['cat', 2, 30, 0], ['buffalo', 3, 120, 40], ['horse', 3, -100, 60], ['deer', 5, 0, -300], ['rabbit', 5, 40, -320], ['fox', 2, -240, 48]];
+const HERDS = [['dog', 3, 0, 0], ['cat', 2, 30, 0], ['buffalo', 3, 120, 40], ['horse', 3, -100, 60], ['deer', 5, 0, -300], ['rabbit', 5, 40, -320], ['fox', 2, -240, 48], ['nghe', 2, 200, 72], ['tiger', 1, 260, -160], ['wolf', 2, -200, -160], ['panda', 2, -160, 180], ['qilin', 2, 180, 180], ['goat', 3, 60, 160], ['pig', 3, -60, 160]];
 const animals = [];
 for (const [sp, n, x, z] of HERDS) for (let i = 0; i < n; i++) animals.push(makeAnimal(`${sp}#${i}`, sp, { x, z }));
 const dt = 1 / 30, DUR = 600;
@@ -48,7 +48,24 @@ const out = {
   msPerAnimalPerStep: +(ms / steps / animals.length).toFixed(4),
 };
 console.log(JSON.stringify(out, null, 1));
+// --- thú mồi × thú săn, và nghê gác cổng: người chơi ở rất xa (300 m) → mọi phản ứng là do thú với thú ---
+function lone(list, { preds = null, posts = null, dur = 300 } = {}) {
+  const A = list.flatMap(([sp, n, x, z]) => Array.from({ length: n }, (_, i) => makeAnimal(`x:${sp}#${i}`, sp, { x, z })));
+  if (posts) A.forEach((a, i) => { a.post = posts[i]; a.x = posts[i].x; a.z = posts[i].z; a.yaw = posts[i].yaw; });
+  const r = { flee: 0, first: [], onPost: 0, facing: 0, tot: 0 }, got = new Set();
+  for (let t = 5000; t < 5000 + dur; t += dt) {
+    const ctx = { t, px: 9000, pz: 9000, pSpeed: 0, blocked: null, preds: preds ? A.filter((a) => a.S.pred) : null }, bb = blackboard(A);
+    for (const a of A) { step(a, dt, ctx, bb); if (a.S.prey && a.act === 'flee') { r.flee += dt; if (!got.has(a)) { got.add(a); r.first.push(+(t - 5000).toFixed(2)); } }
+      if (a.post) { r.tot++; const near = Math.hypot(a.x - a.post.x, a.z - a.post.z) < 0.9; if (near) { r.onPost++; const d = a.yaw - a.post.yaw; if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.4) r.facing++; } } }
+  }
+  r.preds = A.reduce((x, a) => x + (a.stats.preds || 0), 0); return r;
+}
+const wolfOn = lone([['goat', 3, 0, 0], ['wolf', 2, 10, 0]], { preds: true }), wolfOff = lone([['goat', 3, 0, 0], ['wolf', 2, 10, 0]]);
+const guard = lone([['nghe', 2, 0, 0]], { posts: [{ x: -3.65, z: 0, yaw: -0.12 }, { x: 3.65, z: 0, yaw: 0.12 }], dur: 600 });
+console.log(JSON.stringify({ wolfOn, wolfOff, guard: { onPostPct: +(100 * guard.onPost / guard.tot).toFixed(0), facingPct: +(100 * guard.facing / guard.onPost).toFixed(0) } }));
 const checks = [
+  ['dê biết sợ sói (có: chạy > 5 s; tắt nhận thức: 0 s) và không chạy cùng lúc', wolfOn.preds > 0 && wolfOn.flee > 5 && wolfOff.flee === 0 && new Set(wolfOn.first).size === wolfOn.first.length],
+  ['nghê ở vị trí chầu ≥ 55 % thời gian, trong đó ≥ 80 % quay mặt ra ngoài', guard.onPost / guard.tot >= 0.55 && guard.facing / guard.onPost >= 0.8],
   ['mỗi loài có quyết định (cổng bộ não chạy thật)', Object.values(R).every((r) => r.decisions > 20)],
   ['entropy phân bố việc ≥ 1,5 bit mọi loài', Object.values(R).every((r) => r.entropyBits >= 1.5)],
   ['cặp cùng đàn cùng chuyển sang một việc trong cùng khung ≤ 1 / phút', out.sameSwitchPerMin <= 1],

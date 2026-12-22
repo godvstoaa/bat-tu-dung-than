@@ -15,6 +15,7 @@ const TMP = path.join(ROOT, 'output', 'meshy-integrate-2026-12-18', 'fauna'); fs
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const cli = path.join(ROOT, 'node_modules', '@gltf-transform', 'cli', 'bin', 'cli.js');
 const run = (...a) => execFileSync(process.execPath, [cli, ...a], { stdio: 'pipe' }).toString();
+// still = khớp giữ nguyên dáng nghỉ (bỏ kênh hoạt ảnh)
 // [tên mới, tên trong file, lặp có trôi gốc?] — clip không liệt kê bị bỏ (horse_Turn_* xoay cả gốc: game tự xoay)
 export const FAUNA = {
   dog: { tris: 7000, clips: [['idle', 'dog_idle'], ['walk', 'dog_walk', 1], ['run', 'dog_run', 1], ['eat', 'dog_eat'], ['happy', 'dog_wag_tail']] }, // dog_dog_squat / dog_dog_over: ảnh kiểm cho thấy KHÔNG ngồi / nằm → bỏ
@@ -24,6 +25,14 @@ export const FAUNA = {
   deer: { tris: 6000, clips: [['idle', 'deer_idle'], ['eat', 'deer_idle01'], ['walk', 'deer_walk', 1], ['run', 'deer_run', 1]] },
   // cáo trắng (22/12): đi / chạy lấy từ 2 file Meshy TẶNG kèm rig (cùng bộ xương) → không tốn 6 credit
   fox: { tris: 6000, extra: [['a_fox.walking.glb', 'Walking'], ['a_fox.running.glb', 'Running']], clips: [['idle', 'fox_idle'], ['idle2', 'fox_sit'], ['eat', 'fox_sniff_with_head_down'], ['happy', 'fox_stretch'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  // 7 con của 200 Agent credit (22/12, manifest §9): file tải từ web gộp sẵn mọi clip cùng hệ trục → không cần `extra`
+  nghe: { tris: 8000, clips: [['idle', 'dog_dog_over'], ['idleb', 'leopard_idle'], ['idle2', 'fox_mon_xiaohuli_01_sit'], ['happy', 'fox_mon_xiaohuli_01_idle1'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  tiger: { tris: 8000, clips: [['idle', 'leopard_idle'], ['alert', 'leopard_skill_tuntiannadi_loop'], ['lie', 'leopard_lying'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  panda: { still: /tail/i, tris: 12000, err: 0.004, clips: [['idle', 'cattle_idle'], ['idle2', 'fox_mon_xiaohuli_01_sit'], ['lie', 'leopard_lying'], ['eat', 'fox_mon_xiaohuli_01_xiuwen'], ['eat2', 'cattle_idle02'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  goat: { tris: 6000, clips: [['idle', 'deer_idle'], ['eat', 'deer_idle01'], ['happy', 'fawn_idle01'], ['alert', 'cattle_alert'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  qilin: { tris: 9000, clips: [['idle', 'deer_idle'], ['idleb', 'horse_Idle'], ['eat', 'deer_idle01'], ['alert', 'cattle_alert'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  pig: { tris: 6000, clips: [['idle', 'cattle_idle'], ['eat', 'fox_mon_xiaohuli_01_xiuwen'], ['eat2', 'cattle_idle02'], ['alert', 'cattle_alert'], ['lie', 'leopard_lying'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
+  wolf: { tris: 7000, clips: [['idle', 'wolf_idle'], ['idleb', 'wolf_idle1'], ['alert', 'wolf_alert'], ['alert2', 'wolf_idle_fight'], ['eat', 'fox_mon_xiaohuli_01_xiuwen'], ['walk', 'Walking', 1], ['run', 'Running', 1]] },
   rabbit: { tris: 3500, clips: [['idle', 'rabbit_Idle'], ['alert', 'rabbit_ANIM_Rabbit_IdleAlertBreathe'], ['look', 'rabbit_ANIM_Rabbit_IdleAlertLookAround'], ['eat', 'rabbit_ANIM_Rabbit_IdleSniffleAround'], ['walk', 'rabbit_ANIM_Rabbit_1Hop', 1], ['run', 'rabbit_ANIM_Rabbit_Gallop', 1]] },
 };
 const glbTris = (f) => { const bf = fs.readFileSync(f), j = JSON.parse(bf.slice(20, 20 + bf.readUInt32LE(12)).toString()); let t = 0; for (const m of j.meshes || []) for (const pr of m.primitives) t += (pr.indices != null ? j.accessors[pr.indices].count : j.accessors[pr.attributes.POSITION].count) / 3; return Math.round(t); };
@@ -57,6 +66,7 @@ if (isMain) {
     const rootJ = [...joints].filter((j) => !joints.has(parentOf.get(j)));
     const keep = new Map(F.clips.map(([to, from, loop]) => [from, { to, loop }]));
     let drift = [];
+    if (F.still) for (const a of root.listAnimations()) for (const ch of a.listChannels()) if (F.still.test(ch.getTargetNode()?.getName() || '')) ch.dispose(); // đuôi ngắn (gấu trúc): clip mèo / báo vểnh đuôi làm kéo dài → giữ dáng nghỉ
     for (const a of root.listAnimations()) {
       const k = keep.get(a.getName()); if (!k) { a.dispose(); continue; }
       a.setName(k.to);

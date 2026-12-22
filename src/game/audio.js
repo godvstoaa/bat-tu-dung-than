@@ -201,6 +201,14 @@ export function animalCall(kind, vol = 0.12, pitch = 1, variant = 0.5) { // vari
   else if (kind === 'horse') { tone('sawtooth', 720, 1050, 480, 0, 0.95, vol * 0.6, ['bandpass', 1300, 1.5]); tone('sawtooth', 300, 260, 200, 0.95, 0.35, vol * 0.35, ['lowpass', 700]); } // hí + khịt mũi
   else if (kind === 'deer') tone('square', 1250, 1350, 820, 0, 0.26, vol * 0.45, ['bandpass', 1600, 2]);
   else if (kind === 'fox') { const n = 1 + Math.floor(variant * 3); for (let i = 0; i < n; i++) { const t0 = i * 0.21; tone('triangle', 760, 1120, 640, t0, 0.13, vol * 0.75 * (1 - 0.18 * i), ['bandpass', 1500, 1.4]); breath(t0, 0.09, vol * 0.35, 2400); } } // cáo: 1–3 tiếng «yip» cao, ngắn, khàn
+  // 7 loài 22/12: hổ gầm (hai lớp răng cưa trầm + hơi) · sói tru một hơi dài · gấu trúc be · dê be rung · lợn ụt ịt · nghê gừ trầm vọng · kỳ lân chuông
+  else if (kind === 'tiger') { tone('sawtooth', 92, 150, 62, 0, 1.25, vol * 1.1, ['lowpass', 640, 1.2]); tone('sawtooth', 61, 98, 44, 0.03, 1.2, vol * 0.8, ['lowpass', 420, 0.9]); breath(0.05, 1.1, vol * 0.7, 520); }
+  else if (kind === 'wolf') { const L = 1.7 + variant * 0.9; tone('triangle', 290, 520, 400, 0, L, vol * 0.75, ['bandpass', 620, 1.1]); tone('sine', 580, 1040, 800, 0.05, L * 0.95, vol * 0.18); }
+  else if (kind === 'panda') tone('sawtooth', 330, 390, 300, 0, 0.55, vol * 0.55, ['bandpass', 780, 1.6]);
+  else if (kind === 'goat') { const n = 5 + Math.floor(variant * 4); for (let i = 0; i < n; i++) tone('sawtooth', 430 - i * 9, 455 - i * 9, 405 - i * 9, i * 0.085, 0.095, vol * 0.7 * (1 - 0.07 * i), ['bandpass', 1250, 1.3]); }
+  else if (kind === 'pig') { const n = 2 + Math.floor(variant * 3); for (let i = 0; i < n; i++) { const t0 = i * (0.19 + 0.05 * variant); tone('sawtooth', 128, 165, 96, t0, 0.13, vol * 0.8, ['bandpass', 520, 1.2]); breath(t0, 0.11, vol * 0.5, 900); } }
+  else if (kind === 'nghe') { tone('sawtooth', 74, 96, 58, 0, 1.0, vol * 0.8, ['lowpass', 360, 1]); tone('sine', 148, 176, 130, 0.08, 1.3, vol * 0.4); }
+  else if (kind === 'qilin') { tone('sine', 880, 884, 878, 0, 1.6, vol * 0.4); tone('sine', 1318, 1322, 1316, 0.16, 1.4, vol * 0.26); tone('sine', 2217, 2220, 2214, 0.02, 0.8, vol * 0.1); }
   else if (kind === 'rabbit') { const s = a.createBufferSource(); s.buffer = noiseBuffer(a, 0.06); const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220; const g = a.createGain(); g.gain.setValueAtTime(Math.min(0.5, vol * 2.4), now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06); s.connect(f).connect(g).connect(a.destination); s.start(now); } // thỏ dậm chân
   else return false;
   return true;

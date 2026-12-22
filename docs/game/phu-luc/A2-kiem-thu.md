@@ -52,7 +52,7 @@ Tổng **121** bộ test. **40** bộ không nằm trong lệnh npm nào. Lệnh
 | `scripts/test-game-facegen.mjs` | 776 | `test:game:facegen` |  | TEST FACEGEN — khuôn mặt sinh từ Bát Tự + giới tính (spec: output/flora-char-2026-11-25/design/facegen-spec.md §8). Chạy: node scripts/test-game-facegen.mjs (hoặc: npm ru… | facegen/facegen, facegen/apply-face, npc-variety, stations, characters, main, render3d |
 | `scripts/test-game-fast-geometry.mjs` | 83 | **không** |  | KIỂM BIẾN ĐỔI ĐỈNH THEO KHỐI (src/game/fast-geometry.js) với hàm gốc của three: cùng GIÁ TRỊ từng phần tử (so tuyệt đối, không sai số) cho mọi ma trận affine; trường hợp … | fast-geometry |
 | `scripts/test-game-fate.mjs` | 64 | `test:game` |  |  | fatequest, life, illness, vehicles, state |
-| `scripts/test-game-fauna.mjs` | 63 | **không** |  |  | fauna/brain |
+| `scripts/test-game-fauna.mjs` | 80 | **không** |  | Đo bộ não thú (src/game/fauna/brain.js) — luật §3 mục 7: mô phỏng 10 phút, không cần trình duyệt. node scripts/test-game-fauna.mjs → in số đo + ĐẠT/KHÔNG ĐẠT từng ngưỡng … | fauna/brain |
 | `scripts/test-game-flight.mjs` | 46 | `test:game` |  |  | flight, flight-poses |
 | `scripts/test-game-flora-hooks.mjs` | 47 | **không** |  | KIỂM ĐIỂM MÓC của hệ cỏ mới (scripts/flora-hooks.mjs): áp đúng một lần, không đoán khi dòng gốc đã trôi, và từ chối --apply khi không có cờ xác nhận đang giữ dòng file. n… | world3d |
 | `scripts/test-game-flora-turf.mjs` | 389 | **không** |  | KIỂM TILE CỎ BAKE + ĐƯỜNG ĐI FALLBACK CỦA NỀN ĐẤT (việc «nền đất», FEEDBACK_LOG 25/11) — node thường. node scripts/test-game-flora-turf.mjs Mỗi mục in ✅ / ❌; trượt mục nà… | ground-tile, ground-tex |

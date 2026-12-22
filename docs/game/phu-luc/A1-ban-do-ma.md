@@ -3,7 +3,7 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng: **218 tệp game, 80569 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
+Tổng: **218 tệp game, 80577 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
 
 ## A1.1 Theo chương
 
@@ -21,7 +21,7 @@ Tổng: **218 tệp game, 80569 dòng**; **14 tệp máy chủ**. Chưa gán ch�
 | 19 | Luật và hình phạt | 5 | 500 |
 | 20 | Xã hội | 1 | 82 |
 | 21 | NPC và AI | 16 | 7477 |
-| 22 | Giao diện, điều khiển | 13 | 8544 |
+| 22 | Giao diện, điều khiển | 13 | 8552 |
 | 30 | Kỹ thuật client | 34 | 17895 |
 | 31 | Máy chủ, mạng, dữ liệu | 6 | 1061 |
 
@@ -39,7 +39,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `archkit-style.js` | 342 | 30 | Client/3D |  | 9: styleMats, styledBuilding, styledPavilion, styledFence, styledGate, waterFeature, … |  |  |
 | `archkit.js` | 296 | 30 | Client/3D |  | 11: roofMatOf, kit, plinth, hall, gateHouse, walls, … |  |  |
 | `assets.js` | 596 | 30 | Client/3D | Nạp mô hình GLB (tạo bằng Meshy, nén bằng scripts/meshy-pack.mjs) — public/models/&lt;id>.glb - loadModel(id): tải 1 lần, cache; lỗi / thiếu file → null (game dùng mô hình procedural). - placeM | 26: enableKtx2, useKtx2, HD_IDS, hasLod, getModelQuality, setModelQuality, … |  | game-upgrade-gates |
-| `audio.js` | 208 | 22 | Client/UI |  | 13: setSound, bell, knock, rattle, splash, paddle, … |  |  |
+| `audio.js` | 216 | 22 | Client/UI |  | 13: setSound, bell, knock, rattle, splash, paddle, … |  |  |
 | `auth-core.js` | 124 | 31 | Backend + Client |  | 24: OTP_TTL_MS, OTP_TRIES, SESSION_DAYS, WS_TOKEN_MS, SAVE_MAX, SAVE_CHUNK, … |  | game-auth, game-recovery-account, game-titles, game-transfer-server, saga-core, save-conflict |
 | `bark-pool.js` | 162 | 21 | AI/NPC + Nội dung | NPC-AI G0 · BARK-POOL — MỘT NGUỒN dữ liệu bark của quán (docs/npc-ai/ 15-lo-trinh-tich-hop.md §15.5b; khuôn hàm mục 05 §05.3; nguyên tắc một nguồn mục 04). Thuần JS, không DOM, không state,  | 3: pickBark, BARK_POOLS, DYNAMIC_STATION_POOLS |  | bark-pool |
 | `batquai.js` | 284 | 10 | Thiết kế game + Client/3D |  | 33: OCT_A, TAN8, OCT_SIDE, OCT_V, WALL_T, RING_A, … |  | career-locations, game-batquai, game-city-v4, game-collide, game-items, game-mansion, game-npc-variety, game-shops-aaa, game-water |
