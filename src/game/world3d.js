@@ -20,8 +20,6 @@ import { gen } from './gen.js';
 import { CHUNK, CHUNKS as N, groundAt, ROAD_RES } from './terrain-mesh.js';
 import { roadField, makeRoadSampler, FIELD_OUT, FIELD_RANGE } from './roads.js';
 import { tickWind, windifyForest, sweepCityWind, applyWindV2, windDepthMat } from './fx-foliage.js';
-import { thaoOn } from './quanghoc/thao.js';
-import { floraStub } from './flora/flora-core.js';
 import { createFlora } from './flora/flora.js'; // hệ cỏ Blender — docs/designs/CO-THAT-VA-NHAN-VAT-BLENDER-2026-11-25.md
 import { loadModelPrivate } from './assets.js';
 import { createForest } from './forest.js';
@@ -559,6 +557,9 @@ float gRough = 1.0;`)
   w[0] = vSplat.x * (1.0 - wRoad) * (1.0 - wVerge * 0.8) * (1.0 - wWalk) * (1.0 - wBank);
   w[1] = (vSplat.y + wVerge * 1.3 + wBank * 1.6) * (1.0 - wRoad * 0.95) * (1.0 - wWalk * 0.9);
   w[2] = vSplat.z * (1.0 - wBank * 0.7) * (1.0 - wWalk);
+#ifdef QH
+  w[1] *= 1.0 - 0.62 * inCity * (1.0 - wBank); // Quang Học: sân cỏ trong thành chỉ sờn nhẹ, không loang bùn
+#endif
   w[3] = (wRoad + wWalk * 0.95) * 2.4;
   // DỐC ĐỨNG & VÁCH ĐÁ HỮU CƠ: pha pháp tuyến đỉnh mượt (65%) với pháp tuyến hình học từng tam giác (35%) + nhiễu địa hình
   // macro/macro2 để xoá răng cưa tam giác 3,5 m trên sườn núi, đồng thời giữ 100% đá triplanar cho vách dựng đứng & viền chống nứt
@@ -621,6 +622,9 @@ float gRough = 1.0;`)
     alb += c[i].rgb * b; tn += n[i] * b; bs += b;
   }
   alb /= max(bs, 1e-4); tn = normalize(tn / max(bs, 1e-4));
+#ifdef QH
+  alb = mix(alb, vec3(0.185, 0.165, 0.092), 0.45 * inCity * (1.0 - wRoad) * (1.0 - wWalk) * (w[1] > 0.003 ? clamp(max(c[1].a + w[1] - (hmax - 0.28), 0.0) / max(bs, 1e-4), 0.0, 1.0) : 0.0)); // đất lộ ra là cỏ úa, không phải bùn đen
+#endif
   gRough = 1.0;
   // Phân cấp mặt phố trong thành (0 draw call thêm): vỉa hè gạch đá -> bó vỉa granit -> rãnh thoát nước ẩm -> lòng đường phiến đá -> dải ngự đạo trung tâm đại lộ/vành
   float cityRoad = inCity * wRoad;
@@ -720,7 +724,7 @@ float gRough = 1.0;`)
     const dry = Math.max(0, Math.min(1, (h - 110) / 150 + T.fbm(x / 70 + 3, z / 70 - 5, 3) * 0.35 + T.fbm(x / 9, z / 9, 2) * 0.25));
     return [h, d, dry];
   };
-  const grass = thaoOn() ? floraStub('quang-hoc') : createFlora(scene, { quality, sample: grassSample, version: solidCount }); // hệ cỏ Blender: lá thật vòng gần + thẻ cỏ xa + hoa (flora/flora.js)
+  const grass = createFlora(scene, { quality, sample: grassSample, version: solidCount }); // hệ cỏ Blender: lá thật vòng gần + thẻ cỏ xa + hoa (flora/flora.js)
   const chunks = new Map(); // key → { mesh, seg }
   const queue = [];
   const keyOf = (cx, cz) => cx * 100 + cz;

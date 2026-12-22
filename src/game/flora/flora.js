@@ -25,6 +25,7 @@ import { CARD_ATLAS, CONTRACT_TRIS, FLOWER_ATLAS, FLOWER_RATE, SEASON_INDEX, SPE
 import { BLADE_VERTEX, CARD_SIZE, CARD_UV, CARD_VERTEX, FLORA_COMMON, FLOWER_SIZE, FLOWER_UV, FLOWER_VERTEX, FRAG_ALPHA_BOOST, FRAG_CARD_COMMON, FRAG_COLOR, FRAG_FLOWER_COLOR, FRAG_FLOWER_COMMON, FRAG_NORMAL, FRAG_VARY, HIDE, PATCH } from './flora-shaders.js';
 import { standinNodes, standinTextures } from './flora-standin.js';
 import { createZoneSampler } from './flora-zones.js';
+import { thaoOn } from '../quanghoc/thao.js';
 
 export const FLORA_VERSION = 'flora-1';
 const GLB_IDS = ['flora-grass', 'flora-cards', 'flora-flowers'];
@@ -128,6 +129,7 @@ export function createFlora(scene, { quality = 'mid', sample, version = () => 0,
     return s;
   }
   if (!scene) return floraStub('no-scene');
+  if (thaoOn()) return floraStub('quang-hoc'); // Quang Học › Thảo lo toàn bộ cỏ (?qh=off trả lại hệ này)
   const q = ['low', 'mid', 'high'].includes(quality) ? quality : 'mid';
   let R = resolveRings(q, CONTRACT_TRIS); // ngân sách vòng: trần tam giác theo bậc, cận trên hợp đồng asset
   const { res, size } = R.field;

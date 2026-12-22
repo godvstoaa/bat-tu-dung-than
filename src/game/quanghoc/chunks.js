@@ -246,6 +246,9 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 	#if defined( STANDARD ) && defined( USE_ENVMAP )
 		reflectedLight.indirectSpecular *= mix( computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), gQhAO * mix( 1.0, gQhV, 0.75 ), material.roughness ), 1.0, gQhRS );
 	#endif
+	#if NUM_HEMI_LIGHTS > 0
+		if ( gQhLeaf > 0.0 ) reflectedLight.indirectDiffuse += hemisphereLights[ 0 ].skyColor * gQhLeafT * ( gQhLeaf * 0.42 * mix( 1.0, gQhV, 0.8 ) * gQhAO ) * BRDF_Lambert( qhAlb ); // trời sáng xuyên phiến lá: lòng tán không đen kịt
+	#endif
 	#if defined( USE_SKINNING ) && ( NUM_HEMI_LIGHTS > 0 )
 	{ // viền trời: tách người khỏi nền; vải nhận thêm lớp lông tơ óng ở góc xiên
 		float qhNv = saturate( dot( geometryNormal, geometryViewDir ) ), qhF = pow( 1.0 - qhNv, 3.0 ), qhUpK = 0.35 + 0.65 * saturate( gQhN.y * 0.6 + 0.5 );
@@ -279,12 +282,16 @@ function attach(sh) {
   const u = sh.uniforms; if (!u || u.qhU) return;
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
+/** Thảm cỏ tiên phủ (tienphu/lawn-turf.js) lát ảnh cỏ 13 m nên nhìn từ trên thấy ô vuông lặp → giữ màu chữ ký của phủ, mặt cỏ tính theo toạ độ (surface.js › qhTham) */
+const thamCo = (sh) => { if (!sh.fragmentShader.includes('if (uOn > 0.5) {')) return; hookStats.tham = (hookStats.tham || 0) + 1; sh.fragmentShader = `#define QH_THAM\nvec3 gThamC = vec3( 0.0 );\n${sh.fragmentShader.replace('if (uOn > 0.5) {', 'gThamC = diffuseColor.rgb;\nif (uOn > 9.0) {')}`; };
+const HOA = new Set([0xe85a7a, 0xf2a6c0, 0xe8a02a]); // màu bồn hoa theo mùa (tienphu/mats.js › flower)
+const tagVuon = (m) => { if (!m.isMeshStandardMaterial || m.map) return; const h = m.color.getHex(); if (m.roughness === 0.8 && HOA.has(h)) m.defines.QH_BON = ''; else if (m.roughness === 0.95 && h === 0x3f6b3a) m.defines.QH_GIAU = ''; };
 const defWrap = Object.assign(function (sh) { if (sh?.shaderID) attach(sh); }, { [RAW]: null });
 function wrapOf(f) {
   if (!f) return defWrap;
   let w = wraps.get(f);
   if (!w) {
-    w = function (sh, r) { if (sh?.shaderID) attach(sh); return f.call(this, sh, r); };
+    w = function (sh, r) { if (sh?.shaderID) attach(sh); const q = f.call(this, sh, r); if (sh?.fragmentShader?.includes('uTurfMean')) thamCo(sh); return q; };
     w[RAW] = f; w.toString = () => f.toString(); wraps.set(f, w); hookStats.custom++;
   }
   return w;
@@ -359,7 +366,7 @@ export function installHook() {
     set(f) { this[FN] = f ? (f[RAW] !== undefined ? f[RAW] : f) : null; },
   });
   P.customProgramCacheKey = function () {
-    if (this.defines && !tagged.has(this)) { tagged.add(this); if (ROCK.test(this.name)) this.defines.QH_ROCK = ''; tagIndoor(this); } // gắn cờ trước khi three băm khoá chương trình
+    if (this.defines && !tagged.has(this)) { tagged.add(this); if (ROCK.test(this.name)) this.defines.QH_ROCK = ''; tagIndoor(this); tagVuon(this); } // gắn cờ trước khi three băm khoá chương trình
     // vật liệu tạo trước khi móc được cài: hàm nằm ở thuộc tính riêng → chuyển vào móc
     if (Object.hasOwn(this, 'onBeforeCompile')) { const f = this.onBeforeCompile; delete this.onBeforeCompile; this.onBeforeCompile = f; hookStats.late++; }
     return `${this[FN] ? this[FN].toString() : ''}|qh1`;

@@ -19,7 +19,7 @@ import { stoneMaterial } from './ground-tex.js';
 import { shanmen, buildWalls } from './archcity/gates.js';
 import { templeGroup } from './archcity/temple.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
-import { polyRoof, roofProfile } from './tienphu/arch/kit.js';
+import { polyRoof, ridgeGeo, roofProfile } from './tienphu/arch/kit.js';
 const MDM = MD.materials();
 
 // sơn môn Nam (cổng chính, 3 vòm) + Hậu Môn (nhỏ hơn) — docs/CONG-TRINH-LAM-LAI-MANIFEST.md §3.1
@@ -44,7 +44,7 @@ function mats() {
     base: stoneMaterial({ seed: 95, rows: 1, base: '#6a645b', S: 256, roughness: 0.95 }),
     gold: new THREE.MeshStandardMaterial({ color: '#d4a63c', roughness: 0.32, metalness: 0.85 }),
     dark: new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.9 }),
-    lampGlow: new THREE.MeshStandardMaterial({ color: '#c9b48a', emissive: '#ffb050', emissiveIntensity: 1, roughness: 0.75 }),
+    lampGlow: new THREE.MeshStandardMaterial({ color: '#d9cdb4', map: TX.lanternTex([6, 1]), emissive: '#ffb050', emissiveIntensity: 1, roughness: 0.75 }),
   };
 }
 
@@ -64,6 +64,13 @@ function balustrade(g, m, x0, z0, x1, z1, y, gaps = []) {
   }
 }
 
+/** bản lật mặt của một lưới (thứ tự đỉnh ngược, pháp tuyến ngược) */
+function latMat(geo) {
+  const g = geo.clone(), n = g.attributes.normal; for (let i = 0; i < n.array.length; i++) n.array[i] = -n.array[i];
+  if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; } } else for (const k of Object.keys(g.attributes)) { const { array: a, itemSize: s } = g.attributes[k]; for (let i = 0; i < a.length; i += 3 * s) for (let j = 0; j < s; j++) { const t = a[i + s + j]; a[i + s + j] = a[i + 2 * s + j]; a[i + 2 * s + j] = t; } }
+  return g;
+}
+
 // đèn đá (thạch đăng) tạc nguyên khối đá: bệ bát giác, thân tròn thuôn, đài đỡ, khám đèn
 // lục giác có 6 trụ (ánh đèn lọt qua khe), mái đá lục giác, búp đỉnh — đăng ký đèn điểm.
 // (Bản cũ: hộp vuông trắng + mái chóp đen sơn → trông như đèn nhựa.)
@@ -78,7 +85,9 @@ function stoneLantern(g, m, x, z, y = 0, s = 1) {
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + Math.PI / 6; box(0.08, 0.46, 0.08, m.marble, Math.cos(a) * 0.3, 1.8, Math.sin(a) * 0.3, L, { ry: -a }); }
   const prof = roofProfile(0.62, [[0.18, 0.18], 0.5, 0.9], 0, 8);
   const r = polyRoof({ n: 6, ae: 0.62, yE: 2.04, prof, lift: 0.12, rib: 9, ribW: 0.05, thick: 0.08, rot: Math.PI / 6 });
-  mk(r.tiles, m.marble, 0, 0, 0, L); mk(r.eaveEdge, m.marble, 0, 0, 0, L);
+  // mặt ngói của polyRoof quay xuống (mái nhà dùng vật liệu hai mặt nên không lộ); đèn đá dùng cẩm thạch một mặt → trước đây nhìn xuyên qua mái
+  mk(r.tiles, m.marble, 0, 0, 0, L); mk(latMat(r.tiles), m.marble, 0, 0, 0, L); mk(r.eaveEdge, m.marble, 0, 0, 0, L);
+  for (const e of r.ridges) mk(ridgeGeo(e.map((p) => new THREE.Vector3(p.x, p.y - 0.13, p.z)), 0.055, 0.06), m.marble, 0, 0, 0, L); // sáu bờ mái
   lt([[0.001, 0], [0.09, 0], [0.13, 0.08], [0.1, 0.18], [0.04, 0.24], [0.06, 0.3], [0.001, 0.42]], 12, m.marble, r.top - 0.04); // búp đỉnh
   addLight(x, y + 1.85 * s, z, { color: '#ffb35c', power: 1.1 });
   addFootprint(L, { base: y });

@@ -44,6 +44,12 @@ export const VIEWS = {
   bay_cao: { x: -300, z: 1500, fly: 260, cam: { yaw: 0.35, pitch: 0.30, dist: 14 } },
   bay_thap: { x: 300, z: 700, fly: 42, cam: { yaw: 0.8, pitch: 0.20, dist: 12 } },
   bay_ho: { x: 700, z: 980, fly: 80, cam: { yaw: -0.75, pitch: 0.20, dist: 14 } },
+  // khu biệt thự, biệt phủ nhìn ngoài tầm dựng chi tiết (biệt thự 110 m, phủ 240 m)
+  bt_hai: { x: -640, z: 1800, eye: [-600, 34, 1770], look: [-790, 4, 2020] },
+  bt_luc: { x: -1240, z: -1290, eye: [-1200, 46, -1230], look: [-1460, 0, -1330] },
+  bt_tung: { x: 960, z: -1300, eye: [1010, 40, -1260], look: [800, 0, -1520] },
+  phu_nam: { x: 0, z: 1640, eye: [0, 60, 1640], look: [0, 6, 1942] },
+  phu_dong: { x: 1640, z: 0, eye: [1640, 60, 0], look: [1942, 6, 0] },
   toancanh: { x: 0, z: 1180, eye: [160, 120, 1500], look: [0, 30, 0] },
   nguoi: { x: 24, z: 52, cam: { yaw: 0.6, pitch: 0.08, dist: 3.2 } },
 };
@@ -61,7 +67,8 @@ export async function enter(ctx, { q = '', quality = 'high', hour = 10 } = {}) {
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push('pageerror: ' + (e.stack || e.message).slice(0, 500)));
-  page.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !/auth|\/ws|WebSocket|500|502|504|Failed to load resource/i.test(t)) errs.push('console: ' + t.slice(0, 900)); if (/THREE\.WebGLProgram|shader error/i.test(t) && m.type() !== 'error') errs.push('gl: ' + t.slice(0, 900)); });
+  page.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !/auth|\/ws|WebSocket|500|502|504|Failed to load resource/i.test(t)) errs.push('console: ' + t.slice(0, 900)); if (/THREE\.WebGLProgram|shader error/i.test(t) && m.type() !== 'error') errs.push('gl: ' + t.slice(0, 900)); if (m.type() === 'warning' && /\[(landmarks|city|dress|quanghoc)|lỗi|TypeError|ReferenceError|is not/i.test(t)) errs.push('warn: ' + t.slice(0, 700)); }); // [landmarks]: cả một vùng (nhà phố, tường thành) dựng hỏng chỉ để lại cảnh báo
+  page.on('requestfailed', (r) => { if (!/\/ws|api\//.test(r.url())) errs.push('mạng: ' + r.url().slice(-120) + ' ' + (r.failure()?.errorText || '')); }); page.on('response', (r) => { if (r.status() >= 400 && !/api\/|auth/.test(r.url())) errs.push(`http ${r.status()}: ` + r.url().slice(-140)); });
   await page.addInitScript((ql) => { try { if (ql) localStorage.setItem('huyenquan:quality', ql); localStorage.setItem('huyenquan:tut', 'done'); } catch (e) { /* */ } }, quality);
   const t0 = Date.now();
   await page.goto(BASE + (q ? '?' + q : ''), { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -100,7 +107,8 @@ export async function goto(page, v, { settle = 9000, hour = null } = {}) {
 }
 export const setCam = (page, v) => page.evaluate((v) => {
   const R = window.__hq.renderer;
-  if (v.eye) R.setDebugCam({ pos: v.eye, look: v.look });
+  // camera soi đặt SAU bước cắt nhà theo hướng nhìn → quay luôn camera người chơi cùng hướng, nếu không nhà ngoài nón nhìn cũ sẽ mất khỏi ảnh
+  if (v.eye) { R.setDebugCam({ pos: v.eye, look: v.look }); R.cam.yaw = R.cam.yawGoal = Math.atan2(v.eye[0] - v.look[0], v.eye[2] - v.look[2]); R.cam.dist = 6; }
   else { R.setDebugCam(null); const c = v.cam || {}; if (c.yaw != null) c.yaw, R.cam.yaw = R.cam.yawGoal = c.yaw; if (c.pitch != null) R.cam.pitch = c.pitch; if (c.dist != null) R.cam.dist = c.dist; }
 }, v);
 export const setHour = (page, h) => page.evaluate((h) => window.__hq.renderer.setDebugHour(h), h);

@@ -9,6 +9,7 @@ import { lotusLife, waterSurface } from './lotus.js';
 import * as MD from './models.js';
 import * as TX from './textures.js';
 import { stoneMaterial } from './ground-tex.js';
+import { phuXa } from './quanghoc/phuxa.js';
 
 let K = null;
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -275,6 +276,7 @@ export function stoneLantern() {
 
 /** Bản xa (16 phủ gộp một mesh): tường bao + khối gian + mái 4 dốc, màu đỉnh — vài trăm tam giác mỗi phủ */
 export function farProxyGeometry(list) {
+  { const xa = phuXa(list); if (xa) return xa; } // Quang Học: đủ dáng mái, cửa sổ, cổng, vườn (quanghoc/phuxa.js); ?qh=off → khối cũ bên dưới
   const geos = [], col = new THREE.Color();
   let est = 0; // chỉ số khuôn viên (aEst) — mansion3d ẩn riêng bản xa của khuôn viên đã dựng chi tiết
   const push = (geo, c, M) => { const g2 = geo.index ? geo.toNonIndexed() : geo; g2.applyMatrix4(M); g2.deleteAttribute('uv'); const n = g2.attributes.position.count, a = new Float32Array(n * 3); col.set(c); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3); g2.setAttribute('color', new THREE.BufferAttribute(a, 3)); g2.setAttribute('aEst', new THREE.BufferAttribute(new Float32Array(n).fill(est), 1)); geos.push(g2); };

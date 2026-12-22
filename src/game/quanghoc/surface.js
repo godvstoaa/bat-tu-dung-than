@@ -36,6 +36,18 @@ vec3 qhPerturb( vec3 X, vec3 Y, vec3 N, vec2 dH, float lim ) {
 float qhGreenK( vec3 c ) { return smoothstep( 1.05, 1.36, c.g / max( c.r, 1e-3 ) ) * smoothstep( 1.50, 2.20, c.g / max( c.b, 1e-3 ) ); }
 vec3 qhGreen( vec3 c, float k, float dry ) { float l = dot( c, vec3( 0.30, 0.59, 0.11 ) ); return mix( c, mix( vec3( 0.80, 1.14, 0.36 ), vec3( 1.22, 0.99, 0.46 ), dry ) * 0.155 * ( 1.0 - exp( - l / 0.125 ) ), k * 0.88 ); }
 float gQhGr = 0.0; // mức xanh của nền (thao.js trồng cỏ theo số này)
+// thảm cỏ cắt: màu chữ ký của từng phủ quyết định độ úa; mảng 48 m · 9 m · 1,9 m chồng nhau nên không lặp; sợi mịn chỉ hiện ở gần
+vec3 qhTham( vec3 c, vec3 w, float d ) {
+  vec4 a = qhN4( w * 0.021 + 1.7 ), b = qhN4( w * 0.11 + 3.1 ), e = qhN4( w * 0.53 + 9.2 ); float m = a.r * 0.42 + b.g * 0.34 + e.b * 0.24 - 0.5, n = 1.0 - smoothstep( 14.0, 70.0, d );
+  vec3 g = qhGreen( c, 1.0, clamp( smoothstep( 0.55, 1.12, c.r / max( c.g, 1e-3 ) ) * 0.66 + m * 0.75, 0.0, 1.0 ) ) * ( 1.0 + m * 0.62 );
+  return g * ( 1.0 + ( qhN4( vec3( w.x * 7.0, 0.0, w.z * 7.0 ) ).b - 0.5 ) * 0.42 * n );
+}
+// bồn hoa: bông tròn ba màu trên nền lá, xa thì tan về màu trung bình
+vec3 qhHoa( vec3 c, vec3 w, float d ) {
+  vec2 q = w.xz / 0.21, i = floor( q ); vec4 h = qhN4( vec3( i.x, 11.0, i.y ) ), k = qhN4( w * 0.34 + 4.0 ), l = qhN4( w * 6.5 ); float r = length( fract( q ) - 0.5 - ( h.rg - 0.5 ) * 0.42 ), b = 1.0 - smoothstep( 0.27, 0.40, r ), f = smoothstep( 9.0, 42.0, d );
+  vec3 la = vec3( 0.036, 0.072, 0.020 ) * ( 0.55 + 0.9 * l.b ), mau = k.r < 0.40 ? c * 0.72 : k.r < 0.62 ? mix( c, vec3( 0.80, 0.76, 0.70 ), 0.62 ) : k.g < 0.45 ? vec3( 0.60, 0.33, 0.035 ) : c * vec3( 0.55, 0.42, 0.85 );
+  return mix( mix( la, mau * ( 0.55 + 0.60 * ( 1.0 - r ) ), b ), mix( vec3( 0.036, 0.072, 0.020 ), mau * 0.86, 0.46 ) * ( 0.82 + 0.36 * l.b ), f );
+}
 `;
 
 /** Ảnh nhiễu 64³ RGBA8 (1 MB), lặp liền mạch. */
@@ -80,6 +92,9 @@ export const surface = (I, rough) => /* glsl */`
     #if defined( USE_ALPHATEST ) && defined( DOUBLE_SIDED ) && !defined( QH_LEAF ) && !defined( USE_SKINNING )
       gQhLeaf = 0.55;
     #endif
+    #ifdef QH_GIAY
+      gQhLeaf = 0.70; gQhLeafT = vec3( 1.12, 0.90, 0.62 ); // giấy dó: nắng xuyên qua
+    #endif
     #ifdef USE_SKINNING
     { // da: nhận theo sắc độ (đỏ > lục > lam ở tỉ lệ của da người); vải trắng, vàng kim, gỗ rơi ngoài dải
       float s = max( diffuseColor.r + diffuseColor.g + diffuseColor.b, 1e-3 ); vec2 c = diffuseColor.rb / s;
@@ -95,9 +110,26 @@ export const surface = (I, rough) => /* glsl */`
       diffuseColor.rgb *= 1.0 + qhM * qhU[${I.surf}].z * ( 1.0 - smoothstep( 120.0, 420.0, qhD ) );
       ${rough ? `roughnessFactor = clamp( roughnessFactor + qhM * 0.88 * qhU[${I.surf}].z, 0.04, 1.0 );` : ''}
       gQhGr = qhGreenK( diffuseColor.rgb );
-      #ifdef QH_OWN
+      #if defined( QH_THAM )
+        diffuseColor.rgb = qhTham( gThamC, qhWp, qhD ); gQhGr = smoothstep( 0.86, 0.94, qhNw.y );
+      #elif defined( QH_BON )
+        diffuseColor.rgb = qhHoa( diffuseColor.rgb, qhWp, qhD ); gQhGr = 0.0; ${rough ? 'roughnessFactor = 0.92;' : ''}
+      #elif defined( QH_LUONG )
+      { // luống rau sau nhà: hàng cây cách 0,72 m trên đất xới; cỏ Thảo mọc đúng theo hàng thành rau thật ở gần
+        vec2 q = vQhLoc.xz; float hg = abs( fract( q.x / 0.72 ) - 0.5 ) * 2.0, pl = smoothstep( 0.40, 0.68, hg + ( qhC.b - 0.5 ) * 0.7 ); vec4 lo = qhN4( vec3( q.x * 2.6, 3.0, q.y * 2.6 ) ), gi = qhN4( floor( qhWp * 0.09 ) + 5.0 );
+        vec3 dat = vec3( 0.135, 0.094, 0.060 ) * ( 0.62 + 0.76 * qhC.b ), la = mix( vec3( 0.050, 0.100, 0.026 ), mix( vec3( 0.130, 0.170, 0.050 ), vec3( 0.090, 0.120, 0.075 ), step( 0.55, gi.r ) ), lo.b );
+        diffuseColor.rgb = mix( dat, la * ( 0.80 + 0.45 * qhA.b ), pl * 0.92 ); gQhGr = pl * 0.8 * smoothstep( 0.86, 0.94, qhNw.y );
+      }
+      #elif defined( QH_GIAU )
+        diffuseColor.rgb = vec3( 0.040, 0.082, 0.024 ) * ( 0.45 + 1.15 * mix( qhN4( qhWp * 9.0 ).b, qhC.b, smoothstep( 10.0, 45.0, qhD ) ) ) * ( 0.82 + 0.36 * qhA.g ); gQhGr = 0.0;
+      #elif defined( QH_THAMX )
+        if ( gQhTm > 1.5 ) { diffuseColor.rgb = qhHoa( diffuseColor.rgb, qhWp, qhD ); gQhGr = 0.0; }
+        else if ( gQhTm > 0.5 ) { diffuseColor.rgb = qhTham( diffuseColor.rgb, qhWp, qhD ); gQhGr = 0.0; }
+        else { gQhGr *= smoothstep( 0.86, 0.94, qhNw.y ); diffuseColor.rgb = qhGreen( diffuseColor.rgb, gQhGr, clamp( qhU[${I.surf}].w + ( qhA.g - 0.5 ) * 0.7, 0.0, 1.0 ) ); }
+      #elif defined( QH_OWN )
         gQhGr *= smoothstep( 0.55, 0.72, qhNw.y );
-        diffuseColor.rgb = qhGreen( diffuseColor.rgb, qhGreenK( diffuseColor.rgb ), clamp( qhU[${I.surf}].w + ( qhA.g - 0.5 ) * 0.7, 0.0, 1.0 ) );
+        { float gk = qhGreenK( diffuseColor.rgb ); diffuseColor.rgb = qhGreen( diffuseColor.rgb, gk, clamp( qhU[${I.surf}].w + ( qhA.g - 0.5 ) * 0.7, 0.0, 1.0 ) );
+          gk *= smoothstep( 14.0, 48.0, qhD ) * smoothstep( 0.80, 0.94, qhNw.y ) * 0.88; if ( gk > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, qhTham( vec3( 0.100, 0.130, 0.045 ), qhWp, qhD ), gk ); } // sân cỏ trong thành: quá 15 m thì bỏ ảnh lát 3,2 m (nhìn từ trên thấy ô chấm đều)
       #else
         gQhGr *= smoothstep( 0.86, 0.94, qhNw.y );
         diffuseColor.rgb = qhGreen( diffuseColor.rgb, gQhGr, clamp( qhU[${I.surf}].w + ( qhA.g - 0.5 ) * 0.7, 0.0, 1.0 ) );
@@ -139,6 +171,23 @@ ${rough ? indoorSurface(I) + latSurface(I) : ''}      #ifdef QH_RELIEF
           float li = smoothstep( 0.55, 0.78, qhA.a * 0.5 + qhC.b * 0.5 ) * smoothstep( 0.0, 0.7, qhNw.y ), gr = smoothstep( 0.80, 0.94, qhNw.y + ( h0 - 0.5 ) * 0.5 );
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.115, 0.125, 0.070 ), rk * clamp( li * 0.6 + gr * 0.55, 0.0, 0.8 ) );
           ${rough ? 'roughnessFactor = mix( roughnessFactor, 0.90, rk );' : ''}
+        }
+      }
+      #endif
+      #if defined( QH_OWN ) || defined( QH_ROCK )
+      { // vách núi ngoài 250 m: rãnh nước xói dọc, tầng đá ngang, khối lớn 90 m — trước đây chỉ còn một mảng nâu trơn lộ ô ảnh lặp
+        #ifdef QH_OWN
+          float rx = ( 1.0 - smoothstep( 0.62, 0.84, qhNw.y ) ) * smoothstep( 220.0, 620.0, qhD );
+        #else
+          float rx = smoothstep( 220.0, 620.0, qhD );
+        #endif
+        if ( rx > 0.0 ) {
+          vec4 k0 = qhN4( qhWp * vec3( 0.011, 0.0034, 0.011 ) ), k1 = qhN4( qhWp * vec3( 0.036, 0.0085, 0.036 ) + k0.r * 0.8 ), tg = qhN4( vec3( qhWp.x * 0.004, qhWp.y * 0.046 + k0.g * 1.7, qhWp.z * 0.004 ) ), k2 = qhN4( qhWp * vec3( 0.13, 0.034, 0.13 ) );
+          float g0 = smoothstep( 0.0, 0.46, k0.a ), g1 = smoothstep( 0.0, 0.42, k1.a ), g2 = smoothstep( 0.0, 0.5, k2.a ), gf = 1.0 - smoothstep( 900.0, 2600.0, qhD ), hh = g0 * 24.0 + g1 * 8.0 + tg.g * 4.0 + g2 * 1.4 * gf;
+          qhDH += vec2( dFdx( hh ), dFdy( hh ) ) * rx;
+          vec3 da = mix( vec3( 0.150, 0.150, 0.146 ), vec3( 0.225, 0.190, 0.146 ), k0.b ) * ( 0.26 + 0.50 * g0 * g1 + 0.36 * tg.g + 0.22 * g2 );
+          float co = smoothstep( 0.50, 0.70, tg.r * 0.55 + k1.b * 0.55 ) * smoothstep( 0.22, 0.60, qhNw.y ); da = mix( da, vec3( 0.075, 0.098, 0.042 ), co * 0.75 ); // cỏ bám bậc đá
+          diffuseColor.rgb = mix( diffuseColor.rgb, da, rx * 0.92 );
         }
       }
       #endif

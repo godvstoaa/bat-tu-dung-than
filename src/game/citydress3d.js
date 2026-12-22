@@ -454,7 +454,7 @@ function getMats() {
   const signBoard = new THREE.MeshStandardMaterial({
     map: signTex, color: '#ffffff', roughness: 0.55,
   });
-  const gardenBed = new THREE.MeshStandardMaterial({
+  const gardenBed = new THREE.MeshStandardMaterial({ defines: { STANDARD: '', QH_LUONG: '' },
     map: gardenTex, color: '#ffffff', roughness: 0.96,
   });
   const lacquerTrim = tiled('lacquer', '#92261e', { rough: 0.52, bump: 0.6 });
@@ -575,6 +575,7 @@ export const TREE_SP = {
   lieu: { id: 'lib_lib_tree_willow3d', re: null, h: [6, 8.5], w: 1, thin: 1, lift: 0 },
   tung: { id: 'lib_bonsai', re: null, h: [6, 9], w: 1.05, thin: 0.6, lift: 0.34 },
 };
+if (qhOn()) TREE_SP.tre = { id: null, re: null, h: [6, 9.5], w: 0.55, thin: 1, lift: 0 }; // bụi tre của Mộc
 const TREE_TIERS = [['hi', 'vch', 16], ['near', 'vc', 45], ['far', 'vc2', 150]];
 const TREE_LOW = 0.65;
 const GARDEN_SP = [['dao', 0.2], ['anhdao', 0.16], ['phong', 0.14], ['tung', 0.14], ['tre', 0.14], ['hoe', 0.12], ['lieu', 0.1]];
@@ -735,7 +736,7 @@ const CARD_SP = new Set(['hoe', 'du', 'dao', 'anhdao', 'phong']);
 
 function tree(B, x, z, seed, big = 1, kind = null, guard = null) {
   const sp = kind || speciesOf(seed), y = H(x, z), r = rnd01(seed), r2 = rnd01(seed + 'b');
-  if (sp === 'tre') { bamboo(B, x, y, z, seed, big); solidC(x, z, 0.8 * big); guard?.mark(x, z, 1.4 * big); return; }
+  if (sp === 'tre' && !qhOn()) { bamboo(B, x, y, z, seed, big); solidC(x, z, 0.8 * big); guard?.mark(x, z, 1.4 * big); return; }
   const T = TREE_SP[sp], grow = big > 1 ? 1 + (big - 1) * 0.45 : big;
   const ht = (T.h[0] + (T.h[1] - T.h[0]) * r) * grow * (0.92 + 0.16 * r2), wd = ht * T.w * (0.9 + 0.2 * rnd01(seed + 'w'));
   B.trees.push({ sp, x, y: y - 0.05, z, ry: r * 6.283, ht, wd, tone: 0.92 + 0.16 * rnd01(seed + 't') });
@@ -1591,7 +1592,7 @@ function buildCell(id, low, kiosks) {
   for (const p of L.plazas()) for (const P of p.polys) {
     const cx = P.reduce((a, q) => a + q.x, 0) / P.length, cz = P.reduce((a, q) => a + q.z, 0) / P.length;
     if (!(cx >= C.x0 && cx < C.x1 && cz >= C.z0 && cz < C.z1)) continue;
-    pushWorldQuad(plazaBuf, P, 0.032, '#d8d2c4', SPAN.stone, `pl:${p.id}:${Math.round(cx)}`);
+    pushWorldQuad(plazaBuf, P, 0.032, qhOn() ? '#c2bbab' : '#d8d2c4', SPAN.stone, `pl:${p.id}:${Math.round(cx)}`);
     addCurbLoop(curbBuf, P, 0.032);
     if (!low) ring(B, P, cx, cz, 13, `pl${p.id}${cx}`, 1, hash(p.id) & 1 ? 'lieu' : 'hoe', guard);
     const avoid = plazaMarketAvoid(p, cx, cz);

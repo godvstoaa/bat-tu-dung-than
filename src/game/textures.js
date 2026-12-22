@@ -241,6 +241,15 @@ export function calendarCanvas() {
 }
 
 // Vệt mềm tròn: mây, khói, hạt sáng.
+/** Giấy đèn khám: giấy dó ngà, giữa sáng rìa sẫm, khung và nan gỗ mắt cáo — một mặt đèn một ô (repeat theo số mặt) */
+export function lanternTex(repeat = [6, 1]) {
+  const w = 128, h = 160, [c, q] = canvas(w, h);
+  const g = q.createRadialGradient(w / 2, h * 0.56, 6, w / 2, h * 0.5, h * 0.62); g.addColorStop(0, '#fff6dc'); g.addColorStop(0.55, '#f0d9a6'); g.addColorStop(1, '#b98f58'); q.fillStyle = g; q.fillRect(0, 0, w, h);
+  const r = rng(41); q.globalAlpha = 0.10; for (let i = 0; i < 90; i++) { q.strokeStyle = r() < 0.5 ? '#ffffff' : '#8a6536'; q.lineWidth = 0.6 + r(); const x = r() * w, y = r() * h, a = r() * 6.28, l = 6 + r() * 18; q.beginPath(); q.moveTo(x, y); q.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); q.stroke(); } q.globalAlpha = 1;
+  q.fillStyle = '#2c1a10'; q.fillRect(0, 0, w, 11); q.fillRect(0, h - 11, w, 11); q.fillRect(0, 0, 9, h); q.fillRect(w - 9, 0, 9, h);
+  for (const t of [0.27, 0.73]) q.fillRect(w * t - 2.5, 0, 5, h); for (const t of [0.24, 0.5, 0.76]) q.fillRect(0, h * t - 2.5, w, 5);
+  return tex(c, { repeat });
+}
 export function softTex(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)', size = 128) {
   const [c, g] = canvas(size);
   const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);

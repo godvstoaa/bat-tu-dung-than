@@ -584,14 +584,16 @@ SPOTS.push({ at: [0, 60], place: async (g) => {
 // Tắt bằng ?loadstage=off (cả vùng dựng trước màn như bản 25/11). Va chạm nhà xa: đủ trước khi người chơi chạm tới —
 // cityblocks3d.cityHouses tự dựng nối ngay khi người chơi tới gần vùng chưa dựng, render3d.prefetchAt chốt trước khi dịch chuyển.
 const CITY_NEAR = 480, DRESS_NEAR = 3;
-SPOTS.push({ at: [0, 0], noMerge: true, place: async (g, ctx = {}) => {
+// r: vùng thành rộng tới tường (2.125 m) nên tầm nạp tính từ MÉP thành. Trước tính từ tâm: vào game ở phủ cách tâm hơn 1.500 m là phố trống trơn, không nhà không tường.
+SPOTS.push({ at: [0, 0], r: LAYOUT.CITY.A, xa: IOS ? 150 : 1200, noMerge: true, place: async (g, ctx = {}) => {
+  const [px, pz] = ctx.spawn || [3, 42];
   const stage = STAGED.on && !!ctx.spawn;
   if (!stage) { await outerWall(g, LAYOUT.CITY.A, 34); await outerGates(g, LAYOUT.CITY.A, 34); }
   let tL = performance.now(); // đo từng phần (__perf.top(): load:hs-near · load:hs-rest · load:wall · load:dress)
   const hs = await cityHouses(g, { spawn: ctx.spawn || null, near: stage ? CITY_NEAR : Infinity });
   record('load:hs-near', performance.now() - tL);
   LOD_UPDATERS.push(hs.update); VIEW_UPDATERS.push(hs.view);
-  await hs.settle(3, 42);
+  await hs.settle(px, pz);
   if (hs.rest) {
     afterReveal('vùng thành còn lại: nhà + đồ phố', async () => {
       const t0 = performance.now(); await hs.rest(); record('load:hs-rest', performance.now() - t0); // nhà còn lại (gần → xa) + đồ phố ven đại lộ / vành
@@ -604,7 +606,7 @@ SPOTS.push({ at: [0, 0], noMerge: true, place: async (g, ctx = {}) => {
     });
   }
   tL = performance.now();
-  const dress = cityDress(g); LOD_UPDATERS.push(dress.update); dress.settle(3, 42, stage ? DRESS_NEAR : 12); // v5: đồ phố, sân trong, phường (THANH-MANIFEST) — ô còn lại cityDress.update dựng tiếp theo nhịp sẵn có
+  const dress = cityDress(g); LOD_UPDATERS.push(dress.update); dress.settle(px, pz, stage ? DRESS_NEAR : 12); // v5: đồ phố, sân trong, phường (THANH-MANIFEST) — ô còn lại cityDress.update dựng tiếp theo nhịp sẵn có
   record('load:dress', performance.now() - tL);
   estateSigns(g); // biển BÁN / tên chủ trước 27 nhà phố rao bán (biệt phủ: biển trên cổng phủ)
 } });
@@ -718,7 +720,7 @@ export function createLandmarks(scene) {
   let busy = 0;
   const start = (px, pz, R, limit = Infinity) => {
     const ps = [];
-    const cand = SPOTS.map((s, i) => [s, i, Math.hypot(px - s.at[0], pz - s.at[1])]).filter(([, i, d]) => !done.has(i) && d <= R).sort((a, b) => a[2] - b[2]);
+    const cand = SPOTS.map((s, i) => [s, i, Math.max(0, Math.hypot(px - s.at[0], pz - s.at[1]) - (s.r || 0))]).filter(([s, i, d]) => !done.has(i) && d <= Math.min(R, s.xa || R)).sort((a, b) => a[2] - b[2]);
     for (const [s, i] of cand) {
       if (busy >= limit) break;
       busy++;

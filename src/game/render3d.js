@@ -5,7 +5,7 @@
 // ============================================================================
 import { crisisActive } from '../engine/crisis.js';
 import * as THREE from 'three';
-import { createQuangHoc, QH_ON, initMoc, initThao } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
+import { createQuangHoc, QH_ON, initMoc, initThao, denTroi } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
 // gió v2 cây phố (fx-foliage.js — mô-đun của phiên đồ hoạ cỏ / gió): nạp mềm qua glob → thiếu file thì bỏ qua (compileLike vẫn chạy)
 let sweepCityWind = () => {};
 for (const ld of Object.values(import.meta.glob('./fx-foliage.js'))) ld().then((m) => { if (m.sweepCityWind) sweepCityWind = m.sweepCityWind; }).catch(() => {});
@@ -583,7 +583,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   // đèn trời (instanced)
   const skyLanternGeo = new THREE.LatheGeometry([[0.001, -0.5], [0.3, -0.45], [0.42, 0], [0.36, 0.4], [0.2, 0.55], [0.001, 0.56]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
   const SLN = 40;
-  const skyLanterns = new THREE.InstancedMesh(skyLanternGeo, new THREE.MeshBasicMaterial({ color: '#ff9b45', toneMapped: true, fog: true }), SLN);
+  const skyLanterns = QH_ON ? denTroi(SLN) : new THREE.InstancedMesh(skyLanternGeo, new THREE.MeshBasicMaterial({ color: '#ff9b45', toneMapped: true, fog: true }), SLN);
   const slData = []; const lr = TX.rng(55);
   for (let i = 0; i < SLN; i++) slData.push({ a: lr() * Math.PI * 2, r: 28 + lr() * 55, y: -12 + lr() * 40, v: 0.35 + lr() * 0.5, w: (lr() - 0.5) * 0.02, s: 0.6 + lr() * 0.7 });
   scene.add(skyLanterns);

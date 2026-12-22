@@ -31,14 +31,17 @@ export const KIND = {
   tanbi: { form: 'dome', w: 0.66, yb: 0.24, fork: 0.42, base: 0.024, leaf: 'pinnate', bark: 'nut', card: 0.078, n: 1700, lobes: 12, col: [[90, 44, 37], [98, 40, 32], [54, 60, 42], [70, 34, 35]] },
   degai: { form: 'dome', w: 0.70, yb: 0.22, fork: 0.40, base: 0.025, leaf: 'oval', bark: 'nut', card: 0.080, n: 1700, lobes: 12, col: [[88, 46, 37], [96, 42, 31], [32, 58, 40], [38, 40, 36]] },
   doan: { form: 'cone', w: 0.64, yb: 0.18, fork: 0.60, base: 0.024, leaf: 'round', bark: 'nut', card: 0.076, n: 1700, lobes: 12, col: [[86, 48, 38], [96, 42, 32], [50, 64, 44], [56, 40, 38]] },
-  buxu: { form: 'column', w: 0.46, yb: 0.05, fork: 0.92, base: 0.030, leaf: 'spray', bark: 'dao', card: 0.090, n: 1700, lobes: 14, col: [[112, 30, 29], [116, 30, 26], [112, 28, 27], [116, 28, 26]] },
-  bachy: { form: 'column', w: 0.17, yb: 0.04, fork: 0.94, base: 0.018, leaf: 'spray', bark: 'dao', card: 0.050, n: 1700, lobes: 14, col: [[118, 30, 26], [120, 30, 24], [118, 28, 25], [120, 28, 24]] },
-  kuromatsu: { form: 'cloud', w: 0.96, yb: 0.36, fork: 0.96, base: 0.036, leaf: 'needle', bark: 'thong', card: 0.110, n: 1500, lobes: 11, lean: 0.20, col: [[104, 34, 31], [112, 32, 28], [106, 30, 29], [112, 30, 28]] },
-  thongcn: { form: 'cloud', w: 0.98, yb: 0.42, fork: 0.97, base: 0.032, leaf: 'needle', bark: 'thong', card: 0.100, n: 1600, lobes: 12, lean: 0.12, col: [[104, 36, 32], [112, 34, 29], [106, 32, 30], [112, 32, 29]] },
-  thongrung: { form: 'cloud', w: 0.56, yb: 0.30, fork: 0.98, base: 0.022, leaf: 'needle', bark: 'thong', card: 0.092, n: 1300, lobes: 13, lean: 0.06, col: [[108, 34, 30], [114, 32, 27], [108, 30, 28], [116, 28, 27]] },
+  buxu: { form: 'column', w: 0.46, yb: 0.05, fork: 0.92, base: 0.030, leaf: 'spray', bark: 'dao', card: 0.090, n: 1700, lobes: 14, col: [[104, 30, 35], [108, 30, 32], [102, 27, 32], [104, 25, 31]] },
+  bachy: { form: 'column', w: 0.17, yb: 0.04, fork: 0.94, base: 0.018, leaf: 'spray', bark: 'dao', card: 0.050, n: 1700, lobes: 14, col: [[108, 30, 32], [112, 30, 30], [106, 27, 30], [108, 25, 29]] },
+  kuromatsu: { form: 'cloud', w: 0.96, yb: 0.36, fork: 0.96, base: 0.036, leaf: 'needle', bark: 'thong', card: 0.110, n: 1500, lobes: 11, lean: 0.20, col: [[98, 36, 38], [104, 34, 35], [96, 31, 35], [98, 28, 33]] },
+  thongcn: { form: 'cloud', w: 0.98, yb: 0.42, fork: 0.97, base: 0.032, leaf: 'needle', bark: 'thong', card: 0.100, n: 1600, lobes: 12, lean: 0.12, col: [[98, 38, 39], [104, 36, 36], [96, 32, 36], [98, 30, 34]] },
+  dua: { form: 'palm', w: 0.56, yb: 0.55, base: 0.0165, leaf: 'frond', bark: 'dua', card: 0.30, n: 26, lobes: 0, lean: 0.13, col: [[82, 40, 35], [86, 40, 32], [78, 42, 34], [84, 36, 32]] },
+  tre: { form: 'tre', w: 0.50, yb: 0.30, base: 0.0052, leaf: 'tre', bark: 'tre', card: 0.120, n: 14, lobes: 0, col: [[88, 42, 39], [94, 40, 35], [84, 40, 37], [84, 36, 36]] },
+  dai: { form: 'umbrella', w: 1.22, yb: 0.36, fork: 0.15, base: 0.036, leaf: 'dai', bark: 'bach', card: 0.150, n: 900, lobes: 12, col: [[96, 40, 35], [100, 38, 31], [92, 38, 34], [98, 34, 31]] },
+  thongrung: { form: 'cloud', w: 0.56, yb: 0.30, fork: 0.98, base: 0.022, leaf: 'needle', bark: 'thong', card: 0.092, n: 1300, lobes: 13, lean: 0.06, col: [[100, 35, 37], [106, 33, 34], [98, 30, 34], [100, 27, 32]] },
 };
-/** model cũ (tên m trong flora-spec) → loài Mộc; loài vắng mặt (dừa, đại, cây xén, cam chậu) giữ model cũ */
-export const OF_MODEL = { soi: 'longnao', hoe: 'hoe', keyaki: 'keyaki', phong: 'phong', bachqua: 'bachqua', xoai: 'xoai', da: 'da', muamy: 'muamy', sakura: 'sakura', lieutang: 'lieutang', duonglhasa: 'duonglhasa', tanbi: 'tanbi', degai: 'degai', doan: 'doan', buxu: 'buxu', bachy: 'bachy', kuromatsu: 'kuromatsu', thongcn: 'thongcn' };
+/** model cũ (tên m trong flora-spec) → loài Mộc; loài vắng mặt (cây xén, cam chậu) giữ model cũ */
+export const OF_MODEL = { dua: 'dua', dai: 'dai', tre: 'tre', soi: 'longnao', hoe: 'hoe', keyaki: 'keyaki', phong: 'phong', bachqua: 'bachqua', xoai: 'xoai', da: 'da', muamy: 'muamy', sakura: 'sakura', lieutang: 'lieutang', duonglhasa: 'duonglhasa', tanbi: 'tanbi', degai: 'degai', doan: 'doan', buxu: 'buxu', bachy: 'bachy', kuromatsu: 'kuromatsu', thongcn: 'thongcn' };
 
 // ------------------------------------------------------------------------------------------- thuỳ tán theo dáng
 function lobesOf(K, r) {
@@ -137,7 +140,10 @@ function scatter(K, S, lobes, r) {
     let nx = ox * 0.6 + (r() - 0.5) * 1.3, ny = oy * 0.5 + 0.55 + (r() - 0.5) * 1.0, nz = oz * 0.6 + (r() - 0.5) * 1.3; const d = nx * dx + ny * dy + nz * dz; nx -= dx * d; ny -= dy * d; nz -= dz * d; l = hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     C.push({ x, y, z, dx, dy, dz, nx, ny, nz, s, ox, oy, oz, L, sway: 0.35, ph: (q * 0.618034) % 1 });
   }
-  // che khuất: tích phân mật độ lá theo 5 hướng lên trời trên lưới 28³
+  return veil(C, K, r);
+}
+/** che khuất: tích phân mật độ lá theo 5 hướng lên trời trên lưới 28³ */
+function veil(C, K, r) {
   const G = 28, W = max(0.35, K.w * 0.62), gd = new Float32Array(G * G * G), cell = (x, y, z) => { const a = floor((x / W * 0.5 + 0.5) * G), b = floor(y * G), c = floor((z / W * 0.5 + 0.5) * G); return a < 0 || b < 0 || c < 0 || a >= G || b >= G || c >= G ? -1 : a + G * (b + G * c); };
   for (const c of C) { const k = cell(c.x + c.dx * c.s * 0.4, c.y + c.dy * c.s * 0.4, c.z + c.dz * c.s * 0.4); if (k >= 0) gd[k] += c.s * c.s; }
   const cv = (2 * W / G) * (2 * W / G), dirs = [[0, 1, 0], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7]];
@@ -161,9 +167,51 @@ function aerialRoots(B, K, S, r) {
   const { X, Y, Z, R, n } = S, c = []; for (let i = 0; i < n; i++) if (R[i] > 0.0045 && R[i] < 0.016 && Y[i] > K.yb * 0.9 && hypot(X[i], Z[i]) > 0.10) c.push(i);
   for (let q = 0; q < K.roots && c.length; q++) { const i = c[floor(r() * c.length)], end = r() < 0.45 ? 0 : 0.10 + r() * 0.16, F = { X: [], Y: [], Z: [], par: [], kids: [], R: [] }, m = 7, a = r() * TAU; for (let k = 0; k <= m; k++) { const t = k / m; F.X.push(X[i] + cos(a) * 0.012 * sin(t * 5)); F.Y.push(lerp(Y[i], end, t)); F.Z.push(Z[i] + sin(a) * 0.012 * sin(t * 4)); F.R.push(lerp(0.0030, end ? 0.0012 : 0.0036, t)); F.kids.push(k < m ? [k + 1] : []); } F.R[0] = 0.0031; barkTubes(B, F, 0.0001, false); }
 }
+/** Bụi tre: 14 thân có đốt, gốc chụm, ngọn trĩu cong ra ngoài; cành lá mảnh mọc từ đốt giữa trở lên. */
+function growBamboo(K, r, lite) {
+  const nC = lite ? 8 : K.n, culms = [], C = [], out = {};
+  for (let i = 0; i < nC; i++) {
+    const a = i * 2.39996 + r() * 0.5, d = 0.052 * sqrt((i + 0.4) / nC), h = lerp(1, 0.66, pow(i / nC, 0.8)) * (0.92 + r() * 0.08), lean = 0.10 + 0.20 * (i / nC) + r() * 0.07, N = 12, S = { X: [], Y: [], Z: [], par: [], kids: [], R: [], n: N + 1 }, ca = cos(a), sa = sin(a), L = { x: ca * (d + lean * 0.45), y: h * 0.70, z: sa * (d + lean * 0.45), rx: 0.17, ry: 0.34, h: (r() - 0.5) * 1.1 };
+    for (let j = 0; j <= N; j++) { const t = j / N, b = d + lean * (0.22 * t + 0.78 * pow(t, 2.6)), nod = 0.10 * h * pow(max(0, t - 0.72) / 0.28, 2) * (0.6 + lean * 2); S.X.push(ca * b); S.Y.push(h * t - nod); S.Z.push(sa * b); S.par.push(j - 1); S.kids.push(j < N ? [j + 1] : []); S.R.push(lerp(K.base * (0.8 + r() * 0.1), 0.0011, pow(t, 1.25))); }
+    culms.push(S);
+    for (let j = 0, m = 34; j < m; j++) { // lá: đốt từ 30 % chiều cao, dày dần lên ngọn
+      const t = 0.30 + 0.70 * pow((j + r()) / m, 0.72), q = min(N - 1, floor(t * N)), f = t * N - q, x = lerp(S.X[q], S.X[q + 1], f), y = lerp(S.Y[q], S.Y[q + 1], f), z = lerp(S.Z[q], S.Z[q + 1], f), b = j * 2.39996 + a + r() * 0.6, s = K.card * (0.72 + r() * 0.5) * lerp(0.86, 1.08, t), dy = -0.10 - r() * 0.55 + (t > 0.9 ? -0.3 : 0.15), l0 = hypot(1, dy), dx = cos(b) / l0, dz = sin(b) / l0, e = dy / l0;
+      let nx = -dx * e * 0.8 + (r() - 0.5) * 0.7, ny = 0.8 + (r() - 0.5) * 0.7, nz = -dz * e * 0.8 + (r() - 0.5) * 0.7; const k = nx * dx + ny * e + nz * dz; nx -= dx * k; ny -= e * k; nz -= dz * k; const l = hypot(nx, ny, nz) || 1; let ox = x - L.x + dx * s * 0.6, oy = (y - L.y) * 0.5 + 0.02, oz = z - L.z + dz * s * 0.6; const ol = hypot(ox, oy, oz) || 1; ox /= ol; oy /= ol; oz /= ol;
+      C.push({ x, y, z, dx, dy: e, dz, nx: nx / l, ny: ny / l, nz: nz / l, s, ox, oy, oz, L, sway: 0.55 + t * 0.4, ph: (C.length * 0.618034) % 1 });
+    }
+  }
+  veil(C, K, r); for (const c of C) c.ao = lerp(c.ao, 1, 0.24); // bụi tre thưa: trời lọt vào nhiều hơn tán cây
+  for (const [name, minR, st, sc] of lite ? [['near', 0.0012, 2, 1.35], ['mid', 0.0022, 5, 1.95]] : [['near', 0, 1, 1], ['mid', 0.0018, 3, 1.62]]) { const B = new Mesh(); for (const S of culms) { S.R[0] = max(S.R[0], minR + 1e-5); barkTubes(B, S, minR, false); } leafCards(B, C, st, sc); out[name] = B.geo(); }
+  return Object.assign(out, { cards: C.length });
+}
+/** Dừa: thân cong có ngấn, tàu lá là dải cong gấp chữ V (sống lá nhô, hai cánh rủ), tàu già cụp xuống, buồng quả dưới nách lá. */
+function growPalm(K, r, lite) {
+  const la = r() * TAU, lean = K.lean * (0.5 + r() * 0.9), N = 16, top = 0.80, S = { X: [], Y: [], Z: [], par: [], kids: [], R: [], n: N + 1 };
+  for (let i = 0; i <= N; i++) { const t = i / N, b = lean * (pow(t, 1.7) + 0.10 * sin(t * 5 + la)); S.X.push(cos(la) * b); S.Y.push(t * top); S.Z.push(sin(la) * b); S.par.push(i - 1); S.kids.push(i < N ? [i + 1] : []); S.R.push(lerp(K.base, 0.0098, pow(t, 0.7))); }
+  const cx = S.X[N], cy = S.Y[N], cz = S.Z[N], F = []; for (let i = 0; i < K.n; i++) { const t = i / (K.n - 1); F.push({ az: i * 2.39996 + (r() - 0.5) * 0.35, el: lerp(1.36, -0.72, pow(t, 0.92)) + (r() - 0.5) * 0.16, L: K.card * (0.80 + r() * 0.26) * lerp(0.82, 1.04, sin(min(1, t * 1.25) * Math.PI * 0.6)), bend: lerp(1.15, 0.78, t) * (0.85 + r() * 0.3), roll: (r() - 0.5) * 0.7, old: ss(0.80, 1, t), ph: r(), cell: i & 3, hue: r(), t }); }
+  const out = {};
+  for (const [name, seg, mid] of lite ? [['near', 5, 0], ['mid', 3, 1]] : [['near', 9, 0], ['mid', 4, 1]]) {
+    const B = new Mesh(); barkTubes(B, S, 0, !mid && !lite);
+    if (!mid) for (let i = 0; i < 8; i++) { const a = i * 2.39996, q = 0.018 + r() * 0.012, x = cx + cos(a) * q, y = cy - 0.020 - r() * 0.026, z = cz + sin(a) * q, R = 0.0092, id = []; for (let v = 0; v <= 4; v++) for (let u = 0; u <= 6; u++) { const f = v / 4 * Math.PI, o = u / 6 * TAU, nx = sin(f) * cos(o), ny = cos(f), nz = sin(f) * sin(o); id.push(B.v(x + nx * R, y + ny * R * 1.18, z + nz * R, nx, ny, nz, OPAQUE, OPAQUE, 0, 0, 0.62, 0, u * 0.1, v * 0.02)); } for (let v = 0; v < 4; v++) for (let u = 0; u < 6; u++) { const o = v * 7 + u; B.i.push(id[o], id[o + 1], id[o + 7], id[o + 1], id[o + 8], id[o + 7]); } }
+    F.forEach((f, q) => {
+      if (mid && q % 4 === 3) return; const ca = cos(f.az), sa = sin(f.az), bx = -sa, bz = ca, u0 = (f.cell & 1) * 0.5, v0 = (f.cell >> 1) * 0.5, e = 0.004; let x = cx, y = cy + 0.006, z = cz, prev = null; const ds = f.L * (mid ? 1.04 : 1) / seg;
+      for (let j = 0; j <= seg; j++) {
+        const s = j / seg, el = f.el - f.bend * pow(s, 1.25), tx = ca * cos(el), ty = sin(el), tz = sa * cos(el); if (j) { x += tx * ds; y += ty * ds; z += tz * ds; }
+        // N = B × T; xoắn nhẹ dọc tàu lá
+        let nx = -bz * ty, ny = bz * tx - bx * tz, nz = bx * ty; const k = ny < 0 ? -1 : 1; nx *= k; ny *= k; nz *= k; const tw = f.roll * s, sx = bx * cos(tw) + nx * sin(tw), sy = ny * sin(tw), sz = bz * cos(tw) + nz * sin(tw), mx = nx * cos(tw) - bx * sin(tw), my = ny * cos(tw), mz = nz * cos(tw) - bz * sin(tw);
+        const w = f.L * (mid ? 0.200 : 0.180) * pow(sin(Math.PI * (0.10 + 0.84 * s)), 0.55), fi = 0.42 + 0.50 * f.old + 0.18 * s, ao = lerp(0.50, 1, ss(0, 0.45, s)) * lerp(1, 0.62, f.t), sway = s * 1.5, hue = sat(0.32 + f.hue * 0.25 + f.old * 0.65 + s * 0.14), ox = (x - cx) * 1.6, oy = 0.25, oz = (z - cz) * 1.6;
+        const put = (a) => { const qx = x + sx * a * w * cos(fi) - mx * abs(a) * w * sin(fi), qy = y + sy * a * w * cos(fi) - my * abs(a) * w * sin(fi), qz = z + sz * a * w * cos(fi) - mz * abs(a) * w * sin(fi); let gx = mx + sx * a * 0.55 + ox, gy = my + sy * a * 0.55 + oy, gz = mz + sz * a * 0.55 + oz; const l = hypot(gx, gy, gz) || 1; return B.v(qx, qy, qz, gx / l, gy / l, gz / l, u0 + e + (0.5 - 2 * e) * (a * 0.5 + 0.5), v0 + e + (0.5 - 2 * e) * s, 1, f.ph, ao, hue, sway, 0); };
+        const row = [put(-1), put(0), put(1)]; if (prev) for (let c = 0; c < 2; c++) B.i.push(prev[c], prev[c + 1], row[c], prev[c + 1], row[c + 1], row[c]); prev = row;
+      }
+    });
+    out[name] = B.geo();
+  }
+  return out;
+}
 /** Cây hoàn chỉnh: { near, mid } (BufferGeometry chuẩn hoá cao 1) + bề rộng tán thật. */
 export function growTree(kind, seed = 1, { lite = false } = {}) {
-  const K = KIND[kind], r = rngOf(seed * 7919 + kind.length * 131 + kind.charCodeAt(0) * 977), L = lobesOf(K, r), S = skeleton(K, r, L), C = scatter(K, S, L, r), out = {};
+  const K = KIND[kind], r = rngOf(seed * 7919 + kind.length * 131 + kind.charCodeAt(0) * 977); if (K.form === 'palm' || K.form === 'tre') { const o = K.form === 'tre' ? growBamboo(K, r, lite) : growPalm(K, r, lite), b = o.near.boundingBox; o.ww = max(b.max.x - b.min.x, b.max.z - b.min.z); o.top = b.max.y; o.stats = { nodes: 17, cards: K.n, near: o.near.index.count / 3, mid: o.mid.index.count / 3 }; return o; }
+  const L = lobesOf(K, r), S = skeleton(K, r, L), C = scatter(K, S, L, r), out = {};
   for (const [name, minR, st, sc] of lite ? [['near', 0.0030, 3, 1.62], ['mid', 0.0048, 7, 2.35]] : [['near', 0.0015, 1, 1], ['mid', 0.0036, 4, 1.82]]) { const B = new Mesh(); barkTubes(B, S, minR, name === 'near'); if (K.roots && name === 'near') aerialRoots(B, K, S, rngOf(seed + 5)); leafCards(B, C, st, sc); out[name] = B.geo(); }
   const b = out.near.boundingBox; out.ww = max(b.max.x - b.min.x, b.max.z - b.min.z); out.top = b.max.y; out.stats = { nodes: S.n, cards: C.length, near: out.near.index.count / 3, mid: out.mid.index.count / 3 };
   return out;

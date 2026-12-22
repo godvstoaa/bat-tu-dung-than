@@ -22,7 +22,7 @@ const STREET = {
   c_hoe: { m: 'hoe', H: [7, 10], r: 0.35, w: 0.95 }, c_du: { m: 'keyaki', H: [8, 11], r: 0.35, w: 0.8 },
   c_dao: { m: 'sakura', H: [4.5, 6], r: 0.25, w: 1.2 }, c_anhdao: { m: 'sakura', H: [5, 6.5], r: 0.25, w: 1.25 },
   c_phong: { m: QH_ON ? 'phong' : 'keyaki', H: [5, 7], r: 0.3, w: 0.85 }, c_lieu: { m: 'lieutang', H: [6, 9], r: 0.4, w: 1.0 },
-  c_tung: { m: 'kuromatsu', H: [5, 8], r: 0.3, w: 0.9 },
+  c_tung: { m: 'kuromatsu', H: [5, 8], r: 0.3, w: 0.9 }, ...(QH_ON ? { c_tre: { m: 'tre', H: [6, 9.5], r: 0.5, w: 0.55 } } : {}), // tre: Mộc sinh bằng code; bản cũ (ống + thẻ lá) vẫn ở citydress3d khi ?qh=off
 };
 for (const [k, v] of Object.entries(STREET)) if (!BIG[k]) BIG[k] = v;
 /** thay treeSet cũ của citydress3d (model lib_lib_tree_* thẻ lá phẳng vỡ hình): list [{ sp, x, z, ht }] → cây lib_tp_* cỡ phố */

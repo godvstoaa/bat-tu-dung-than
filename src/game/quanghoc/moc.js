@@ -39,24 +39,28 @@ const V_MOVE = /* glsl */`#include <begin_vertex>
   float qF = sin( uT * ( 4.6 + aM.y * 3.0 ) + aM.y * 40.0 + qP ) * 0.0024 * aM.x * ( 0.35 + aB.x ) * qG;
   float qH = aM.x * max( 0.0, aB.x - 0.75 ) * ( sin( uT * 1.35 + qP + position.y * 8.0 + aM.y * 3.0 ) * 0.014 + 0.010 ) * qG; // tơ liễu
   transformed.xz += qW * ( qA + qH ); transformed += normal * qF;`;
+// Vùng rỗng của ảnh lá mang màu 0 nên mức thu nhỏ trả về «màu × độ phủ». Nâng độ phủ mà quên chia lại màu → mép lá đen như viền mực (đo 23/12: mép còn 22–40 % màu thật).
+const F_TAP = /* glsl */`
+vec4 mocTap( sampler2D t, vec2 u, float at, float k ) {
+  vec4 q = texture2D( t, u ); vec2 a = dFdx( u ) * at, b = dFdy( u ) * at; float ml = 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 );
+  q.rgb *= min( 1.0 / max( q.a, 0.02 ), mix( 1.35, 8.0, clamp( ml, 0.0, 1.0 ) ) ); q.a *= 1.0 + max( 0.0, ml ) * k; return q; }`; // k: mip nhỏ giữ độ phủ, cây xa không bị thưa lá
 const F_BUMP = /* glsl */`
 vec3 mocBump( vec3 P, vec3 N, float h, float hx, float hy ) { vec3 a = dFdx( P ), b = dFdy( P ), r1 = cross( b, N ), r2 = cross( N, a ); float d = dot( a, r1 ); return normalize( abs( d ) * N - sign( d ) * ( ( hx - h ) * r1 + ( hy - h ) * r2 ) ); }`;
 
 // màu ánh nắng xuyên lá: lá xanh → vàng lục; hoa → hồng; lá thu → cam
 const transTint = (K) => { const h = K.col[SEASON[seasonOf()] ?? 1][0]; return K.leaf === 'blossom' && (h > 300 || h < 20) ? new THREE.Vector3(1.05, 0.92, 0.96) : h < 58 || h > 330 ? new THREE.Vector3(1.25, 0.98, 0.50) : new THREE.Vector3(1.10, 1.22, 0.42); };
 function leafMaterial(tex, bark, K) {
-  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, envMapIntensity: 0.9 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, alphaToCoverage: !LITE, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, envMapIntensity: 0.9 });
   m.name = 'moc'; m.defines = { ...m.defines, QH_LEAF: '' };
-  const u = { tBark: { value: bark }, uAt: { value: tex.image.width }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.35 : K.leaf === 'blossom' ? 0.7 : 0.8 }, uTc: { value: transTint(K) } };
+  const u = { tBark: { value: bark }, uAt: { value: tex.image.width }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.60 : K.leaf === 'blossom' ? 0.7 : 0.8 }, uTc: { value: transTint(K) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WIND, HERO, u);
     sh.vertexShader = V_PARS + sh.vertexShader.replace('#include <begin_vertex>', V_MOVE);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec2 vB; uniform sampler2D tBark; uniform float uAt, uTr; uniform vec3 uTc; uniform vec4 uHero;' + F_BUMP)
+      .replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec2 vB; uniform sampler2D tBark; uniform float uAt, uTr; uniform vec3 uTc; uniform vec4 uHero;' + F_TAP + F_BUMP)
       .replace('#include <map_fragment>', /* glsl */`
   if ( vM.x > 0.5 ) {
-    vec4 q = texture2D( map, vMapUv ); vec2 a = dFdx( vMapUv ) * uAt, b = dFdy( vMapUv ) * uAt; float ml = 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 );
-    q.a *= 1.0 + max( 0.0, ml ) * 0.30;                          // mip nhỏ giữ độ phủ: cây xa không bị thưa lá
+    vec4 q = mocTap( map, vMapUv, uAt, 0.30 );
     vec3 fn = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); q.a *= smoothstep( 0.04, 0.26, abs( dot( fn, normalize( vViewPosition ) ) ) ); // thẻ nhìn nghiêng: tan đi, không lộ thành vạch
     if ( uHero.w > 0.5 ) { vec3 e = uHero.xyz - cameraPosition, p = - vViewPosition * mat3( viewMatrix ); float el = length( e ), t = dot( p, e ) / ( el * el ); if ( t < 1.0 ) { float d = length( p - e * max( t, 0.0 ) ); float e1 = min( el * 0.30, 1.0 ); q.a *= smoothstep( 0.0, 0.42, d - e1 * ( 0.45 + 1.25 * vM.y ) ); } q.a *= smoothstep( 0.9, 1.5, length( p ) - vM.y * 0.9 ); }
     q.rgb *= mix( vec3( 0.92, 1.08, 0.80 ), vec3( 1.42, 1.28, 1.04 ), vM.w ) * mix( 0.60, 1.0, vM.z );
@@ -69,21 +73,21 @@ function leafMaterial(tex, bark, K) {
   if ( vM.x > 0.5 ) normal = normalize( vNormal );
   else { vec3 n = normalize( vNormal ); float h = texture2D( tBark, vB ).a, hx = texture2D( tBark, vB + dFdx( vB ) ).a, hy = texture2D( tBark, vB + dFdy( vB ) ).a; normal = mocBump( - vViewPosition, n, h * 0.05, hx * 0.05, hy * 0.05 ); }`);
   };
-  m.customProgramCacheKey = () => 'moc-2|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
+  m.customProgramCacheKey = () => 'moc-3|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
 }
 
 // --------------------------------------------------------------------------------------------- ảnh xa
 const AZ = 8, EL = [0.14, 0.62, 1.22];
 const BAKE_V = 'attribute vec4 aM; attribute vec2 aB; varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; void main() { vM = aM; vB = aB; vU = uv; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
-const BAKE_F = /* glsl */`varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; uniform sampler2D tL, tBark; uniform float uMode;
-void main() { vec3 c; if ( vM.x > 0.5 ) { vec4 q = texture2D( tL, vU ); if ( q.a < 0.40 ) discard; c = min( q.rgb * mix( vec3( 0.92, 1.08, 0.80 ), vec3( 1.42, 1.28, 1.04 ), vM.w ) * mix( 0.60, 1.0, vM.z ), vec3( 1.0 ) ); } else { vec4 b = texture2D( tBark, vB ); c = b.rgb * b.rgb * vM.z; }
+const BAKE_F = /* glsl */`varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; uniform sampler2D tL, tBark; uniform float uMode, uAt;${F_TAP}
+void main() { vec3 c; if ( vM.x > 0.5 ) { vec4 q = mocTap( tL, vU, uAt, 0.16 ); if ( q.a < 0.40 ) discard; c = min( q.rgb * mix( vec3( 0.92, 1.08, 0.80 ), vec3( 1.42, 1.28, 1.04 ), vM.w ) * mix( 0.26, 0.86, vM.z ), vec3( 1.0 ) ); } else { vec4 b = texture2D( tBark, vB ); c = b.rgb * b.rgb * vM.z * 0.62; } // thẻ phẳng không có AO màn hình và bóng tự che của tán → gộp sẵn vào ảnh (đo: thiếu thì xa sáng hơn gần 1,3 lần)
   gl_FragColor = uMode < 0.5 ? vec4( sqrt( c ), 1.0 ) : vec4( normalize( vN ) * 0.5 + 0.5, 1.0 ); }`;
 let bakeMat = null, bakeScene = null, bakeMesh = null, bakeCam = null;
 function impostor(geo, tex, bark, K, ww) {
   const F = LITE ? 64 : 128, S = Math.max(1.06, ww * 1.03), mk = (name) => { const t = new THREE.WebGLRenderTarget(F * AZ, F * EL.length, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); t.texture.name = name; t.texture.anisotropy = 2; return t; };
   const rt = [mk('moc-xa'), mk('moc-xa-n')];
-  if (!bakeScene) { bakeMat = new THREE.ShaderMaterial({ vertexShader: BAKE_V, fragmentShader: BAKE_F, side: THREE.DoubleSide, toneMapped: false, fog: false, uniforms: { tL: { value: null }, tBark: { value: null }, uMode: { value: 0 } } }); bakeMesh = new THREE.Mesh(geo, bakeMat); bakeMesh.frustumCulled = false; bakeScene = new THREE.Scene(); bakeScene.add(bakeMesh); bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20); }
-  bakeMesh.geometry = geo; bakeMat.uniforms.tL.value = tex; bakeMat.uniforms.tBark.value = bark; const h = S / 2; bakeCam.left = bakeCam.bottom = -h; bakeCam.right = bakeCam.top = h; bakeCam.updateProjectionMatrix();
+  if (!bakeScene) { bakeMat = new THREE.ShaderMaterial({ vertexShader: BAKE_V, fragmentShader: BAKE_F, side: THREE.DoubleSide, toneMapped: false, fog: false, uniforms: { tL: { value: null }, tBark: { value: null }, uMode: { value: 0 }, uAt: { value: 1024 } } }); bakeMesh = new THREE.Mesh(geo, bakeMat); bakeMesh.frustumCulled = false; bakeScene = new THREE.Scene(); bakeScene.add(bakeMesh); bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20); }
+  bakeMesh.geometry = geo; bakeMat.uniforms.tL.value = tex; bakeMat.uniforms.uAt.value = tex.image.width; bakeMat.uniforms.tBark.value = bark; const h = S / 2; bakeCam.left = bakeCam.bottom = -h; bakeCam.right = bakeCam.top = h; bakeCam.updateProjectionMatrix();
   const keep = { t: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), ac: R.autoClear, sh: R.shadowMap.autoUpdate };
   R.autoClear = false; R.shadowMap.autoUpdate = false;
   for (let m = 0; m < 2; m++) {
@@ -94,8 +98,8 @@ function impostor(geo, tex, bark, K, ww) {
   }
   R.setRenderTarget(keep.t); R.setClearColor(keep.c, keep.a); R.autoClear = keep.ac; R.shadowMap.autoUpdate = keep.sh;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), S * 0.75); g.boundingBox = new THREE.Box3(new THREE.Vector3(-h, 0, -h), new THREE.Vector3(h, 1, h));
-  const mt = new THREE.MeshStandardMaterial({ map: rt[0].texture, alphaTest: 0.38, roughness: 0.85, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide }); mt.name = 'moc-xa'; mt.defines = { ...mt.defines, QH_LEAF: '' };
-  const u = { tNrm: { value: rt[1].texture }, uS: { value: S }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.25 : 0.55 }, uTc: { value: transTint(K) } };
+  const mt = new THREE.MeshStandardMaterial({ map: rt[0].texture, alphaTest: 0.38, alphaToCoverage: !LITE, roughness: 0.85, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide }); mt.name = 'moc-xa'; mt.defines = { ...mt.defines, QH_LEAF: '' };
+  const u = { tNrm: { value: rt[1].texture }, uS: { value: S }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.45 : 0.55 }, uTc: { value: transTint(K) } };
   mt.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WIND, u);
     sh.vertexShader = 'uniform float uT, uGust, uS; uniform vec2 uDir; varying vec4 vF; varying float vK; varying vec2 vY;\n' + sh.vertexShader.replace('#include <begin_vertex>', /* glsl */`
@@ -121,9 +125,10 @@ function impostor(geo, tex, bark, K, ww) {
       gQhLeaf = uTr; gQhLeafT = uTc;
     #endif
   }`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.25;') // tán thật tự che phần lớn ánh trời phản chiếu; thẻ phẳng thì không → màng xám phủ lên lá
       .replace('#include <normal_fragment_maps>', /* glsl */`{ vec4 n4 = mix( texture2D( tNrm, vF.xy ), texture2D( tNrm, vF.zw ), vK ); vec3 n = n4.xyz / max( n4.a, 0.02 ) * 2.0 - 1.0; n = normalize( vec3( n.x * vY.x - n.z * vY.y, n.y, n.x * vY.y + n.z * vY.x ) ); normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`);
   };
-  mt.customProgramCacheKey = () => `moc-xa2-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
+  mt.customProgramCacheKey = () => `moc-xa3-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
   return { geo: g, mat: mt, rt };
 }
 
@@ -161,7 +166,7 @@ export function createMocWorld(scene) {
     for (const b of bk.values()) { b.im.count = b.n; b.im.visible = b.n > 0; } mocStats.rebuilds++;
   }
   W = {
-    root, sets,
+    root, sets, lod: LOD,
     add(s) { sets.add(s); dirty = true; },
     update(px, pz, t, hero) {
       if (hero) HERO.uHero.value.set(hero.x, hero.y, hero.z, 1);
@@ -185,7 +190,7 @@ export function mocPlant(parent, items) {
   return { group, ready, update() { if (W && !W.sets.has(s)) W.add(s); }, stats: () => ({ n: items.length, near: 0, mid: 0, far: 0, tris: 0, meshes: 0 }) };
 }
 /** Cây gần (px, pz) kèm màu / cỡ / độ dày lá rụng theo loài + mùa — thao.js rải lá và thả cánh hoa rơi. */
-const LEAFY = { blossom: [0.95, 0.040, 1], maple: [0.75, 0.062, 1], fan: [0.80, 0.055, 0], oval: [0.42, 0.060, 0], pinnate: [0.40, 0.044, 0], round: [0.45, 0.056, 0], lance: [0.30, 0.080, 1], willow: [0.45, 0.066, 1], needle: [0.16, 0.040, 1], spray: [0.05, 0.030, 1] };
+const LEAFY = { frond: [0, 0.05, 1], tre: [0.55, 0.055, 1], dai: [0.35, 0.07, 1], blossom: [0.95, 0.040, 1], maple: [0.75, 0.062, 1], fan: [0.80, 0.055, 0], oval: [0.42, 0.060, 0], pinnate: [0.40, 0.044, 0], round: [0.45, 0.056, 0], lance: [0.30, 0.080, 1], willow: [0.45, 0.066, 1], needle: [0.16, 0.040, 1], spray: [0.05, 0.030, 1] };
 export function litterTrees(px, pz, rad, max) {
   const o = [], se = SEASON[seasonOf()] ?? 1, c1 = new THREE.Color(), c2 = new THREE.Color(); if (!W) return o;
   for (const s of W.sets) { if (!s.on || !s.items) continue; for (const q of s.items) { const d = Math.hypot(q.wx - px, q.wz - pz); if (d < rad) o.push({ d, q }); } }
