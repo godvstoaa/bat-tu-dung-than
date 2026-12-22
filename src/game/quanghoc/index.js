@@ -33,11 +33,11 @@ const mix = (a, b, t) => a + (b - a) * t;
 /** Bảng số chỉnh tay (đọc / sửa sống khi dò ảnh: __hq.renderer.qh.P). */
 export const P = {
   sun: 4.2, sky: 1.9, skyTint: [1.16, 1.0, 0.82], ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
-  moon: 0.95, moonSky: 2.7,                            // trăng: đèn hướng, trời
+  moon: 0.9, moonSky: 2.3,                            // trăng: đèn hướng, trời
   exp: [2.55, 3.1], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
   fog: 0.00036, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
   bounce: 1.5, vis: 0.85, ao: 1, contact: 0.85,
-  lamp: 2.4, lampIn: 2.6, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
+  lamp: 2.9, cua: 1.5, lampIn: 2.6, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
   bloom: [0.045, 0.075], cloudSun: 2.2, cloudAmb: 1.25, cloudCover: 0.47, cloudShadow: [0.72, 0.4], glow: 5.5, albedo: 0.66, macro: 0.16,
   relief: 0.016, micro: 0.0030, grime: 1, wet: [0, 0.75], skin: 1, rim: [1.5, 0.9], ssr: 1, ssrLen: 420, ssrRough: 0.5, sunSize: 3.2,
 };
@@ -122,7 +122,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     S.lampBase = off.has('lamp') ? 0 : indoor ? P.lampIn : P.lamp * ss(0.32, 0.8, night); setU(I.lamp, S.lampBase, 0);
     setU(I.amb, caps.ao ? P.ao : 0, caps.ao ? P.contact : 0, field.ready && !indoor ? P.vis : 0, indoor ? 1 : 0);
     setU(I.surf, P.albedo, 0.35, P.macro, DRY); setU(I.fx, P.relief, P.micro, P.grime, mix(P.wet[0], P.wet[1], S.damp = ss(0.55, 0.95, night) * (indoor || heaven ? 0 : 1)));
-    setU(I.chr, P.skin, P.rim[0] * (indoor ? 0.04 : 1), P.rim[1] * (indoor ? 0.12 : 1), 0); setU(I.ssr, screen && !off.has('ssr') ? P.ssr : 0, P.ssrLen, P.ssrRough, 0);
+    setU(I.chr, P.skin, P.rim[0] * (indoor ? 0.04 : 1), P.rim[1] * (indoor ? 0.12 : 1), P.cua); setU(I.ssr, screen && !off.has('ssr') ? P.ssr : 0, P.ssrLen, P.ssrRough, 0);
     { const c = sun.shadow.camera, w = c.right - c.left, k = 0.0093 * P.sunSize * (c.far - c.near) / w; setU(I.sh, soft ? 1 : 0, 0.42 / w, k, 1.15 / sun.shadow.mapSize.x); } if (screen?.volU) { screen.volU.x = P.volSun; screen.volU.w = indoor ? P.volLamp * 0.12 : P.volLamp; }
     A[I.misc * 4 + 1] = indoor ? 0.10 : 0.0; // hemi trên vật liệu PBR: ngoài trời đã có môi trường lo
     // --- vòm trời

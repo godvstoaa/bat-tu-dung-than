@@ -6,18 +6,21 @@
 //    QH_SON      sơn son: thớ dọc chìm dưới sơn, rạn chân chim, ám khói hương lên cao, bóng ở tầm tay (QH_SON_VAN: vách ghép ván 32 cm)
 //    QH_HOA      xà vẽ kiểu 和玺 / 旋子: ô lam – lục xen kẽ, đầu mũi tên, nẹp vàng, mây cuộn (tham chiếu: Thái Hoà Điện)
 //    QH_LUOI     cửa lưới «tam giao lục uyển» 三交六椀 dán giấy, trời ngoài hắt qua giấy
+//    QH_CUA      cửa bức bàn của nhà phố (ảnh 128 × 320): đêm giấy cửa hắt ánh nến, ~60 % nhà còn thức, mỗi ô một độ sáng
 //    QH_DEN      đèn lồng: nan dọc, đai đầu, giấy sáng ở giữa tối dần ra rìa
 //  Vật liệu nằm trong tệp của phiên khác (interior.js) nên nhận theo CHỮ KÝ: tên ảnh hoặc màu gốc, gắn cờ trước khi three băm khoá.
 // ============================================================================
 import * as THREE from 'three';
+import { LAT_NAME } from './lat.js';
 
 const SIGN = { '3a4f7a': 'QH_LUOI', '1f5a55': 'QH_HOA', c62a1c: 'QH_DEN' };
-export const nhaStats = { son: 0, luoi: 0, hoa: 0, den: 0 };
+export const nhaStats = { son: 0, cua: 0, luoi: 0, hoa: 0, den: 0 };
 /** Gắn cờ một lần cho mỗi vật liệu (gọi trong customProgramCacheKey). */
 export function tagIndoor(m) {
   const d = m.defines; if (!d || m.isMeshPhysicalMaterial) return;
-  const tn = m.map?.name || '';
+  const tn = m.map?.name || ''; if (LAT_NAME.test(m.name)) { d.QH_LAT = d.QH_LAT_BAND = d.QH_SSR = ''; return; }
   if (tn.startsWith('qh-son')) { d.QH_SON = ''; if (tn === 'qh-son-van') d.QH_SON_VAN = ''; nhaStats.son++; return; }
+  const im = m.map?.image; if (im && im.width === 128 && im.height === 320) { d.QH_CUA = ''; nhaStats.cua++; return; }
   if (m.map || !m.color) return; const k = SIGN[m.color.getHexString()]; if (!k) return;
   d[k] = ''; nhaStats[k === 'QH_LUOI' ? 'luoi' : k === 'QH_HOA' ? 'hoa' : 'den']++;
 }
@@ -75,6 +78,13 @@ export const indoorSurface = (I) => /* glsl */`
           totalEmissiveRadiance += hemisphereLights[ 0 ].skyColor * vec3( 1.0, 0.86, 0.66 ) * 0.42 * ( 0.7 + pp * 0.6 ) * ( 1.0 - wood ) * ( 1.0 - gd );
         #endif
         float h = max( wood * 0.012, fr * 0.02 ) * qhNear; qhDH += vec2( dFdx( h ), dFdy( h ) );
+      }
+      #endif
+      #ifdef QH_CUA
+      if ( qhU[${I.lamp}].x > 0.02 ) {
+        float mx = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), mn = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ), giay = smoothstep( 0.20, 0.34, mx ) * ( 1.0 - smoothstep( 0.45, 0.68, ( mx - mn ) / max( mx, 1e-3 ) ) );
+        vec3 o = floor( qhWp * vec3( 0.30, 0.34, 0.30 ) + 0.5 ); float a = fract( sin( dot( o, vec3( 12.9898, 39.346, 78.233 ) ) ) * 43758.5453 ), b = fract( a * 91.7 );
+        totalEmissiveRadiance += giay * step( a, 0.62 ) * ( 0.35 + 1.15 * b ) * mix( vec3( 1.0, 0.40, 0.10 ), vec3( 1.0, 0.62, 0.28 ), fract( a * 37.0 ) ) * ( 0.70 + 0.6 * qhN4( qhWp * 1.7 ).r ) * clamp( qhU[${I.lamp}].x * 0.5, 0.0, 1.0 ) * qhU[${I.chr}].w;
       }
       #endif
       #ifdef QH_DEN

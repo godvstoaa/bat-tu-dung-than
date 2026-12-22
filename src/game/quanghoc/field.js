@@ -172,10 +172,10 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
   const col = new THREE.Color();
   function buildLamps(room, floor) {
     const A = lampG.attributes.aA.array, B = lampG.attributes.aB.array, cap = lampG.attributes.aA.count; let n = 0;
-    const pts = []; const put = (x, z, y, r, g, b, p, base, house) => { if (n >= cap) return; pts.push(x, base + y, z, r, g, b, p, house); A[n * 4] = x; A[n * 4 + 1] = z; A[n * 4 + 2] = house; A[n * 4 + 3] = y; B[n * 4] = r * p; B[n * 4 + 1] = g * p; B[n * 4 + 2] = b * p; n++; };
+    const pts = []; const put = (x, z, y, r, g, b, p, base, house, dot = true) => { if (n >= cap) return; if (dot) pts.push(x, base + y, z, r, g, b, p, house); A[n * 4] = x; A[n * 4 + 1] = z; A[n * 4 + 2] = house; A[n * 4 + 3] = y; B[n * 4] = r * p; B[n * 4 + 1] = g * p; B[n * 4 + 2] = b * p; n++; };
     const gy = (x, z) => world.groundY ? world.groundY(x, z) : 0;
     if (room) { for (const l of LIGHTS) if (l.room === room && l.power > 0) { col.set(l.color); put(l.x, l.z, Math.max(0.3, l.y - floor), col.r, col.g, col.b, l.power, floor, 0); } }
-    else for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(8, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power, l.gy, 0); }
+    else for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(8, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power, l.gy, 0, l.color !== '#ff7a2f'); } // than hương (incense3d): chỉ rọi, không có đốm sáng
     // cửa nhà phố: ~65 % nhà còn thắp đèn, vị trí trước hiên (mặt +z cục bộ), độ sáng khác nhau từng nhà
     if (!room) for (const r of tallList) {
       if (!r.ridge || !(r.top > -1000)) continue; const q = Math.abs(Math.sin(r.x * 12.9898 + r.z * 78.233) * 43758.5453) % 1; if (q > 0.65) continue;
@@ -189,7 +189,7 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
       uR.value.set(L.cx - L.size / 2, L.cz - L.size / 2, L.size, M); uDir.value = d; uRad.value = rad; uH0.value = h0; mClear.uniforms.uC.value.set(0, 0, 0, 0); fs.pass(mClear, lampT); drawInst('lamp', lampT);
       const c = d ? mLDir : mCopy; c.uniforms.tS.value = lampT.texture; region(x, y, M); fs.pass(c, target, 4);
     };
-    uHouse.value = 0.5; one(LP, 0, room ? 15 : 19, 8, 0, 0); one(LP, 1, room ? 15 : 19, 8, M, 0); if (!room) { uHouse.value = 1.6; one(lv[1], 0, 26, 30, 0, M); }
+    uHouse.value = 0.95; one(LP, 0, room ? 15 : 19, 8, 0, 0); one(LP, 1, room ? 15 : 19, 8, M, 0); if (!room) { uHouse.value = 1.6; one(lv[1], 0, 26, 30, 0, M); }
     setU(I.lreg, LP.cx - LP.size / 2, LP.cz - LP.size / 2, 1 / LP.size, room ? 0 : 1);
     target.viewport.set(0, 0, N, N); target.scissor.set(0, 0, N, N); target.scissorTest = false; stats.passes += 9;
   }

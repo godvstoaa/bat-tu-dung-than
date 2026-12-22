@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { indoorSurface } from './trongnha.js';
+import { latSurface } from './lat.js';
 
 export const NOISE = /* glsl */`
 uniform highp sampler3D qhNz;
@@ -100,7 +101,7 @@ export const surface = (I, rough) => /* glsl */`
       #endif
       // nổi khối theo chính ảnh màu: mạch tối lõm xuống
       vec2 qhDH = vec2( 0.0 );
-${rough ? indoorSurface(I) : ''}      #ifdef QH_RELIEF
+${rough ? indoorSurface(I) + latSurface(I) : ''}      #ifdef QH_RELIEF
       if ( qhNear > 0.0 && qhF.x > 0.0 ) {
         float h0 = qhLumH( textureGrad( map, vMapUv, qhUa, qhUb ).rgb );
         qhDH = vec2( qhLumH( textureGrad( map, vMapUv + qhUa, qhUa, qhUb ).rgb ) - h0, qhLumH( textureGrad( map, vMapUv + qhUb, qhUa, qhUb ).rgb ) - h0 ) * qhF.x * qhNear;

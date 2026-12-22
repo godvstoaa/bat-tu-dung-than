@@ -21,7 +21,7 @@ export const U = {
 };
 // chỉ số ô trong qhU
 export const I = { cam: 0, L0: 1, L1: 2, light: 3, sun: 4, fog: 5, sky: 6, az: 7, amb: 8, lamp: 9, vp: 10, scr: 14, surf: 15, art: 16, bounce: 17, cloud: 18, misc: 19, fx: 20, chr: 21, ssr: 22, sh: 23, cap: 24, lreg: 25, hero: 26 };
-// fx: nổi khối theo ảnh màu (m) · thớ nhỏ (m) · bẩn / rêu · độ ướt — chr: da · viền trời · bóng vải · 0 — ssr: bật · tầm (m) · nhám trần · 0 — sh: PCSS bật · bán kính dò (uv) · hệ số vệt mờ · nhỏ nhất (uv) — cap: đang chụp mặt đất · trần cao (m) · bán kính thành · 0 (thao.js) — lamp: mạnh · 0 · cao độ sàn (trong nhà) · 0 — lreg: góc x, z · 1/cỡ của vùng đèn gần · 1 = ngoài trời (có mức xa) — hero: chân người chơi x, y, z · bật bóng
+// fx: nổi khối theo ảnh màu (m) · thớ nhỏ (m) · bẩn / rêu · độ ướt — chr: da · viền trời · bóng vải · cửa sổ sáng đèn — ssr: bật · tầm (m) · nhám trần · 0 — sh: PCSS bật · bán kính dò (uv) · hệ số vệt mờ · nhỏ nhất (uv) — cap: đang chụp mặt đất · trần cao (m) · bán kính thành · 0 (thao.js) — lamp: mạnh · 0 · cao độ sàn (trong nhà) · 0 — lreg: góc x, z · 1/cỡ của vùng đèn gần · 1 = ngoài trời (có mức xa) — hero: chân người chơi x, y, z · bật bóng
 export const setU = (i, x, y, z, w) => { const a = U.qhU.value, o = i * 4; a[o] = x; a[o + 1] = y; a[o + 2] = z; if (w !== undefined) a[o + 3] = w; };
 export const getU = (i, k) => U.qhU.value[i * 4 + k];
 

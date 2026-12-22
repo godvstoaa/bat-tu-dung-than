@@ -10,6 +10,7 @@ import { tx, registerCanvasRedraw } from './i18n.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HEAVEN, heavenLayout, inHeaven, THIEN_THE, plazaLanterns } from './heaven.js';
 import { rng } from './textures.js';
+import { isInstalled as QH } from './quanghoc/chunks.js';
 import { placeModel, instanceModel } from './assets.js';
 import { craneGeometry, flapMaterial } from './fx-creatures.js';
 import { tienPlan } from './tienphu/plan.js';
@@ -199,7 +200,7 @@ export function createHeaven(scene, { citizens = null } = {}) {
       }
     }
     const tex = slabTex();
-    const topMat = new THREE.MeshStandardMaterial({ map: tex, color: JADE, roughness: 0.7 });
+    const topMat = new THREE.MeshStandardMaterial({ map: tex, color: JADE, roughness: 0.7 }); if (QH()) topMat.defines.QH_LAT = topMat.defines.QH_LAT_BAND = topMat.defines.QH_SSR = ''; // quanghoc/lat.js
     const topGeo = mergeGeometries(tops.map((g) => (g.index ? g.toNonIndexed() : g)), false);
     const topMesh = new THREE.Mesh(topGeo, topMat); topMesh.receiveShadow = true; grp.add(topMesh);
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }); rockMat.defines.QH_ROCK = '';
