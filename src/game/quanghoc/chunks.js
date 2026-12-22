@@ -95,7 +95,12 @@ void qhPrepare(vec3 w, vec3 n) {
   gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x); gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
   // lệch theo pháp tuyến: tường quay về phía nắng không tự lấy bóng của chính khối nhà mình
   vec4 lv = qhU[${I.L0}]; float ly = 0.0;
-  vec2 p = w.xz + n.xz * lv.w * 1.4, uv = (p - lv.xy) * lv.z, a = abs(uv - 0.5);
+  #ifdef QH_XA
+    float lech = 2.6; // nhà xa: hộp nhà mình trong trường cao độ phủ cả diềm mái (0,9 m) + nửa ô chéo → đứng ra ngoài hẳn mới lấy bóng
+  #else
+    float lech = lv.w * 1.4;
+  #endif
+  vec2 p = w.xz + n.xz * lech, uv = (p - lv.xy) * lv.z, a = abs(uv - 0.5);
   if (max(a.x, a.y) > 0.49) { lv = qhU[${I.L1}]; ly = 2.0; p = w.xz + n.xz * lv.w * 1.2; uv = (p - lv.xy) * lv.z; a = abs(uv - 0.5); if (max(a.x, a.y) > 0.495) return; }
   vec4 st = textureLod(qhField, vec3(uv, ly), 0.0), sn = textureLod(qhField, vec3(uv, ly + 1.0), 0.0);
   // hộp công trình lấy đỉnh cao nhất của cả nhà: mái dốc nằm DƯỚI đỉnh hộp nên không được để hộp nhà mình che mái mình

@@ -147,6 +147,9 @@ ${rough ? indoorSurface(I) + latSurface(I) : ''}      #ifdef QH_RELIEF
       float qhOut = qhU[${I.light}].w * qhF.z * ( 1.0 - smoothstep( 160.0, 320.0, qhD ) ), hg = qhWp.y - gQhG;
       {
         float n2 = qhNoise3( vec3( qhWp.x * 3.4, qhWp.y * 0.24, qhWp.z * 3.4 ) + 5.1 ), mud = qhWall * exp( - max( hg - qhC.g * 0.5, 0.0 ) * 2.6 ) * step( -0.8, hg ), run = qhWall * smoothstep( 0.52, 0.86, n2 ) * smoothstep( 0.2, 1.4, hg );
+        #ifdef QH_XA
+          run *= 0.3;
+        #endif
         vec3 g0 = diffuseColor.rgb;
         diffuseColor.rgb = mix( g0, g0 * vec3( 0.325, 0.292, 0.247 ) + vec3( 0.037, 0.030, 0.021 ), clamp( mud * 0.62, 0.0, 1.0 ) * qhOut ) * ( 1.0 - run * 0.24 * qhOut );
         #ifndef QH_OWN

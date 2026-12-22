@@ -39,6 +39,11 @@ export const VIEWS = {
   mieu: { x: 6026, z: -3793, cam: { yaw: 0, pitch: 0.16, dist: 7 } },
   mieu2: { x: 6506, z: -3793, cam: { yaw: 0, pitch: 0.16, dist: 7 } },
   mieu3: { x: 6536, z: -3793, cam: { yaw: 0.3, pitch: 0.16, dist: 7 } },
+  // ngự kiếm: fly = cao độ giữ nguyên trong lúc chụp
+  bay: { x: 5, z: 560, fly: 110, cam: { yaw: 0, pitch: 0.24, dist: 14 } },
+  bay_cao: { x: -300, z: 1500, fly: 260, cam: { yaw: 0.35, pitch: 0.30, dist: 14 } },
+  bay_thap: { x: 300, z: 700, fly: 42, cam: { yaw: 0.8, pitch: 0.20, dist: 12 } },
+  bay_ho: { x: 700, z: 980, fly: 80, cam: { yaw: -0.75, pitch: 0.20, dist: 14 } },
   toancanh: { x: 0, z: 1180, eye: [160, 120, 1500], look: [0, 30, 0] },
   nguoi: { x: 24, z: 52, cam: { yaw: 0.6, pitch: 0.08, dist: 3.2 } },
 };
@@ -85,6 +90,7 @@ export const hideHud = (page) => page.evaluate(() => {
 /** Tới điểm nhìn: dịch chuyển (nếu xa) rồi đặt camera; settle: ms chờ dựng vùng */
 export async function goto(page, v, { settle = 9000, hour = null } = {}) {
   await page.evaluate(([x, z, y]) => { const p = window.__hq; const w = p.__at; if (!w || Math.hypot(w[0] - x, w[1] - z) > 4) { p.api.travel(x, z, 'Quang Học', y != null ? { targetY: y } : {}); p.__at = [x, z]; p.__moved = true; } else p.__moved = false; }, [v.x, v.z, v.y ?? null]);
+  await page.evaluate((h) => { clearInterval(window.__qhBay); const p = window.__hq.player; if (h == null) { if (window.__qhBay) { p.flying = false; p.alt = 0; if (p.phys) p.phys.y3 = null; } window.__qhBay = 0; return; } const f = () => { const P = p.phys || (p.phys = {}); p.flying = true; P.y3 = h; p.alt = h; P.vy = 0; }; f(); window.__qhBay = setInterval(f, 40); }, v.fly ?? null);
   const moved = await page.evaluate(() => window.__hq.__moved);
   if (hour != null) await page.evaluate((h) => window.__hq.renderer.setDebugHour(h), hour);
   await page.waitForTimeout(moved ? settle : 300);

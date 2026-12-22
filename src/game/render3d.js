@@ -1929,7 +1929,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
 
     {
       const p0 = renderer.info.programs.length, t0 = renderer.info.memory.textures, a = performance.now();
-      qh?.frame({ x: w.x, y: headV.y - 1.2, z: w.z, t, dt, hero: headV, room: lightRoom, floor: gy, stand: !p.flying });
+      qh?.frame({ x: w.x, y: headV.y - 1.2, z: w.z, t, dt, hero: headV, room: lightRoom, floor: gy, stand: !p.flying, alt: p.flying ? avState.alt : 0 });
       if (composer) composer.render(); else renderer.render(scene, camera); // KHÔNG đổi giữa composer ↔ vẽ thẳng lúc chơi: đổi đường vẽ = biên dịch lại mọi shader
       const d = performance.now() - a, dp = renderer.info.programs.length - p0, dt2 = renderer.info.memory.textures - t0;
       lastRenderMs = d;

@@ -10,6 +10,7 @@ import { WIND } from '../fx-foliage.js';
 import { seasonOf } from '../season.js';
 import { KIND, OF_MODEL, growTree, rngOf } from './moc-gen.js';
 import { leafAtlas, barkTexture } from './moc-tex.js';
+import { TAM } from './tam.js';
 
 let R = null, LITE = false; // renderer + mức gọn, index.js đặt
 export const setMoc = (renderer, lite = false) => { R = renderer; LITE = lite; };
@@ -83,10 +84,10 @@ function impostor(geo, tex, bark, K, ww) {
   const rt = [mk('moc-xa'), mk('moc-xa-n')];
   if (!bakeScene) { bakeMat = new THREE.ShaderMaterial({ vertexShader: BAKE_V, fragmentShader: BAKE_F, side: THREE.DoubleSide, toneMapped: false, fog: false, uniforms: { tL: { value: null }, tBark: { value: null }, uMode: { value: 0 } } }); bakeMesh = new THREE.Mesh(geo, bakeMat); bakeMesh.frustumCulled = false; bakeScene = new THREE.Scene(); bakeScene.add(bakeMesh); bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20); }
   bakeMesh.geometry = geo; bakeMat.uniforms.tL.value = tex; bakeMat.uniforms.tBark.value = bark; const h = S / 2; bakeCam.left = bakeCam.bottom = -h; bakeCam.right = bakeCam.top = h; bakeCam.updateProjectionMatrix();
-  const keep = { t: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), ac: R.autoClear, sh: R.shadowMap.autoUpdate }, c = K.col[SEASON[seasonOf()] ?? 1], cc = new THREE.Color().setHSL(c[0] / 360, c[1] / 100, c[2] / 100 * 0.8);
+  const keep = { t: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), ac: R.autoClear, sh: R.shadowMap.autoUpdate };
   R.autoClear = false; R.shadowMap.autoUpdate = false;
   for (let m = 0; m < 2; m++) {
-    bakeMat.uniforms.uMode.value = m; if (m) R.setClearColor(new THREE.Color().setRGB(0.5, 0.85, 0.5, THREE.LinearSRGBColorSpace), 0); else R.setClearColor(new THREE.Color().setRGB(Math.sqrt(cc.r), Math.sqrt(cc.g), Math.sqrt(cc.b), THREE.LinearSRGBColorSpace), 0);
+    bakeMat.uniforms.uMode.value = m; R.setClearColor(0x000000, 0); // nền rỗng tuyệt đối: shader chia lại cho độ phủ nên mép tán giữ đúng màu lá (trước: three nhân màu nền với alpha 0 → viền đen)
     rt[m].scissorTest = false; rt[m].viewport.set(0, 0, F * AZ, F * EL.length); R.setRenderTarget(rt[m]); R.clear();
     for (let e = 0; e < EL.length; e++) for (let a = 0; a < AZ; a++) { const an = a / AZ * Math.PI * 2, ce = Math.cos(EL[e]); bakeCam.position.set(Math.sin(an) * ce * 8, 0.5 + Math.sin(EL[e]) * 8, Math.cos(an) * ce * 8); bakeCam.lookAt(0, 0.5, 0); bakeCam.updateMatrixWorld(); rt[m].viewport.set(a * F, e * F, F, F); R.setRenderTarget(rt[m]); R.render(bakeScene, bakeCam); }
     rt[m].viewport.set(0, 0, F * AZ, F * EL.length); // mip dựng khi rời đích vẽ
@@ -115,14 +116,14 @@ function impostor(geo, tex, bark, K, ww) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D tNrm; uniform float uTr; uniform vec3 uTc; varying vec4 vF; varying float vK; varying vec2 vY;')
       .replace('#include <map_fragment>', /* glsl */`
-  { vec4 q = mix( texture2D( map, vF.xy ), texture2D( map, vF.zw ), vK ); vec2 a = dFdx( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ), b = dFdy( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ); q.a *= 1.0 + max( 0.0, 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 ) ) * 0.22; diffuseColor *= vec4( q.rgb * q.rgb, q.a );
+  { vec4 q = mix( texture2D( map, vF.xy ), texture2D( map, vF.zw ), vK ); q.rgb /= max( q.a, 0.02 ); vec2 a = dFdx( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ), b = dFdy( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ); q.a *= 1.0 + max( 0.0, 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 ) ) * 0.22; diffuseColor *= vec4( q.rgb * q.rgb, q.a );
     #ifdef QH_LIGHT
       gQhLeaf = uTr; gQhLeafT = uTc;
     #endif
   }`)
-      .replace('#include <normal_fragment_maps>', /* glsl */`{ vec3 n = mix( texture2D( tNrm, vF.xy ).xyz, texture2D( tNrm, vF.zw ).xyz, vK ) * 2.0 - 1.0; n = normalize( vec3( n.x * vY.x - n.z * vY.y, n.y, n.x * vY.y + n.z * vY.x ) ); normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`);
+      .replace('#include <normal_fragment_maps>', /* glsl */`{ vec4 n4 = mix( texture2D( tNrm, vF.xy ), texture2D( tNrm, vF.zw ), vK ); vec3 n = n4.xyz / max( n4.a, 0.02 ) * 2.0 - 1.0; n = normalize( vec3( n.x * vY.x - n.z * vY.y, n.y, n.x * vY.y + n.z * vY.x ) ); normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`);
   };
-  mt.customProgramCacheKey = () => `moc-xa-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
+  mt.customProgramCacheKey = () => `moc-xa2-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
   return { geo: g, mat: mt, rt };
 }
 
@@ -142,7 +143,7 @@ export function mocTemplate(kind) {
 }
 
 // ----------------------------------------------------------------------------------------------- bộ gom
-const LOD = { near: 46, mid: 120, far: 760 };
+const LOD = { near: 46, mid: 120, get far() { return LITE ? 760 : 2600; } };
 let W = null;
 export function createMocWorld(scene) {
   const root = new THREE.Group(); root.name = 'moc'; root.userData.noCollide = true; scene.add(root);
@@ -153,8 +154,8 @@ export function createMocWorld(scene) {
     const im = new THREE.InstancedMesh(geo, mat, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.matrixAutoUpdate = false; im.name = `moc:${key}`; im.userData.noCollide = true; root.add(im); b = { im, cap, n: 0 }; bk.set(key, b); return b;
   };
   function rebuild(px, pz) {
-    const L = new Map(); let n = 0; mocStats.near = mocStats.mid = mocStats.far = 0;
-    for (const s of sets) { if (!s.on || !s.items) continue; for (const it of s.items) { const d = Math.hypot(it.wx - px, it.wz - pz); if (d > LOD.far) continue; const l = d < LOD.near ? 'near' : d < LOD.mid ? 'mid' : 'far', k = `${it.kind}|${it.v}|${l}`; let a = L.get(k); if (!a) L.set(k, (a = [])); a.push(it); n++; mocStats[l]++; } }
+    const L = new Map(), xa = LOD.far, al = TAM.alt * TAM.alt; let n = 0; mocStats.near = mocStats.mid = mocStats.far = 0;
+    for (const s of sets) { if (!s.on || !s.items) continue; for (const it of s.items) { const dx = it.wx - px, dz = it.wz - pz, d = Math.sqrt(dx * dx + dz * dz + al); if (d > xa) continue; const l = d < LOD.near ? 'near' : d < LOD.mid ? 'mid' : 'far', k = `${it.kind}|${it.v}|${l}`; let a = L.get(k); if (!a) L.set(k, (a = [])); a.push(it); n++; mocStats[l]++; } }
     for (const b of bk.values()) b.n = 0; mocStats.trees = n; mocStats.tris = 0; mocStats.draws = 0;
     for (const [k, a] of L) { const t = a[0].tpl, l = k.slice(k.lastIndexOf('|') + 1), b = buf(k, t[l].geo, t[l].mat, a.length, l === 'near'), M = b.im.instanceMatrix, C = b.im.instanceColor; a.forEach((it, i) => { M.array.set(it.m, i * 16); C.array.set(it.c, i * 3); }); b.n = a.length; M.needsUpdate = C.needsUpdate = true; mocStats.tris += a.length * t[l].geo.index.count / 3; mocStats.draws++; }
     for (const b of bk.values()) { b.im.count = b.n; b.im.visible = b.n > 0; } mocStats.rebuilds++;
@@ -165,7 +166,7 @@ export function createMocWorld(scene) {
     update(px, pz, t, hero) {
       if (hero) HERO.uHero.value.set(hero.x, hero.y, hero.z, 1);
       if (t - last > 0.4) { last = t; for (const s of sets) { const on = attached(s.group); if (on !== s.on) { s.on = on; dirty = true; if (on && s.items) s.place(); } if (!on) { s.off = (s.off || 0) + 1; if (s.off > 150) sets.delete(s); } else s.off = 0; } }
-      if (!dirty && Math.hypot(px - lx, pz - lz) < 5) return; dirty = false; lx = px; lz = pz; rebuild(px, pz);
+      if (!dirty && Math.hypot(px - lx, pz - lz) < (TAM.alt > 30 ? 16 : 5)) return; dirty = false; lx = px; lz = pz; rebuild(px, pz);
     },
     touch() { dirty = true; },
   };

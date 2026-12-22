@@ -16,6 +16,9 @@ import { createFarlands } from './farlands.js';
 import { createGlow } from './glow.js';
 import { seasonOf } from '../season.js';
 import { mocStats } from './moc.js';
+import { nhaXaStats } from './nhaxa.js';
+import { thanhXaStats } from './thanhxa.js';
+import { TAM, chay } from './tam.js';
 import { installLocalClouds, LOCAL } from './mayle.js';
 import { createRoomEnv, nhaStats, restyle } from './trongnha.js';
 import { tickBigLods, lodStats } from './lodlon.js';
@@ -36,7 +39,7 @@ export const P = {
   sun: 4.2, sky: 1.9, skyTint: [1.16, 1.0, 0.82], ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
   moon: 0.9, moonSky: 2.3,                            // trăng: đèn hướng, trời
   exp: [2.55, 3.1], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
-  fog: 0.00036, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
+  fog: 0.00021, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
   bounce: 1.5, vis: 0.85, ao: 1, contact: 0.85,
   lamp: 2.9, cua: 1.5, lampIn: 2.6, lampDay: 0.45, winSun: 1.9, winMoon: 2.8, winSky: 1.0, winDoi: 0.30, volPhong: 0.080, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
   bloom: [0.045, 0.075], cloudSun: 2.2, cloudAmb: 1.25, cloudCover: 0.47, cloudShadow: [0.72, 0.4], glow: 5.5, albedo: 0.66, macro: 0.16,
@@ -162,7 +165,9 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   lutDir.set(0.42, 0.78, 0.46).normalize(); S.lk = 's'; field.ensure(); sky.update(lutDir, field.target, 4, caps.lutW); bakeEnv();
 
   /** Mỗi khung, trước khi vẽ: cập nhật trường quanh người chơi, vị trí camera, LUT nếu giờ đổi. */
-  function frame({ x, y = 0, z, t = 0, dt = 0.016, hero = null, room = null, floor = 0, stand = true }) {
+  function frame({ x, y = 0, z, t = 0, dt = 0.016, hero = null, room = null, floor = 0, stand = true, alt = 0 }) {
+    { const al = S.indoor || S.heaven ? 0 : alt; TAM.on = !S.indoor && !S.heaven; TAM.x = x; TAM.z = z; TAM.alt = al < 6 ? 0 : al; TAM.k = al > (TAM.k > 1 ? 18 : 26) ? 1.8 : 1; }
+    if (TAM.on) chay(TAM.alt ? 3 : 1.6);
     moc?.update(x, z, t, hero); thao?.update({ x, y, z, camera, dt, active: !S.indoor });
     field.ensure();
     A[0] = camera.position.x; A[1] = camera.position.y; A[2] = camera.position.z; A[3] = t;
@@ -188,6 +193,6 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

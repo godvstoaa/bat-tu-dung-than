@@ -53,7 +53,7 @@ export function gt7(r, g, b, out = [0, 0, 0]) {
  *  sh / hi: hệ số nhân RGB cho vùng tối / vùng sáng · con: tương phản quanh xám giữa · sat: độ bão hoà · night: mắt đêm (Purkinje)
  */
 export const LOOKS = {
-  day:    { sh: [0.965, 0.995, 1.055], hi: [1.022, 1.003, 0.968], con: 1.075, sat: 1.10, night: 0 },
+  day:    { sh: [0.965, 0.995, 1.055], hi: [1.022, 1.003, 0.968], con: 1.20, sat: 1.28, night: 0 },
   golden: { sh: [0.955, 0.985, 1.085], hi: [1.055, 1.000, 0.920], con: 1.090, sat: 1.12, night: 0 },
   night:  { sh: [0.880, 0.985, 1.130], hi: [1.045, 1.000, 0.930], con: 1.060, sat: 1.06, night: 0.42 },
 };
