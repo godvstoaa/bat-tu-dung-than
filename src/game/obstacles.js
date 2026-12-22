@@ -476,8 +476,10 @@ export function estateTreadAt(x, z, top) {
 // GLB (collide.addFootprint), biệt phủ / biệt thự, tháp, cây. tallTopAt(x, z) = đỉnh cao nhất chứa điểm (null nếu không có).
 // ---------------------------------------------------------------------------
 const TB = 32, tall = new Map();
-export function addTall(x, z, hw, hd, ry, top) {
-  const r = { x, z, hw, hd, c: Math.cos(ry), s: Math.sin(ry), top }, R = Math.hypot(hw, hd);
+// Quang Học (bóng xa, độ thoáng trời — quanghoc/field.js) đọc danh sách phẳng này; `ridge` = cao độ nóc của nhà mái dốc (tuỳ chọn).
+export const tallList = [], tallVersion = { n: 0 };
+export function addTall(x, z, hw, hd, ry, top, ridge = 0) {
+  const r = { x, z, hw, hd, c: Math.cos(ry), s: Math.sin(ry), top, ridge }, R = Math.hypot(hw, hd); tallList.push(r); tallVersion.n++;
   for (let i = Math.floor((x - R) / TB); i <= Math.floor((x + R) / TB); i++) for (let j = Math.floor((z - R) / TB); j <= Math.floor((z + R) / TB); j++) {
     const k = i * 100000 + j; let b = tall.get(k); if (!b) tall.set(k, (b = [])); b.push(r);
   }

@@ -5,6 +5,7 @@
 //  có gợn; rừng 2 tầng (cây 3D gần, billboard xa); biển mây quanh rìa.
 // ============================================================================
 import * as THREE from 'three';
+import { QH_ON } from './quanghoc/index.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { span } from './perf.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -489,7 +490,7 @@ export function createWorld(scene, renderer, { quality = 'mid' } = {}) {
     su.sunPosition.value.copy(dir);
     // giữ góc mặt trời ≥ 0,08 cho envSky Preetham để PMREM lúc hoàng hôn/đêm không bị ngả vàng rêu dưới chân trời
     envSun.set(dir.x, Math.max(0.08, dir.y), dir.z).normalize();
-    if (envSun.distanceTo(lastEnvSun) > 0.08) {
+    if (!QH_ON && envSun.distanceTo(lastEnvSun) > 0.08) { // Quang Học tự nướng môi trường từ LUT khí quyển
       const eu = envSky.material.uniforms;
       eu.sunPosition.value.copy(envSun);
       eu.turbidity.value = Math.min(su.turbidity.value, 5.2);
@@ -920,7 +921,9 @@ vec3 gWN = vec3(0.0, 0.0, 1.0);`)
 
   // --- rừng: vị trí tính trong Worker; cây dựng khi có kết quả
   let forest = null, cover = null, sweepAt = 0; // cover: bụi/hoa/sỏi lib_ theo cụm; sweepAt: nhịp quét gió cây phố (2 s)
+  let treeLists = null;
   const treesP = gen('trees').then(async (lists) => {
+    treeLists = lists;
     try {
       forest = await createForestLib(group, renderer, lists, quality, roadAt); // lib_tree_*: tầng thô 41 m + tầng mịn 14 m (§4.1)
     } catch (e) { console.warn('[world3d] rừng lib_ lỗi — dùng rừng thủ tục:', e?.message || e); forest = null; }
@@ -937,6 +940,7 @@ vec3 gWN = vec3(0.0, 0.0, 1.0);`)
     sky, water, waterPatch: patch, group, clouds, groundY, setSun, grass,
     occlusion: (...a) => forest?.occlusion(...a),
     get treeCount() { return forest?.count || 0; },
+    get depthTex() { return WU.uDepth.value; }, get treeLists() { return treeLists; }, // Quang Học: trường cao độ dùng lại dữ liệu sẵn có
     /** Màn nạp chờ: kết cấu, toàn bộ địa hình mức xa, rừng, bản đồ độ sâu, rồi các chunk chi tiết quanh (px, pz). */
     async prepare(px, pz, onStep = () => {}) {
       onStep('Đang đắp núi sông…'); await Promise.all([groundP, farP, waterP]);

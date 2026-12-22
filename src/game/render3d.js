@@ -5,6 +5,7 @@
 // ============================================================================
 import { crisisActive } from '../engine/crisis.js';
 import * as THREE from 'three';
+import { createQuangHoc, QH_ON } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
 // gió v2 cây phố (fx-foliage.js — mô-đun của phiên đồ hoạ cỏ / gió): nạp mềm qua glob → thiếu file thì bỏ qua (compileLike vẫn chạy)
 let sweepCityWind = () => {};
 for (const ld of Object.values(import.meta.glob('./fx-foliage.js'))) ld().then((m) => { if (m.sweepCityWind) sweepCityWind = m.sweepCityWind; }).catch(() => {});
@@ -376,7 +377,9 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     if (bn) blob.instanceMatrix.needsUpdate = true;
   }
   let composer = null, bloomPass = null, smaaPass = null;
-  if (QUALITY[quality].bloom) {
+  const qh = QH_ON ? createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse, ios: IOS }) : null; // ?qh=off → đường ống cũ bên dưới
+  if (qh?.pipeline) { composer = qh.pipeline; bloomPass = composer.bloom; smaaPass = composer.smaa; composer.setPixelRatio(renderer.getPixelRatio()); }
+  else if (!qh && QUALITY[quality].bloom) {
     composer = new EffectComposer(renderer);
     // 26/11 — khử răng cưa nhiều mẫu (MSAA 4×) cho đích vẽ của composer, CHỈ bậc high trên máy tính: cảnh vẽ vào render
     // target mặc định không có AA nên mọi hình học mảnh hơn 1 điểm ảnh (ngọn lá cỏ 3D, cành cây, lan can) thành chuỗi
@@ -1161,6 +1164,10 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     // đèn lồng / nến phát sáng: ngày dịu, đêm rực
     for (const m of GLOW_MATS) { const gg = m.userData.glow; m.emissiveIntensity = gg.base + gg.night * L.night; }
     lightNight = L.night;
+    if (qh) { // Quang Học: nắng, trời, sương, môi trường, phơi sáng suy từ hướng mặt trời (ghi đè các số tay ở trên)
+      const S = qh.applyTime({ night: L.night, sunDir, moonDir, lightDir, fogColor: L.fog, indoor: cam.target.x > T.ROOM_X0 - 40 && !inHeaven(cam.target.x, cam.target.z), heaven: inHeaven(cam.target.x, cam.target.z) || camera.position.y > 400 });
+      mtnUni.uFog.value.setRGB(...S.horizon, THREE.LinearSRGBColorSpace).lerp(L.fog, S.nightMix); mtnUni.uInk.value.copy(mtnUni.uFog.value).multiplyScalar(0.62);
+    }
     return L;
   }
 
@@ -1545,7 +1552,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     camera.getWorldDirection(camDir);
     updateOutdoorCull(w.x, w.z, gy, !!inHall?.cutaway, dt);
     // godray (chỉ high): hiện khi nhìn VỀ mặt trời, mờ dần khi quay đi; tắt khi mặt trời xuống núi / đêm / hạ bậc
-    godrays.group.visible = courtVis && quality === 'high' && !lowQuality && !reduced && L.night < 0.7 && sunDir.y > 0.04;
+    godrays.group.visible = !qh && courtVis && quality === 'high' && !lowQuality && !reduced && L.night < 0.7 && sunDir.y > 0.04;
     if (godrays.group.visible) godrays.mat.opacity = THREE.MathUtils.smoothstep(camDir.dot(sunDir), 0.2, 0.85) * 0.5 * THREE.MathUtils.smoothstep(sunDir.y, 0.04, 0.18);
     landmarks.view?.(camera.position.x, camera.position.z, camDir.x, camDir.z, Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect), camera.position.y, camDir.y, THREE.MathUtils.degToRad(camera.fov / 2));
     if (debugCam) { camera.position.fromArray(debugCam.pos); camera.lookAt(...debugCam.look); }
@@ -1920,6 +1927,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
 
     {
       const p0 = renderer.info.programs.length, t0 = renderer.info.memory.textures, a = performance.now();
+      qh?.frame({ x: w.x, z: w.z, t, dt });
       if (composer) composer.render(); else renderer.render(scene, camera); // KHÔNG đổi giữa composer ↔ vẽ thẳng lúc chơi: đổi đường vẽ = biên dịch lại mọi shader
       const d = performance.now() - a, dp = renderer.info.programs.length - p0, dt2 = renderer.info.memory.textures - t0;
       lastRenderMs = d;
@@ -2272,7 +2280,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     // Ảnh chụp canvas (kiểm thử / chia sẻ): vẽ lại rồi đọc ngay trong cùng tác vụ.
     snapshot(type = 'image/jpeg') { renderer.render(scene, camera); return canvas.toDataURL(type, 0.85); },
     // Kiểm thử ánh sáng theo giờ: ghi đè giờ hiển thị (null = giờ thật).
-    setDebugHour(h) { debugHour = h; },
+    setDebugHour(h) { debugHour = h; }, qh, get composer() { return composer; },
     // gỡ lỗi: camera tự do { pos:[x,y,z], look:[x,y,z] } — null để trả về bám khách
     // dữ liệu cá nhân cho điện (interior.js) + nhãn cổng đại vận theo can chi của người chơi
     setRoomData(d) {

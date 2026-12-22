@@ -722,7 +722,7 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
       }
       addSolidOBB(cx, cz, hw, hd, h.ry);
       const sp = CB.HOUSE_SPECS[h.id];
-      if (sp) addTall(cx, cz, hw, thd, h.ry, h.y + houseHeight(h, sp) * 0.62);
+      if (sp) { const hh = houseHeight(h, sp); addTall(cx, cz, hw, thd, h.ry, h.y + hh * 0.62, h.y + hh); } // tham số cuối: cao độ nóc (bóng xa)
       built[i] = 1;
       const s = slotOf[i]; if (s) { let l = js.get(s.M); if (!l) js.set(s.M, (l = [])); l.push(s.j); }
     }

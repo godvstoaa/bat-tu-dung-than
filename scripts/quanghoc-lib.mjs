@@ -1,0 +1,94 @@
+// ============================================================================
+//  QUANG HỌC — thư viện chụp / đo trong game thật (docs/QUANG-HOC-MANIFEST.md §7)
+//  Mọi ảnh nghiệm thu chụp bằng CAMERA CỦA GAME hoặc setDebugCam đứng ngoài địa hình, đọc danh sách lỗi trước khi tin ảnh.
+// ============================================================================
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+
+export const BASE = process.env.QH_URL || 'http://127.0.0.1:5196/game.html';
+
+// Điểm nhìn chuẩn: (x, z[, y]) mét thế giới; cam: yaw/pitch/dist của camera game, hoặc eye/look tuyệt đối (y tính từ nền tại x,z khi rel=true)
+export const VIEWS = {
+  sonmon: { x: 0, z: 34, cam: { yaw: 0, pitch: 0.32, dist: 15 } },
+  sonmon_cao: { x: 0, z: 40, eye: [58, 34, 96], look: [0, 6, -14] },
+  pho: { x: 300, z: 2060, cam: { yaw: 1.2, pitch: 0.26, dist: 13 } },
+  pho_doc: { x: 300, z: 2060, cam: { yaw: -1.57, pitch: 0.16, dist: 9 } },
+  thanh_cao: { x: 300, z: 2060, eye: [470, 95, 2230], look: [180, 0, 1960] },
+  rung: { x: -600, z: -400, cam: { yaw: 0.6, pitch: 0.22, dist: 12 } },
+  hauson: { x: -52, z: -156, cam: { yaw: 2.4, pitch: 0.24, dist: 13 } },
+  hosen: { x: 77, z: 123, cam: { yaw: 0.8, pitch: 0.3, dist: 14 } },
+  nguoi: { x: 0, z: 34, cam: { yaw: 0.35, pitch: 0.1, dist: 3.4 } },
+};
+
+export async function launch({ uncapped = false, w = 1600, h = 900, mobile = false } = {}) {
+  const args = ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--enable-webgl-developer-extensions'];
+  if (uncapped) args.push('--disable-frame-rate-limit', '--disable-gpu-vsync');
+  const browser = await chromium.launch({ headless: true, args });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: mobile, isMobile: mobile });
+  return { browser, ctx };
+}
+
+/** Vào game bằng giao diện thật; trả { page, errs }. q: chuỗi truy vấn (vd 'qh=off'); quality: low|mid|high */
+export async function enter(ctx, { q = '', quality = 'high', hour = 10 } = {}) {
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('pageerror: ' + (e.stack || e.message).slice(0, 500)));
+  page.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !/auth|\/ws|WebSocket|500|502|504|Failed to load resource/i.test(t)) errs.push('console: ' + t.slice(0, 900)); if (/THREE\.WebGLProgram|shader error/i.test(t) && m.type() !== 'error') errs.push('gl: ' + t.slice(0, 900)); });
+  await page.addInitScript((ql) => { try { if (ql) localStorage.setItem('huyenquan:quality', ql); localStorage.setItem('huyenquan:tut', 'done'); } catch (e) { /* */ } }, quality);
+  const t0 = Date.now();
+  await page.goto(BASE + (q ? '?' + q : ''), { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForSelector('#hq-gate button', { timeout: 60000 });
+  if (await page.$('#hq-gate input[name=date]')) {
+    const vis = await page.$eval('#hq-gate input[name=date]', (e) => e.offsetParent !== null).catch(() => false);
+    if (vis) { await page.fill('#hq-gate input[name=date]', '1994-05-12'); await page.click('#hq-gate button[type=submit]'); }
+  }
+  const go = page.locator('#hq-gate button', { hasText: /Mặc phẩm phục|Bước qua cổng/ });
+  await go.first().waitFor({ timeout: 30000 }); await go.first().click();
+  // renderer chỉ có sau khi 3D dựng xong; #hq-loading ẩn sẵn trước cú bấm nên phải chờ CẢ HAI
+  await page.waitForFunction(() => window.__hq?.renderer?.mode === '3d' && document.getElementById('hq-loading')?.hidden, null, { timeout: 180000, polling: 250 }).catch(async (e) => { console.log('không vào được cảnh; lỗi trang:', errs.slice(0, 6)); await page.screenshot({ path: 'output/enter-fail.png' }); throw e; });
+  const enterMs = Date.now() - t0;
+  await page.evaluate((h) => { window.__hq?.renderer?.setDebugHour?.(h); }, hour);
+  await page.addStyleTag({ content: '.hq-tut,.hq-digest,.hq-toast,.hq-label,.hq-bubble,.hq-hud,.hq-minimap-wrap,.hq-saga-track,.hq-panel,.hq-travel,.hq-near,.hq-joy,.hq-lowq{visibility:hidden!important}' });
+  await hideHud(page);
+  return { page, errs, enterMs };
+}
+export const hideHud = (page) => page.evaluate(() => {
+  const cv = document.querySelector('canvas#hq-canvas') || document.querySelector('.hq-stage canvas') || document.querySelector('canvas');
+  let keep = cv; const set = new Set(); while (keep) { set.add(keep); keep = keep.parentElement; }
+  const root = cv.closest('.hq-root') || document.body;
+  root.querySelectorAll('*').forEach((e) => { if (!set.has(e) && !e.contains(cv)) e.style.setProperty('visibility', 'hidden', 'important'); });
+});
+/** Tới điểm nhìn: dịch chuyển (nếu xa) rồi đặt camera; settle: ms chờ dựng vùng */
+export async function goto(page, v, { settle = 9000, hour = null } = {}) {
+  await page.evaluate(([x, z, y]) => { const p = window.__hq; const w = p.__at; if (!w || Math.hypot(w[0] - x, w[1] - z) > 4) { p.api.travel(x, z, 'Quang Học', y != null ? { targetY: y } : {}); p.__at = [x, z]; p.__moved = true; } else p.__moved = false; }, [v.x, v.z, v.y ?? null]);
+  const moved = await page.evaluate(() => window.__hq.__moved);
+  if (hour != null) await page.evaluate((h) => window.__hq.renderer.setDebugHour(h), hour);
+  await page.waitForTimeout(moved ? settle : 300);
+  await setCam(page, v);
+  await hideHud(page);
+  await page.waitForTimeout(moved ? 1200 : 700);
+}
+export const setCam = (page, v) => page.evaluate((v) => {
+  const R = window.__hq.renderer;
+  if (v.eye) R.setDebugCam({ pos: v.eye, look: v.look });
+  else { R.setDebugCam(null); const c = v.cam || {}; if (c.yaw != null) c.yaw, R.cam.yaw = R.cam.yawGoal = c.yaw; if (c.pitch != null) R.cam.pitch = c.pitch; if (c.dist != null) R.cam.dist = c.dist; }
+}, v);
+export const setHour = (page, h) => page.evaluate((h) => window.__hq.renderer.setDebugHour(h), h);
+export const shoot = async (page, path) => { mkdirSync(path.replace(/[^/]+$/, ''), { recursive: true }); await page.screenshot({ path, type: 'jpeg', quality: 90 }); };
+
+/** Đo khung: thời gian thật giữa hai khung + ms GPU (EXT_disjoint_timer_query_webgl2) trong `ms` mili giây */
+export const measure = (page, ms = 5000) => page.evaluate((ms) => new Promise((res) => {
+  const R = window.__hq.renderer, r = R.webgl, gl = r.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const ts = [], gpu = [], pend = []; let cur = null, last = performance.now(); const t0 = last;
+  const tick = () => {
+    const n = performance.now(); ts.push(n - last); last = n;
+    if (ext) {
+      if (cur) { gl.endQuery(ext.TIME_ELAPSED_EXT); pend.push(cur); cur = null; }
+      while (pend.length && gl.getQueryParameter(pend[0], gl.QUERY_RESULT_AVAILABLE)) { const q = pend.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(q); }
+      if (n - t0 < ms && pend.length < 8) { cur = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, cur); }
+    }
+    if (n - t0 < ms + 400) requestAnimationFrame(tick); else { const s = (a) => a.slice().sort((x, y) => x - y), P = (a, k) => a.length ? +a[Math.min(a.length - 1, Math.floor(a.length * k))].toFixed(2) : null; const a = s(ts), g = s(gpu);
+      res({ n: ts.length, fps: +(1000 / (ts.reduce((x, y) => x + y, 0) / ts.length)).toFixed(1), p50: P(a, 0.5), p95: P(a, 0.95), gpuN: g.length, gpu50: P(g, 0.5), gpu95: P(g, 0.95), ...(({ calls, tris }) => ({ calls, tris }))(R.frameStats?.() || {}), tex: r.info.memory.textures, geo: r.info.memory.geometries, progs: r.info.programs?.length }); }
+  };
+  requestAnimationFrame(tick);
+}), ms);

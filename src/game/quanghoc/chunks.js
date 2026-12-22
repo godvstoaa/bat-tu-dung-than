@@ -1,0 +1,301 @@
+// QUANG HỌC › vá mô hình ánh sáng dùng chung của three (r170). Docs: docs/QUANG-HOC-MANIFEST.md §3 (phương án D), §4.
+//
+// Không sửa từng vật liệu. Hai việc:
+//  1) thay nội dung vài THREE.ShaderChunk (sương, ánh sáng, AO, bề mặt) — mọi shader dựng sẵn và mọi `.replace('#include <…>')`
+//     đang có trong game vẫn chạy, vì `#include` được giải SAU khi các hàm onBeforeCompile sửa chuỗi;
+//  2) biến `Material.prototype.onBeforeCompile` thành thuộc tính có get/set: hàm riêng của từng vật liệu được giữ nguyên, trước khi
+//     gọi nó thì gắn uniform chung BẰNG THAM CHIẾU (đổi một chỗ, mọi chương trình đều thấy).
+// Phải được import trước khi vật liệu nào kịp biên dịch (render3d.js import ngay sau three).
+import * as THREE from 'three';
+
+/** Uniform chung. `qhU` là MỘT mảng số thực 20 × vec4: mỗi lần đổi vật liệu chỉ tốn một lệnh uniform4fv. */
+export const N_U = 20;
+export const U = {
+  qhU: { value: new Float32Array(N_U * 4) },
+  qhField: { value: null },  // sampler2DArray: 0 tĩnh gần · 1 nắng gần · 2 tĩnh xa · 3 nắng xa · 4 tập ghép (đèn, vòm trời, bóng mây)
+  qhScreen: { value: null }, // RGBA8: AO · bóng tiếp xúc · độ sâu 16 bit (khung trước)
+};
+// chỉ số ô trong qhU
+export const I = { cam: 0, L0: 1, L1: 2, light: 3, sun: 4, fog: 5, sky: 6, az: 7, amb: 8, lamp: 9, vp: 10, scr: 14, surf: 15, art: 16, bounce: 17, cloud: 18, misc: 19 };
+export const setU = (i, x, y, z, w) => { const a = U.qhU.value, o = i * 4; a[o] = x; a[o + 1] = y; a[o + 2] = z; if (w !== undefined) a[o + 3] = w; };
+export const getU = (i, k) => U.qhU.value[i * 4 + k];
+
+/** Bộ đếm đọc được khi đo (luật §4.6): móc đã gắn bao nhiêu shader, vật liệu nào lọt móc. */
+export const hookStats = { attached: 0, custom: 0, late: 0, missing: [] };
+
+// ---------------------------------------------------------------------------------------------------------------- GLSL
+// Bản đồ vòm trời: phương vị đối xứng quanh mặt trời, cao độ dày mẫu sát chân trời (Hillaire 2020 §5.3).
+export const GLSL_ATLAS = /* glsl */`
+vec2 qhSkyUv(vec3 d, vec2 az) {
+  float lat = asin(clamp(d.y, -1.0, 1.0));
+  float v = 0.5 + 0.5 * sign(lat) * sqrt(abs(lat) / 1.5707963);
+  float hl = length(d.xz);
+  float c = hl > 1e-4 ? dot(d.xz, az) / hl : 1.0;
+  return vec2(sqrt(clamp(0.5 - 0.5 * c, 0.0, 1.0)), v);
+}`;
+
+const PARS = /* glsl */`
+#define QH 1
+uniform highp vec4 qhU[${N_U}];
+uniform highp sampler2DArray qhField;
+uniform highp sampler2D qhScreen;
+`;
+
+const FOG_FN = /* glsl */`
+${GLSL_ATLAS}
+vec3 qhSkyLut(vec3 d) {
+  // lớp ghép: vòm trời nằm ở gốc (0,5 · 0,5), rộng misc.w × 0,5625·misc.w điểm ảnh trên lớp cỡ misc.z
+  vec2 px = vec2(1.0, 0.5625) * qhU[${I.misc}].w, uv = clamp(qhSkyUv(d, qhU[${I.az}].xy) * px, vec2(0.5), px - 0.5) / qhU[${I.misc}].z;
+  return textureLod(qhField, vec3(0.5 + uv, 4.0), 0.0).rgb;
+}
+// màu «không khí» theo hướng nhìn: vật càng xa càng tan vào ĐÚNG màu trời ở phía sau nó
+vec3 qhAirColor(vec3 dir) {
+  vec3 d = normalize(vec3(dir.x, max(dir.y, 0.018), dir.z));
+  vec3 sky = qhSkyLut(d) * qhU[${I.sky}].rgb * qhU[${I.sky}].w;
+  return mix(sky, qhU[${I.art}].rgb, qhU[${I.art}].w);
+}
+vec3 qhAirT(vec3 off, float dist) {
+  float H = qhU[${I.fog}].y, k = off.y * H;
+  float e0 = exp(-max(qhU[${I.cam}].y + 6.0, 0.0) * H);
+  float avg = abs(k) < 1e-3 ? 1.0 - 0.5 * k : (1.0 - exp(-clamp(k, -30.0, 30.0))) / k;
+  float tm = qhU[${I.fog}].x * dist * min(e0 * avg, 4.0);
+  vec3 tr = vec3(0.428, 1.0, 2.441) * qhU[${I.fog}].z * dist;
+  return max(exp(-(tr + tm)), vec3(1.0 - qhU[${I.fog}].w));
+}
+vec3 qhAerial(vec3 col, vec3 off) {
+  float dist = length(off);
+  vec3 T = qhAirT(off, dist);
+  return col * T + qhAirColor(off / max(dist, 1e-3)) * (1.0 - T);
+}
+`;
+
+// Trường thế giới (bóng xa, độ thoáng trời, hắt sáng, đèn đêm) + ảnh màn hình khung trước (AO, bóng tiếp xúc)
+const LIGHT_FN = /* glsl */`
+float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0;
+vec2 gQhS = vec2(-1e5); vec3 gQhW = vec3(0.0), gQhN = vec3(0.0, 1.0, 0.0);
+vec3 qhScreenAt(vec3 w) {
+  vec4 c = mat4(qhU[${I.vp}], qhU[${I.vp + 1}], qhU[${I.vp + 2}], qhU[${I.vp + 3}]) * vec4(w, 1.0);
+  if (c.w < 0.05) return vec3(1.0, 1.0, 0.0);
+  vec2 uv = c.xy / c.w * 0.5 + 0.5;
+  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec3(1.0, 1.0, 0.0);
+  vec4 s = texelFetch(qhScreen, ivec2(uv * qhU[${I.scr}].xy), 0);
+  float z = exp2(dot(s.ba, vec2(255.0 * 256.0, 255.0)) / 65535.0 * 16.0 - 2.0);
+  float ok = 1.0 - smoothstep(0.02, 0.07, abs(z - c.w) / c.w);
+  return vec3(mix(1.0, s.r, ok), mix(1.0, s.g, ok), ok);
+}
+void qhPrepare(vec3 w, vec3 n) {
+  gQhW = w; gQhN = n;
+  if (qhU[${I.misc}].x < 0.5) return;
+  vec3 sc = qhScreenAt(w);
+  gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x); gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
+  // lệch theo pháp tuyến: tường quay về phía nắng không tự lấy bóng của chính khối nhà mình
+  vec4 lv = qhU[${I.L0}]; float ly = 0.0;
+  vec2 p = w.xz + n.xz * lv.w * 1.4, uv = (p - lv.xy) * lv.z, a = abs(uv - 0.5);
+  if (max(a.x, a.y) > 0.49) { lv = qhU[${I.L1}]; ly = 2.0; p = w.xz + n.xz * lv.w * 1.2; uv = (p - lv.xy) * lv.z; a = abs(uv - 0.5); if (max(a.x, a.y) > 0.495) return; }
+  vec4 st = textureLod(qhField, vec3(uv, ly), 0.0), sn = textureLod(qhField, vec3(uv, ly + 1.0), 0.0);
+  // hộp công trình lấy đỉnh cao nhất của cả nhà: mái dốc nằm DƯỚI đỉnh hộp nên không được để hộp nhà mình che mái mình
+  float y = max(w.y, st.r + 0.05), own = smoothstep(0.12, 0.38, n.y) * step(st.r + 0.32 * (st.a - st.r), y) * step(1.2, st.a - st.r);
+  y = mix(y, max(y, st.a), own);
+  gQhG = st.r; gQhS = sn.rg - y; gQhB = sn.b;
+  float up = clamp((y - st.r) / max(st.b, 1.0), 0.0, 1.0);
+  gQhV = mix(1.0, mix(st.g, 1.0, up * up * (3.0 - 2.0 * up)), qhU[${I.amb}].z);
+}
+// k: 0 = trong vùng bản đồ bóng gần, 1 = ra ngoài
+float qhSunVis(float k) {
+  if (qhU[${I.misc}].x < 0.5) return 1.0;
+  float all = 1.0 - smoothstep(0.45, 1.75, gQhS.x), far = 1.0 - smoothstep(0.45, 1.75, gQhS.y);
+  float v = mix(far, all, k);
+  v = mix(1.0, v, qhU[${I.light}].w);
+  // bóng mây trôi trên mặt đất
+  vec4 cl = qhU[${I.cloud}];
+  if (cl.w > 0.0) {
+    float cn = qhU[${I.misc}].z * 0.25; vec2 q = fract((gQhW.xz + cl.xy) * cl.z); q = clamp(q * cn, vec2(0.5), vec2(cn - 0.5)) / cn;
+    v *= mix(1.0, textureLod(qhField, vec3(vec2(0.5, 0.75) + q * 0.25, 4.0), 0.0).r, cl.w);
+  }
+  return v * gQhCS;
+}
+vec3 qhAOTint(float ao, vec3 alb) { // AO nhiều lần dội (Jimenez 2016): vật sáng màu không bị xám bẩn ở khe
+  vec3 a = 2.0404 * alb - 0.3324, b = -4.7951 * alb + 0.6417, c = 2.7552 * alb + 0.6903;
+  return max(vec3(ao), ((ao * a + b) * ao + c) * ao);
+}
+// nắng hắt từ mặt đất và tường quanh đó
+vec3 qhBounce() {
+  float side = 0.5 - 0.5 * gQhN.y;
+  return qhU[${I.bounce}].rgb * gQhB * (side + 0.55 * (1.0 - gQhV));
+}
+// trường đèn: độ rọi RGB + hướng trội, một lần đọc cho cả nghìn đèn lồng
+vec3 qhLamps() {
+  vec4 L = qhU[${I.lamp}];
+  if (L.x < 0.002) return vec3(0.0);
+  vec4 lv = qhU[${I.L0}]; vec2 uv = (gQhW.xz - lv.xy) * lv.z, a = abs(uv - 0.5); float far = 0.0;
+  if (max(a.x, a.y) > 0.485) { lv = qhU[${I.L1}]; uv = (gQhW.xz - lv.xy) * lv.z; a = abs(uv - 0.5); far = 1.0; if (max(a.x, a.y) > 0.49) return vec3(0.0); }
+  vec2 q = clamp(uv, vec2(0.002), vec2(0.998)) * 0.5;
+  vec3 c = textureLod(qhField, vec3(q + vec2(0.0, far * 0.5), 4.0), 0.0).rgb;
+  vec4 d = far > 0.5 ? vec4(0.0, 0.0, 3.0, 0.0) : textureLod(qhField, vec3(q + vec2(0.5, 0.0), 4.0), 0.0);
+  float lum = max(dot(c, vec3(0.3, 0.6, 0.1)), 1e-4);
+  float h = gQhW.y - gQhG;                       // độ cao so với mặt đất
+  float dirK = clamp(length(d.xy) / lum, 0.0, 1.0);
+  vec3 ld = normalize(vec3(d.xy / lum, 0.55 + 0.25 * (d.z - h)));
+  ld = normalize(vec3(ld.x, clamp((d.z - h) * 0.35, -0.8, 0.9), ld.y));
+  float wrap = mix(0.55, clamp(dot(gQhN, ld) * 0.75 + 0.25, 0.0, 1.0), dirK * 0.85 + 0.1);
+  float fall = exp(-max(h - d.z, 0.0) * L.y);
+  return c * L.x * wrap * fall;
+}
+`;
+
+const PROLOGUE = /* glsl */`
+#if defined( USE_FOG )
+{
+  mat3 qhV3 = mat3( viewMatrix );
+  qhPrepare( cameraPosition - vViewPosition * qhV3, normalize( geometryNormal * qhV3 ) );
+}
+#endif
+`;
+
+const DIR_SHADOW = /* glsl */`
+		#if ( UNROLLED_LOOP_INDEX == 0 ) && defined( USE_FOG )
+		{
+			#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
+				vec2 qhC = abs( vDirectionalShadowCoord[ 0 ].xy / vDirectionalShadowCoord[ 0 ].w - 0.5 ) * 2.0;
+				directLight.color *= qhSunVis( receiveShadow ? smoothstep( 0.80, 0.97, max( qhC.x, qhC.y ) ) : 1.0 );
+			#else
+				directLight.color *= qhSunVis( 1.0 );
+			#endif
+		}
+		#endif
+`;
+
+const INDIRECT = /* glsl */`
+#if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
+if ( qhU[${I.misc}].x > 0.5 ) {
+	vec3 qhAlb = material.diffuseColor;
+	reflectedLight.indirectDiffuse *= qhAOTint( gQhAO * mix( 1.0, gQhV, 0.9 ), qhAlb );
+	reflectedLight.indirectDiffuse += qhBounce() * mix( 1.0, gQhAO, 0.8 ) * BRDF_Lambert( qhAlb );
+	reflectedLight.directDiffuse += qhLamps() * mix( 1.0, gQhAO, 0.7 ) * BRDF_Lambert( qhAlb );
+	#if defined( STANDARD ) && defined( USE_ENVMAP )
+		reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), gQhAO * mix( 1.0, gQhV, 0.75 ), material.roughness );
+	#endif
+}
+#endif
+`;
+
+// Bề mặt: kẹp albedo (tường trắng 1,0 không tồn tại ngoài đời — tuyết mới 0,85), loang màu diện rộng, vết bẩn chân tường
+const SURFACE = (rough) => /* glsl */`
+#if defined( USE_FOG )
+if ( qhU[${I.misc}].x > 0.5 ) {
+	float qhMx = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+	float qhLim = qhU[${I.surf}].x;
+	float qhKnee = qhLim * 0.72;
+	if ( qhMx > qhKnee ) { float t = qhMx - qhKnee, r = qhLim - qhKnee; diffuseColor.rgb *= ( qhKnee + r * t / ( t + r ) ) / qhMx; }
+	#if !defined( USE_SKINNING ) && !defined( USE_ALPHATEST )
+	{
+		vec3 qhWp = cameraPosition - vViewPosition * mat3( viewMatrix );
+		float qhD = length( vViewPosition );
+		float qhM = qhNoise3( qhWp * 0.31 ) * 0.6 + qhNoise3( qhWp * vec3( 1.7, 0.55, 1.7 ) + 7.3 ) * 0.4 - 0.5;
+		diffuseColor.rgb *= 1.0 + qhM * qhU[${I.surf}].z * ( 1.0 - smoothstep( 120.0, 420.0, qhD ) );
+		${rough ? `roughnessFactor = clamp( roughnessFactor + qhM * 0.22 * qhU[${I.surf}].z * 4.0, 0.04, 1.0 );` : ''}
+	}
+	#endif
+}
+#endif
+`;
+const NOISE_FN = /* glsl */`
+float qhH3( vec3 p ) { p = fract( p * 0.3183099 + vec3( 0.71, 0.113, 0.419 ) ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float qhNoise3( vec3 x ) {
+  vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( qhH3( i ), qhH3( i + vec3( 1, 0, 0 ) ), f.x ), mix( qhH3( i + vec3( 0, 1, 0 ) ), qhH3( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+              mix( mix( qhH3( i + vec3( 0, 0, 1 ) ), qhH3( i + vec3( 1, 0, 1 ) ), f.x ), mix( qhH3( i + vec3( 0, 1, 1 ) ), qhH3( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}
+`;
+
+// Đường cong hiển thị khi vẽ thẳng ra màn hình (mức thấp, không có đường ống hậu kỳ): GT7 theo kênh, đã rút gọn
+export const GLSL_CURVE = /* glsl */`
+vec3 qhCurve( vec3 x ) { // đỉnh 2,5 · α 0,25 · giữa 0,538 · tuyến tính 0,444 · chân 1,28 (Polyphony, SIGGRAPH 2025)
+  const float P = 2.5, m = 0.538, l = 0.444, k = ( l - 1.0 ) / ( 0.25 - 1.0 );
+  vec3 w = smoothstep( vec3( 0.0 ), vec3( m ), x );
+  vec3 toe = m * pow( max( x, vec3( 0.0 ) ) / m, vec3( 1.28 ) );
+  vec3 lin = mix( toe, x, w );
+  vec3 sh = P * l + P * k - P * k * exp( l / k ) * exp( -x / ( k * P ) );
+  return mix( lin, sh, step( vec3( l * P ), x ) ) / P;
+}`;
+
+// ------------------------------------------------------------------------------------------------------------- cài đặt
+let installed = false;
+const FN = Symbol('qh.fn'), RAW = Symbol('qh.raw');
+const wraps = new WeakMap();
+
+function attach(sh) {
+  const u = sh.uniforms; if (!u || u.qhU) return;
+  u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; hookStats.attached++;
+}
+const defWrap = Object.assign(function (sh) { if (sh?.shaderID) attach(sh); }, { [RAW]: null });
+function wrapOf(f) {
+  if (!f) return defWrap;
+  let w = wraps.get(f);
+  if (!w) {
+    w = function (sh, r) { if (sh?.shaderID) attach(sh); return f.call(this, sh, r); };
+    w[RAW] = f; w.toString = () => f.toString(); wraps.set(f, w); hookStats.custom++;
+  }
+  return w;
+}
+
+// so khớp không phụ thuộc khoảng trắng: bản dựng `three.module.js` đã nén tab / dòng trống trong chunk
+const must = (name, from, to) => {
+  const s = THREE.ShaderChunk[name], src = from.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const m = s && new RegExp(src).exec(s);
+  if (!m) { hookStats.missing.push(`${name}: ${from.trim().slice(0, 48)}`); return false; }
+  THREE.ShaderChunk[name] = s.slice(0, m.index) + to + s.slice(m.index + m[0].length); return true;
+};
+
+/** Cài một lần, trước lần biên dịch đầu tiên. Trả false (không đổi gì) nếu chunk của three khác bản đã kiểm. */
+export function installHook() {
+  if (installed) return true;
+  const C = THREE.ShaderChunk, keep = { ...C };
+  C.common += PARS;
+  // --- sương: phối cảnh không khí theo hướng nhìn
+  C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n#endif\n';
+  C.fog_vertex = '#ifdef USE_FOG\n\tvQhOff = mvPosition.xyz * mat3( viewMatrix );\n#endif\n';
+  C.fog_pars_fragment = `#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n\tvarying highp vec3 vQhOff;\n${FOG_FN}\n\tvec3 qhFogged( vec3 c ) {\n\t\tvec3 r;\n\t\tif ( qhU[${I.misc}].x > 0.5 ) r = qhAerial( c, vQhOff );\n\t\telse {\n\t\t#ifdef FOG_EXP2\n\t\t\tfloat f = 1.0 - exp( - fogDensity * fogDensity * dot( vQhOff, vQhOff ) );\n\t\t#else\n\t\t\tfloat f = smoothstep( fogNear, fogFar, length( vQhOff ) );\n\t\t#endif\n\t\tr = mix( c, fogColor, f );\n\t\t}\n\t\treturn r;\n\t}\n#endif\n`;
+  // vẽ thẳng ra màn hình thì tone-map nằm TRƯỚC chỗ tính sương của three → tính sương sớm hơn, ngay trước tone-map
+  C.tonemapping_fragment = `#if defined( USE_FOG ) && defined( TONE_MAPPING )\n\tgl_FragColor.rgb = qhFogged( gl_FragColor.rgb );\n#endif\n${C.tonemapping_fragment}`;
+  C.fog_fragment = '#if defined( USE_FOG ) && ! defined( TONE_MAPPING )\n\tgl_FragColor.rgb = qhFogged( gl_FragColor.rgb );\n#endif\n';
+  // --- ánh sáng
+  C.lights_pars_begin += `\n#ifndef QH_LIGHT\n#define QH_LIGHT\n${LIGHT_FN}\n${NOISE_FN}\n#endif\n`;
+  must('lights_fragment_begin', 'vec3 geometryClearcoatNormal = vec3( 0.0 );', `vec3 geometryClearcoatNormal = vec3( 0.0 );\n${PROLOGUE}`);
+  const RED = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); } #pragma unroll_loop_end #endif #if ( NUM_RECT_AREA_LIGHTS > 0 )';
+  must('lights_fragment_begin', RED, `${DIR_SHADOW}\n\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_RECT_AREA_LIGHTS > 0 )`);
+  // vật liệu PBR đã nhận trời qua môi trường: bớt đèn bán cầu để khỏi cộng hai lần
+  must('lights_fragment_begin', '#if defined( RE_IndirectSpecular ) vec3 radiance = vec3( 0.0 );', `#if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( USE_ENVMAP ) && defined( USE_FOG )\n\tif ( qhU[${I.misc}].x > 0.5 ) irradiance *= qhU[${I.misc}].y;\n#endif\n\n#if defined( RE_IndirectSpecular )\n\tvec3 radiance = vec3( 0.0 );`);
+  C.aomap_fragment += INDIRECT;
+  // soi từng thành phần: ?qhdbg=1 rồi đặt qh.dbg = 1 AO · 2 bóng tiếp xúc · 3 độ thoáng · 4 hắt sáng · 5 bóng xa · 6 đèn · 7 gián tiếp · 8 trực tiếp
+  if (typeof location !== 'undefined' && /[?&]qhdbg/.test(location.search)) C.opaque_fragment += `
+#if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
+{ float m = qhU[${I.cloud + 1}].x > 0.5 ? qhU[${I.scr}].z : 0.0; if ( m > 0.5 ) { vec3 q = m < 1.5 ? vec3( gQhAO ) : m < 2.5 ? vec3( gQhCS ) : m < 3.5 ? vec3( gQhV ) : m < 4.5 ? vec3( gQhB ) : m < 5.5 ? vec3( 1.0 - smoothstep( 0.45, 1.75, gQhS.x ), 1.0 - smoothstep( 0.45, 1.75, gQhS.y ), 0.0 ) : m < 6.5 ? qhLamps() : m < 7.5 ? reflectedLight.indirectDiffuse * 4.0 : reflectedLight.directDiffuse; gl_FragColor.rgb = q * 0.8; } }
+#endif
+`;
+  // --- bề mặt
+  must('lights_physical_fragment', 'PhysicalMaterial material;', `${SURFACE(true)}\nPhysicalMaterial material;`);
+  must('lights_lambert_fragment', 'LambertMaterial material;', `${SURFACE(false)}\nLambertMaterial material;`);
+  must('lights_phong_fragment', 'BlinnPhongMaterial material;', `${SURFACE(false)}\nBlinnPhongMaterial material;`);
+  // --- đường cong hiển thị cho lượt vẽ thẳng
+  must('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `${GLSL_CURVE}\nvec3 CustomToneMapping( vec3 color ) { return qhCurve( color * toneMappingExposure ); }`);
+  if (hookStats.missing.length) { // three đổi chunk → trả lại nguyên trạng, game vẽ như cũ
+    for (const k of Object.keys(keep)) C[k] = keep[k];
+    console.warn('[quanghoc] chunk của three khác bản r170 đã kiểm, giữ cách vẽ cũ:', hookStats.missing);
+    return false;
+  }
+  const P = THREE.Material.prototype;
+  Object.defineProperty(P, 'onBeforeCompile', {
+    configurable: true, enumerable: false,
+    get() { return wrapOf(this[FN]); },
+    set(f) { this[FN] = f ? (f[RAW] !== undefined ? f[RAW] : f) : null; },
+  });
+  P.customProgramCacheKey = function () {
+    // vật liệu tạo trước khi móc được cài: hàm nằm ở thuộc tính riêng → chuyển vào móc
+    if (Object.hasOwn(this, 'onBeforeCompile')) { const f = this.onBeforeCompile; delete this.onBeforeCompile; this.onBeforeCompile = f; hookStats.late++; }
+    return `${this[FN] ? this[FN].toString() : ''}|qh1`;
+  };
+  installed = true;
+  return true;
+}
+export const isInstalled = () => installed;
