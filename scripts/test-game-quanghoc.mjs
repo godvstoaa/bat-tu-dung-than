@@ -44,7 +44,7 @@ check('265 khuôn viên xa: một lưới lành, ≤ 140 000 tam giác, khuôn v
 });
 
 // ----------------------------------------------------------------------------------------------------------------- người
-const NGAN = [[36000, 34000], [12000, 9000], [3600, 3000], [1100, 3000]], ids = NHANH ? ['hero_m', 'hero_f', 'npc_lao', 'npc_linh', 'npc_nu', 'npc_be'] : Object.keys(HO_SO), dau0 = new Map(), T = [0, 0, 0, 0]; let mx = 0;
+const NGAN = [[38000, 34000], [12000, 9000], [3600, 3000], [1100, 3000]] /* đầu · tóc mỗi bậc; bậc 0 gồm 1.500 tam giác khoang miệng */, ids = NHANH ? ['hero_m', 'hero_f', 'npc_lao', 'npc_linh', 'npc_nu', 'npc_be'] : Object.keys(HO_SO), dau0 = new Map(), T = [0, 0, 0, 0]; let mx = 0;
 const viec = (id, bac) => { const B = NHAN[id], H = HO_SO[id]; return { khoa: id, q: H.q, khoi: H.khoi || null, kieu: id, hat: 1.3, bac, ep: B.ep, coAo: B.co ? { co: B.co, rc: B.rc, wc: B.wc, nguc: B.nguc, giu: B.giu, xoe: B.xoe } : null, cu: B.cu || null, bim: B.bim || null, vo: !!B.boc && bac === 1 }; };
 check('mỗi mô hình có đủ hồ sơ mặt + bảng nhãn; đường viền cổ áo hữu hạn mọi hướng', () => { assert.equal(Object.keys(HO_SO).length, 22); for (const id of Object.keys(HO_SO)) { const B = NHAN[id]; assert.ok(B, id); if (B.co) for (let a = 0; a < 360; a += 3) { const y = vienCo(B.co, Math.sin(a * Math.PI / 180), Math.cos(a * Math.PI / 180)); assert.ok(y > -230 && y < -30, `${id} hướng ${a}°: ${y}`); } } });
 for (const id of ids) check(`mặt ${id}`, () => {
