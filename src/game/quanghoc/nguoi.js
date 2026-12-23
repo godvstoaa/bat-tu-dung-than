@@ -1,0 +1,202 @@
+// ============================================================================
+//  QUANG HỌC › NGƯỜI: thay đầu của mọi nhân vật bằng đầu dựng bằng mã (docs/QUANG-HOC-MANIFEST.md §11)
+//  characters.js gọi ganNguoi(ch) một lần cho mỗi nhân vật (2 dòng). Từ đó mỗi khung:
+//    · đầu cao mấy điểm ảnh → chọn bậc chi tiết (26k · 8k · 2,9k · 0,9k tam giác); quá nhỏ thì trả lại đầu gốc, không tốn lệnh vẽ
+//    · bộ xương đầu lấy từ xương Head / neck / ngực (cha của neck; ở bộ xương Meshy là «Spine», còn «Spine02» lại là đốt sát hông) của nhân vật ĐÚNG LÚC vẽ (không trễ khung nào so với thân)
+//    · mắt: chuỗi điểm nhìn rời rạc, giữ log-normal, hai mắt tụ về cùng một điểm, mí theo mắt, nháy không đều, nháy kèm cú chuyển mắt lớn
+//  Mỗi người một bộ số ngẫu nhiên riêng. Tắt: ?qhoff=nguoi. Đếm: qh.report().nguoi
+// ============================================================================
+import * as THREE from 'three';
+import { warmObject } from '../assets.js';
+import { XUONG } from './nguoi-dau.js';
+import { HO_SO, soDau } from './nguoi-ho-so.js';
+import { NHAN } from './nguoi-nhan.js';
+import { vatLieuDau, sinhVanDa } from './nguoi-da.js';
+import { vatLieuToc, sinhSoi } from './nguoi-soi.js';
+import { catDau, banCat, gocCua, catStats } from './nguoi-cat.js';
+
+const cho = new Set(); let H = null; // nhân vật chờ gắn · bộ điều khiển (index.js tạo)
+/** characters.js gọi ngay trước `return ch`. Không đủ điều kiện thì không làm gì: nhân vật giữ nguyên đầu gốc. */
+export function ganNguoi(ch, { tint = null, player = false } = {}) {
+  if (!ch?.obj || !NHAN[ch.id] || !HO_SO[ch.id]) return;
+  ch.obj.userData.qhNguoi = { tint, player };
+  if (H) H.gan(ch); else { cho.add(ch); const d = ch.dispose; ch.dispose = () => { cho.delete(ch); ch.dispose = d; d?.call(ch); }; }
+}
+export const nguoiStats = { dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, cat: catStats };
+
+const { abs, min, max, exp, log, sqrt, atan2, hypot, PI, cos, sin } = Math, kep = (x, a = 0, b = 1) => min(b, max(a, x)), mem = (a, b, x) => { x = kep((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mayNgau = (h) => { let s = (h ^ 0x9e3779b9) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const chuan0 = (r) => sqrt(-2 * log(max(1e-6, r()))) * cos(2 * PI * r()), logn = (r, m, s) => m * exp(s * chuan0(r));
+const bam = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const CAO_DAU = 0.235; // mét, đỉnh tóc → cằm: để đổi ra điểm ảnh
+
+/** Bộ xương đầu: 16 ma trận trong hệ của nhân vật (không phải thế giới: toạ độ xa gốc vài km thì số thực 32 bit làm mặt rung) */
+class BoDau extends THREE.Skeleton {
+  constructor(tinh) { const b = XUONG.map(() => new THREE.Bone()); super(b, b.map(() => new THREE.Matrix4())); this.tinh = tinh; }
+  update() { this.tinh(this.boneMatrices); if (this.boneTexture) this.boneTexture.needsUpdate = true; }
+}
+const X = Object.fromEntries(XUONG.map((n, i) => [n, i])), _a = new THREE.Matrix4(), _r = new THREE.Matrix4(), _h = new THREE.Matrix4(), _l = new THREE.Matrix4(), _e = new THREE.Euler();
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _p = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Vector3();
+/** quay quanh điểm (mm): T(p)·R·T(−p), ghi vào _l */
+const quayQuanh = (rx, ry, px, py, pz) => {
+  _l.makeRotationFromEuler(_e.set(rx, ry, 0, 'YXZ')); const e = _l.elements; px /= 1000; py /= 1000; pz /= 1000;
+  e[12] = px - (e[0] * px + e[4] * py + e[8] * pz); e[13] = py - (e[1] * px + e[5] * py + e[9] * pz); e[14] = pz - (e[2] * px + e[6] * py + e[10] * pz); return _l;
+};
+
+const luoiTu = (g, toc) => {
+  const G = new THREE.BufferGeometry(), B = (n, a, k, nm = false) => G.setAttribute(n, new THREE.BufferAttribute(a, k, nm));
+  B('position', g.pos, 3); B('normal', g.nor, 4, true);
+  if (toc) { B('uv', g.uv, 2); B('aT', g.tan, 4, true); B('aH', g.h, 4, true); } else { B('uv', g.uv, 2, true); B('aPt', g.pt, 4, true); B('aA', g.A, 4, true); B('aC', g.C, 4, true); }
+  B('skinIndex', g.SI, 4); B('skinWeight', g.SW, 4, true); G.setIndex(new THREE.BufferAttribute(g.ix, 1)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -0.05), 0.6); return G;
+};
+
+/** Tham số khuôn từ bộ mặt theo lá số (facegen): chỉ dùng cho người chơi, người khác lệch nhẹ ngay trong shader */
+const qTheoMat = (q0, m) => {
+  const q = { ...q0 }, c = (k, v) => { q[k] = (q[k] || 0) + v; }, g = (k) => m[`mq_${k}`] || 0;
+  c('dai', 0.8 * g('face_long')); c('ham', 0.8 * g('jaw_wide') - 0.35 * g('chin_taper')); c('cam', 0.35 * g('chin_taper') - 0.25 * g('chin_round')); c('rong', -0.3 * g('chin_taper') + 0.25 * g('cheek_full')); c('goMa', 0.8 * g('cheek_high'));
+  c('beo', 0.35 * g('cheek_full') + 0.12 * g('chin_round')); c('may', 0.8 * g('brow_bone')); c('matTo', 0.7 * g('eye_wide') - 0.6 * g('eye_narrow')); c('matXech', 0.3 * g('eye_narrow')); c('songMui', 0.8 * g('nose_bridge')); c('muiTo', 0.7 * g('nose_round')); c('moiDay', 0.7 * g('lip_full')); return q;
+};
+const heSoDa = (x) => { const t = kep(x * 5 + 0.5), k = 1 + x * 0.45, m = (a, b) => (a + (b - a) * t) / ((a + b) / 2) * k; return [m(0.92, 1.06), m(0.88, 0.98), m(0.85, 0.90)]; };
+
+/** index.js tạo một lần. tier: 1 thấp / điện thoại · 2 vừa · 3 cao; a2c: có MSAA */
+export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong = true }) {
+  const NGUONG = [[190, 62, 27, 12], [260, 84, 34, 14], [1e9, 110, 40, 17]][3 - tier], TOI_DA = [3, 2, 0][3 - tier], DAY = NGUONG[3] * 0.62; // điểm ảnh chiều cao đầu để dùng từng bậc · số đầu bậc cao nhất cùng lúc
+  let vl = null, tho = null, thoHong = false, dangLam = null, dem = 0, sanSang = false, dangNong = false; const rig = new Map(), nguoi = new Set(), hang = new Map(), st = nguoiStats, nong = new WeakMap();
+  const vatLieu = () => vl || (vl = { dau: vatLieuDau(sinhVanDa(renderer), { a2c }), toc: vatLieuToc(sinhSoi(renderer), { a2c }) });
+
+  // ----- xưởng: một việc một lúc, đầu to nhất trên màn hình làm trước
+  function nhan(o) {
+    dangLam = null; const R = rig.get(o.khoa); if (!R) return;
+    if (o.loi) { st.thoLoi++; R.hong = true; console.warn('[quanghoc] dựng đầu lỗi:', o.khoa, o.bac, o.loi); return; }
+    R.M = o.M; R.q = o.q; if (o.vo) R.vo = o.vo; if (o.so) R.so = o.so;
+    const L = { dau: luoiTu(o.dau, false), toc: o.toc ? luoiTu(o.toc, true) : null }; L.tris = (o.dau.ix.length + (o.toc ? o.toc.ix.length : 0)) / 3; R.bac[o.bac] = L; st.bacCo++; st.tho++; st.thoMs += o.ms; st.thoMax = max(st.thoMax, o.ms); if (!sanSang) khoiDong(L);
+  }
+  async function khoiDong(L) { // hai chương trình da, tóc: biên dịch xong mới hiện (không khựng)
+    if (dangNong) return; dangNong = true; const g = new THREE.Group(), v = vatLieu(), sk = new BoDau((o) => { for (let i = 0; i < 16; i++) _a.identity().toArray(o, i * 16); });
+    for (const [geo, m] of L.toc ? [[L.dau, v.dau], [L.toc, v.toc]] : [[L.dau, v.dau]]) { const me = new THREE.SkinnedMesh(geo, m); me.bindMode = 'detached'; me.bind(sk, new THREE.Matrix4()); me.castShadow = bong; me.receiveShadow = true; g.add(me); }
+    try { await warmObject(g); } catch (e) { console.warn('[quanghoc] hâm nóng đầu:', e?.message); } sk.dispose(); if (L.toc) { sanSang = true; st.sanSang = 1; } else dangNong = false;
+  }
+  const yeuCau = (R, bac) => ({ khoa: R.khoa, q: R.q0, khoi: R.hs.khoi || null, kieu: R.id, hat: R.hat, bac, ep: R.B.ep, coAo: R.B.co ? { co: R.B.co, rc: R.B.rc, wc: R.B.wc, nguc: R.B.nguc, giu: R.B.giu, xoe: R.B.xoe } : null, cu: R.B.cu || null, bim: R.B.bim || null, vo: !!R.B.boc && !R.vo });
+  function giao() {
+    if (dangLam || !hang.size) return; let b = null; for (const v of hang.values()) if (!b || v.px > b.px) b = v; hang.delete(b.k); if (b.R.bac[b.bac] || b.R.hong) return; dangLam = b;
+    if (!tho && !thoHong) try {
+      tho = new Worker(new URL('./nguoi-tho.js', import.meta.url), { type: 'module' }); tho.onmessage = (e) => nhan(e.data);
+      tho.onerror = (e) => { console.warn('[quanghoc] Worker dựng đầu không chạy, làm ở luồng chính:', e?.message); thoHong = true; tho?.terminate(); tho = null; if (dangLam) { hang.set(dangLam.k, dangLam); dangLam = null; } };
+    } catch (e) { thoHong = true; }
+    if (tho) tho.postMessage(yeuCau(b.R, b.bac)); else import('./nguoi-tho.js').then((m) => nhan(m.lam(yeuCau(b.R, b.bac)))).catch((e) => nhan({ khoa: b.R.khoa, bac: b.bac, loi: String(e) }));
+  }
+  const xin = (R, bac, px) => { if (R.bac[bac] || R.hong || (dangLam && dangLam.R === R && dangLam.bac === bac)) return; const k = `${R.khoa}#${bac}`, v = hang.get(k); if (v) v.px = max(v.px, px); else hang.set(k, { k, R, bac, px }); };
+
+  function layRig(id, matNguoi) {
+    const khoa = matNguoi ? `${id}|${Object.values(matNguoi).map((v) => Math.round((v || 0) * 20)).join('.')}` : id; let R = rig.get(khoa); if (R) return R;
+    const hs = HO_SO[id], B = NHAN[id]; R = { khoa, id, hs, B, q0: matNguoi ? qTheoMat(hs.q, matNguoi) : hs.q, hat: 1 + (bam(id) % 97) / 97, bac: [null, null, null, null], M: null, q: null, vo: null, so: null, F: new THREE.Matrix4().fromArray(B.F), hong: false }; rig.set(khoa, R); st.rig = rig.size; return R;
+  }
+
+  // ----- gắn một nhân vật
+  function gan(ch) {
+    const w = ch.obj.userData.qhNguoi || {}, mat = ch.face?.() || null, id = ch.id, R = layRig(id, w.player && mat ? mat.morphs : null), r = mayNgau(bam(`${id}:${dem++}`) ^ (w.player ? 77 : 0)), hd = ch.bone('Head'), nk = ch.bone('neck'), sp = (ch.bone('neck')?.parent?.isBone ? ch.bone('neck').parent : null) || ch.bone('Spine01'); if (!hd || !nk || !sp) return;
+    let sk = null; ch.obj.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o.skeleton; }); if (!sk) return; const inv = (b) => sk.boneInverses[sk.bones.findIndex((x) => x.name === b.name)]; if (!inv(hd) || !inv(nk) || !inv(sp)) return;
+    const goc = inv(hd).clone().invert().multiply(R.F), hs = R.hs, x = kep(Number.isFinite(mat?.skinShift) ? mat.skinShift : Number.isFinite(w.tint?.skinShift) ? w.tint.skinShift : 0, -0.1, 0.1), ks = heSoDa(x), sang = w.player ? 1 : 1 + (r() - 0.5) * 0.07;
+    const N = {
+      ch, R, r, hd, nk, sp, Fc: inv(nk).clone().multiply(goc), Fn: inv(sp).clone().multiply(goc), khung: goc, luoi: [], luoiAt: 0, me: null, sk: null, bac: -1, px: 0, d: 9, cu: true, dau: null, player: !!w.player, da: hs.da.map((v, i) => v * ks[i] * sang), so: null, so2: null, hat: 1 + r() * 9,
+      nan: w.player ? [0, 0, 0, 0] : [(r() - 0.5) * 0.7, (r() - 0.5) * 0.8, (r() - 0.5) * 0.7, (r() - 0.5) * 0.8], // lệch dáng mặt: dài, rộng, trán, hàm
+      mat: { gx: 0, gy: 0, tx: 0, ty: 0, den: 0.03, giu: 0, vai: 1, rung: 0, rx: 0, ry: 0, tu: 0.4, tu2: 0.4, x0: 0, y0: 0, P: new THREE.Vector3(), ai: null, theo: 0 }, nham: 0, xep: (hs.xep ?? (hs.q.be ? 0.02 : hs.q.nu > 0.5 ? 0.035 : 0.07)) + r() * 0.045, nhay: { t: -1, sau: 0.4 + r() * 3, dai: 1 }, nhip: 2.6 + r() * 2.4, cuoi: 0, cuoi0: hs.cuoi ?? (hs.q.nu > 0.5 ? 0.32 : 0.14), cuoiD: 0, mayD: 0, mayT: 0, doiMat: 1 + r() * 4, ham: 0,
+    };
+    nguoi.add(N); st.dangKy = nguoi.size; const d0 = ch.dispose; ch.dispose = () => { thao(N); ch.dispose = d0; d0?.call(ch); };
+    const sf = ch.setFace; if (sf && N.player) ch.setFace = (p) => { const v = sf(p); if (p?.morphs) { N.R = layRig(id, p.morphs); N.so = null; N.bac = -1; } return v; };
+  }
+  function thao(N) { if (!nguoi.delete(N)) return; veDauCu(N); if (N.me) { for (const m of N.me) N.ch.obj.remove(m); N.sk?.dispose(); } st.dangKy = nguoi.size; }
+
+  const veDauCu = (N) => { if (N.me) for (const m of N.me) m.visible = false; for (const m of N.luoi) { const g = gocCua(m.geometry); if (g) m.geometry = g; } N.cu = true; N.bac = -1; };
+  /** Lưới thân hiện có của nhân vật (lưới gần nạp muộn hơn lưới xa) */
+  const timLuoi = (N) => { N.luoi.length = 0; N.ch.obj.traverse((o) => { if (o.isSkinnedMesh && !o.userData.qhDau && o.geometry.index && o.skeleton.bones.length > 12) N.luoi.push(o); }); };
+  const mauTay = (N, m) => { // tay, ngực cũ theo màu da mặt mới (surface.js đọc qhDa)
+    for (const v of [].concat(m.material)) { let u = v.userData.qhDa; if (!u?.value?.isVector4) u = v.userData.qhDa = { value: new THREE.Vector4() }; const c = N.R.B.m, l = max(0.02, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) ** 0.72, s = c[0] + c[1] + c[2]; u.value.set(N.da[0] / l, N.da[1] / l, N.da[2] / l, N.R.B.nguc ? 2 : N.R.B.giu ? 3 : 1); if (N.R.B.co) { const f = N.R.co || (N.R.co = Float32Array.from([...N.R.B.co, ...(N.R.B.va || [0, 0, 0]), N.R.B.va ? 1 : 0])), o = v.userData.qhCo; if (o) o.value = f; else v.userData.qhCo = { value: f }; } /* chương trình đã biên dịch giữ đúng đối tượng này: chỉ đổi value */ let k = v.userData.qhDaCu; if (!k?.value?.isVector4) k = v.userData.qhDaCu = { value: new THREE.Vector4() }; const h = N.R.hs.toc; k.value.set(c[0] / s, c[2] / s, N.R.hs.mep ?? (N.R.B.cu || N.R.hs.bang || N.R.B.giu ? (h[0] > 0.3 ? 1 : -1) : 0), s); } }; // qhDaCu: sắc da cũ + tóc cũ bạc (1) hay đen (−1), để cắt mép áo theo điểm ảnh
+  /** Mỗi khung: lưới thân đang hiện phải là bản đã cắt (characters.js có thể vừa đổi lưới). 1 xong · 0 đang hâm nóng · −1 không cắt được */
+  function matCat(N) {
+    let kq = 1; for (const m of N.luoi) {
+      if (gocCua(m.geometry)) continue; let g = banCat(m.geometry); if (g === undefined) g = catDau(m.geometry, N.R.id, N.R.B, _a.copy(m.bindMatrix).invert().multiply(N.khung), N.R.vo); if (!g) return -1; mauTay(N, m);
+      const n = nong.get(g); if (n === 2) { m.geometry = g; continue; } if (m.visible) kq = 0; if (n) continue; nong.set(g, 1); // bản cắt bỏ morph mặt nên có thể cần biến thể chương trình khác: biên dịch trước khi đổi
+      const t = new THREE.SkinnedMesh(g, m.material); t.bindMode = 'detached'; t.bind(m.skeleton, m.bindMatrix); t.castShadow = t.receiveShadow = true; const h = new THREE.Group(); h.add(t); warmObject(h).catch(() => {}).then(() => { nong.set(g, 2); h.remove(t); });
+    } return kq;
+  }
+
+  function dungXuong(N) {
+    const [a, b] = soDau(N.R.hs, N.R.M, N.R.q, N.hat, N.da), r = N.r;
+    if (!N.player) { a[3] *= 0.75 + r() * 0.5; a[4] *= 0.8 + r() * 0.4; a[5] = kep(a[5] + (r() - 0.5) * 0.12); a[7] *= 0.6 + r() * 0.8; a[13] *= 0.85 + r() * 0.3; const k = 0.85 + r() * 0.35; for (const i of [12, 13, 14]) b[i] *= k; }
+    a[14] = N.nan[0]; a[15] = N.nan[1]; b[7] = N.nan[2]; b[11] = N.nan[3]; N.so = a; N.so2 = b;
+  }
+  /** Khung đầu trong hệ nhân vật: trục vuông góc, tỉ lệ đều (thân có thể bị kéo ngang vì béo gầy, đầu thì không) → _h */
+  function khungDau(N) {
+    _r.copy(N.ch.obj.matrixWorld).invert(); _h.multiplyMatrices(_r, N.hd.matrixWorld).multiply(N.R.F); const E = _h.elements; _y.set(E[4], E[5], E[6]); const s = _y.length() || 1; _y.multiplyScalar(1 / s); _z.set(E[8], E[9], E[10]).addScaledVector(_y, -_y.dot(_z)).normalize(); _x.crossVectors(_y, _z);
+    E[0] = _x.x * s; E[1] = _x.y * s; E[2] = _x.z * s; E[4] = _y.x * s; E[5] = _y.y * s; E[6] = _y.z * s; E[8] = _z.x * s; E[9] = _z.y * s; E[10] = _z.z * s; (N.dau || (N.dau = new THREE.Matrix4())).copy(_h); return _h;
+  }
+  /** Ghi 16 ma trận đầu trong hệ của gốc nhân vật. three gọi đúng lúc vẽ: xương thân đã ở vị trí của khung này. */
+  function tinhXuong(N, o) {
+    if (!N.so) return; khungDau(N); const e = N.R.M.eye[0], m = N.mat, nh = N.xep + N.nham * (1 - N.xep) /* mí lúc thư giãn hơi sụp: mở hết cỡ thì thành trợn */, gx = m.gx + m.rx, gy = m.gy + m.ry, cu = N.cuoi, mb = N.mayD, hoi = m.tu * 0.030; // hoi: hai mắt tụ về điểm nhìn gần
+    _a.multiplyMatrices(_r, N.nk.matrixWorld).multiply(N.Fc).toArray(o, X.neck * 16); _a.multiplyMatrices(_r, N.sp.matrixWorld).multiply(N.Fn).toArray(o, X.nguc * 16); _h.toArray(o, 0);
+    const dat = (ten, l) => _a.multiplyMatrices(_h, l).toArray(o, X[ten] * 16);
+    for (const [S, sg] of [['T', 1], ['P', -1]]) {
+      const x = e * sg; dat('miT' + S, quayQuanh(nh * 0.62 - gy * (gy < 0 ? 0.94 : 0.66) * (1 - nh * 0.8), 0, x, 0, 0)); /* nhìn xuống: mí trên hạ gần bằng góc mắt; thiếu là trông trợn */ dat('miD' + S, quayQuanh(-nh * 0.06 - gy * (gy < 0 ? 0.36 : 0.14) - max(0, cu) * 0.05, 0, x, 0, 0)); dat('mat' + S, quayQuanh(-gy, gx - hoi * sg, x, 0, 0));
+      _l.makeTranslation(cu * 0.0045 * sg, cu * 0.004, -cu * 0.0025); dat('khoe' + S, _l); _l.makeTranslation(0, mb * 0.005, 0); dat('may' + S, _l);
+    }
+    dat('ham', quayQuanh(N.ham, 0, 0, -14, -70)); N.so2[4] = N.so2[5] = nh; for (let i = 0; i < 16; i++) { o[X.so * 16 + i] = N.so[i]; o[X.so2 * 16 + i] = N.so2[i]; }
+  }
+
+  function hien(N, bac) {
+    const L = N.R.bac[bac], v = vatLieu(); if (!N.so) dungXuong(N);
+    if (!N.me) {
+      N.sk = new BoDau((o) => tinhXuong(N, o));
+      N.me = [v.dau, v.toc].map((m, i) => { const me = new THREE.SkinnedMesh(i ? (L.toc || L.dau) : L.dau, m); me.bindMode = 'detached'; me.bind(N.sk, new THREE.Matrix4()); me.name = i ? 'qh-toc' : 'qh-dau'; me.userData.qhDau = true; me.receiveShadow = true; me.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.5, 0), 0.62); me.raycast = () => {}; N.ch.obj.add(me); return me; });
+      if (N.R.so) { const E = N.R.F.elements, s = hypot(E[4], E[5], E[6]), y = (Y) => (E[5] * Y + E[13]) / s; N.me[0].userData.so = { rong: N.R.so.rong, sau: N.R.so.sau, dinhY: y(N.R.so.dinh), taiY: y(-0.0155) }; } // cho phụ kiện đội đầu: mét, trục của xương Head
+    }
+    N.me[0].geometry = L.dau; N.me[0].visible = true; if (L.toc) { N.me[1].geometry = L.toc; N.me[1].visible = true; } else N.me[1].visible = false;
+    const b = bong && bac < 3 && (N.luoi[0]?.castShadow ?? true); N.me[0].castShadow = N.me[1].castShadow = b; if (N.bac !== bac) st.doiBac++; N.bac = bac; N.cu = false;
+  }
+
+  // ----- mắt và nét mặt
+  const gn = [0, 0, 1, 0], gocNhin = (N, P) => { _p.copy(P).applyMatrix4(_a.multiplyMatrices(N.ch.obj.matrixWorld, N.dau).invert()); gn[0] = atan2(_p.x, _p.z); gn[1] = atan2(_p.y, hypot(_p.x, _p.z)); gn[2] = _p.length(); return gn; }; // góc từ đầu tới điểm P (thế giới)
+  const thuNhin = (N, P) => { if (!N.dau) return false; const g = gocNhin(N, P); return g[2] > 0.05 && abs(g[0]) < 0.62 && abs(g[1]) < 0.45; }; // P có nằm trong tầm đảo mắt không
+  const dauNguoi = (o) => _q.setFromMatrixPosition(_l.multiplyMatrices(o.ch.obj.matrixWorld, o.dau));
+  function songMat(N, dt) {
+    const r = N.r, m = N.mat, n = N.nhay; // nháy: khép 75 ms, giữ 40 ms, mở 170 ms
+    if (n.t < 0) { n.sau -= dt; if (n.sau <= 0) { n.t = 0; n.dai = 0.85 + r() * 0.4; st.nhay++; } }
+    else { n.t += dt / n.dai; const p = n.t; N.nham = p < 0.075 ? p / 0.075 : p < 0.115 ? 1 : p < 0.285 ? 1 - mem(0, 1, (p - 0.115) / 0.17) : 0; if (p >= 0.285) { n.t = -1; N.nham = 0; n.sau = r() < 0.13 ? 0.09 + r() * 0.12 : max(0.7, logn(r, N.nhip, 0.55)); } }
+    m.giu -= dt; if (m.giu <= 0 && N.dau) { // điểm nhìn mới, tính trong THẾ GIỚI: người xem, người bên cạnh, chỗ bất kỳ, nhìn xuống
+      const k = r(); m.theo = 0; m.ai = null; if (k < (N.d < 4 ? 0.58 : 0.34) && thuNhin(N, camera.position)) m.theo = 1;
+      if (!m.theo && k < 0.78) { let b = null, bd = 25; for (const o of nguoi) if (o !== N && o.bac >= 0 && o.dau) { const q = o.ch.obj.position.distanceToSquared(N.ch.obj.position); if (q < bd && r() < 0.7) { bd = q; b = o; } } if (b && thuNhin(N, dauNguoi(b))) { m.theo = 2; m.ai = b; } }
+      if (!m.theo) { // hướng nhìn lấy theo đường chân trời là chính: đầu đang cúi thì mắt ngước lên, không sụp mí
+        _l.multiplyMatrices(N.ch.obj.matrixWorld, N.dau); const E = _l.elements, d = hypot(E[8], E[9], E[10]) || 1, ya = atan2(E[8], E[10]) + kep(chuan0(r) * 0.17, -0.42, 0.42), pi = Math.asin(kep(E[9] / d, -1, 1)) * 0.3 + (r() < 0.2 ? -0.22 - r() * 0.14 : chuan0(r) * 0.07 - 0.02), l = 1.5 + r() * 6; m.P.set(E[12] + sin(ya) * cos(pi) * l, E[13] + sin(pi) * l, E[14] + cos(ya) * cos(pi) * l); }
+      const g = gocNhin(N, m.theo === 1 ? camera.position : m.theo === 2 ? dauNguoi(m.ai) : m.P), nhay = hypot(kep(g[0], -0.42, 0.42) - m.gx, kep(g[1], -0.34, 0.30) - m.gy); m.vai = 0; m.den = 0.022 + nhay * 0.10; m.x0 = m.gx; m.y0 = m.gy; m.giu = kep(logn(r, 1.25, 0.7), 0.22, 7); st.liec++; if (nhay > 0.30 && n.t < 0 && r() < 0.45) n.sau = 0;
+    }
+    if (N.dau) { const g = gocNhin(N, m.theo === 1 ? camera.position : m.theo === 2 && m.ai.dau ? dauNguoi(m.ai) : m.P); if (g[2] > 0.05) { m.tx = kep(g[0], -0.42, 0.42); m.ty = kep(g[1], -0.34, 0.30); m.tu2 = kep(1 / max(g[2], 0.4), 0, 1.4); if (abs(g[0]) > 0.75 && m.vai >= 1) m.giu = min(m.giu, 0.12); } } // đầu cử động thì mắt vẫn khoá vào điểm nhìn (phản xạ tiền đình – mắt)
+    if (m.vai < 1) { m.vai = min(1, m.vai + dt / m.den); const k = mem(0, 1, m.vai); m.gx = m.x0 + (m.tx - m.x0) * k; m.gy = m.y0 + (m.ty - m.y0) * k; } m.tu += (m.tu2 - m.tu) * min(1, dt * 9);
+    m.rung -= dt; if (m.rung <= 0) { m.rung = 0.25 + r() * 0.9; m.rx = chuan0(r) * 0.0055; m.ry = chuan0(r) * 0.004; } // vi giật mắt
+    N.doiMat -= dt; if (N.doiMat <= 0) { N.doiMat = logn(r, 4.5, 0.6); N.cuoiD = N.cuoi0 + chuan0(r) * 0.14 + (r() < 0.15 ? 0.25 : 0); N.mayT = r() < 0.22 ? 0.35 + r() * 0.5 : chuan0(r) * 0.12; }
+    N.cuoi += (N.cuoiD - N.cuoi) * min(1, dt * 1.6); N.mayD += (N.mayT - N.mayD) * min(1, dt * 2.2); if (N.mayT > 0.3 && N.mayD > N.mayT * 0.85) N.mayT = 0.02;
+  }
+
+  const xep = []; let tick = 0;
+  const trongCanh = (N) => { let p = N.ch.obj; if (N.cha === p.parent && N.trong != null) return N.trong; N.cha = p.parent; while (p.parent) p = p.parent; return (N.trong = p === scene); };
+  /** Mỗi khung, sau khi nhân vật đã cập nhật động tác, trước khi vẽ. */
+  function khung(dt) {
+    tick++; giao(); const f = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); xep.length = 0; st.hien.fill(0); st.dauCu = 0; st.tris = 0; st.hangCho = hang.size + (dangLam ? 1 : 0);
+    for (const N of nguoi) {
+      if (!trongCanh(N) || !N.ch.obj.visible) { N.px = 0; if (!N.cu) veDauCu(N); continue; }
+      const e = N.hd.matrixWorld.elements; _w.set(e[12], e[13], e[14]); N.d = _w.distanceTo(camera.position); N.px = CAO_DAU * f / max(N.d, 0.15); if (N.px > DAY) xep.push(N); else { if (!N.cu) veDauCu(N); st.dauCu++; }
+    }
+    xep.sort((a, b) => b.px - a.px); let to = 0, catK = 0;
+    for (const N of xep) {
+      const px = N.px, R = N.R, cu = N.bac; let b = 0; while (b < 4 && px < NGUONG[b] * (cu >= 0 && cu <= b ? 0.86 : 1)) b++; if (b === 0 && to >= TOI_DA) b = 1; if (b === 0) to++;
+      if (b > 3) { xin(R, 3, px); if (!N.cu) veDauCu(N); st.dauCu++; continue; }
+      if (!R.bac[2] && !R.bac[b]) xin(R, 2, px + 1); xin(R, b, px); let c = b; if (!R.bac[c]) { c = -1; for (const k of [b + 1, b - 1, b + 2, b - 2, b + 3]) if (R.bac[k]) { c = k; break; } }
+      if (R.B.boc && !R.vo) { xin(R, 1, px + 2); c = -1; } if (c < 0 || !sanSang || R.hong) { st.dauCu++; continue; }
+      if (!N.luoi.length || tick - N.luoiAt > 40) { timLuoi(N); N.luoiAt = tick + Math.floor(N.r() * 12); }
+      if (N.cu && ++catK > 2) { st.dauCu++; continue; } // mỗi khung tối đa hai người đổi đầu
+      const k = matCat(N); if (k < 1) { if (k < 0) R.hong = true; if (!N.cu) veDauCu(N); st.dauCu++; continue; }
+      if (N.bac !== c || !N.me) hien(N, c); st.hien[c]++; st.tris += R.bac[c].tris; if (c < 3) songMat(N, min(dt, 0.1)); khungDau(N); for (const m of N.me) m.boundingSphere.center.setFromMatrixPosition(N.dau);
+    }
+  }
+  H = { gan }; for (const ch of cho) gan(ch); cho.clear();
+  return { gan, khung, nguoi, rig, stats: st, vatLieu, dispose() { tho?.terminate(); H = null; } };
+}

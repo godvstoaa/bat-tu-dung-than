@@ -47,7 +47,7 @@ vec4 ground( vec2 w, out float y ) { // x màu gói, y mức xanh, z cao độ, 
   float lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); y = hi - lo > 0.75 ? c.b : mix( mix( a, b, q.x ), mix( d, e, q.x ), q.y ); return c;
 }`;
 const V_PARS = /* glsl */`
-attribute vec4 aP, aT; varying vec3 vGC; varying vec2 vGT; uniform float uT, uGust; uniform vec2 uDir; uniform vec4 uHero, uLod; uniform vec3 uTip; uniform vec2 uBloom;
+attribute vec4 aP, aT; centroid varying vec3 vGC; varying vec2 vGT; uniform float uT, uGust; uniform vec2 uDir; uniform vec4 uHero, uLod; uniform vec3 uTip; uniform vec2 uBloom;
 ${GROUND}
 float h2( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h2( i ), h2( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h2( i + vec2( 0.0, 1.0 ) ), h2( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
@@ -80,7 +80,7 @@ void blade() {
 }`;
 
 const V_LIT = /* glsl */`
-attribute vec4 aL, aQ, aK; attribute vec3 aA, aB; varying vec3 vGC; varying vec2 vU; varying float vSh; uniform float uT, uGust; uniform vec2 uDir;
+attribute vec4 aL, aQ, aK; attribute vec3 aA, aB; centroid varying vec3 vGC; varying vec2 vU; varying float vSh; uniform float uT, uGust; uniform vec2 uDir;
 ${GROUND}
 vec3 gPos, gNor;
 void leaf() { // aL: góc, bán kính (0–1), hạt, kiểu (0 nằm đất, 1 đang rơi) · aQ: gốc cây xyz, bán kính rải · aK: cao tán, cỡ lá, độ dày rải, dáng
@@ -97,7 +97,7 @@ function material(name, vp, call, frag, extra = {}) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WIND, m.userData.u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${vp}`).replace('#include <beginnormal_vertex>', `${call}\nvec3 objectNormal = gNor;`).replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGC; ${frag.pars}`).replace('#include <map_fragment>', frag.color).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\ncentroid varying vec3 vGC; ${frag.pars}`).replace('#include <map_fragment>', frag.color).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => `${name}-1|qh1`; return m;
 }

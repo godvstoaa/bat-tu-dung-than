@@ -31,7 +31,7 @@ const WIND_V = /* glsl */`
   float qP = 0.0; vec2 qW = uDir;
 #endif
   float qG = ( 0.55 + 0.30 * sin( uT * 0.41 + qP * 0.37 ) + 0.15 * sin( uT * 0.17 + qP * 0.11 ) ) * uGust;`;
-const V_PARS = 'attribute vec4 aM; attribute vec2 aB; varying vec4 vM; varying vec2 vB; uniform float uT, uGust; uniform vec2 uDir;\n';
+const V_PARS = 'attribute vec4 aM; attribute vec2 aB; centroid varying vec4 vM; varying vec2 vB; uniform float uT, uGust; uniform vec2 uDir;\n';
 const V_MOVE = /* glsl */`#include <begin_vertex>
   vM = aM; vB = aB;
   ${WIND_V}
@@ -57,7 +57,7 @@ function leafMaterial(tex, bark, K) {
     Object.assign(sh.uniforms, WIND, HERO, u);
     sh.vertexShader = V_PARS + sh.vertexShader.replace('#include <begin_vertex>', V_MOVE);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec2 vB; uniform sampler2D tBark; uniform float uAt, uTr; uniform vec3 uTc; uniform vec4 uHero;' + F_TAP + F_BUMP)
+      .replace('#include <common>', '#include <common>\ncentroid varying vec4 vM; varying vec2 vB; uniform sampler2D tBark; uniform float uAt, uTr; uniform vec3 uTc; uniform vec4 uHero;' + F_TAP + F_BUMP)
       .replace('#include <map_fragment>', /* glsl */`
   if ( vM.x > 0.5 ) {
     vec4 q = mocTap( map, vMapUv, uAt, 0.30 );

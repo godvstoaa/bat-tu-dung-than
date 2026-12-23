@@ -4,6 +4,15 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 
 ## Nhật ký
 
+### 2026-12-23 — Mặt nhân vật (người chơi + 21 NPC)
+- **Nguyên văn**: «mặt của nhân vật hiện tại rất xấu như đồ họa gta san ấy quá kém tôi muón như gta6 ấy»
+- **Lần thứ**: 1 về mặt nhân vật
+- **Chẩn đoán** (soi cận cảnh 22 nhân vật ở 0,62 m): mắt chỉ là hình vẽ trong texture, không có nhãn cầu nên không ướt, không phản chiếu; mi và môi không có khối riêng; da, vải, tóc chung một vật liệu nhám 1,0 không lỗ chân lông, không tán xạ; tóc là một khối đặc; 13 bộ xương không có morph nên không chớp mắt.
+- **Đã đổi**: đổi hẳn phương pháp — không vá texture cũ mà bỏ phần đầu cũ, dựng đầu mới hoàn toàn bằng mã (`src/game/quanghoc/nguoi*.js`): hộp sọ theo số đo người Kinh, 22 hồ sơ mặt khác nhau lấy khối từ chính mặt cũ, nhãn cầu có giác mạc khúc xạ, mi/môi có khối, da tán xạ dưới bề mặt + vân lỗ chân lông + nếp nhăn theo tuổi, tóc từng lọn có bóng dọc sợi, chớp mắt/đảo mắt/thở riêng từng người, 4 bậc chi tiết dựng ở luồng phụ.
+- **Bằng chứng**: `output/quang-hoc-2026-12-22/mat-truoc-sau.jpg`, số đo ở `docs/QUANG-HOC-MANIFEST.md` §11
+- **Kết quả**: chưa phản hồi
+- **Rút thành luật?**: có → `ART_BIBLE.md` mục «Quang Học — mặt người»
+
 ### 2026-11-27 — Nội thất cửa hàng, NPC độc bản & sản vật riêng (Đợt 1 + Đợt 2 nâng cấp chi tiết bảo tàng AAA)
 - **Nguyên văn**: Đợt 1 «Nội thất trong các cửa hàng đều đang rất sơ sài quét lại toàn bộ cửa hàng có thể vào được...» → Đợt 2 «Tôi thấy nâng cấp của bạn còn rất sơ sài chưa thể gọi là chi tiết được hãy làm thêm đi /goal»
 - **Chẩn đoán**: Đợt 1 sửa 219 tiệm Nội Thành sập ngầm (`guaById('noi')`), 1.304 tiệm trống hàng & crash `SHOP_TYPES.find`, Cụm Nghề cắt sạch đồ và lỗi ghi đè tên chủ tiệm. Đợt 2 soi ảnh RTX 4070 của Đợt 1 thấy còn ~70% vách trơn, phòng `14–20 m` còn sàn trống, thiếu kiến trúc ốp vách/cổng Nguyệt Môn/xà trần/giàn nghề cỡ lớn 2,3 m, sản phẩm dùng chung khay & icon, thiếu VFX sống và NPC đứng tĩnh.
@@ -261,6 +270,7 @@ Những cách nói của người dùng chưa có trong từ điển của skill
 
 | Người dùng nói | Hoá ra nghĩa là | Cách sửa đã hiệu quả |
 |---|---|---|
+| «mặt như gta san», «như đồ hoạ cũ» (mặt) | Mắt vẽ phẳng trong texture, mi/môi không khối, da nhựa một độ nhám, tóc khối đặc | Dựng đầu riêng có nhãn cầu + mi + môi thật, da tán xạ có lỗ chân lông, tóc từng lọn; không vá texture cũ |
 | | | |
 
 ## Sở thích đã biết

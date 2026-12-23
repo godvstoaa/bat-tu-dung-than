@@ -1127,6 +1127,7 @@ function placeCraftedStall(B, M, x, z, ry, sd, { width, depth = 2.0, attached = 
   const [lx, lz] = toW(lanSide * (width * 0.5 - 0.36), depth - 0.18);
   B.add(G.hangLanternFrame, M.lacquerTrim, lx, y + 1.98, lz, ry, 0.78, 0.78, 0.78);
   B.add(G.hangLanternGlow, M.glowSilk, lx, y + 1.98, lz, ry, 0.78, 0.78, 0.78);
+  if (qhOn()) lightAt(lx, y + 1.9, lz, { color: '#ffa04a', power: attached ? 0.45 : 0.75 }); // Quang Học: đèn quầy hắt xuống nền chợ (bản cũ chỉ có 6–16 đèn điểm nên không đăng ký)
 
   if (attached) {
     const scx = x + s * 0.95, scz = z + c * 0.95;

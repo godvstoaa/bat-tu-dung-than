@@ -24,6 +24,7 @@ import { installLocalClouds, LOCAL } from './mayle.js';
 import { createRoomEnv, nhaStats, restyle } from './trongnha.js';
 import { tickBigLods, lodStats } from './lodlon.js';
 import { createPhong, phongStats } from './phong.js';
+import { taoNguoi, nguoiStats } from './nguoi.js';
 export { initMoc } from './moc.js';
 export { initThao } from './thao.js';
 export { denTroi } from './dentroi.js';
@@ -81,6 +82,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const far = off.has('far') ? null : createFarlands({ renderer, fs, high: caps.tier >= 2, uT: domeU.uTime });
   if (far) { scene.add(far.group); camera.far = 16000; camera.updateProjectionMatrix(); }
   const phong = off.has('phong') ? null : createPhong({ scene, sun });
+  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0 });
   const env = createEnvScene(), roomEnv = createRoomEnv(), pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, envKey = '';
 
@@ -188,13 +190,13 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     if (clouds) { clouds.uW.z = P.cloudCover; clouds.update({ dir: shadowDir, dt, x, z, strength: S.indoor || S.heaven ? 0 : mix(P.cloudShadow[0], P.cloudShadow[1], S.nightMix) }); }
     if (far) { if (!far.done) far.step(); far.group.visible = !S.indoor && !S.heaven; }
     glow.update(camera, t, S.indoor || S.heaven ? 0 : (S.lampK || 0) * P.glow, renderer.domElement.height);
-    domeU.uTime.value = t; local?.update(t); phuXaKhung(); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt);
+    domeU.uTime.value = t; local?.update(t); phuXaKhung(); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt); nguoi?.khung(dt);
   }
   return {
-    restyle: () => { restyle(scene); phuXaGhep(scene); }, P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, moc, U, state: S, applyTime, frame, dome,
+    restyle: () => { restyle(scene); phuXaGhep(scene); }, P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, moc, nguoi, U, state: S, applyTime, frame, dome,
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

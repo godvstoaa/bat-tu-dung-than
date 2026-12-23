@@ -17,6 +17,7 @@ if (cmd === 'serve') {
   const run = async (m) => {
     if (m.cmd === 'reload') return start(m.q ?? S?.q ?? '', m.quality ?? S?.quality ?? 'high');
     if (m.cmd === 'eval') return S.page.evaluate(m.js);
+    if (m.cmd === 'shoot') { await shoot(S.page, m.path); return m.path; }
     if (m.cmd === 'shots') {
       const r = { shots: [], errs: null };
       for (const [v, V] of m.views) for (const h of m.hours) {

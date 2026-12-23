@@ -26,7 +26,7 @@ export const setU = (i, x, y, z, w) => { const a = U.qhU.value, o = i * 4; a[o] 
 export const getU = (i, k) => U.qhU.value[i * 4 + k];
 
 /** Bộ đếm đọc được khi đo (luật §4.6): móc đã gắn bao nhiêu shader, vật liệu nào lọt móc. */
-export const hookStats = { attached: 0, custom: 0, late: 0, missing: [] };
+export const hookStats = { attached: 0, custom: 0, late: 0, skin: 0, missing: [] };
 
 // ---------------------------------------------------------------------------------------------------------------- GLSL
 // Bản đồ vòm trời: phương vị đối xứng quanh mặt trời, cao độ dày mẫu sát chân trời (Hillaire 2020 §5.3).
@@ -249,7 +249,7 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 	#if NUM_HEMI_LIGHTS > 0
 		if ( gQhLeaf > 0.0 ) reflectedLight.indirectDiffuse += hemisphereLights[ 0 ].skyColor * gQhLeafT * ( gQhLeaf * 0.42 * mix( 1.0, gQhV, 0.8 ) * gQhAO ) * BRDF_Lambert( qhAlb ); // trời sáng xuyên phiến lá: lòng tán không đen kịt
 	#endif
-	#if defined( USE_SKINNING ) && ( NUM_HEMI_LIGHTS > 0 )
+	#if defined( USE_SKINNING ) && ( NUM_HEMI_LIGHTS > 0 ) && !defined( QH_NGUOI )
 	{ // viền trời: tách người khỏi nền; vải nhận thêm lớp lông tơ óng ở góc xiên
 		float qhNv = saturate( dot( geometryNormal, geometryViewDir ) ), qhF = pow( 1.0 - qhNv, 3.0 ), qhUpK = 0.35 + 0.65 * saturate( gQhN.y * 0.6 + 0.5 );
 		vec3 qhSky = hemisphereLights[ 0 ].skyColor * RECIPROCAL_PI * mix( 1.0, gQhV, 0.8 ) * gQhAO;
@@ -276,22 +276,24 @@ let installed = false, shadowBase = '';
 /** Bóng mềm dần (PCSS) hay PCF của three. Gọi trước lần biên dịch đầu tiên. */
 export const shadowMode = (soft) => { THREE.ShaderChunk.shadowmap_pars_fragment = shadowBase + shadow(I, soft); };
 const FN = Symbol('qh.fn'), RAW = Symbol('qh.raw');
-const wraps = new WeakMap(), tagged = new WeakSet();
+const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(36);
 
-function attach(sh) {
+function attach(sh, m) {
   const u = sh.uniforms; if (!u || u.qhU) return;
+  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 36 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4() }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
+  // USE_SKINNING: three chỉ khai báo cờ này cho phần đỉnh → trước 23/12 mọi nhánh da / vải ở phần điểm ảnh im lặng không chạy
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
 /** Thảm cỏ tiên phủ (tienphu/lawn-turf.js) lát ảnh cỏ 13 m nên nhìn từ trên thấy ô vuông lặp → giữ màu chữ ký của phủ, mặt cỏ tính theo toạ độ (surface.js › qhTham) */
 const thamCo = (sh) => { if (!sh.fragmentShader.includes('if (uOn > 0.5) {')) return; hookStats.tham = (hookStats.tham || 0) + 1; sh.fragmentShader = `#define QH_THAM\nvec3 gThamC = vec3( 0.0 );\n${sh.fragmentShader.replace('if (uOn > 0.5) {', 'gThamC = diffuseColor.rgb;\nif (uOn > 9.0) {')}`; };
 const HOA = new Set([0xe85a7a, 0xf2a6c0, 0xe8a02a]); // màu bồn hoa theo mùa (tienphu/mats.js › flower)
-const tagVuon = (m) => { if (!m.isMeshStandardMaterial || m.map) return; const h = m.color.getHex(); if (m.roughness === 0.8 && HOA.has(h)) m.defines.QH_BON = ''; else if (m.roughness === 0.95 && h === 0x3f6b3a) m.defines.QH_GIAU = ''; };
-const defWrap = Object.assign(function (sh) { if (sh?.shaderID) attach(sh); }, { [RAW]: null });
+const tagVuon = (m) => { if (!m.isMeshStandardMaterial) return; if (m.name === 'estate_fixtures_baked_PBR') m.defines.QH_GAN = ''; if (m.map) return; const h = m.color.getHex(); if (m.roughness === 0.8 && HOA.has(h)) m.defines.QH_BON = ''; else if (m.roughness === 0.95 && h === 0x3f6b3a) m.defines.QH_GIAU = ''; };
+const defWrap = Object.assign(function (sh) { if (sh?.shaderID) attach(sh, this); }, { [RAW]: null });
 function wrapOf(f) {
   if (!f) return defWrap;
   let w = wraps.get(f);
   if (!w) {
-    w = function (sh, r) { if (sh?.shaderID) attach(sh); const q = f.call(this, sh, r); if (sh?.fragmentShader?.includes('uTurfMean')) thamCo(sh); return q; };
+    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader?.includes('uTurfMean')) thamCo(sh); return q; };
     w[RAW] = f; w.toString = () => f.toString(); wraps.set(f, w); hookStats.custom++;
   }
   return w;
@@ -312,6 +314,7 @@ export function installHook() {
   { const t = new THREE.Data3DTexture(noiseData(64), 64, 64, 64); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; t.name = 'qh-nhieu'; U.qhNz.value = t; }
   const C = THREE.ShaderChunk, keep = { ...C };
   C.common += PARS;
+  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa;\n#endif\n';
   // --- sương: phối cảnh không khí theo hướng nhìn
   C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n\tvarying highp vec3 vQhLoc;\n#endif\n';
   // vQhLoc: toạ độ của chính vật, tính bằng mét (đã nhân tỉ lệ) — vân bề mặt bám theo vật khi nó di chuyển
@@ -347,11 +350,16 @@ export function installHook() {
 { vec3 qhLD; float qhLK; vec3 qhLT = qhLamps( qhLD, qhLK ); float m = qhU[${I.cloud + 1}].x > 0.5 ? qhU[${I.scr}].z : 0.0; if ( m > 0.5 ) { vec3 q = m < 1.5 ? vec3( gQhAO ) : m < 2.5 ? vec3( gQhCS ) : m < 3.5 ? vec3( gQhV ) : m < 4.5 ? vec3( gQhB ) : m < 5.5 ? vec3( 1.0 - smoothstep( 0.45, 1.75, gQhS.x ), 1.0 - smoothstep( 0.45, 1.75, gQhS.y ), 0.0 ) : m < 6.5 ? qhLT : m < 7.5 ? reflectedLight.indirectDiffuse * 4.0 : reflectedLight.directDiffuse; gl_FragColor.rgb = q * 0.8; } }
 #endif
 `;
+  // --- màu theo đỉnh: MSAA lấy mẫu ở tâm điểm ảnh, tâm nằm NGOÀI tam giác mảnh thì nội suy vọt ra hàng nghìn lần (đo được 32.752 ở thân nhân vật xa).
+  // Ghi 8 bit thì tự cắt, ghi HDR thì thành đốm sáng rồi loá ra cả khung → lấy mẫu trong phần tam giác thật sự che (centroid)
+  for (const k of ['color_pars_vertex', 'color_pars_fragment']) C[k] = C[k].replace(/\tvarying vec/g, '\tcentroid varying vec');
   // --- bề mặt
   must('lights_physical_fragment', 'PhysicalMaterial material;', `${surface(I, true)}\nPhysicalMaterial material;`);
   must('lights_lambert_fragment', 'LambertMaterial material;', `${surface(I, false)}\nLambertMaterial material;`);
   must('lights_phong_fragment', 'BlinnPhongMaterial material;', `${surface(I, false)}\nBlinnPhongMaterial material;`);
   C.dithering_fragment += capture(I);
+  // vật trang trí lọt vào giữa ống kính và người chơi: tan dần thay vì che nửa màn hình (chỉ vật liệu gắn QH_GAN: `discard` làm mất phép thử sâu sớm nên không bật cho tất cả)
+  C.clipping_planes_fragment = `#ifdef QH_GAN\n{ float d = length( vViewPosition ); if ( d < 3.2 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) > smoothstep( 1.9, 3.2, d ) ) discard; }\n#endif\n${C.clipping_planes_fragment}`;
   // --- đường cong hiển thị cho lượt vẽ thẳng
   must('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `${GLSL_CURVE}\nvec3 CustomToneMapping( vec3 color ) { return qhCurve( color * toneMappingExposure ); }`);
   if (hookStats.missing.length) { // three đổi chunk → trả lại nguyên trạng, game vẽ như cũ

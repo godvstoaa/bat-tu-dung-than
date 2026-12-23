@@ -85,7 +85,7 @@ attribute vec4 aInst; // x, z trong miền xuyến · nghỉ giữ (0..1, so v�
 attribute vec4 aSpec; // (loài, biến thể, cao tự nhiên của khóm (m), gốc lệch / trộn pháp tuyến lên trên)
 attribute vec4 aRing; // (bán kính vòng, cạnh miền xuyến, ẩn-gần, ẩn-xa)
 attribute vec4 color; // COLOR_0 của asset: lá (độ khô, pha gió, biến thiên màu, —) · thẻ (đứng 0 / ngửa 1, tỉ lệ cao, —, —)
-varying vec3 vGCol; varying float vGH;
+centroid varying vec3 vGCol; centroid varying float vGH;
 vec3 gPos;
 // trường: texelFetch nội suy 4 ô — y như fx-foliage; ngoài miền đã nướng → mật độ 0
 vec4 gField(vec2 w) {
@@ -287,9 +287,9 @@ vGH = o_hh;`;
 
 // ---- fragment
 const FRAG_LAWN_U = 'uniform vec3 uLawn; uniform float uLawnK; uniform float uLawnMix; uniform float uLawnFlat;'; // màu thảm phủ · độ mạnh 0..1 · tỉ lệ trộn của vật liệu này · kéo độ sáng về mức thảm
-export const FRAG_VARY = `varying vec3 vGCol; varying float vGH; ${FRAG_LAWN_U}`;
-export const FRAG_CARD_COMMON = `varying vec3 vGCol; varying float vGH; uniform vec4 uAtlas; ${FRAG_LAWN_U}`;
-export const FRAG_FLOWER_COMMON = `varying vec3 vGCol; varying float vGH; uniform vec4 uAtlas; uniform float uSeason;\n${SEASON_PALETTES_GLSL}`;
+export const FRAG_VARY = `centroid varying vec3 vGCol; centroid varying float vGH; ${FRAG_LAWN_U}`;
+export const FRAG_CARD_COMMON = `centroid varying vec3 vGCol; centroid varying float vGH; uniform vec4 uAtlas; ${FRAG_LAWN_U}`;
+export const FRAG_FLOWER_COMMON = `centroid varying vec3 vGCol; centroid varying float vGH; uniform vec4 uAtlas; uniform float uSeason;\n${SEASON_PALETTES_GLSL}`;
 /** thẻ mỏng mất dần ở mip cao (lọc làm loãng alpha): bù theo mức mip ước lượng để bụi cỏ không biến mất ở xa */
 export const FRAG_ALPHA_BOOST = /* glsl */`
 #ifdef USE_MAP

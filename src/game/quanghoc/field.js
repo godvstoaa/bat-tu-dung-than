@@ -175,7 +175,7 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
     const pts = []; const put = (x, z, y, r, g, b, p, base, house, dot = true) => { if (n >= cap) return; if (dot) pts.push(x, base + y, z, r, g, b, p, house); A[n * 4] = x; A[n * 4 + 1] = z; A[n * 4 + 2] = house; A[n * 4 + 3] = y; B[n * 4] = r * p; B[n * 4 + 1] = g * p; B[n * 4 + 2] = b * p; n++; };
     const gy = (x, z) => world.groundY ? world.groundY(x, z) : 0;
     if (room) { for (const l of LIGHTS) if (l.room === room && l.power > 0) { col.set(l.color); put(l.x, l.z, Math.max(0.3, l.y - floor), col.r, col.g, col.b, l.power, floor, 0); } if (extra) for (const e of extra) put(e[0], e[1], e[2], e[3], e[4], e[5], 1, floor, 0, false); }
-    else for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(8, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power, l.gy, 0, l.color !== '#ff7a2f'); } // than hương (incense3d): chỉ rọi, không có đốm sáng
+    else for (const l of LIGHTS) { if (l.room || !(l.power > 0) || Math.abs(l.x) > 4200) continue; if (l.gy === undefined) l.gy = gy(l.x, l.z); col.set(l.color); put(l.x, l.z, Math.min(15, Math.max(0.8, l.y - l.gy)), col.r, col.g, col.b, l.power, l.gy, 0, l.color !== '#ff7a2f'); } // than hương (incense3d): chỉ rọi, không có đốm sáng
     // cửa nhà phố: ~65 % nhà còn thắp đèn, vị trí trước hiên (mặt +z cục bộ), độ sáng khác nhau từng nhà
     if (!room) for (const r of tallList) {
       if (!r.ridge || !(r.top > -1000)) continue; const q = Math.abs(Math.sin(r.x * 12.9898 + r.z * 78.233) * 43758.5453) % 1; if (q > 0.65) continue;
