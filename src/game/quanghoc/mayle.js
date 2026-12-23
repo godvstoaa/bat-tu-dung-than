@@ -3,8 +3,9 @@
 //
 //  · cụm mây: mỗi cụm một ellipsoid, 10 bước dò, nhiễu 3D chung với mây trời; nắng qua mây tính theo quãng đường còn lại tới mặt ellipsoid
 //  · biển mây: một đĩa tròn, dò tia xuống lớp dày 45–70 m, có đỉnh sáng, khe tối, thấy đất qua chỗ hở
-//  Màu nắng / trời lấy cùng uniform với vòm mây nên đổi giờ là đổi màu cùng lúc. Che khuất: hỏi độ sâu khung trước tại ĐÚNG điểm thế giới
-//  (chiếu lại bằng ma trận khung trước) nên xoay máy không bị viền.
+//  Màu nắng / trời lấy cùng uniform với vòm mây nên đổi giờ là đổi màu cùng lúc. Che khuất hai tầng: (1) ghi độ sâu của MẶT TRƯỚC đám mây để card so với
+//  độ sâu khung này: người, nhà đứng trước mây luôn thắng, kể cả lúc vừa cắt cảnh; (2) vật nằm TRONG mây: hỏi độ sâu khung trước tại đúng điểm thế giới
+//  (chiếu lại bằng ma trận khung trước) để cắt ngắn tia, chỗ giao mềm.
 // ============================================================================
 import * as THREE from 'three';
 import { U, I, N_U, FOG_FN } from './chunks.js';
@@ -24,13 +25,16 @@ float scene(vec3 ro, vec3 rd, float t) {
   vec2 uv = c.xy / c.w * 0.5 + 0.5; if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 1e6;
   float z = textureLod(qhZ, uv, 0.0).r; return z > 1300.0 ? 1e6 : z / c.w * t;
 }
+flat varying vec2 vPz; // hai số của ma trận chiếu: khoảng cách → độ sâu
+float doSau(vec3 p) { float z = min((viewMatrix * vec4(p, 1.0)).z, -0.02); return clamp((vPz.x * z + vPz.y) / -z * 0.5 + 0.5, 0.0, 1.0); }
 vec4 finish(vec3 col, float a, vec3 off) { // sương xa + nhân sẵn alpha
   float dist = length(off); vec3 T = qhAirT(off, dist), g = mix(vec3(1.0), uTint, uTintK); return vec4(col * g * T + qhAirColor(off / max(dist, 1e-3)) * (1.0 - T) * a, a);
 }
 `;
 const V_PUFF = /* glsl */`
-attribute vec4 aC, aR, aD; varying vec3 vW; flat varying vec3 vC, vR; flat varying vec4 vS; uniform float uT;
+attribute vec4 aC, aR, aD; varying vec3 vW; flat varying vec3 vC, vR; flat varying vec4 vS; flat varying vec2 vPz; uniform float uT;
 void main() {
+  vPz = vec2(projectionMatrix[2][2], projectionMatrix[3][2]);
   float a = aR.w, c = cos(a), s = sin(a); vec3 o = aC.xyz; o.xz += vec2(0.92, 0.39) * sin(uT * 0.021 * aD.x + aD.y) * aD.z; o.y += sin(uT * 0.043 + aD.y * 1.7) * aR.y * 0.05;
   vec3 p = position * aR.xyz; p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); vec4 w = modelMatrix * vec4(o + p, 1.0);
   vW = w.xyz; vC = (modelMatrix * vec4(o, 1.0)).xyz; vR = aR.xyz; vS = vec4(c, s, aC.w, aD.w); gl_Position = projectionMatrix * viewMatrix * w;
@@ -41,7 +45,7 @@ ${PARS}
 vec3 toL(vec3 v) { return vec3(vS.x * v.x - vS.y * v.z, v.y, vS.y * v.x + vS.x * v.z) / vR; }
 void main() {
   vec3 ro = cameraPosition, rd = normalize(vW - ro), o = toL(ro - vC), d = toL(rd); float A = dot(d, d), B = dot(o, d), D = B * B - A * (dot(o, o) - 1.0); if (D <= 0.0) discard;
-  D = sqrt(D); float t0 = max((-B - D) / A, 0.0), t1 = (-B + D) / A; if (t1 <= 0.5) discard;
+  D = sqrt(D); float t0 = max((-B - D) / A, 0.0), t1 = (-B + D) / A; if (t1 <= 0.5) discard; gl_FragDepth = doSau(ro + rd * t0);
   float ts = scene(ro, rd, t0); t1 = min(t1, ts); if (t1 <= t0) discard;
   vec3 L = qhU[${I.light}].xyz, l = toL(L); float La = dot(l, l), c = dot(rd, L), ph = mix(hg(c, 0.62), hg(c, -0.15), 0.45), sg = 5.2 / (2.0 * vR.y), f = 0.62 / max(vR.x, vR.z), n = ign(gl_FragCoord.xy + vS.z * 17.0);
   float dt = (t1 - t0) / 13.0, T = 1.0, nr = 1.0 - smoothstep(90.0, 420.0, t0); vec3 col = vec3(0.0);
@@ -56,7 +60,7 @@ void main() {
   float a = (1.0 - T) * vS.w * smoothstep(0.0, vR.y * 0.35, ts - t0) * smoothstep(0.0, vR.y * 0.8, length(vC - ro) - vR.y * 0.25); if (a < 0.004) discard;
   gl_FragColor = finish(col * a / max(1.0 - T, 1e-3), a, (ro + rd * (t0 + t1) * 0.5) - ro);
 }`;
-const V_SEA = 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+const V_SEA = 'varying vec3 vW; flat varying vec2 vPz; void main() { vPz = vec2(projectionMatrix[2][2], projectionMatrix[3][2]); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 const F_SEA = /* glsl */`
 varying vec3 vW; uniform vec4 uS; uniform vec4 uK; // uS: đáy, đỉnh, bán kính, độ phủ · uK: tâm xz, độ đục, 1/cỡ vân
 ${PARS}
@@ -67,7 +71,7 @@ float dens(vec3 p, float h, bool hi) {
 }
 void main() {
   vec3 ro = cameraPosition, rd = normalize(vW - ro); float th = uS.y - uS.x; if (rd.y > -0.0005) discard;
-  float t0 = max((uS.y - ro.y) / rd.y, 0.0), t1 = (uS.x - ro.y) / rd.y; if (t1 <= 0.0) discard; t1 = min(t1, t0 + th * 16.0);
+  float t0 = max((uS.y - ro.y) / rd.y, 0.0), t1 = (uS.x - ro.y) / rd.y; if (t1 <= 0.0) discard; gl_FragDepth = doSau(ro + rd * t0); t1 = min(t1, t0 + th * 16.0);
   float ts = scene(ro, rd, t0); if (ts < t0) discard; t1 = min(t1, ts);
   vec3 L = qhU[${I.light}].xyz; float c = dot(rd, L), ph = mix(hg(c, 0.55), hg(c, -0.20), 0.5), dt = (t1 - t0) / 22.0, n = ign(gl_FragCoord.xy), T = 1.0, zd = 0.0, zw = 0.0; vec3 col = vec3(0.0);
   for (int i = 0; i < 22; i++) {
@@ -83,7 +87,7 @@ void main() {
 /** @param shared { tN, uCloudSun, uCloudAmb } · @param camera để xếp thứ tự xa → gần */
 export function installLocalClouds({ shared, camera }) {
   const uT = { value: 0 }, live = new Set(), base = () => ({ qhU: U.qhU, qhField: U.qhField, qhZ: U.qhZ, ...shared, uT, uTint: { value: new THREE.Color(1, 1, 1) }, uTintK: { value: 0 } });
-  const opts = { transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+  const opts = { transparent: true, depthWrite: false, depthTest: true, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   const _v = new THREE.Vector3();
   LOCAL.banks = (items, { name = 'qh-may', renderOrder = 3, tint = null, keep = 1 } = {}) => {
     const list = items.filter((_, i) => keep >= 1 || (i * 0.61803) % 1 < keep), n = list.length, g = new THREE.InstancedBufferGeometry(), s = new THREE.IcosahedronGeometry(1.19, 1); g.setAttribute('position', s.attributes.position); if (s.index) g.setIndex(s.index);

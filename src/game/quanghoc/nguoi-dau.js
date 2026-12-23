@@ -1,7 +1,7 @@
 // ============================================================================
 //  QUANG HỌC › ĐẦU NGƯỜI hoàn chỉnh (thuần JS, chạy trong Node): ghép nửa khuôn soi gương + tai + nhãn cầu + tuyến lệ + dải mi,
 //  tính pháp tuyến, độ khuất (AO), độ cong, độ dày, mặt nạ da và trọng số xương mặt (mí, mắt, hàm, khoé miệng, mày).
-//  Bộ phận (aPt): 0 da · 1 nhãn cầu · 2 niêm mạc ướt (tuyến lệ, lòng môi) · 3 mi. Đơn vị ra: mét, gốc giữa hai tâm mắt.
+//  Bộ phận (aPt): 0 da · 1 nhãn cầu · 2 niêm mạc ướt (tuyến lệ, lòng môi) · 3 mi · 4 răng · 5 lưỡi, túi miệng. Đơn vị ra: mét, gốc giữa hai tâm mắt.
 // ============================================================================
 import { dungNua, NC, THAM, clamp, mix, ss, nanMat } from './nguoi-khuon.js';
 const { abs, min, max, sqrt, hypot, sin, cos, exp, PI, atan2 } = Math;
@@ -52,10 +52,38 @@ function nhan([mui, buoc], M) {
 export const may = (q, s) => { const n = q.nu, x = mix(12.5 - n * 0.6, 52.5 - n * 1.5, s), cong = 3.0 + n * 0.8, y = 17.4 + n * 0.6 + cong * sin(clamp(s * 1.02) ** 1.25 * PI * 0.98) - 1.6 * s + 0.8 * q.may + q.mayY + q.mayN * s; return [x, y, (3.5 - n * 1.15) * (0.72 + 0.5 * s * (1 - s) * 4 * 0.6) * (1 - 0.74 * ss(0.55, 1, s))]; };
 function toaMay(q, x, y) { let b = 1e9, bs = 0; for (let i = 0; i <= 24; i++) { const s = -0.12 + i / 24 * 1.24, [mx, my] = may(q, s), d = (x - mx) ** 2 + ((y - my) * 0.8) ** 2; if (d < b) { b = d; bs = s; } } for (let st = 0.026, i = 0; i < 7; i++, st *= 0.5) for (const s of [bs - st, bs + st]) { const [mx, my] = may(q, s), d = (x - mx) ** 2 + ((y - my) * 0.8) ** 2; if (d < b) { b = d; bs = s; } } const [, my, h] = may(q, clamp(bs)); return [bs, (y - my) / max(h, 0.6), sqrt(b)]; }
 
+// ---------------------------------------------------------------------------------------------------------------- khoang miệng
+/** Hai cung răng, lưỡi, túi tối sau môi: chỉ thấy khi hàm hạ (nguoi.js › songMieng). Cung răng là nửa bầu dục 27 × 40 mm, mặt răng cửa trên lùi sau khe môi 7,6 mm, bờ cắn thấp hơn mép môi trên 1–3 mm
+ *  (nữ, trẻ lộ nhiều hơn; già lộ ít). Miệng túi trùng khít hàng đỉnh trong cùng của môi (vien: chỉ số đỉnh da) nên không có khe nhìn xuyên đầu.
+ *  Ra: { P mm, U [cung răng 0…1, cao thân răng 0…1], B bộ phận, L [cao so với mép môi, theo hàm], O độ khuất, W phần theo hàm, S đỉnh da chép trọng số, I } */
+function khoangMieng({ P: H, hang, M, q, D }, bac, vien) {
+  const P = [], U = [], B4 = [], L = [], O = [], W = [], S = [], I = [], k = M.ml / 25, r0 = hang.reduce((a, h, i) => (h.g === 'moiT' ? i : a), 0), st = M.st(0), Z = H[r0 * NC * 3 + 2];
+  const dinh = (x, y, z, o) => { P.push(x, y, z); U.push(o.u ?? 0, o.v ?? 0); B4.push(o.b, o.c ?? 0); L.push(clamp(0.5 + (y - st) / 40), o.w); O.push(o.o); W.push(o.w); S.push(o.s ?? -1); return P.length / 3 - 1; };
+  const luoi = (o, a, b, lat) => { for (let i = 0; i < a - 1; i++) for (let j = 0; j < b - 1; j++) { const p = o + i * b + j, r = p + b; if (lat) I.push(p, p + 1, r, r, p + 1, r + 1); else I.push(p, r, p + 1, p + 1, r, r + 1); } };
+  // răng: cột theo cung, hàng từ bờ cắn tới lợi
+  for (const tren of [1, 0]) {
+    const nc = bac ? 17 : 37, nh = bac ? 3 : 5, R = (tren ? 27 : 25) * k, SA = (tren ? 40 : 37.5) * k, zt = Z - (tren ? 7.6 : 9.7), lo = tren ? -(2.0 + 0.9 * q.nu + 0.5 * q.be - 1.2 * q.tuoi) - (q.rang || 0) : -1.3, cao = tren ? 11.5 : 9.6, G = 64 * PI / 180, o = P.length / 3, cung = [0]; for (let i = 1; i <= 200; i++) { const f = i / 200 * G; cung.push(cung[i - 1] + hypot(R * cos(f), SA * sin(f)) * G / 200); }
+    for (let i = 0; i < nc; i++) { const f = (i / (nc - 1) * 2 - 1) * G, s = cung[Math.round(abs(f) / G * 200)] / k, x = R * sin(f), z = zt - SA * (1 - cos(f)); for (let j = -2; j < nh; j++) { /* hai hàng âm: mặt trong của răng, vòng qua bờ cắn */ const v = j < 0 ? -1 - j : j / (nh - 1), y = st + lo + (tren ? 1 : -1) * (cao * v + (j < 0 ? 0.5 : 0)) + (tren ? 1.6 : 1.2) * (1 - cos(f)) * 2, ra = j < 0 ? -2.2 - 3.6 * v - 2.5 * ss(18, 34, s) : 0.9 * (1 - v) - 0.8 * v * v + 0.5 * sin(v * PI), nx = sin(f) * SA, nz = cos(f) * R, l = hypot(nx, nz); dinh(x + nx / l * ra, y, z + nz / l * ra, { u: clamp(0.5 + Math.sign(f) * s / 116), v, b: 4, c: tren, w: tren ? 0 : 1, o: mix(0.62, 0.07, ss(8, 40, s)) }); } }
+    luoi(o, nc, nh + 2, !tren);
+  }
+  // lưỡi: mặt trên phồng, rãnh giữa, đầu lưỡi chúc xuống sau răng cửa dưới
+  { const a = bac ? 7 : 11, b = bac ? 5 : 8, o = P.length / 3; for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const u = i / (a - 1) * 2 - 1, v = j / (b - 1), x = u * mix(11.5, 18, ss(0, 0.5, v)) * k, y = st - 7.6 + 3.4 * sqrt(max(0, 1 - u * u)) + 3.0 * sin(min(v * 1.2, 1) * PI * 0.62) - 3.2 * (1 - v) ** 4 - 0.8 * exp(-((u / 0.16) ** 2)) * ss(0.1, 0.4, v); dinh(x, y, Z - 12.2 - 25 * v - 3.2 * u * u, { b: 5, c: 1, w: 1, o: mix(0.62, 0.12, ss(0.05, 0.9, v)) }); } luoi(o, a, b, false); }
+  // túi miệng: vành trùng hàng đỉnh trong của môi → loe ra trong má → khép về phía họng
+  { const n = vien.length, o = P.length / 3, vong = [[1, 0, 0, 0.30], [30.5, 13.5, 11, 0.16], [31, 12, 27, 0.07], [15, 6, 43, 0.03]], nv = bac ? 3 : 4;
+    for (let t = 0; t < nv; t++) for (let i = 0; i < n; i++) { const e = vien[i], [R, h, sau, ao] = vong[bac && t === 2 ? 3 : t]; if (!t) { dinh(e.x, e.y, e.z, { b: 5, w: e.tren ? 0 : 1, o: ao, s: e.i }); continue; } const u = clamp(e.x / M.ml, -1, 1), c = sqrt(max(0, 1 - u * u)), x = u * R * k, y = st - 1.5 + (e.tren ? 1 : -1) * h * c; let z = Z - sau - 5 * u * u * (t < 2 ? 1 : 0); for (let g = 0; g < 26 && D(abs(x), y, z) > -4.5; g++) z -= 1; dinh(x, y, z, { b: 5, w: e.tren ? 0.5 - 0.5 * c : 0.5 + 0.5 * c, o: ao }); }
+    for (let t = 0; t < nv - 1; t++) for (let i = 0; i < n; i++) { const a = o + t * n + i, b = o + t * n + (i + 1) % n, c = a + n, d = b + n; I.push(a, c, b, b, c, d); } const g = o + (nv - 1) * n; for (let i = 1; i < n - 1; i++) I.push(g, g + i + 1, g + i); }
+  return { P, U, B4, L, O, W, S, I, sau: O.map((_, i) => max(0, Z - P[i * 3 + 2])), n: P.length / 3 };
+}
+
 /** Dựng một đầu ở một bậc chi tiết. half: kết quả dungNua(q) (toạ độ đã pha trộn cũng được, miễn cùng hàng / cột). */
 export function ghepDau(half, bac = 0, opt = {}) {
   const { P: H, hang, M, q, D } = half, L = BAC[bac], [rs, cs] = chonHangCot(hang, L), nr = rs.length, nh = cs.length, F = 2 * nh - 1, coTai = L.tai[0] > 0 && !opt.khongTai;
-  const T = coTai ? tai(q, L.tai) : { P: [], V: [], ix: [] }, N = nhan(L.mat, M), nT = T.P.length / 3, nN = N.P.length / 3, nS = nr * F, nMi = bac < 2 ? 2 * 2 * (nh > 30 ? 25 : 13) * 3 : 0, nLe = bac < 2 ? 2 * 24 : 0, tot = nS + 2 * nT + 2 * nN + nLe + nMi;
+  const T = coTai ? tai(q, L.tai) : { P: [], V: [], ix: [] }, N = nhan(L.mat, M), nT = T.P.length / 3, nN = N.P.length / 3, nS = nr * F, nMi = bac < 2 ? 2 * 2 * (nh > 30 ? 25 : 13) * 3 : 0, nLe = bac < 2 ? 2 * 24 : 0;
+  const KM = bac < 2 && !opt.khongMieng ? (() => { // vành túi miệng: hàng đỉnh trong cùng của môi trên rồi môi dưới, đi một vòng
+    const rT = rs.reduce((p, r, a) => (hang[r].g === 'mo2' ? a : p), -1), rD = rs.findIndex((r) => hang[r].g === 'mo3'), v = []; if (rT < 0 || rD < 0) return null;
+    const cm = cs.findIndex((c) => H[(rs[rT] * NC + c) * 3] >= M.ml - 0.05); if (cm < 2) return null; /* tới tận đỉnh khoé, nơi hai môi hàn vào nhau */
+    for (const [a, sg] of [[rT, 1], [rD, -1]]) for (let e = -cm; e <= cm; e++) { const b = e * sg, i = (rs[a] * NC + cs[abs(b)]) * 3; v.push({ x: H[i] * (b < 0 ? -1 : 1), y: H[i + 1], z: H[i + 2], tren: sg > 0, i: a * F + b + nh - 1 }); }
+    return khoangMieng(half, bac, v); })() : null, tot = nS + 2 * nT + 2 * nN + nLe + nMi + (KM ? KM.n : 0);
   const pos = new Float32Array(tot * 3), nor = new Float32Array(tot * 3), uv = new Float32Array(tot * 2), A = new Uint8Array(tot * 4), C = new Uint8Array(tot * 4), pt = new Uint8Array(tot * 4), SI = new Uint8Array(tot * 4), SW = new Uint8Array(tot * 4), vc = new Float32Array(tot), ix = [];
   const u8 = (x) => max(0, min(255, Math.round(x * 255))), ex = M.eye[0], ta = q.tuoi;
   // ----- trọng số xương
@@ -102,6 +130,11 @@ export function ghepDau(half, bac = 0, opt = {}) {
   if (nMi) { const n = nh > 30 ? 25 : 13; for (const sg of [1, -1]) for (const tr of [1, 0]) { for (let i = 0; i < n; i++) { const u = i / (n - 1), x = mix(M.xi + 1.2, M.xo + (tr ? 0.7 : -0.6), u), xc = min(x, M.xo - 0.1), y0 = tr ? M.up(xc) : M.lo(xc), dx = x - ex, R = 14.0, z0 = max(sqrt(max(0, R * R - dx * dx - y0 * y0)), mix(7.4, 1.8, u) + 0.4), dai = (tr ? 7.6 + q.nu * 2.6 : 3.8 + q.nu) * (0.62 + 0.38 * sin(clamp(u * 0.9 + 0.12) * PI)) * (1 - ta * 0.35), xoe = (u - 0.42) * (tr ? 0.75 : 0.5), S = sg > 0 ? 'T' : 'P', can = clamp((M.up(xc) - M.lo(xc)) * 0.86 / (goc * max(5, 0.5 * (zMi + z0))));
         for (let j = 0; j < 3; j++) { const v = o + i * 3 + j, t = j / 2, up = tr ? mix(-0.1, 1.25, t) : mix(0.0, -0.85, t), l = dai * t; pos[v * 3] = (x + xoe * l) * sg; pos[v * 3 + 1] = y0 + (tr ? -0.1 : 0.15) + up * l * 0.62 + (tr ? -0.5 * sin(t * PI) : 0); pos[v * 3 + 2] = z0 + 0.35 + l * (0.72 - 0.2 * t); uv[v * 2] = u; uv[v * 2 + 1] = t; pt[v * 4] = 3; pt[v * 4 + 1] = tr ? 255 : 0; C[v * 4] = 255; datW(v, tr ? { ['miT' + S]: can, Head: 1 - can } : { ['miD' + S]: clamp((M.up(xc) - M.lo(xc)) / 9.5), Head: 1 - clamp((M.up(xc) - M.lo(xc)) / 9.5) }); nor[v * 3 + 2] = 1; } }
       for (let i = 0; i < n - 1; i++) for (let j = 0; j < 2; j++) { const a = o + i * 3 + j, b = a + 3; ix.push(a, b, a + 1, a + 1, b, b + 1, a, a + 1, b, a + 1, b + 1, b); } o += n * 3; } }
+  // ----- khoang miệng
+  const oK = o; if (KM) { const f = nanMat(q), p = [0, 0, 0]; for (let i = 0; i < KM.n; i++) { const v = o + i, s = KM.S[i], w = KM.W[i]; for (let e = 0; e < 3; e++) p[e] = KM.P[i * 3 + e]; f(p); pos[v * 3] = p[0]; pos[v * 3 + 1] = p[1]; pos[v * 3 + 2] = p[2]; uv[v * 2] = KM.U[i * 2]; uv[v * 2 + 1] = KM.U[i * 2 + 1]; pt[v * 4] = KM.B4[i * 2]; pt[v * 4 + 1] = KM.B4[i * 2 + 1] * 255; A[v * 4] = u8(KM.L[i * 2]); A[v * 4 + 1] = u8(KM.L[i * 2 + 1]); A[v * 4 + 3] = u8(KM.sau[i] / 64); C[v * 4] = u8(KM.O[i]); if (s >= 0) for (let e = 0; e < 4; e++) { SI[v * 4 + e] = SI[s * 4 + e]; SW[v * 4 + e] = SW[s * 4 + e]; } else datW(v, { Head: 1 - w, ham: w }); }
+    for (const i of KM.I) ix.push(i + o); o += KM.n;
+    for (let i = ix.length - KM.I.length; i < ix.length; i += 3) { const [a, b, c] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; } }
+    for (let i = oK; i < o; i++) { const l = hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; for (let e = 0; e < 3; e++) nor[i * 3 + e] /= l; } }
   // ----- pháp tuyến da + tai (hàn theo vị trí), độ cong
   const key = new Map(), rep = new Int32Array(o1); for (let i = 0; i < o1; i++) { const s = `${Math.round(pos[i * 3] * 50)},${Math.round(pos[i * 3 + 1] * 50)},${Math.round(pos[i * 3 + 2] * 50)}`; let v = key.get(s); if (v === undefined) key.set(s, v = i); rep[i] = v; }
   const cong = new Float32Array(o1), dai = new Float32Array(o1), tinh = (i0, i1) => { for (let i = 0; i < ix.length; i += 3) { const a = ix[i], b = ix[i + 1], c = ix[i + 2]; if (a < i0 || a >= i1) continue; const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const e of [a, b, c]) { const v = (e < o1 ? rep[e] : e) * 3; nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; } } };

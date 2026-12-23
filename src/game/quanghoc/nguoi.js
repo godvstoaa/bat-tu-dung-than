@@ -24,7 +24,7 @@ export function ganNguoi(ch, { tint = null, player = false } = {}) {
   ch.obj.userData.qhNguoi = { tint, player };
   if (H) H.gan(ch); else { cho.add(ch); const d = ch.dispose; ch.dispose = () => { cho.delete(ch); ch.dispose = d; d?.call(ch); }; }
 }
-export const nguoiStats = { dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, cat: catStats, xa: xaStats };
+export const nguoiStats = { dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, noi: 0, tieng: 0, loi: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, cat: catStats, xa: xaStats };
 
 const { abs, min, max, exp, log, sqrt, atan2, hypot, PI, cos, sin } = Math, kep = (x, a = 0, b = 1) => min(b, max(a, x)), mem = (a, b, x) => { x = kep((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const mayNgau = (h) => { let s = (h ^ 0x9e3779b9) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -103,7 +103,8 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     const N = {
       ch, R, r, hd, nk, sp, Fc: inv(nk).clone().multiply(goc), Fn: inv(sp).clone().multiply(goc), khung: goc, luoi: [], luoiAt: 0, me: null, sk: null, bac: -1, px: 0, d: 9, cu: true, dau: null, player: !!w.player, da: hs.da.map((v, i) => v * ks[i] * sang), so: null, so2: null, hat: 1 + r() * 9,
       nan: w.player ? [0, 0, 0, 0] : [(r() - 0.5) * 0.7, (r() - 0.5) * 0.8, (r() - 0.5) * 0.7, (r() - 0.5) * 0.8], // lệch dáng mặt: dài, rộng, trán, hàm
-      mat: { gx: 0, gy: 0, tx: 0, ty: 0, den: 0.03, giu: 0, vai: 1, rung: 0, rx: 0, ry: 0, tu: 0.4, tu2: 0.4, x0: 0, y0: 0, P: new THREE.Vector3(), ai: null, theo: 0 }, nham: 0, xep: (hs.xep ?? (hs.q.be ? 0.02 : hs.q.nu > 0.5 ? 0.035 : 0.07)) + r() * 0.045, nhay: { t: -1, sau: 0.4 + r() * 3, dai: 1 }, nhip: 2.6 + r() * 2.4, cuoi: 0, cuoi0: hs.cuoi ?? (hs.q.nu > 0.5 ? 0.48 : 0.26), cuoiD: 0, mayD: 0, mayT: 0, doiMat: 1 + r() * 4, ham: 0,
+      mat: { gx: 0, gy: 0, tx: 0, ty: 0, den: 0.03, giu: 0, vai: 1, rung: 0, rx: 0, ry: 0, tu: 0.4, tu2: 0.4, x0: 0, y0: 0, P: new THREE.Vector3(), ai: null, theo: 0 }, nham: 0, xep: (hs.xep ?? (hs.q.be ? 0.02 : hs.q.nu > 0.5 ? 0.035 : 0.07)) + r() * 0.045, nhay: { t: -1, sau: 0.4 + r() * 3, dai: 1 }, nhip: 2.6 + r() * 2.4, cuoi: 0, cuoi0: hs.cuoi ?? (hs.q.nu > 0.5 ? 0.48 : 0.26), cuoiD: 0, mayD: 0, mayT: 0, doiMat: 1 + r() * 4, ham: 0, be: 0, moNen: hs.mo || 0,
+      mieng: { clip: false, con: 0, xem: r() * 0.3, nghi: 0, tieng: 0, daNoi: false, t: 9, dai: 0.2, dong: 0, a: 0, be: 0, nhip: 0.185 + r() * 0.05 + (hs.q.tuoi || 0) * 0.04, to: 0.75 + r() * 0.5 },
     };
     nguoi.add(N); st.dangKy = nguoi.size; const d0 = ch.dispose; ch.dispose = () => { thao(N); ch.dispose = d0; d0?.call(ch); };
     const sf = ch.setFace; if (sf && N.player) ch.setFace = (p) => { const v = sf(p); if (p?.morphs) { N.R = layRig(id, p.morphs); N.so = null; N.bac = -1; } return v; };
@@ -145,7 +146,7 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     const dat = (ten, l) => _a.multiplyMatrices(_h, l).toArray(o, X[ten] * 16);
     for (const [S, sg] of [['T', 1], ['P', -1]]) {
       const x = e * sg; dat('miT' + S, quayQuanh(nh * 0.62 - gy * (gy < 0 ? 0.94 : 0.66) * (1 - nh * 0.8), 0, x, 0, 0)); /* nhìn xuống: mí trên hạ gần bằng góc mắt; thiếu là trông trợn */ dat('miD' + S, quayQuanh(-nh * 0.06 - gy * (gy < 0 ? 0.36 : 0.14) - max(0, cu) * 0.05, 0, x, 0, 0)); dat('mat' + S, quayQuanh(-gy, gx - hoi * sg, x, 0, 0));
-      _l.makeTranslation(cu * 0.0045 * sg, cu * 0.004, -cu * 0.0025); dat('khoe' + S, _l); _l.makeTranslation(0, mb * 0.005, 0); dat('may' + S, _l);
+      _l.makeTranslation((cu * 0.0045 + N.be * 0.0034) * sg, cu * 0.004, -cu * 0.0025 - N.be * 0.0018); dat('khoe' + S, _l); _l.makeTranslation(0, mb * 0.005, 0); dat('may' + S, _l);
     }
     dat('ham', quayQuanh(N.ham, 0, 0, -14, -70)); N.so2[4] = N.so2[5] = nh; for (let i = 0; i < 16; i++) { o[X.so * 16 + i] = N.so[i]; o[X.so2 * 16 + i] = N.so2[i]; }
   }
@@ -183,11 +184,27 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     N.cuoi += (N.cuoiD - N.cuoi) * min(1, dt * 1.6); N.mayD += (N.mayT - N.mayD) * min(1, dt * 2.2); if (N.mayT > 0.3 && N.mayD > N.mayT * 0.85) N.mayT = 0.02;
   }
 
+  // ----- miệng nói. Tiếng Việt đơn âm, 4–5,5 tiếng một giây: mỗi tiếng một độ mở, một độ bè hoặc tròn môi; chừng một phần tư số tiếng khép hẳn môi (m, b, p, v); hết câu thì nghỉ.
+  const NOI = /^(talk\d?|chat)$/;
+  function tiengMoi(N, r, M) {
+    if (M.tieng <= 0) { if (M.daNoi) { M.daNoi = false; M.nghi = kep(logn(r, 0.42, 0.55), 0.14, 2.4); return; } M.tieng = 2 + Math.floor(r() * 5 + r() * 5); M.daNoi = true; }
+    M.tieng--; M.t = kep(M.t - M.dai, 0, 0.06); /* phần dư sang tiếng sau: máy 20 hình/giây vẫn nói đúng nhịp */ M.dai = kep(logn(r, M.nhip, 0.24), 0.11, 0.42) * (M.tieng ? 1 : 1.35); M.dong = r() < 0.24 ? 0 : 0.009 + r() * 0.018; M.a = M.to * (0.030 + 0.085 * r() ** 1.4); M.be = r() < 0.34 ? -0.4 - r() * 0.6 : r() * 0.7; st.tieng++; if (r() < 0.07 && N.mayT < 0.3) N.mayT = 0.32 + r() * 0.35;
+  }
+  function songMieng(N, dt, gan) {
+    const r = N.r, M = N.mieng; let mo = N.moNen, be = 0; M.xem -= dt; M.con = max(0, M.con - dt); if (M.xem <= 0) { M.xem = 0.16 + r() * 0.12; const c = N.ch.clipNow?.(); M.clip = !!c && NOI.test(c[0]); }
+    if (gan && (M.clip || M.con > 0)) { st.noi++; if (M.nghi > 0) M.nghi -= dt; else { M.t += dt; if (M.t >= M.dai) tiengMoi(N, r, M); if (M.nghi <= 0) { const k = sin(PI * kep(M.t / M.dai) ** 0.85) ** 0.8; mo = max(mo * 0.6, M.dong + (M.a - M.dong) * k); be = M.be * k; } } } else { M.t = 9; M.tieng = 0; M.daNoi = false; }
+    if (!gan) mo = 0; N.ham += (mo - N.ham) * (1 - exp(-dt * 30)); N.be += (be - N.be) * (1 - exp(-dt * 13));
+  }
+  /** Bong bóng thoại hiện ở (x, z): người đứng gần đó nhất mấp máy môi theo số tiếng trong câu (render3d.js › showBubble gọi mỗi khung) */
+  const loiCu = new WeakSet(); function noiO(b, x, z) {
+    if (!b || loiCu.has(b)) return; loiCu.add(b); const chu = String(b.text || '').match(/[\p{L}\p{N}]+/gu); if (!chu) return; let g = null, gd = 2.3 ** 2; for (const N of nguoi) { const e = N.ch.obj.matrixWorld.elements, d = (e[12] - x) ** 2 + (e[14] - z) ** 2; if (N.trong && N.ch.obj.visible && d < gd) { gd = d; g = N; } } if (g) { g.mieng.con = min(7, 0.2 + chu.length * g.mieng.nhip * 1.15); st.loi++; }
+  }
+
   const xep = []; let tick = 0;
   const trongCanh = (N) => { let p = N.ch.obj; if (N.cha === p.parent && N.trong != null) return N.trong; N.cha = p.parent; while (p.parent) p = p.parent; return (N.trong = p === scene); };
   /** Mỗi khung, sau khi nhân vật đã cập nhật động tác, trước khi vẽ. */
   function khung(dt) {
-    tick++; giao(); const f = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); xep.length = 0; st.hien.fill(0); st.dauCu = 0; st.tris = 0; st.hangCho = hang.size + (dangLam ? 1 : 0);
+    tick++; giao(); const f = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); xep.length = 0; st.hien.fill(0); st.dauCu = 0; st.noi = 0; st.tris = 0; st.hangCho = hang.size + (dangLam ? 1 : 0);
     for (const N of nguoi) {
       if (!trongCanh(N) || !N.ch.obj.visible) { N.px = 0; if (!N.cu) veDauCu(N); continue; }
       const e = N.hd.matrixWorld.elements; _w.set(e[12], e[13], e[14]); N.d = _w.distanceTo(camera.position); N.px = CAO_DAU * f / max(N.d, 0.15); if (N.px > DAY) xep.push(N); else { if (!N.cu) veDauCu(N); st.dauCu++; }
@@ -201,9 +218,9 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
       if (!N.luoi.length || tick - N.luoiAt > 40) { timLuoi(N); N.luoiAt = tick + Math.floor(N.r() * 12); }
       if (N.cu && ++catK > 2) { st.dauCu++; continue; } // mỗi khung tối đa hai người đổi đầu
       const k = matCat(N); if (k < 1) { if (k < 0) R.hong = true; if (!N.cu) veDauCu(N); st.dauCu++; continue; }
-      if (N.bac !== c || !N.me) hien(N, c); st.hien[c]++; st.tris += R.bac[c].tris; if (c < 3) songMat(N, min(dt, 0.1)); khungDau(N); for (const m of N.me) m.boundingSphere.center.setFromMatrixPosition(N.dau);
+      if (N.bac !== c || !N.me) hien(N, c); st.hien[c]++; st.tris += R.bac[c].tris; if (c < 3) { songMat(N, min(dt, 0.1)); songMieng(N, min(dt, 0.1), c < 2); } khungDau(N); for (const m of N.me) m.boundingSphere.center.setFromMatrixPosition(N.dau);
     }
   }
   H = { gan }; for (const ch of cho) gan(ch); cho.clear();
-  return { gan, khung, nguoi, rig, stats: st, vatLieu, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); H = null; } };
+  return { gan, khung, noiO, nguoi, rig, stats: st, vatLieu, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); H = null; } };
 }

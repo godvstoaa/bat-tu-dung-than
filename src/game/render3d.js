@@ -1970,7 +1970,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     const showBubble = (el, b, x, y, z, dy = -22) => {
       const on = b && nowMs < b.until;
       el.hidden = !on;
-      if (on) { if (el.textContent !== b.text) el.textContent = b.text; place(el, x, y, z, dy); }
+      if (on) { if (el.textContent !== b.text) el.textContent = b.text; place(el, x, y, z, dy); qh?.nguoi?.noiO(b, x, z); }
     };
     showBubble(selfBub, S.selfBubble, w.x, gy + sitTagY, w.z, nameTag._hqHasBadge ? -44 : -22);
     showBubble(masterBub, S.masterBubble, DAIS.x, DAIS.y + 2.6, DAIS.z);
