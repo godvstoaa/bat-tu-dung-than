@@ -138,6 +138,7 @@ export function dungNua(q0 = {}) {
   const keo = (c, d, e) => (c < d ? c / d * e : e + (c - d)), cotX = (c, g, t) => { const x = COT[c]; if (g === 'may' || g === 'mi' || g === 'mi2' || g === 'bo2' || g === 'bong') return x < 17.4 ? x / 17.4 * M.xi : x < 49.2 ? mix(M.xi, M.xo, (x - 17.4) / 31.8) : mix(M.xo, 61, (x - 49.2) / 11.8); if (g === 'moiT' || g === 'moiD' || g === 'mo2' || g === 'mo3' || g === 'nhan' || g === 'cam') { const m = x < 25 ? x / 25 * M.ml : mix(M.ml, 61, (x - 25) / 36); return g === 'nhan' ? mix(x, m, ss(0, 1, t)) : g === 'cam' ? mix(m, x, ss(0, 1, t)) : m; } return x; }; /* miệng hẹp (trẻ con): cột chuyển dần, không xô lệch trong một hàng */
   // ----- mặt mang mí: cầu ôm nhãn cầu (dưới mí dưới dẹt lại), hai khoé lùi sâu
   const zc = (x, y, R) => { const dx = x - ex, y2 = y < -3.5 ? -3.5 + (y + 3.5) * 0.5 : y, v = R * R - dx * dx - y2 * y2, u = clamp((x - M.xi) / M.W, -0.3, 1.3); return smax(v > 0 ? sqrt(v) : -6, mix(7.4, 1.8, u), 3.2); };
+  const luiMat = 1.9 + 2.3 * ss(0.1, 0.7, q.tuoi), luiDai = mix(17, 9.6, ss(0.1, 0.6, q.tuoi)); // độ sâu, chiều dài hõm dưới mắt (mm)
   const lid = q.tuoi * 0.9 + (1 - q.mi) * 0.8, ml = M.ml, vol = 1 + q.moiDay * 0.35 + q.nu * 0.12 - q.tuoi * 0.45;
   const moiZ = (g, t, x, y) => { // độ nhô của môi so với da
     const u = clamp(x / ml), fall = 1 - u ** 2.4; let dz = 0; if (x > ml + 12) return 0;
@@ -154,8 +155,9 @@ export function dungNua(q0 = {}) {
       if (g === 'day' && t > 0 && x < 21) { // đáy mũi: tia từ dưới lên, vào tới trong lỗ mũi
         const zz = mix(truoc(x, A[0](x)), truoc(x, B[0](x)), u), T = ray(x, -64, zz + 2.4, 0, 0.995, -0.0998, 60), y1 = -64 + T * 0.995, ok = y1 < -31 ? 1 - ss(15.5, 21, x) : 0; z = mix(truoc(x, yf), zz + 2.4 - T * 0.0998, ok); y = mix(yf, y1, ok);
       } else z = truoc(x, yf);
+      if (g === 'mui' && y > -26) { const dn = M.lo(clamp(x, M.xi, M.xo)) - y; z -= (1 - ss(2.0, luiDai, dn)) * luiMat * ss(11, 17, x) * (1 - ss(M.xo + 0.5, M.xo + 8, x)); } // hõm dưới mắt tan dần xuống má, không dừng thành một nếp ngang
       if (g === 'may' || g === 'mi' || g === 'bong') { const wx = ss(11, 17, x) * (1 - ss(M.xo + 0.5, M.xo + 8, x)); // mí
-        if (wx > 0 && g === 'bong') { const dn = M.lo(clamp(x, M.xi, M.xo)) - y, rec = 1 - ss(2.4, 9, dn); z = mix(z, smax(z - rec * (2.7 + 1.5 * ss(0.1, 0.7, q.tuoi)), zc(x, y, Rl + 0.5 * exp(-(((dn - 2.8) / 2) ** 2))), 2.4), wx); }
+        if (wx > 0 && g === 'bong') { const dn = M.lo(clamp(x, M.xi, M.xo)) - y, rec = 1 - ss(2.0, luiDai, dn); z = mix(z, smax(z - rec * luiMat, zc(x, y, Rl + (0.24 + 0.12 * q.nu + 0.3 * q.tuoi) * exp(-(((dn - 2.8) / 2.2) ** 2))), 3.2), wx); }
         else if (wx > 0) { const yc = M.crease(x), dy = y - yc, rec = (1 - ss(-1.5, 10, dy)) ** 1.25; z = mix(z, smax(z - rec * (2.9 + q.mi * 0.8 + 1.8 * ss(0.3, 0.9, q.tuoi) + 0.7 * (1 - q.nu) * (1 - q.be)) - 0.55 * exp(-(((dy - 0.2) / 1.5) ** 2)) + 0.9 * exp(-(((dy - 2.6) / 2.2) ** 2)) + (1 - rec) * lid * ss(9, 0, dy), zc(x, y, Rl), 0.8), wx * (1 - ss(17, 22, y))); } }
       else if (g === 'mi2' || g === 'bo2') { const up = g === 'mi2', m = x > M.xi && x < M.xo, tt = up ? t : 1 - t, w = min(ss(M.xi, M.xi + 2.5, x), 1 - ss(M.xo - 2.5, M.xo, x)), sg = up ? 1 : -1, zm = smax(z - 4.2 - q.mi, zc(x, y, Rl), 1.4); // bề dày bờ mí rồi vòng vào trong
         if (m) { if (tt < 0.75) { y -= sg * 0.18 * w; z = min(zm, zc(x, y, 12.62)); } else { y += sg * 3.4 * w; z = min(zm - 1.2, zc(x, y, 12.3)) - 0.4; } } }

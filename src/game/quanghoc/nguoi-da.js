@@ -77,7 +77,7 @@ varying vec4 vDp; varying vec4 vDa; varying vec4 vDc; varying highp vec4 vDq; va
 /* cổ có râu che (uv.y = 1): cổ mới lùi 4,5 mm theo tia nhìn (chỉ đổi độ sâu, không đổi chỗ trên màn hình): ở mép cổ áo vải luôn thắng da dù hai mặt chỉ cách nhau một, hai milimét. Cổ ghép vào da gốc: nhích ra 2,2 mm để phủ lên da gốc ở dải nối */
 const V_LUI = /* glsl */`
 #ifdef USE_SKINNING
-{ float wc = dot( vec4( equal( skinIndex, vec4( 1.0 ) ) ) + vec4( equal( skinIndex, vec4( 2.0 ) ) ), skinWeight ); if ( wc > 0.0 && aPt.x < 0.002 ) gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + ( uv.y > 0.985 ? 0.0045 : uv.y < 0.7 ? - 0.0022 : 0.0 ) * wc / max( 0.1, length( mvPosition.xyz ) ) ), 1.0 ); }
+{ float wc = dot( vec4( equal( skinIndex, vec4( 1.0 ) ) ) + vec4( equal( skinIndex, vec4( 2.0 ) ) ), skinWeight ); if ( wc > 0.0 && aPt.x < 0.002 ) gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + ( uv.y > 0.985 ? 0.0045 : uv.y < 0.7 ? - 0.0040 : 0.0 ) * wc / max( 0.1, length( mvPosition.xyz ) ) ), 1.0 ); }
 #endif`;
 const V_MAIN = /* glsl */`
 #ifdef USE_SKINNING
@@ -101,7 +101,7 @@ float dBong( vec3 p, vec3 l ) {
     vec3 pp = vec3( p.xy, p.z + p.y * 0.30 ), ll = vec3( l.xy, l.z + l.y * 0.30 ); s *= dBau( pp, ll, vec3( 0.0, - 9.0, 11.0 ), vec3( 6.8, 27.0, 9.5 ), 1.6 ) * dBau( p, l, vec3( 0.0, - 32.5, 21.0 ), vec3( 13.5, 9.0, 15.0 ), 1.4 );
   }
   if ( p.y < 22.0 && p.y > - 60.0 && p.z > - 20.0 ) s *= mix( 1.0, dBau( p, l, vec3( sign( p.x + 1e-4 ) * 27.0, 28.0, 5.0 ), vec3( 27.0, 8.6, 15.5 ), 4.2 ), 0.26 ); // cung mày
-  if ( p.y < - 66.0 ) s *= dBau( p, l, vec3( 0.0, - 64.0, - 30.0 ), vec3( 57.0, 42.0, 48.0 ), 3.0 ); // cằm đổ xuống cổ
+  if ( p.y < - 66.0 ) s *= mix( dBau( p, l, vec3( 0.0, - 64.0, - 30.0 ), vec3( 57.0, 42.0, 48.0 ), 3.0 ), 1.0, smoothstep( - 90.0, - 112.0, p.y ) ); // cằm đổ xuống cổ; sát cổ áo thì để bóng thật (bản đồ bóng) lo, như da cũ ngay bên dưới
   return s;
 }
 `;
@@ -115,9 +115,9 @@ float dMay( float s, float t, float seed, float day, float px ) {
   float X = s * 41.0, Y = t * 3.4, a = 0.0;
   for ( int k = 0; k < 8; k++ ) { // 0–4 mọc từ mép dưới lên và ra ngoài, 5–7 từ mép trên xuống; gốc nằm trên một hàng, cả sợi suy từ toạ độ gốc
     float f = float( k ), up = k < 5 ? 1.0 : - 1.0, y0 = k < 5 ? mix( - 3.5, 1.4, f * 0.25 ) : mix( 3.4, 0.6, ( f - 5.0 ) * 0.5 ), dy = ( Y - y0 ) * up; if ( dy < 0.0 ) continue;
-    float fi = k < 5 ? mix( 1.38, 0.52, smoothstep( - 0.05, 0.34, s ) ) - 0.20 * smoothstep( 0.45, 1.0, s ) - ( 0.5 - fract( f * 0.618 ) ) * 0.16 : mix( 0.52, 0.22, smoothstep( 0.10, 0.60, s ) ), n = sin( fi ), u = ( X - dy * cos( fi ) / n ) / 0.52 + f * 0.37 + seed; for ( int o = -1; o <= 1; o++ ) { /* sợi lệch góc nhau nên phải xét cả sợi hàng xóm */ float id = floor( u ) + float( o ), r1 = fract( sin( id * 12.9898 + f * 4.1 ) * 43758.5453 ), r2 = fract( sin( id * 78.233 + f * 9.7 ) * 24634.6345 ), q = dy / ( n * ( k < 5 ? mix( 4.0, 7.4, r1 ) * mix( 1.0, 0.72, f * 0.25 ) : mix( 2.6, 5.0, r1 ) ) );
-    if ( q > 1.0 || r2 > day || ( k > 4 && s < 0.10 ) ) continue;
-    float w = 0.078 * ( 1.0 - q * 0.86 ) * ( 0.75 + 0.5 * r1 ), d = abs( u - id - 0.5 + ( r2 - 0.5 ) * 0.6 + ( fract( r1 * 7.31 ) - 0.5 ) * 2.4 * q ) * 0.52 * n, aa = max( px * 0.62, 0.012 );
+    float fi = k < 5 ? mix( 1.26, 0.50, smoothstep( - 0.05, 0.46, s ) ) - 0.20 * smoothstep( 0.45, 1.0, s ) - ( 0.5 - fract( f * 0.618 ) ) * 0.16 : mix( 0.52, 0.22, smoothstep( 0.10, 0.60, s ) ), n = sin( fi ), u = ( X - dy * cos( fi ) / n ) / 0.40 + f * 0.37 + seed; for ( int o = -1; o <= 1; o++ ) { /* sợi lệch góc nhau nên phải xét cả sợi hàng xóm */ float id = floor( u ) + float( o ), r1 = fract( sin( id * 12.9898 + f * 4.1 ) * 43758.5453 ), r2 = fract( sin( id * 78.233 + f * 9.7 ) * 24634.6345 ), q = dy / ( n * ( k < 5 ? mix( 4.0, 7.4, r1 ) * mix( 1.0, 0.72, f * 0.25 ) : mix( 2.6, 5.0, r1 ) ) );
+    if ( q > 1.0 || r2 > day * smoothstep( - 0.10, 0.16, s + ( r1 - 0.5 ) * 0.10 ) || ( k > 4 && s < 0.10 + r1 * 0.10 ) ) continue;
+    float w = 0.055 * ( 1.0 - q * 0.86 ) * ( 0.75 + 0.5 * r1 ), d = abs( u - id - 0.5 + ( r2 - 0.5 ) * 0.6 + ( fract( r1 * 7.31 ) - 0.5 ) * 2.4 * q ) * 0.40 * n, aa = max( px * 0.62, 0.010 );
     a = 1.0 - ( 1.0 - a ) * ( 1.0 - ( 1.0 - smoothstep( w - aa * 0.4, w + aa, d ) ) * min( 1.0, w * 1.9 / aa ) );
     }
   }
@@ -141,7 +141,7 @@ const F_MAIN = /* glsl */`
         if ( diffuseColor.a < qhIgn( gl_FragCoord.xy ) + 0.004 ) discard;
       #endif
     }
-    float moi = kDp.y, qu = kDp.w, hong = kDa.y, rau = kDa.z, bo = kDc.w, wet = step( 1.5, gPart ); gMong = kDa.w; gCong = max( kDc.y * ${CONG}, 0.006 );
+    float moi = kDp.y, qu = kDp.w, hong = kDa.y, rau = kDa.z, bo = kDc.w, wet = step( 1.5, gPart ); gDao = mix( 0.95, gDao, vDq.y < - 62.0 ? smoothstep( 0.47, 0.68, vDh.w ) : 1.0 ); /* dải nối: da cũ bên dưới không có độ khuất nướng sẵn */ gMong = kDa.w; gCong = max( kDc.y * ${CONG}, 0.006 );
     vec3 nq = normal * gDR, w3 = pow( abs( nq ), vec3( 5.0 ) ); w3 /= w3.x + w3.y + w3.z;
     float T = exp( - pow( ( abs( p.x ) - 6.0 ) / 17.0, 2.0 ) - pow( ( p.y + 24.0 ) / 20.0, 2.0 ) ) + 0.55 * exp( - pow( p.x / 30.0, 2.0 ) - pow( ( p.y - 50.0 ) / 20.0, 2.0 ) ) * step( 0.0, p.z ) + 0.5 * exp( - pow( p.x / 15.0, 2.0 ) - pow( ( p.y + 88.0 ) / 11.0, 2.0 ) ) * step( - 20.0, p.z ); T = clamp( T, 0.0, 1.0 );
     float mi = smoothstep( 9.0, 3.0, abs( p.y + 1.0 ) ) * smoothstep( 9.0, 17.0, abs( p.x ) ) * ( 1.0 - smoothstep( 50.0, 58.0, abs( p.x ) ) ); // vùng mí: da mỏng, mịn
@@ -175,26 +175,26 @@ const F_MAIN = /* glsl */`
       vec3 X = dFdx( - vViewPosition ), Y = dFdy( - vViewPosition ); float sc = 0.001 * length( X ) / max( length( dFdx( p ) ) * 0.001, 1e-7 ); normal = qhPerturb( X, Y, normal, vec2( dFdx( h ), dFdy( h ) ) * sc * ( 1.0 - smoothstep( 1.2, 3.5, px ) ), 0.75 );
     }
     // --- màu: nền + máu + sắc tố
-    float min1 = 1.0 - 0.55 * tp, mau = A1.x * ( hong * 0.60 + ( ( n0.r - 0.45 ) * 0.20 + ( n1.g - 0.5 ) * 0.22 + ( n2.r - 0.5 ) * 0.16 ) * min1 + bo * 0.22 ), sac = A0.w * ( ( n0.g - 0.5 ) * 0.26 + ( n1.r - 0.5 ) * 0.22 ) * min1 + qu * ( 0.16 + 0.34 * smoothstep( 0.05, 0.7, tuoi ) ) * ( 1.0 - 0.75 * tp ) + T * 0.04;
+    float min1 = 1.0 - 0.42 * tp, mau = A1.x * ( hong * 0.60 + ( ( n0.r - 0.45 ) * 0.20 + ( n1.g - 0.5 ) * 0.22 + ( n2.r - 0.5 ) * 0.16 ) * min1 + bo * 0.22 ), sac = A0.w * ( ( n0.g - 0.5 ) * 0.26 + ( n1.r - 0.5 ) * 0.22 ) * min1 + qu * ( 0.10 + 0.40 * smoothstep( 0.05, 0.7, tuoi ) ) * ( 1.0 - 0.75 * tp ) + T * 0.04;
     { vec4 t = qhN4( p * 0.21 + 31.0 + seed ); float dm = smoothstep( 0.70, 0.96, t.r * 0.86 + n1.b * 0.14 ); sac += dm * ( 0.05 + 0.62 * tuoi * tuoi ) * A0.w; } // tàn nhang, đồi mồi: đốm đặc, mép mềm
     al *= exp( - max( mau, - 0.25 ) * vec3( 0.06, 0.60, 0.52 ) ) * exp( - max( sac, - 0.3 ) * vec3( 0.34, 0.60, 0.80 ) );
     al *= exp( - nep * vec3( 0.24, 0.35, 0.38 ) ); al *= 1.0 - lop * 0.24; al *= 0.94 + 0.12 * van; // lòng nếp nhăn sẫm, đỏ hơn
     { float r = rau * A1.w, d = smoothstep( 0.35, 0.75, chan ); al = mix( al, al * vec3( 0.60, 0.66, 0.70 ), r * 0.55 ); al = mix( al, B2.rgb * 1.6 + 0.01, r * d * 0.62 ); } // chân râu cạo: xanh xám + chấm sợi
-    { vec3 lm = A2.rgb * ( 0.90 + 0.24 * n1.r ) * ( 0.88 + hh * 0.15 ); al = mix( al, lm, smoothstep( 0.0, 1.0, moi ) * 0.86 ); }
+    { vec3 lm = A2.rgb * ( 0.90 + 0.24 * n1.r ) * ( 0.88 + hh * 0.15 ); al = mix( al, lm, smoothstep( 0.0, 1.0, moi ) * mix( 0.42, 0.90, A2.w ) ); }
     { float mo = step( 0.9, bo ) * step( p.y, - 50.0 ); al = mix( al, mix( vec3( 0.40, 0.155, 0.115 ), vec3( 0.20, 0.045, 0.035 ), mo ), bo * bo * 0.75 ); } if ( wet > 0.5 ) al = mix( vec3( 0.30, 0.075, 0.055 ), vec3( 0.47, 0.19, 0.15 ), moi );
-    { float vs = qhN4( vec3( p.x * 2.6, p.y * 0.22 + seed, p.z * 0.9 ) ).b, td = kDa.x + ( vs - 0.5 ) * 0.42 * kDa.x * ( 1.0 - kDa.x ) * 4.0 + ( n0.b - 0.5 ) * 0.34 * step( 0.01, kDa.x ); td = smoothstep( 0.06, 0.88, td ); al = mix( al, B2.rgb * 0.85 + al * 0.10, clamp( td, 0.0, 0.94 ) ); gLo = max( gLo, td * 0.6 ); } // da đầu dưới chân tóc
+    { float vs = qhN4( vec3( p.x * 2.6, p.y * 0.22 + seed, p.z * 0.9 ) ).b, td = kDa.x + ( vs - 0.5 ) * 0.42 * kDa.x * ( 1.0 - kDa.x ) * 4.0 + ( n0.b - 0.5 ) * 0.34 * step( 0.01, kDa.x ); td = smoothstep( 0.06, 0.88, td ); al = mix( al, B2.rgb * 0.85 + al * 0.10, clamp( td, 0.0, 0.94 ) ); gLo = max( gLo, td * 0.6 ); gDao *= 1.0 - 0.42 * smoothstep( 0.0, 0.55, kDa.x ) * step( 20.0, p.y ); } // da đầu dưới chân tóc; mái tóc che bớt trời ở sát chân
     { float cm = smoothstep( 0.17, 0.33, bo ) * smoothstep( - 3.0, - 1.0, p.y ) * step( p.y, 16.0 ) * step( - 6.0, p.z ); al = mix( al, B2.rgb * 0.7 + al * 0.10, cm * mix( 0.62, 0.90, A2.w ) * ( 1.0 - 0.6 * tuoi ) ); } // chân mi trên: hàng gốc mi dày thành một vệt sẫm
     // --- viền mi: hàng chân mi trên là một vệt sẫm dày dần ra đuôi mắt (ai cũng có); trang điểm thì dày hơn, có đuôi, phấn mắt nâu hồng. Toạ độ lúc nghỉ nên vệt đi theo mí khi nháy
     if ( wet < 0.5 && p.z > - 12.0 && p.y > - 12.0 && p.y < 20.0 ) {
       float ax = abs( p.x ), u = ( ax - B0.x ) / B0.y, ng = max( u - 1.0, 0.0 ) * B0.y, nen = - 1.9 - max( 0.0, B0.z - 2.6 ) * 0.5 + B0.z * clamp( u, 0.0, 1.0 ) + ng * ( 0.30 + 0.16 * tp ), up = nen + B0.w * 0.52 * dSh( clamp( u, 0.0, 1.0 ), 0.56, 0.74 ) * step( u, 1.0 ), lo = nen - B0.w * 0.48 * dSh( clamp( u, 0.0, 1.0 ), 0.9, 0.66 ) * step( u, 1.0 ), dm = p.y - up;
-      float th = ( mix( 0.45, 0.95, smoothstep( 0.05, 0.6, u ) ) + tp * mix( 0.10, 1.25, smoothstep( 0.25, 0.95, u ) ) ) * smoothstep( - 0.03, 0.06, u ) * ( 1.0 - smoothstep( 0.1 + 0.3 * tp, 1.0 + 2.4 * tp, ng ) ) * ( 1.0 - 0.45 * tuoi ), rg = min( px, 1.4 ) * 0.55; float k = ( 1.0 - smoothstep( th * 0.55, th * 1.10 + 0.16 + rg, u < 1.0 ? abs( dm - 0.05 ) : abs( dm ) ) ) * step( 0.04, th );
+      float th = ( mix( 0.45, 0.95, smoothstep( 0.05, 0.6, u ) ) + tp * mix( 0.08, 0.55, smoothstep( 0.25, 0.95, u ) ) ) * smoothstep( - 0.03, 0.06, u ) * ( 1.0 - smoothstep( 0.0, 0.9 + 1.7 * tp, ng ) ) * ( 1.0 - 0.45 * tuoi ), rg = min( px, 1.4 ) * 0.55; float k = ( 1.0 - smoothstep( th * 0.55, th * 1.10 + 0.16 + rg, u < 1.0 ? abs( dm - 0.05 ) : abs( dm ) ) ) * step( 0.04, th );
       { float mb = smoothstep( 0.0, 1.5, dm ) * ( 1.0 - smoothstep( 4.0, 10.5, dm ) ) * smoothstep( - 0.05, 0.35, u ) * ( 1.0 - smoothstep( 1.0, 1.22, u ) ); al *= mix( vec3( 1.0 ), vec3( 0.80, 0.60, 0.55 ), mb * tp * 0.55 ); }
       { float md = ( 1.0 - smoothstep( 0.2, 0.9 + 0.7 * tp + rg, abs( lo - p.y ) ) ) * smoothstep( 0.25, 0.9, u ) * ( 1.0 - smoothstep( 1.0, 1.06, u ) ); al *= mix( vec3( 1.0 ), vec3( 0.42, 0.33, 0.30 ), md * ( 0.30 + 0.50 * tp ) ); }
-      al = mix( al, B2.rgb * 0.45 * step( B2.g, 0.1 ) + vec3( 0.006, 0.0045, 0.004 ) + B2.rgb * 0.22 * step( 0.1, B2.g ), k * ( 0.74 + 0.22 * tp ) * ( 1.0 - 0.35 * tuoi ) ); gLo = max( gLo, k * 0.6 );
+      al = mix( al, B2.rgb * 0.45 * step( B2.g, 0.1 ) + vec3( 0.006, 0.0045, 0.004 ) + B2.rgb * 0.22 * step( 0.1, B2.g ), k * ( 0.74 + 0.18 * tp ) * ( 1.0 - 0.35 * tuoi ) * ( 1.0 - 0.72 * smoothstep( 0.0, 2.0, ng ) ) ); gLo = max( gLo, k * 0.6 );
     }
     // --- mày
-    float md = kDp.z * A3.y; if ( md > 0.01 && wet < 0.5 ) { float s = ( vDq.w - 0.1 ) / 0.8, t = ( vDh.w - 0.5 ) / 0.22 / ( 0.94 + max( A3.y - 0.9, 0.0 ) * 0.72 ), e = smoothstep( 1.32, 0.45, abs( t ) ) * smoothstep( - 0.10, 0.07, s ) * smoothstep( 1.10, 0.90, s ), so = dMay( s, t, seed, clamp( e * A3.y * 1.1, 0.0, 1.0 ), px ) * step( 0.02, e ); { float xa = smoothstep( 0.10, 0.55, px ); al = mix( al, mix( al * mix( 0.52, 0.86, smoothstep( 0.05, 0.3, B2.g ) ), min( B2.rgb * 1.3, vec3( 0.50, 0.46, 0.41 ) ), 0.55 * xa + 0.15 ), clamp( e * e * ( 0.34 + 0.54 * xa ) * A3.y * ( 0.8 + 0.4 * n1.b ), 0.0, 0.92 ) ); } /* xa thì sợi nhỏ hơn điểm ảnh: dồn vào nền mày */ al = mix( al, min( B2.rgb, vec3( 0.52, 0.485, 0.44 ) ) * ( 0.74 + 0.5 * n2.g ), so * 0.92 ); gTo = so; }
-    ro = 0.475 - 0.13 * T * A1.z - 0.05 * hong * A1.z + 0.05 * rau + tuoi * 0.03 + ( n2.b - 0.5 ) * 0.10 - ( van - 0.5 ) * 0.10; ro = mix( ro, mix( 0.40, 0.23, A2.w ), moi ); ro = mix( ro, 0.30, bo * bo ); ro = mix( ro, 0.16, wet ); ro = mix( ro, 0.55, gTo );
+    float md = kDp.z * A3.y; if ( md > 0.01 && wet < 0.5 ) { float s = ( vDq.w - 0.1 ) / 0.8, t = ( vDh.w - 0.5 ) / 0.22 / ( 0.94 + max( A3.y - 0.9, 0.0 ) * 0.72 ), e = smoothstep( 1.32, 0.45, abs( t ) ) * smoothstep( - 0.10, 0.07, s ) * smoothstep( 1.10, 0.90, s ), so = dMay( s, t, seed, clamp( e * A3.y * 1.1, 0.0, 1.0 ), px ) * step( 0.02, e ); { float xa = smoothstep( 0.10, 0.55, px ); al = mix( al, mix( al * mix( 0.52, 0.86, smoothstep( 0.05, 0.3, B2.g ) ), min( B2.rgb * 1.3, vec3( 0.50, 0.46, 0.41 ) ), 0.45 * xa + 0.30 ), clamp( e * e * ( 0.50 + 0.38 * xa ) * smoothstep( - 0.08, 0.26, s ) * A3.y * ( 0.8 + 0.4 * n1.b ), 0.0, 0.92 ) ); } /* xa thì sợi nhỏ hơn điểm ảnh: dồn vào nền mày */ al = mix( al, min( B2.rgb, vec3( 0.52, 0.485, 0.44 ) ) * ( 0.74 + 0.5 * n2.g ), so * 0.92 ); gTo = so; }
+    ro = 0.475 + 0.035 * tp - 0.13 * T * A1.z * ( 1.0 - 0.60 * tp ) - 0.05 * hong * A1.z * ( 1.0 - 0.7 * tp ) + 0.05 * rau + tuoi * 0.03 + ( n2.b - 0.5 ) * 0.10 - ( van - 0.5 ) * 0.10; ro = mix( ro, mix( 0.40, 0.23, A2.w ), moi ); ro = mix( ro, 0.30, bo * bo ); ro = mix( ro, 0.16, wet ); ro = mix( ro, 0.55, gTo );
     gLo = max( max( gLo, lop * 0.7 + gTo * 0.4 ), moi * ( 1.0 - smoothstep( 0.42, 0.93, gDao ) ) ); // khe môi khép: môi trên che đèn, không có vệt bóng ướt
     { float ong = mix( 40.0, 1.6, max( max( wet, bo * bo ), moi * 0.7 ) ), a = ro * ro; ro = sqrt( sqrt( a * a + min( 0.25 * px * px / ( ong * ong ), 0.9 ) ) ); } // chỗ ướt cong bán kính ~1,6 mm: nhỏ hơn điểm ảnh thì đốm bóng phải nhoè ra (không thì loé trắng ban đêm)
   } else if ( gPart < 1.5 ) { // ===== NHÃN CẦU
@@ -239,7 +239,7 @@ void RE_Direct_Dau( const in IncidentLight dl, const in vec3 gp, const in vec3 g
   vec3 D = vec3( texture2D( uSss, vec2( ng * 0.5 + 0.5, v ) ).r, texture2D( uSss, vec2( mix( ng, nd, 0.5 ) * 0.5 + 0.5, v ) ).g, texture2D( uSss, vec2( mix( ng, nd, 0.75 ) * 0.5 + 0.5, v ) ).b );
   D *= vec3( pow( bong, 0.55 ), pow( bong, 0.84 ), bong * ( 0.90 + 0.10 * bong ) ) * mix( 1.0, gDao, 0.45 ) * smoothstep( 0.02, 0.42, gDao );
   // xuyên qua chỗ mỏng (vành tai, cánh mũi): chỉ còn đỏ
-  float bk = saturate( dot( - gv, L ) * 0.75 + 0.25 ), xt = gMong * gMong * ( saturate( - ng * 0.8 + 0.20 ) * 0.22 + bk * bk * bk * saturate( 0.4 - ng ) * 0.52 ); D += xt * vec3( 1.0, 0.36, 0.22 );
+  float bk = saturate( dot( - gv, L ) * 0.75 + 0.25 ), xt = gMong * gMong * ( saturate( - ng * 0.8 + 0.20 ) * 0.22 + bk * bk * bk * saturate( 0.4 - ng ) * 0.30 ); D += xt * vec3( 1.0, 0.31, 0.17 );
   rl.directDiffuse += dl.color * D * BRDF_Lambert( m.diffuseColor );
   // hai thuỳ bóng + lông tơ
   float r = m.roughness, a1 = pow2( r * 0.74 ), a2 = pow2( min( r * 1.32, 1.0 ) ), sp = min( ( D_GGX( a2, nh ) * 0.42 + D_GGX( a1, nh ) * 0.58 ) * V_GGX_SmithCorrelated( pow2( r ), nl, nv ), 22.0 ); // góc sượt: chia cho số gần 0, từng ra 17.040 (đo) → loé trắng
@@ -272,6 +272,6 @@ export function vatLieuDau(kho, { a2c = true } = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${F_MAIN}`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3( gF0 ); material.specularF90 = 1.0; gQhAO = mix( 1.0, gQhAO, 0.45 );' /* bóng khuất màn hình ở cự ly gần loang lổ; đầu đã có độ khuất nướng riêng (gDao) */)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${F_AFTER}`);
   };
-  m.customProgramCacheKey = () => 'qh-dau-17';
+  m.customProgramCacheKey = () => 'qh-dau-19';
   m.userData.U = U; return m;
 }

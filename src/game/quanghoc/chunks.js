@@ -280,7 +280,7 @@ const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(36);
 
 function attach(sh, m) {
   const u = sh.uniforms; if (!u || u.qhU) return;
-  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 36 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4() }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
+  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 36 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
   // USE_SKINNING: three chỉ khai báo cờ này cho phần đỉnh → trước 23/12 mọi nhánh da / vải ở phần điểm ảnh im lặng không chạy
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }

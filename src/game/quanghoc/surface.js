@@ -108,17 +108,17 @@ export const surface = (I, rough) => /* glsl */`
         if ( P.y < - 40.0 ) { // cổ áo: trên đường viền đã đo (32 phương vị quanh trục cổ, nội suy B-spline) là cổ mới, dưới là áo cũ
           float u = atan( P.x, P.z + 76.0 + max( 0.0, - 34.0 - P.y ) * 0.2 ) * 5.0929582 + 32.0, q = fract( u ), q2 = q * q, q3 = q2 * q; int k = int( floor( u ) );
           float d = P.y - ( qhCo[ ( k + 31 ) % 32 ] * ( 1.0 - 3.0 * q + 3.0 * q2 - q3 ) + qhCo[ k % 32 ] * ( 4.0 - 6.0 * q2 + 3.0 * q3 ) + qhCo[ ( k + 1 ) % 32 ] * ( 1.0 + 3.0 * q + 3.0 * q2 - 3.0 * q3 ) + qhCo[ ( k + 2 ) % 32 ] * q3 ) / 6.0;
-          if ( d > ( vQhDa.x > 0.5 ? 4.0 : 0.0 ) || ( qhDa.w > 2.5 && vQhDa.x > 0.5 && abs( u - 32.0 ) > 9.9 && P.y > - 210.0 && length( P.xz + vec2( 0.0, 76.0 ) ) < 118.0 ) ) discard; // da gốc giữ lại: cổ mới phủ lên và tan dần (nguoi-da.js)
+          if ( d > ( vQhDa.x > 0.5 ? ( qhDa.w > 2.5 ? 0.6 : 4.0 ) : 0.0 ) || ( qhDa.w > 2.5 && vQhDa.x > 0.5 && abs( u - 32.0 ) > 9.9 && P.y > - 210.0 && length( P.xz + vec2( 0.0, 76.0 ) ) < 118.0 ) ) discard; // da gốc giữ lại: cổ mới phủ lên và tan dần (nguoi-da.js)
           if ( qhDa.w > 2.5 && d > - 7.0 ) { vec3 t = diffuseColor.rgb; float sc = t.r + t.g + t.b, mx = max( t.r, max( t.g, t.b ) ), sa = 1.0 - min( t.r, min( t.g, t.b ) ) / max( mx, 1e-4 ); if ( qhDaCu.z > 0.5 ? sc > 0.84 && sa < 0.36 : sc < 0.14 && sa < 0.62 ) qhLan = 1.0; } // tóc cũ lẫn trong dải nối → tô thành da
         }
-        if ( vQhDa.x < 0.0 ) { // mép mũ (theo màu da cũ), vải sát tóc dài cũ (theo màu tóc cũ): xét trên ảnh đã làm mờ ~2 mm để mép liền nét
+        if ( vQhDa.x < 0.0 && qhCo[ 35 ] > 0.2 && vQhDa.z > 0.55 ) { diffuseColor.rgb = vec3( qhCo[ 32 ], qhCo[ 33 ], qhCo[ 34 ] ); } // miếng vá, lớp lót áo dưới tóc dài: màu vải quanh đó
+        else if ( vQhDa.x < 0.0 ) { // mép mũ (theo màu da cũ), vải sát tóc dài cũ (theo màu tóc cũ): xét trên ảnh đã làm mờ ~2 mm để mép liền nét
           vec3 dc = diffuseColor.rgb;
           #ifdef USE_MAP
             dc = textureLod( map, vMapUv, qhMip ).rgb * diffuse;
           #endif
           float sc = max( dc.r + dc.g + dc.b, 1e-3 ); vec2 e = dc.rb / sc - qhDaCu.xy; if ( P.y > - 40.0 && P.y < 160.0 && sc > qhDaCu.w * 0.5 && e.x > - max( 0.035, ( qhDaCu.x - 0.40 ) * 0.62 ) && e.x < 0.11 && e.y > - 0.07 && e.y < max( 0.035, ( 0.285 - qhDaCu.y ) * 0.55 ) ) discard;
           float mx = max( dc.r, max( dc.g, dc.b ) ), mn = min( dc.r, min( dc.g, dc.b ) ), sa = 1.0 - mn / max( mx, 1e-4 ); if ( qhDaCu.z > 0.5 ? sc > 0.84 && sa < 0.36 : qhDaCu.z < - 0.5 && sc < 0.16 && sa < 0.62 ) { if ( qhCo[ 35 ] < 0.5 ) discard; diffuseColor.rgb = vec3( qhCo[ 32 ], qhCo[ 33 ], qhCo[ 34 ] ); }
-          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( qhCo[ 32 ], qhCo[ 33 ], qhCo[ 34 ] ), qhCo[ 35 ] * smoothstep( 0.55, 0.9, vQhDa.z ) ); // miếng vá áo dưới tóc dài: màu vải quanh đó
         }
       }
       float k = min( max( vQhDa.x, 0.0 ) * qhDa.w, 1.0 ); if ( qhDa.w > 2.5 && k > 0.0 && vQhDa.z > - 0.9 ) { vec3 t = diffuseColor.rgb; float sc = max( t.r + t.g + t.b, 1e-3 ); vec2 e = t.rb / sc - vec2( 0.47, 0.225 ); float dv = abs( dot( e, vec2( 0.614, 0.789 ) ) ), dt = dot( e, vec2( 0.789, - 0.614 ) ); k *= max( qhLan, ( 1.0 - smoothstep( 0.028, 0.05, dv ) ) * smoothstep( - 0.125, - 0.085, dt ) * ( 1.0 - smoothstep( 0.17, 0.24, dt ) ) * smoothstep( 0.08, 0.18, sc / qhDaCu.w ) ); /* da người nằm quanh một đường thẳng trong mặt phẳng (đỏ, lam) */ if ( qhLan > 0.5 ) diffuseColor.rgb = vec3( qhDaCu.w * 0.25 ); } /* dải da sát áo: chỉ nhuộm điểm ảnh màu da, vải giữ nguyên */ if ( k > 0.0 ) { diffuseColor.rgb = mix( diffuseColor.rgb, qhDa.rgb * pow( max( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-4 ), 0.72 ), k ); gQhSkin = max( gQhSkin, k ); } // tay, ngực: giữ nếp sáng tối của ảnh cũ, sắc da theo mặt mới
