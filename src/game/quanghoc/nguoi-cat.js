@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { VO } from './nguoi-tho.js';
 import { trucCo, vienCo, bangCo } from './nguoi-dau.js';
+import { luoiRach } from './nguoi-xa.js';
 
 const giaiNen = (b64, n) => {
   const s = atob(b64), o = new Uint8Array(n); let i = 0, k = 0;
@@ -29,14 +30,16 @@ export function nhanCua(geo, id, B) {
   if (!uv) { if (!B.l || B.lt !== m) return null; if (!theoTam.has(id)) theoTam.set(id, giaiNen(B.l, m)); return theoTam.get(id); }
   if (!banDo.has(id)) banDo.set(id, giaiNen(B.n, B.r * B.r));
   const D = banDo.get(id), r = B.r, o = new Uint8Array(m), kep = (x) => (x < 0 ? 0 : x >= r ? r - 1 : x);
+  const rach = luoiRach(geo), tai = (i) => D[kep(Math.floor(uv.getY(i) * r)) * r + kep(Math.floor(uv.getX(i) * r))];
   for (let t = 0; t < m; t++) {
     const a = ix.getX(t * 3), b = ix.getX(t * 3 + 1), c = ix.getX(t * 3 + 2);
+    if (rach) { const p = tai(a), q = tai(b), s = tai(c); if (p === q || p === s) { o[t] = p; continue; } if (q === s) { o[t] = q; continue; } } // lưới xa rách UV: tâm tam giác rơi vào mảnh ảnh khác → ba đỉnh bỏ phiếu
     o[t] = D[kep(Math.floor((uv.getY(a) + uv.getY(b) + uv.getY(c)) / 3 * r)) * r + kep(Math.floor((uv.getX(a) + uv.getX(b) + uv.getX(c)) / 3 * r))];
   }
   return o;
 }
 
-export const catStats = { luoi: 0, ms: 0, bo: 0, giu: 0, doi: 0, lech: 0, soat: 0, manh: 0, mep: 0, va: 0, lot: 0, vaAo: 0, lotAo: 0, tocRoi: 0 };
+export const catStats = { luoi: 0, ms: 0, bo: 0, giu: 0, doi: 0, lech: 0, soat: 0, manh: 0, mep: 0, va: 0, lot: 0, vaAo: 0, lotAo: 0, tocRoi: 0, rauCu: 0 };
 
 /** Bán kính vỏ ngoài của đầu mới theo hướng (x,y,z tính từ VO.tam) */
 const banKinhVo = (vo, x, y, z, r) => {
@@ -99,7 +102,7 @@ function lotThan(I, m, V, NL, geo, B, than, ranh) {
   const T = than.truc, truc = (y) => { let k = 0; while (k < T.length - 2 && T[k + 1][0] > y) k++; const [y0, z0] = T[k], [y1, z1] = T[k + 1]; return z0 + (z1 - z0) * Math.min(1, Math.max(0, (y0 - y) / (y0 - y1 || 1))); };
   const dinh = Float32Array.from({ length: A }, (_, a) => Math.min(-100, Math.max(-126, vienCo(B.co, Math.sin(a / A * 2 * Math.PI), Math.cos(a / A * 2 * Math.PI)) - 14))), R = new Float32Array(A * Y), Rt = new Float32Array(A * Y), ung = [];
   for (let t = 0; t < m; t++) { // bán kính lớp vải ngoài cùng, chỉ tính mặt quay ra
-    if (NL[t] !== 0 && NL[t] !== 5) continue; const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, cy = (V[a + 1] + V[b + 1] + V[c + 1]) / 3; if (cy > -90 || cy < LOT_DAY - 40) continue;
+    if (NL[t] !== 0 && NL[t] !== 5 && !(B.nguc && NL[t] === 1)) continue; const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, cy = (V[a + 1] + V[b + 1] + V[c + 1]) / 3; if (cy > -90 || cy < LOT_DAY - 40) continue;
     const ux = V[b] - V[a], uy = V[b + 1] - V[a + 1], uz = V[b + 2] - V[a + 2], wx = V[c] - V[a], wy = V[c + 1] - V[a + 1], wz = V[c + 2] - V[a + 2], cx = (V[a] + V[b] + V[c]) / 3, cz = (V[a + 2] + V[b + 2] + V[c + 2]) / 3 - truc(cy); if ((uy * wz - uz * wy) * cx + (ux * wy - uy * wx) * cz <= 0) continue;
     if (Math.abs(cx) < 150) ung.push(I[t * 3 + t % 3]); const q = Math.min(7, 1 + Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), Math.hypot(ux - wx, uy - wy, uz - wz)) / 13));
     for (let i = 0; i <= q; i++) for (let j = 0; j <= q - i; j++) { const x = V[a] + (ux * i + wx * j) / q, y = V[a + 1] + (uy * i + wy * j) / q, z = V[a + 2] + (uz * i + wz * j) / q - truc(y), r = Math.hypot(x, z); if (r > 172 || r < 25) continue; const g = Math.round(((Math.atan2(x, z) / (2 * Math.PI)) + 1) % 1 * A) % A, h = Math.round(Math.max(0, (y - dinh[g]) / (LOT_DAY - dinh[g])) ** 0.8 * (Y - 1)); if (y > dinh[g] + 12 || h >= Y) continue; const i9 = h * A + g; if (r > R[i9]) R[i9] = r; if (!Rt[i9] || r < Rt[i9]) Rt[i9] = r; }
@@ -124,12 +127,16 @@ export function catDau(geo, id, B, khung, vo, than = null) {
   const ix = geo.index, P = geo.attributes.position, n = P.count, m = N.length, giu = [];
   const da = new Int8Array(n), mu = new Uint8Array(n);
   // Lưới xa: tam giác giản lược có khi vắt qua hai mảnh UV nên tra nhầm nhãn (vệt áo dính trên mặt, lỗ thủng trên thân) → soát lại theo vị trí trong khung đầu
-  const xa = m < 9500 && geo.attributes.uv, V = new Float32Array(n * 3), cv = new THREE.Vector3(), Fm = khung.clone().invert().premultiply(new THREE.Matrix4().makeScale(1000, 1000, 1000)), NL = Uint8Array.from(N), I = ix.array;
+  const xa = m < 9500 && geo.attributes.uv, rach = xa && luoiRach(geo) /* chỉ lưới rách UV mới tra nhầm nhãn: soát cả lưới lành thì khoét thủng mũ sắt của lính */, V = new Float32Array(n * 3), cv = new THREE.Vector3(), Fm = khung.clone().invert().premultiply(new THREE.Matrix4().makeScale(1000, 1000, 1000)), NL = Uint8Array.from(N), I = ix.array;
   for (let i = 0; i < n; i++) cv.fromBufferAttribute(P, i).applyMatrix4(Fm).toArray(V, i * 3); // toạ độ đỉnh trong khung đầu (mm)
   const cx = new Float32Array(m), cy = new Float32Array(m), cz = new Float32Array(m);
   for (let t = 0; t < m; t++) {
-    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, x = cx[t] = (V[a] + V[b] + V[c]) / 3, y = cy[t] = (V[a + 1] + V[b + 1] + V[c + 1]) / 3, z = cz[t] = (V[a + 2] + V[b + 2] + V[c + 2]) / 3; if (!xa) continue; const l = NL[t], R = Math.hypot(x, z + 70);
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, x = cx[t] = (V[a] + V[b] + V[c]) / 3, y = cy[t] = (V[a + 1] + V[b + 1] + V[c + 1]) / 3, z = cz[t] = (V[a + 2] + V[b + 2] + V[c + 2]) / 3; if (!rach) continue; const l = NL[t], R = Math.hypot(x, z + 70);
     if (l === 2 && (y < -190 || R > 270)) { NL[t] = 0; catStats.soat++; } else if (l !== 2 && l !== 4 && y > (z > -30 ? -90 : z > -95 ? -72 : -24) && R < 118 && (l !== 3 || (y < 40 && z > -40 && Math.abs(x) < 62))) { NL[t] = 2; catStats.soat++; }
+  }
+  if (B.nguc && B.cu) for (let t = 0; t < m; t++) { // ngực trần có râu dài: mặt dưới của râu cũ quay VÀO trục cổ nhưng cùng màu da nên lọt nhãn «da giữ» → da ngực thật luôn quay ra
+    if (NL[t] > 1 || cy[t] > -92 || cy[t] < -218 || Math.abs(cx[t]) > 84) continue; const rz = cz[t] - trucCo(cy[t]); if (rz < 8 || Math.hypot(cx[t], rz) > 112) continue;
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = V[b] - V[a], uy = V[b + 1] - V[a + 1], uz = V[b + 2] - V[a + 2], wx = V[c] - V[a], wy = V[c + 1] - V[a + 1], wz = V[c + 2] - V[a + 2]; if ((uy * wz - uz * wy) * cx[t] + (ux * wy - uy * wx) * rz < 0) { NL[t] = 4; catStats.rauCu++; }
   }
   const ghep = gom(I, m, n, V, NL, !!B.cu); if (B.cu) locTocRoi(I, m, n, V, NL, ghep); // hàn đỉnh trùng chỗ quanh đầu, bỏ mảnh rời nhỏ
   { const nD = new Uint8Array(n), vm = new Uint8Array(n); for (let t = 0; t < m; t++) if (NL[t] === 1) for (let e = 0; e < 3; e++) nD[I[t * 3 + e]] = 1; else if (NL[t] === 3) for (let e = 0; e < 3; e++) vm[ghep[I[t * 3 + e]]] = 1;

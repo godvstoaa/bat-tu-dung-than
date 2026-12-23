@@ -298,7 +298,7 @@ const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(36);
 
 function attach(sh, m) {
   const u = sh.uniforms; if (!u || u.qhU) return;
-  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 36 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
+  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec3 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 36 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
   // USE_SKINNING: three chỉ khai báo cờ này cho phần đỉnh → trước 23/12 mọi nhánh da / vải ở phần điểm ảnh im lặng không chạy
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
@@ -332,7 +332,8 @@ export function installHook() {
   { const t = new THREE.Data3DTexture(noiseData(64), 64, 64, 64); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; t.name = 'qh-nhieu'; U.qhNz.value = t; }
   const C = THREE.ShaderChunk, keep = { ...C };
   C.common += PARS;
-  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa;\n#endif\n';
+  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa; attribute vec4 aQhMau; centroid varying vec3 vQhMau;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa; vQhMau = aQhMau.rgb;\n#endif\n';
+  C.map_fragment += '\n#if defined( QH_MAU ) && defined( USE_MAP ) && defined( STANDARD )\n\tif ( vQhMau.r + vQhMau.g + vQhMau.b > 0.012 ) diffuseColor.rgb = diffuse * vQhMau * vQhMau; // lưới xa rách UV: màu đọc sẵn ở đỉnh (nguoi-xa.js)\n#endif\n';
   // --- sương: phối cảnh không khí theo hướng nhìn
   C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n\tvarying highp vec3 vQhLoc;\n#endif\n';
   // vQhLoc: toạ độ của chính vật, tính bằng mét (đã nhân tỉ lệ) — vân bề mặt bám theo vật khi nó di chuyển

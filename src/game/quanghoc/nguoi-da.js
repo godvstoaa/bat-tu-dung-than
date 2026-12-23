@@ -180,7 +180,7 @@ const F_MAIN = /* glsl */`
     }
     // --- màu: nền + máu + sắc tố
     float min1 = 1.0 - 0.42 * tp, mau = A1.x * ( hong * 0.60 + ( ( n0.r - 0.45 ) * 0.20 + ( n1.g - 0.5 ) * 0.22 + ( n2.r - 0.5 ) * 0.16 ) * min1 + bo * 0.22 ), sac = A0.w * ( ( n0.g - 0.5 ) * 0.26 + ( n1.r - 0.5 ) * 0.22 ) * min1 + qu * ( 0.10 + 0.40 * smoothstep( 0.05, 0.7, tuoi ) ) * ( 1.0 - 0.75 * tp ) + T * 0.04;
-    { vec4 t = qhN4( p * 0.21 + 31.0 + seed ); float dm = smoothstep( 0.70, 0.96, t.r * 0.86 + n1.b * 0.14 ); sac += dm * ( 0.05 + 0.62 * tuoi * tuoi ) * A0.w; } // tàn nhang, đồi mồi: đốm đặc, mép mềm
+    { vec4 t = qhN4( p * 0.21 + 31.0 + seed ); float dm = smoothstep( 0.70, 0.96, t.r * 0.86 + n1.b * 0.14 ); sac += dm * ( 0.05 + 0.34 * tuoi * tuoi * ( 0.35 + 0.65 * smoothstep( -52.0, -14.0, p.y ) ) ) * A0.w; } // tàn nhang, đồi mồi: đốm đặc, mép mềm, thưa dần quanh miệng (chỗ ít nắng)
     al *= exp( - max( mau, - 0.25 ) * vec3( 0.06, 0.60, 0.52 ) ) * exp( - max( sac, - 0.3 ) * vec3( 0.34, 0.60, 0.80 ) );
     al *= exp( - nep * vec3( 0.24, 0.35, 0.38 ) ); al *= 1.0 - lop * 0.24; al *= 0.94 + 0.12 * van; // lòng nếp nhăn sẫm, đỏ hơn
     { float r = rau * A1.w, d = smoothstep( 0.35, 0.75, chan ); al = mix( al, al * vec3( 0.60, 0.66, 0.70 ), r * 0.55 ); al = mix( al, B2.rgb * 1.6 + 0.01, r * d * 0.62 ); } // chân râu cạo: xanh xám + chấm sợi

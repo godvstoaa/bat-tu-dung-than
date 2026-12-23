@@ -14,15 +14,17 @@ import { NHAN } from './nguoi-nhan.js';
 import { vatLieuDau, sinhVanDa, chuanBiVanDa } from './nguoi-da.js';
 import { vatLieuToc, sinhSoi, chuanBiSoi } from './nguoi-soi.js';
 import { catDau, banCat, gocCua, catStats } from './nguoi-cat.js';
+import { vaMauXa, xaStats } from './nguoi-xa.js';
 
 const cho = new Set(); let H = null; // nhân vật chờ gắn · bộ điều khiển (index.js tạo)
 /** characters.js gọi ngay trước `return ch`. Không đủ điều kiện thì không làm gì: nhân vật giữ nguyên đầu gốc. */
 export function ganNguoi(ch, { tint = null, player = false } = {}) {
   if (!ch?.obj || !NHAN[ch.id] || !HO_SO[ch.id]) return;
+  vaMauXa(ch); // lưới xa rách ảnh: làm cho cả máy không dùng đầu mới
   ch.obj.userData.qhNguoi = { tint, player };
   if (H) H.gan(ch); else { cho.add(ch); const d = ch.dispose; ch.dispose = () => { cho.delete(ch); ch.dispose = d; d?.call(ch); }; }
 }
-export const nguoiStats = { dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, cat: catStats };
+export const nguoiStats = { dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, cat: catStats, xa: xaStats };
 
 const { abs, min, max, exp, log, sqrt, atan2, hypot, PI, cos, sin } = Math, kep = (x, a = 0, b = 1) => min(b, max(a, x)), mem = (a, b, x) => { x = kep((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const mayNgau = (h) => { let s = (h ^ 0x9e3779b9) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
