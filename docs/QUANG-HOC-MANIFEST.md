@@ -285,6 +285,24 @@ Chợ và ngự kiếm ban đêm đo ba lần (chợ −19, −17, +25 %; ngự 
 | Chợ | 10 h | 27,1 | 37,1 | −27 % | 775 / 772 | 3,96 / 4,87 |
 | Bờ sông | 10 h | 22,2 | 29,8 | −26 % | 519 / 517 | 2,56 / 3,54 |
 
+### 10.4 Gộp thử với nhánh «Sống Động» (23/12)
+
+Dựng thử cây gộp `main` 2f27857a + `feat/song-dong-2026-12-22` 49fd1d12 + nhánh này 55cdd57d (bản production, chỉ để chạy thử, không thuộc nhánh nào), so xen kẽ với bản `main` đang có, 1600×900, mức cao.
+Gộp không xung đột, không lỗi trang, `test-game-quanghoc` 40/40 trên cây gộp, sáu cảnh nhìn đúng ở cả hai phần. Ảnh: `output/quang-hoc-2026-12-22/gop-thu.jpg`.
+
+| Nơi | Giờ | Gộp (ms) | `main` (ms) | Chênh | Lượt vẽ gộp / `main` |
+|---|---|---|---|---|---|
+| Đại lộ | 10 h / 21 h | 16,9 / 16,0 | 27,5 / 28,2 | −38 / −43 % | 1.066 / 1.901 |
+| Sơn Môn | 10 h / 21 h | 24,8 / 19,2 | 35,9 / 29,7 | −31 / −35 % | 993 / 1.263 |
+| Chợ | 10 h / 21 h | 11,1 / 11,4 | 17,0 / 16,2 | −35 / −29 % | 630 / 949 |
+| Bờ sông | 10 h / 21 h | 8,4 / 8,5 | 10,6 / 11,3 | −21 / −25 % | 504 / 515 |
+| Ngự kiếm 110 m | 10 h / 21 h | 35,6 / 21,3 | 63,1 / 35,9 | −44 / −41 % | 956 / 1.819 |
+
+**Còn vướng: vào game.** Bốn lượt luân phiên, máy đang bận: gộp 34,4–37,8 giây, `main` 24,1–30,9 (riêng nhánh này ngang `main`). Hai chỗ tốn, đều ở phần Sống Động:
+
+1. Vật liệu `sd-da-nang` (35 loại bề mặt trong một shader, ~6 giây biên dịch): bản nhân bản có màu chỉ được gửi ở khung đầu tiên, giây 19–22, nên luồng chính đứng 2,2 giây. Gửi sớm ở đầu `napDau` cùng
+   `moiVL` thì hết đứng, vào game còn 28,6–37,7 giây (giữa khoảng 31). Bản vá 3 tệp đã thử chạy được, giao cho phiên giữ các tệp đó.
+2. Dựng công trình ở luồng chính 4,75 giây (`chayHang` 2,8 · `congTrinh` 1,1 · `chayKhung` 0,8).
 
 ## 11. Mặt người
 
