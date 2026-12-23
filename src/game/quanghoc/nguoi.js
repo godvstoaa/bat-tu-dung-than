@@ -79,6 +79,8 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     for (const [geo, m] of L.toc ? [[L.dau, v.dau], [L.toc, v.toc]] : [[L.dau, v.dau]]) { const me = new THREE.SkinnedMesh(geo, m); me.bindMode = 'detached'; me.bind(sk, new THREE.Matrix4()); me.castShadow = bong; me.receiveShadow = true; g.add(me); }
     try { await warmObject(g); } catch (e) { console.warn('[quanghoc] hâm nóng đầu:', e?.message); } sk.dispose(); if (L.toc) { sanSang = true; st.sanSang = 1; } else dangNong = false;
   }
+  /** Đầu màn nạp (render3d.js › ready): da và tóc là hai chương trình nặng nhất cả game (3,7 s) → gửi biên dịch bằng lưới mồi, không đợi cái đầu đầu tiên dựng xong */
+  function hamNong() { if (dangNong || sanSang) return; const f = (n) => new Float32Array(n), u = (n) => new Uint16Array(n), b = (n) => new Int8Array(n), c = (n) => new Uint8Array(n), g = () => ({ pos: f(9), nor: b(12), uv: f(6), SI: u(12), SW: c(12), ix: u(3) }); khoiDong({ dau: luoiTu({ ...g(), uv: u(6), pt: c(12), A: c(12), C: c(12) }, false), toc: luoiTu({ ...g(), tan: b(12), h: c(12) }, true) }); }
   const yeuCau = (R, bac) => ({ khoa: R.khoa, q: R.q0, khoi: R.hs.khoi || null, kieu: R.id, hat: R.hat, bac, ep: R.B.ep, coAo: R.B.co ? { co: R.B.co, rc: R.B.rc, wc: R.B.wc, nguc: R.B.nguc, giu: R.B.giu, xoe: R.B.xoe } : null, cu: R.B.cu || null, bim: R.B.bim || null, vo: !!R.B.boc && !R.vo });
   function giao() {
     if (dangLam || !hang.size) return; let b = null; for (const v of hang.values()) if (!b || v.px > b.px) b = v; hang.delete(b.k); if (b.R.bac[b.bac] || b.R.hong) return; dangLam = b;
@@ -222,5 +224,5 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     }
   }
   H = { gan }; for (const ch of cho) gan(ch); cho.clear();
-  return { gan, khung, noiO, nguoi, rig, stats: st, vatLieu, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); H = null; } };
+  return { gan, khung, noiO, hamNong, nguoi, rig, stats: st, vatLieu, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); H = null; } };
 }

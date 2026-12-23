@@ -2,7 +2,7 @@
 //  TEST QUANG HỌC (thuần Node, không cần trình duyệt): những phần dựng bằng mã phải ra lưới lành, đúng ngân sách tam giác.
 //    node scripts/test-game-quanghoc.mjs            → đủ 22 mặt, 4 bậc (≈ 20 giây)
 //    node scripts/test-game-quanghoc.mjs --nhanh    → 6 mặt, bậc 1–3 (≈ 6 giây)
-//  Kiểm: chunk của three còn khớp chỗ vá · 22 loài cây · 265 khuôn viên xa · đầu + tóc (số hữu hạn, trọng số, sọ kín, ngân sách, mí đủ dày, hai người khác nhau)
+//  Kiểm: chunk của three còn khớp chỗ vá · bộ tỉa shader · nhẹ khung hình (vỏ nhà đặc, thứ tự vẽ, ma trận vật ẩn) · 25 loài cây · 265 khuôn viên xa · đầu + tóc (số hữu hạn, trọng số, sọ kín, ngân sách, mí đủ dày, hai người khác nhau)
 //        · bảng nhãn cắt đầu cũ · lưới xa rách UV được đọc màu theo đỉnh
 // ============================================================================
 import assert from 'node:assert/strict';
@@ -18,6 +18,10 @@ import { HO_SO, soDau } from '../src/game/quanghoc/nguoi-ho-so.js';
 import { NHAN } from '../src/game/quanghoc/nguoi-nhan.js';
 import { nhanCua } from '../src/game/quanghoc/nguoi-cat.js';
 import { vaMauXa, luoiRach, xaStats } from '../src/game/quanghoc/nguoi-xa.js';
+import { tia } from '../src/game/quanghoc/tia.js';
+import { voMo, motLuot, xepDac, ganMaTran, nheStats } from '../src/game/quanghoc/nhe.js';
+import { BIG } from '../src/game/tienphu/flora-spec.js';
+import { OF_MODEL } from '../src/game/quanghoc/moc-gen.js';
 
 const growTree = (...a) => { const t = sinhCay(...a); return { ...t, near: thanhLuoi(THREE, t.near), mid: thanhLuoi(THREE, t.mid) }; };
 const NHANH = process.argv.includes('--nhanh'); let pass = 0; const fails = [];
@@ -29,8 +33,45 @@ const luoiLanh = (g, ten) => { for (const k in g.attributes) huuHan(g.attributes
 console.log('QUANG HỌC');
 check('chỗ vá shader còn khớp chunk của three (đổi bản three mà lệch là báo)', () => { assert.equal(installHook(), true); assert.deepEqual(hookStats.missing, []); return `three r${THREE.REVISION}`; });
 
+// ------------------------------------------------------------------------------------------------- mã shader · việc mỗi khung
+check('tỉa shader: chỉ bỏ nhánh tính được chắc chắn, gặp thứ lạ thì giữ cả khối', () => {
+  const g = (s) => tia(s).split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+  assert.equal(g('#define A\n#ifdef A\nco;\n#else\nkhong;\n#endif'), '#define A co;');
+  assert.equal(g('#ifdef B\nco;\n#endif\nsau; // chú thích\n/* dài\nhai dòng */ cuoi;'), 'sau; cuoi;');
+  assert.equal(g('#define N 3\n#if N > 4\na;\n#elif N == 3 && defined( N ) && ! defined( M )\nb;\n#else\nc;\n#endif'), '#define N 3 b;');
+  assert.equal(g('#if defined( A ) || ( 2 * 3 - 5 ) == 1\na;\n#endif'), 'a;');
+  const la = '#ifdef GL_ES\na;\n#else\nb;\n#endif'; assert.equal(g(la), la.replace(/\n/g, ' ')); // hằng của trình điều khiển: không đoán
+  const mo = '#ifdef GL_X\n#define K 1\n#endif\n#ifdef K\na;\n#endif'; assert.match(g(mo), /#ifdef K a; #endif/); // tên định nghĩa trong khối giữ nguyên: có hay không đều có thể
+  assert.match(g('#define F( x ) ( x * 2 )\n#if F( 1 ) > 1\na;\n#endif'), /#if F\( 1 \) > 1 a; #endif/); // macro có tham số
+  assert.equal(g('#define A 1\n#undef A\n#ifdef A\na;\n#endif\nz;').endsWith('z;'), true); assert.doesNotMatch(g('#define A 1\n#undef A\n#ifdef A\nmat;\n#endif'), /mat;/);
+  const C = THREE.ShaderLib.physical.fragmentShader.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, k) => THREE.ShaderChunk[k]), t = tia('#version 300 es\n#define STANDARD\n' + C); assert.ok(t.length < C.length * 0.75); assert.equal(tia(t), t, 'tỉa lần hai phải giữ nguyên');
+  assert.equal((t.match(/^\s*#\s*if/gm) || []).length, (t.match(/^\s*#\s*endif/gm) || []).length); return `shader chuẩn ${C.length} → ${t.length} ký tự`;
+});
+check('vỏ nhà: đặc khi độ mờ 1, trong suốt khi mờ, một lượt vẽ, khoá chương trình không đổi', () => {
+  const m = voMo(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })), duc = () => m.transparent === false && m.blending === THREE.NormalBlending && !m.alphaToCoverage; // ba điều kiện của tham số «opaque» trong three
+  const v0 = m.version; assert.equal(m.transparent, false); assert.equal(m.blending, THREE.NoBlending); assert.equal(m.forceSinglePass, true); assert.equal(duc(), false);
+  m.opacity = 0.22; assert.equal(m.transparent, true); assert.equal(m.blending, THREE.NormalBlending); assert.equal(duc(), false); assert.equal(m.opacity, 0.22);
+  m.opacity += (1 - m.opacity) * 0.9999; assert.equal(m.transparent, false); assert.equal(duc(), false); assert.equal(m.version, v0, 'không được đòi biên dịch lại');
+  const c = m.clone(); assert.equal(c.opacity, m.opacity); assert.equal(c.transparent, false);
+  const p = (o) => { const q = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, ...o }); motLuot(q); return q.forceSinglePass; }; assert.equal(p({ depthWrite: false }), true); assert.equal(p({}), false); assert.equal(p({ blending: THREE.AdditiveBlending }), true);
+  const k = new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }); motLuot(k); assert.equal(k.forceSinglePass, false, 'kính có hai lớp vẫn vẽ sau trước');
+});
+check('thứ tự vẽ vật đặc: gom theo vật liệu rồi loại vật, trong mỗi loại gần trước xa sau', () => {
+  const g = new THREE.BoxGeometry(), A = new THREE.MeshBasicMaterial(), B = new THREE.MeshBasicMaterial(), L = []; let id = 0;
+  for (const mt of [B, A]) for (const z of [9, 3, 6]) { L.push({ id: id++, object: new THREE.Mesh(g, mt), material: mt, groupOrder: 0, renderOrder: 0, z }); L.push({ id: id++, object: new THREE.InstancedMesh(g, mt, 1), material: mt, groupOrder: 0, renderOrder: 0, z: z - 1 }); }
+  L.sort(xepDac); assert.deepEqual(L.map((e) => `${e.material === A ? 'A' : 'B'}${e.object.isInstancedMesh ? 'n' : 't'}${e.z}`), ['At3', 'At6', 'At9', 'An2', 'An5', 'An8', 'Bt3', 'Bt6', 'Bt9', 'Bn2', 'Bn5', 'Bn8']);
+});
+check('ma trận: vật ẩn đứng yên thì không đi vào cây con; dời, thêm con hay hiện lại đều đúng như three', () => {
+  const s = new THREE.Scene(), a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Mesh(), w = new THREE.Vector3(), o = (q) => w.setFromMatrixPosition(q.matrixWorld).x; s.add(a); a.add(b); b.add(c); a.position.x = 5; b.position.x = 2; c.position.x = 1; ganMaTran(s);
+  b.visible = false; s.updateMatrixWorld(); assert.equal(o(c), 8, 'lần đầu gặp vật ẩn phải tính đủ'); const n0 = nheStats.bo; s.updateMatrixWorld(); s.updateMatrixWorld(); assert.equal(nheStats.bo, n0 + 2);
+  a.position.x = 10; s.updateMatrixWorld(); assert.equal(o(c), 13, 'cha dời khi đang ẩn'); const d = new THREE.Mesh(); d.position.x = 4; b.add(d); s.updateMatrixWorld(); assert.equal(o(d), 16, 'con thêm lúc đang ẩn');
+  c.position.x = 3; s.updateMatrixWorld(); assert.equal(o(c), 13); b.visible = true; s.updateMatrixWorld(); assert.equal(o(c), 15, 'hiện lại là đúng ngay khung đó'); b.visible = false; c.position.x = 1; s.updateMatrixWorld(); assert.equal(o(c), 13, 'ẩn lần nữa: đi hết một lượt rồi mới nghỉ');
+  c.position.x = 7; s.updateMatrixWorld(true); assert.equal(o(c), 19, 'gọi ép buộc thì không bỏ gì');
+});
+
 // ----------------------------------------------------------------------------------------------------------------- cây
-check('22 loài cây: lưới lành, gần ≤ 13 000 tam giác, vừa ≤ 5 500, bản nhẹ ít hơn bản đủ', () => {
+check('cây lớn của phủ đều dựng bằng mã, chỉ cây xén và cam chậu giữ mô hình cũ (không loài nào rơi về oldtree.js trên luồng chính)', () => { const L = Object.entries(BIG).filter(([, b]) => { const k = b.proc || b.m; return !OF_MODEL[k] && !KIND[k]; }).map(([k]) => k); assert.deepEqual(L, ['topiary', 'camchau']); assert.ok(L.every((k) => !BIG[k].proc)); return `${Object.keys(BIG).length} loài`; });
+check('25 loài cây: lưới lành, gần ≤ 13 000 tam giác, vừa ≤ 5 500, bản nhẹ ít hơn bản đủ', () => {
   let mx = 0; for (const k of Object.keys(KIND)) { const a = growTree(k, 1), b = growTree(k, 1, { lite: true }); for (const [n, g] of [['near', a.near], ['mid', a.mid], ['lite.near', b.near], ['lite.mid', b.mid]]) luoiLanh(g, `${k}.${n}`); assert.ok(tam(a.near) <= 13000, `${k} gần ${tam(a.near)}`); assert.ok(tam(a.mid) <= 5500, `${k} vừa ${tam(a.mid)}`); assert.ok(tam(b.near) < tam(a.near), `${k}: bản nhẹ không nhẹ hơn`); mx = Math.max(mx, tam(a.near)); } return `${Object.keys(KIND).length} loài, nặng nhất ${mx}`;
 });
 check('cùng loài khác hạt giống → khác dáng; cùng hạt → y hệt', () => { const a = growTree('hoe', 1).near.attributes.position.array, b = growTree('hoe', 2).near.attributes.position.array, c = growTree('hoe', 1).near.attributes.position.array; assert.ok(a.length !== b.length || a.some((v, i) => v !== b[i])); assert.deepEqual([...c.slice(0, 300)], [...a.slice(0, 300)]); });

@@ -78,7 +78,7 @@ vec3 qhAerial(vec3 col, vec3 off) {
 
 // Trường thế giới (bóng xa, độ thoáng trời, hắt sáng, đèn đêm) + ảnh màn hình khung trước (AO, bóng tiếp xúc)
 const LIGHT_FN = /* glsl */`
-float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0, gQhSkin = 0.0, gQhRS = 0.0; bool gQhOk = false; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
+float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0, gQhSkin = 0.0, gQhRS = 0.0; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
 vec2 gQhS = vec2(-1e5); vec3 gQhW = vec3(0.0), gQhN = vec3(0.0, 1.0, 0.0);
 vec3 qhScreenAt(vec3 w) {
   vec4 c = mat4(qhU[${I.vp}], qhU[${I.vp + 1}], qhU[${I.vp + 2}], qhU[${I.vp + 3}]) * vec4(w, 1.0);
@@ -91,7 +91,7 @@ vec3 qhScreenAt(vec3 w) {
   return vec3(mix(1.0, s.r, ok), mix(1.0, s.g, ok), ok);
 }
 void qhPrepare(vec3 w, vec3 n) {
-  gQhW = w; gQhN = n; if (gQhOk) return; gQhOk = true;
+  gQhW = w; gQhN = n;
   if (qhU[${I.misc}].x < 0.5) return;
   vec3 sc = qhScreenAt(w);
   gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x); gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
@@ -158,7 +158,11 @@ const PROLOGUE = /* glsl */`
 #if defined( USE_FOG )
 {
   mat3 qhV3 = mat3( viewMatrix );
-  qhPrepare( cameraPosition - vViewPosition * qhV3, normalize( geometryNormal * qhV3 ) );
+  #ifdef QH_DA_LAY
+    gQhN = normalize( geometryNormal * qhV3 ); // khối chi tiết (surface.js) đã đọc trường: chỉ cập nhật pháp tuyến. Gọi lần hai thì trình biên dịch chép đôi cả khối (đo 23/12: 1.323 → 1.228 lệnh)
+  #else
+    qhPrepare( cameraPosition - vViewPosition * qhV3, normalize( geometryNormal * qhV3 ) );
+  #endif
 }
 #endif
 `;
@@ -198,8 +202,11 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 
 const DIR_SHADOW = /* glsl */`
 		#if ( UNROLLED_LOOP_INDEX == 0 ) && defined( USE_FOG )
+		#if !( defined( QH_XA ) || defined( QH_GRASS ) || defined( QH_OWN ) || defined( QH_WATER ) || defined( QH_ROCK ) ) // những thứ không bao giờ ở trong phòng: khỏi biên dịch mã song cửa (133 lệnh)
 		if ( qhU[${I.winS}].w > 0.0 ) directLight.color *= qhWin( gQhW, length( vViewPosition ) * 0.0009 ) * gQhCS; // trong phòng: nắng lọt qua song cửa
-		else {
+		else
+		#endif
+		{
 			#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
 				vec2 qhC = abs( vDirectionalShadowCoord[ 0 ].xy / vDirectionalShadowCoord[ 0 ].w - 0.5 ) * 2.0;
 				directLight.color *= qhSunVis( receiveShadow ? smoothstep( 0.80, 0.97, max( qhC.x, qhC.y ) ) : 1.0 );

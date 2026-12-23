@@ -8,6 +8,7 @@ import { triplanar } from './archcity/mats.js';
 import { lotusLife, waterSurface } from './lotus.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
+import { voMo } from './quanghoc/nhe.js'; // Quang Học: vỏ nhà đặc khi không mờ (trước đây trong suốt vĩnh viễn = vẽ hai lượt)
 
 export const U = 1.6;
 export const toWorld = (x, y) => ({ x: (x - 10) * U, z: (y - 7) * U });
@@ -115,7 +116,7 @@ export function ownMaterials(group) {
   group.traverse((o) => {
     if (!o.isMesh) return;
     const own = (m) => {
-      if (!cache.has(m.uuid)) { const c = m.clone(); c.transparent = true; c.opacity = 1; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; cache.set(m.uuid, c); }
+      if (!cache.has(m.uuid)) { const c = m.clone(); c.transparent = true; c.opacity = 1; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; cache.set(m.uuid, m.transparent ? c : voMo(c)); }
       return cache.get(m.uuid);
     };
     o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); // mảng vật liệu (biển ngạch: khung + mặt chữ)

@@ -5,7 +5,7 @@
 // ============================================================================
 import { crisisActive } from '../engine/crisis.js';
 import * as THREE from 'three';
-import { createQuangHoc, QH_ON, initMoc, initThao, denTroi } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
+import { createQuangHoc, QH_ON, initMoc, initThao, denTroi, motLuot } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
 // gió v2 cây phố (fx-foliage.js — mô-đun của phiên đồ hoạ cỏ / gió): nạp mềm qua glob → thiếu file thì bỏ qua (compileLike vẫn chạy)
 let sweepCityWind = () => {};
 for (const ld of Object.values(import.meta.glob('./fx-foliage.js'))) ld().then((m) => { if (m.sweepCityWind) sweepCityWind = m.sweepCityWind; }).catch(() => {});
@@ -2095,8 +2095,25 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   let warmSceneSig = null;
   const matSig = (m) => Array.isArray(m) ? m.map(matSig).join('§') : m ? [m.uuid, m.version, m.side, m.shadowSide, m.map?.uuid ?? 0, m.alphaMap?.uuid ?? 0, m.alphaTest, m.displacementMap?.uuid ?? 0, m.displacementScale].join('|') : '';
   const objSig = (o) => matSig(o.material) + '§' + [o.customDepthMaterial?.uuid ?? '', o.geometry?.uuid ?? '', o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0, o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0, o.isSkinnedMesh ? 1 : 0].join('|');
-  const sceneSig = (s) => { let d = 0, p = 0, sp = 0, h = 0, a = 0, sh = 0; s.traverseVisible((o) => { if (o.isDirectionalLight) d++; else if (o.isPointLight) p++; else if (o.isSpotLight) sp++; else if (o.isHemisphereLight) h++; else if (o.isAmbientLight) a++; else return; if (o.castShadow) sh++; }); return [d, p, sp, h, a, sh, s.fog ? 1 : 0, s.environment ? 1 : 0, s.environmentIntensity].join('|'); };
+  const sceneSig = (s) => { let d = 0, p = 0, sp = 0, h = 0, a = 0, sh = 0; s.traverseVisible((o) => { if (o.isDirectionalLight) d++; else if (o.isPointLight) p++; else if (o.isSpotLight) sp++; else if (o.isHemisphereLight) h++; else if (o.isAmbientLight) a++; else return; if (o.castShadow) sh++; }); return [d, p, sp, h, a, sh, s.fog ? 1 : 0, s.environment ? 1 : 0, QH_ON ? 0 : s.environmentIntensity].join('|'); }; // cường độ môi trường chỉ là uniform, không nằm trong khoá chương trình
   const isDrawable = (o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && !!o.material;
+  // QUANG HỌC: vật cùng vật liệu, cùng loại (có xương / nhân bản / màu đỉnh …) thì cùng một chương trình → gửi một đại diện
+  const loaiVat = (o) => { const g = o.geometry, a = g?.attributes, m = g?.morphAttributes; return [matSig(o.material), o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0, o.isSkinnedMesh ? 1 : 0, o.isPoints ? 1 : o.isLine ? 2 : o.isSprite ? 3 : 0, o.receiveShadow ? 1 : 0, o.castShadow ? 1 : 0, o.customDepthMaterial?.uuid || '', a?.color?.itemSize === 4 ? 1 : 0, a?.tangent ? 1 : 0, m?.position?.length || 0, m?.normal?.length || 0].join('|'); };
+  const daiDien = (L) => { const K = new Set(); return L.filter((o) => { const k = loaiVat(o); if (K.has(k)) return false; K.add(k); return true; }); };
+  // Gửi theo ĐỢT trong lúc màn che còn dựng cảnh: thả hết một lượt thì 31 luồng biên dịch giành nhân với luồng chính và thợ dựng địa hình
+  // (đo 23/12, máy 32 luồng: tổng CPU biên dịch 92 → 165 s, dựng địa hình chậm thêm 2 s). Trần ≈ 45 % số nhân.
+  let gomCho = null; // mảng lời hứa khi màn che đang dựng cảnh (ready), null khi đang chơi
+  const dangBien = new Set(), TRAN_BIEN = Math.max(3, Math.round((navigator.hardwareConcurrency || 8) * 0.45));
+  async function guiDan(L, tScene, bong) {
+    const xong = []; for (let i = 0; i < L.length;) {
+      for (const p of dangBien) if (p.isReady()) dangBien.delete(p); if (dangBien.size >= TRAN_BIEN && gomCho) { await new Promise((r) => setTimeout(r, 12)); continue; } // hết giai đoạn màn che (gomCho = null): thôi giữ, gửi nốt
+      const K = L.slice(i, i += 5), n0 = renderer.info.programs.length, cu = renderer.getRenderTarget(); if (composer) renderer.setRenderTarget(composer.readBuffer);
+      try { xong.push(renderer.compileAsync({ traverse: (fn) => { for (const o of K) fn(o); }, traverseVisible() {} }, camera, tScene)); } finally { renderer.setRenderTarget(cu); }
+      for (const p of renderer.info.programs.slice(n0)) dangBien.add(p);
+    }
+    if (bong) { const cu = renderer.getRenderTarget(); renderer.setRenderTarget(depthRT); try { xong.push(renderer.compileAsync(depthProxies(L), camera, tScene)); } finally { renderer.setRenderTarget(cu); } }
+    await Promise.all(xong);
+  }
   /** `freshOnly`: chỉ biên dịch vật mới kể từ lần trước (dành cho lượt hâm nóng lại cả cảnh sau khi vào game). */
   function compileLike(obj, tScene = obj, freshOnly = false) {
     CL.hotCount('biên dịch'); if (QH_ON && !warmSceneSig) { absorbLights(); qh?.restyle(); } // Quang Học không có đèn điểm nào trong cảnh: gom trước lượt biên dịch đầu tiên
@@ -2107,9 +2124,10 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
       if (sig !== null && sig !== warmSceneSig) freshOnly = false; // đèn / sương / môi trường đã đổi → biên dịch lại tất cả
       if (!freshOnly && obj === tScene) warmSceneSig = sceneSig(tScene); // lần đầy đủ: ghi trạng thái cảnh của lượt này
       const all = [], fresh = []; // `all`: mọi vật; `fresh`: vật chưa biên dịch (hoặc vừa đổi) — ghi dấu ngay
-      obj.traverse((o) => { if (!isDrawable(o)) return; all.push(o); const s = objSig(o); if (warmSig.get(o) !== s) fresh.push(o); warmSig.set(o, s); });
-      const list = freshOnly ? fresh : all;
+      obj.traverse((o) => { if (!isDrawable(o)) return; if (QH_ON) for (const m of [].concat(o.material)) motLuot(m); all.push(o); const s = objSig(o); if (warmSig.get(o) !== s) fresh.push(o); warmSig.set(o, s); });
+      const list = QH_ON ? daiDien(freshOnly ? fresh : all) : freshOnly ? fresh : all;
       if (!list.length) return Promise.resolve();
+      if (gomCho) return guiDan(list, tScene, renderer.shadowMap.enabled && !globalThis.__noDepthWarm);
       const prev = renderer.getRenderTarget();
       try {
         if (composer) renderer.setRenderTarget(composer.readBuffer);
@@ -2121,8 +2139,10 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
       } finally { renderer.setRenderTarget(prev); }
     } finally { for (const o of hidden) o.visible = false; }
   }
+  // QUANG HỌC (23/12, đo bằng output/hangbd.mjs): trước khi mở màn thì GỬI biên dịch rồi đặt vật ngay, gom lại chờ MỘT lần ở bước «ánh sáng».
+  // Trước đây mỗi công trình tự đứng chờ shader của mình 1–2 s, còn shader nặng nhất (mặt đất 3,6 s, đầu người 3,7 s) lại gửi sau cùng.
   setWarmup(async (obj) => {
-    await compileLike(obj, scene);
+    const p = compileLike(obj, scene); if (gomCho) gomCho.push(p); else await p;
     await uploadTextures(obj);
   });
 
@@ -2140,12 +2160,16 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     const P = new THREE.Vector3();
     for (const l of stray) { l.getWorldPosition(P); addLight(P.x, P.y, P.z, { color: '#' + l.color.getHexString(), power: Math.max(0.4, Math.min(1.2, l.intensity || 0.6)) }); l.parent.remove(l); }
   };
-  async function ready(px, pz, onStep0 = () => {}, isCancelled = () => false) {
+  async function ready(...a) { try { await napDau(...a); } finally { gomCho = null; } } // hỏng hay bị huỷ giữa chừng: từ đó vật nạp muộn lại chờ shader của mình như cũ
+  async function napDau(px, pz, onStep0 = () => {}, isCancelled = () => false) {
     const onStep = (t) => { CL.crumb(`nạp: ${t}`, true); onStep0(t); }; // nhật ký sập: chết giữa màn nạp cũng biết ở bước nào
     absorbLights();
     const cap = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+    const boxG = new THREE.BoxGeometry(), moiVL = () => { const g = new THREE.Group(); for (const m of Object.values(mats)) if (m?.isMaterial) { const o = new THREE.Mesh(boxG, m); o.castShadow = o.receiveShadow = true; g.add(o); } return g; };
+    if (QH_ON && !earlyReveal) { applyTime(new Date()); gomCho = []; gomCho.push(compileLike(scene, scene), compileLike(moiVL(), scene)); qh.nguoi?.hamNong(); } // mọi thứ đã có trong cảnh: gửi ngay lúc các luồng biên dịch còn rảnh
     await world.prepare(px, pz, onStep);
     if (isCancelled()) return;
+    if (gomCho) gomCho.push(compileLike(scene, scene, true)); // mặt đất, rừng, nước vừa dựng
     onStep('Đang dựng Sơn Môn…');
     // mở màn sớm: chỉ dựng trước công trình mốc trong 170 m — vùng xa nạp nền sau khi vào game (landmarks.update, 2 vùng/lượt)
     await cap(Promise.all([sect.loaded, stoneReady(), landmarks.prepare(px, pz, earlyReveal ? 170 : 350)]), 25000);
@@ -2158,12 +2182,9 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     // biên dịch thì khung đầu tiên sau màn nạp sẽ biên dịch lại toàn bộ vật liệu (khựng ~250 ms)
     if (isCancelled()) return;
     applyTime(new Date());
-    await compileLike(scene, scene);
-    if (isCancelled()) return;
-    // vật liệu dùng chung chỉ được gán về sau (hoa đào nở theo mùa, đèn, mái…) — biên dịch luôn bây giờ
-    const spare = new THREE.Group(), boxG = new THREE.BoxGeometry();
-    for (const m of Object.values(mats)) if (m?.isMaterial) { const o = new THREE.Mesh(boxG, m); o.castShadow = o.receiveShadow = true; spare.add(o); }
-    await compileLike(spare, scene);
+    // vật liệu dùng chung chỉ được gán về sau (hoa đào nở theo mùa, đèn, mái…) — biên dịch luôn bây giờ (moiVL)
+    if (gomCho) { const L = gomCho; gomCho = null; await Promise.all([...L, compileLike(scene, scene, true), compileLike(moiVL(), scene)]); if (isCancelled()) return; }
+    else { await compileLike(scene, scene); if (isCancelled()) return; await compileLike(moiVL(), scene); }
     boxG.dispose();
     // iOS (§13): nhật ký iPhone mức mid — tab chết ngay ở màn nạp: bước này đẩy MỌI texture trong cảnh (cả bậc LOD đang ẩn) lên GPU
     if (!IOS) await uploadTextures(scene, 10);

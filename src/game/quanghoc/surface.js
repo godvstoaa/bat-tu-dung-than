@@ -78,6 +78,12 @@ export const surface = (I, rough) => /* glsl */`
       vec2 qhUa = dFdx( vMapUv ), qhUb = dFdy( vMapUv );
     #endif
   #endif
+  #define QH_DA_LAY
+  #if defined( QH_LAT ) && defined( USE_NORMALMAP )
+    qhPrepare( cameraPosition - vViewPosition * mat3( viewMatrix ), normalize( nonPerturbedNormal * mat3( viewMatrix ) ) );
+  #else
+    qhPrepare( cameraPosition - vViewPosition * mat3( viewMatrix ), normalize( normal * mat3( viewMatrix ) ) );
+  #endif
   if ( qhU[${I.misc}].x > 0.5 ) {
     #if defined( QH_LAT ) && defined( USE_NORMALMAP )
       normal = nonPerturbedNormal; // mạch của ảnh cũ không được lọt vào độ bóng, đèn, bóng phủ
@@ -85,7 +91,6 @@ export const surface = (I, rough) => /* glsl */`
     mat3 qhV3 = mat3( viewMatrix );
     vec3 qhWp = cameraPosition - vViewPosition * qhV3, qhNw = normalize( normal * qhV3 );
     float qhD = length( vViewPosition );
-    qhPrepare( qhWp, qhNw );
     // kẹp albedo: tường trắng 1,0 không tồn tại ngoài đời (tuyết mới 0,85)
     float qhMx = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), qhLim = qhU[${I.surf}].x, qhKnee = qhLim * 0.72, qhT = max( qhMx - qhKnee, 0.0 );
     diffuseColor.rgb *= ( min( qhMx, qhKnee ) + ( qhLim - qhKnee ) * qhT / ( qhT + qhLim - qhKnee ) ) / max( qhMx, 1e-4 );

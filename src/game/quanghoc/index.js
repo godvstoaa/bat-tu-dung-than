@@ -6,6 +6,9 @@
 import * as THREE from 'three';
 import { installHook, isInstalled, shadowMode, U, I, setU, getU, hookStats } from './chunks.js';
 import { createFS, hamNong, rtBytes } from './gpu.js';
+import { ganTia, tiaStats } from './tia.js';
+import { ganMaTran, xepDac, nheStats } from './nhe.js';
+export { motLuot } from './nhe.js';
 import { solar, luma } from './atmos.js';
 import { createSky, createDome, createEnvScene } from './sky.js';
 import { createPipeline } from './post.js';
@@ -61,7 +64,7 @@ export function capsOf({ quality, coarse, ios }) {
 
 export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse = false, ios = false, moc = null, thao = null }) {
   if (!QH_ON || !isInstalled()) return null;
-  const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft);
+  const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft); if (!off.has('tia')) ganTia(renderer.getContext()); if (!off.has('nhe')) { ganMaTran(scene); renderer.setOpaqueSort(xepDac); }
   const fs = createFS(renderer), state = { bloomK: 0.055 };
   const glow = createGlow(); scene.add(glow.points);
   const field = createField(renderer, fs, { N: caps.N, near: caps.near, world, on: !off.has('field'), onLamps: (a) => { glow.fill((put) => { for (let i = 0; i < a.length; i += 8) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]); }); } });
@@ -170,6 +173,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   if (renderer.extensions.has('KHR_parallel_shader_compile') && !off.has('hoan')) {
     const ve = renderer.renderBufferDirect;
     renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) {
+      if (obj.qhVe === mat && obj.qhVb === mat.version && obj.qhVg === geo) return ve(cam, sc, geo, mat, obj, grp); // đã xét đúng bộ ba này (≈ mọi lượt vẽ)
       if (mat.isMeshStandardMaterial && U.qhU.value[I.misc * 4] > 0.5) {
         // cùng một vật liệu nhưng vật có xương · nhân bản · màu đỉnh bốn kênh · số khuôn hình khác nhau thì three dùng chương trình KHÁC
         const q = PR.get(mat), va = mat.vertexColors === true && geo.attributes.color?.itemSize === 4, mt = geo.morphAttributes, mo = mt.position || mt.normal || mt.color, nm = mo ? mo.length : 0;
@@ -180,8 +184,9 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
           if (xong || (S.t && performance.now() - S.t > 4000)) S.duoc.add(b); // quá 4 s thì thôi hoãn, vẽ như cũ
           else { stats.boVe++; if (c === undefined) { S.cho.set(b, null); S.t ||= performance.now(); hoan.push([obj, mat, b, S]); stats.hoan++; } return; }
         }
+        obj.qhVe = mat; obj.qhVb = mat.version; obj.qhVg = geo;
       }
-      return ve.call(renderer, cam, sc, geo, mat, obj, grp);
+      return ve(cam, sc, geo, mat, obj, grp);
     };
   }
   const guiHoan = () => {
@@ -231,6 +236,6 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     chup() { if (pipeline) pipeline.render(); else this.veThang(); },
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

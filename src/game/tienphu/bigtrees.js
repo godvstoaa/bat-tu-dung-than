@@ -16,7 +16,7 @@ import { plantOldTrees, SPECIES as PROC } from './oldtree.js';
 import { BIG, bigHeight, bigProxy } from './flora-spec.js';
 import { IMP_S } from './imp.gen.js';
 import { mocReady, mocKind, mocTemplate, mocPlant } from '../quanghoc/moc.js'; // Quang Học: cây dựng bằng code; ?qh=off hoặc loài chưa có → model cũ bên dưới
-const mocOf = (kind) => (mocReady() && BIG[kind] && !BIG[kind].proc ? mocKind(BIG[kind].m) : null);
+const mocOf = (kind) => (mocReady() && BIG[kind] ? mocKind(BIG[kind].proc || BIG[kind].m) : null); // thuỷ tùng, thông ba lá, ashoka trước vẫn dùng oldtree.js (0,3 s luồng chính lúc vào game)
 export { BIG, bigHeight, bigProxy };
 export const isBig = (kind) => !!BIG[kind];
 

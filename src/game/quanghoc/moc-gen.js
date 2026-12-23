@@ -39,6 +39,9 @@ export const KIND = {
   tre: { form: 'tre', w: 0.50, yb: 0.30, base: 0.0052, leaf: 'tre', bark: 'tre', card: 0.120, n: 14, lobes: 0, col: [[88, 42, 39], [94, 40, 35], [84, 40, 37], [84, 36, 36]] },
   dai: { form: 'umbrella', w: 1.22, yb: 0.36, fork: 0.15, base: 0.036, leaf: 'dai', bark: 'bach', card: 0.150, n: 900, lobes: 12, col: [[96, 40, 35], [100, 38, 31], [92, 38, 34], [98, 34, 31]] },
   thongrung: { form: 'cloud', w: 0.56, yb: 0.30, fork: 0.98, base: 0.022, leaf: 'needle', bark: 'thong', card: 0.092, n: 1300, lobes: 13, lean: 0.06, col: [[100, 35, 37], [106, 33, 34], [98, 30, 34], [100, 27, 32]] },
+  thuytung: { form: 'dome', w: 0.94, yb: 0.10, fork: 0.34, base: 0.050, leaf: 'spray', bark: 'dao', card: 0.092, n: 2000, lobes: 12, col: [[122, 27, 25], [126, 27, 22], [118, 25, 23], [122, 23, 21]] },
+  thongba: { form: 'cloud', w: 0.46, yb: 0.50, fork: 0.98, base: 0.020, leaf: 'needle', bark: 'thong', card: 0.090, n: 1300, lobes: 11, lean: 0.04, col: [[94, 36, 40], [100, 34, 36], [92, 31, 37], [98, 28, 34]] },
+  ashoka: { form: 'column', w: 0.18, yb: 0.06, fork: 0.94, base: 0.018, leaf: 'lance', bark: 'bach', card: 0.072, n: 1700, lobes: 14, col: [[104, 44, 31], [110, 42, 27], [98, 46, 35], [106, 38, 27]] },
 };
 /** model cũ (tên m trong flora-spec) → loài Mộc; loài vắng mặt (cây xén, cam chậu) giữ model cũ */
 export const OF_MODEL = { dua: 'dua', dai: 'dai', tre: 'tre', soi: 'longnao', hoe: 'hoe', keyaki: 'keyaki', phong: 'phong', bachqua: 'bachqua', xoai: 'xoai', da: 'da', muamy: 'muamy', sakura: 'sakura', lieutang: 'lieutang', duonglhasa: 'duonglhasa', tanbi: 'tanbi', degai: 'degai', doan: 'doan', buxu: 'buxu', bachy: 'bachy', kuromatsu: 'kuromatsu', thongcn: 'thongcn' };
