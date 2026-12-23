@@ -135,6 +135,8 @@ export function createPipeline({ renderer, scene, camera, fs, msaa = 4, smaa = f
     resetExposure() { reset = true; },
     /** nướng lại bảng màu sau khi sửa LOOKS (chỉ dùng khi dò ảnh) */
     rebake() { for (const n of Object.keys(luts)) luts[n] = mkLut(bakeLutNow(n)); pipe.relook?.(); },
+    /** đổi số mẫu khử răng cưa (máy yếu): lập lại đích vẽ, không biên dịch lại chương trình nào */
+    soMau(n) { if (hdr.samples === n || !msaa) return; hdr.samples = n; hdr.dispose(); },
     setPixelRatio(v) { if (v === pr) return; pr = v; alloc(); }, setSize(a, b) { w = a; h = b; alloc(); },
     render() {
       const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - tPrev) / 1000)); tPrev = now;

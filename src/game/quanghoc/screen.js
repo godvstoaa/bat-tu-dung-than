@@ -131,7 +131,7 @@ export function createScreen({ renderer, fs, camera, sun, pipeline, high = true,
   const mV = vol ? fsMat(F_VOL, { tZ: { value: zH.texture }, tSh: { value: null }, uSh: { value: new THREE.Matrix4() }, uShOn: { value: 0 }, qhField: U.qhField, qhU: U.qhU, uCam, uTan, uFr, uRes, uV: { value: new THREE.Vector4(0.0011, 150, 0.03, 0.012) } }) : null;
   const mB = vol ? fsMat(F_VBLUR, { tA: { value: null }, tP: { value: null }, uRes, uD: { value: new THREE.Vector2() }, uK: { value: 1 } }) : null;
   const stats = { ao: 0, vol: 0, reset: 0, high };
-  let hi = 0, reset = true, fr = 0; const vpM = new THREE.Matrix4(), lastPos = new THREE.Vector3(1e9, 0, 0);
+  let hi = 0, reset = true, fr = 0, volOn = true; const vpM = new THREE.Matrix4(), lastPos = new THREE.Vector3(1e9, 0, 0);
 
   pipeline.onSize = (W, H) => {
     const a = W >> 1, b = H >> 1; zH.setSize(a, b); raw.setSize(a, b); h.forEach((t) => t.setSize(a, b)); scr.setSize(W, H); v.forEach((t) => t.setSize(W >> 2, H >> 2));
@@ -148,7 +148,7 @@ export function createScreen({ renderer, fs, camera, sun, pipeline, high = true,
     mT.uniforms.tP.value = h[hi].texture; mT.uniforms.uReset.value = reset ? 1 : 0; hi ^= 1; fs.pass(mT, h[hi]);
     mU.uniforms.tA.value = h[hi].texture; fs.pass(mU, scr); U.qhScreen.value = scr.texture;
     vpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); U.qhU.value.set(vpM.elements, I.vp * 4); stats.ao++;
-    if (vol) {
+    if (vol && volOn) {
       const m = sun.shadow.map, u = mV.uniforms; u.uShOn.value = m && sun.castShadow ? 1 : 0; if (m) { u.tSh.value = m.texture; u.uSh.value.copy(sun.shadow.matrix); }
       uRes.value.set(v[0].width, v[0].height); fs.pass(mV, v[0]);
       const b = mB.uniforms; b.uK.value = 1; b.tP.value = v[0].texture; b.tA.value = v[0].texture; b.uD.value.set(1 / v[0].width, 0); fs.pass(mB, v[1]);
@@ -157,5 +157,5 @@ export function createScreen({ renderer, fs, camera, sun, pipeline, high = true,
     }
     reset = false;
   };
-  return { stats, scr, ao: mA.uniforms.uAo.value, volU: mV?.uniforms.uV.value, reset() { reset = true; }, bytes: () => [zH, raw, ...h, scr, ...v].reduce((a, t) => a + rtBytes(t), 0) };
+  return { stats, scr, ao: mA.uniforms.uAo.value, volU: mV?.uniforms.uV.value, reset() { reset = true; }, set khoiSang(v) { volOn = v; if (!v) pipeline.vol.value = 0; }, bytes: () => [zH, raw, ...h, scr, ...v].reduce((a, t) => a + rtBytes(t), 0) };
 }

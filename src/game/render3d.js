@@ -2014,7 +2014,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
       if (qualityForced) { /* người chơi chọn mức đồ hoạ: không tự hạ bậc (chỉ độ phân giải động ở mức thấp, dưới đây) */ }
       else if (fps < 35 && degrade === 0) {
         degrade = 1; lowQuality = true; renderer.setPixelRatio(softGl ? 0.5 : 1); composer?.setPixelRatio(renderer.getPixelRatio()); if (bloomPass) bloomPass.enabled = false; if (smaaPass) smaaPass.enabled = false;
-        world.grass?.setDensity(0.5);
+        world.grass?.setDensity(0.5); qh?.haBac(1);
         if (sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }
       } else if (fps < 24 && degrade === 1) {
         // KHÔNG tắt shadowMap (tắt = biên dịch lại mọi shader, đứng hình 1–2 s): giữ bóng nhưng chỉ vẽ lại bản đồ bóng thưa

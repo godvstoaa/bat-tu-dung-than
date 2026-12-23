@@ -60,7 +60,7 @@ const heSoDa = (x) => { const t = kep(x * 5 + 0.5), k = 1 + x * 0.45, m = (a, b)
 
 /** index.js tạo một lần. tier: 1 thấp / điện thoại · 2 vừa · 3 cao; a2c: có MSAA */
 export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong = true }) {
-  const NGUONG = [[190, 62, 27, 12], [260, 84, 34, 14], [1e9, 110, 40, 17]][3 - tier], TOI_DA = [3, 2, 0][3 - tier], DAY = NGUONG[3] * 0.62; // điểm ảnh chiều cao đầu để dùng từng bậc · số đầu bậc cao nhất cùng lúc
+  const NGUONG = [[190, 62, 27, 12], [260, 84, 34, 14], [1e9, 110, 40, 17]][3 - tier], TOI_DA = [3, 2, 0][3 - tier], DAY = NGUONG[3] * 0.62; let heSo = 1, toiDa = TOI_DA; // điểm ảnh chiều cao đầu để dùng từng bậc · số đầu bậc cao nhất cùng lúc
   let vl = null, tho = null, thoHong = false, dangLam = null, dem = 0, sanSang = false, dangNong = false; const rig = new Map(), nguoi = new Set(), hang = new Map(), st = nguoiStats, nong = new WeakMap();
   const vatLieu = () => vl || (vl = { dau: vatLieuDau(sinhVanDa(renderer), { a2c }), toc: vatLieuToc(sinhSoi(renderer), { a2c }) });
 
@@ -191,7 +191,7 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     }
     xep.sort((a, b) => b.px - a.px); let to = 0, catK = 0;
     for (const N of xep) {
-      const px = N.px, R = N.R, cu = N.bac; let b = 0; while (b < 4 && px < NGUONG[b] * (cu >= 0 && cu <= b ? 0.86 : 1)) b++; if (b === 0 && to >= TOI_DA) b = 1; if (b === 0) to++;
+      const px = N.px, R = N.R, cu = N.bac; let b = 0; while (b < 4 && px < NGUONG[b] * heSo * (cu >= 0 && cu <= b ? 0.86 : 1)) b++; if (b === 0 && to >= toiDa) b = 1; if (b === 0) to++;
       if (b > 3) { xin(R, 3, px); if (!N.cu) veDauCu(N); st.dauCu++; continue; }
       if (!R.bac[2] && !R.bac[b]) xin(R, 2, px + 1); xin(R, b, px); let c = b; if (!R.bac[c]) { c = -1; for (const k of [b + 1, b - 1, b + 2, b - 2, b + 3]) if (R.bac[k]) { c = k; break; } }
       if (R.B.boc && !R.vo) { xin(R, 1, px + 2); c = -1; } if (c < 0 || !sanSang || R.hong) { st.dauCu++; continue; }
@@ -202,5 +202,5 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     }
   }
   H = { gan }; for (const ch of cho) gan(ch); cho.clear();
-  return { gan, khung, nguoi, rig, stats: st, vatLieu, dispose() { tho?.terminate(); H = null; } };
+  return { gan, khung, nguoi, rig, stats: st, vatLieu, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); H = null; } };
 }

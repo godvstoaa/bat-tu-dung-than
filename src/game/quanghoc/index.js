@@ -197,6 +197,8 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
     /** Mức thấp, điện thoại không ống hậu kỳ: vẽ thẳng ra màn hình. Móc bề mặt + ánh sáng chỉ bật trong lượt này (trước đây chỉ post.js bật nên mức thấp mất đèn, núi xa cháy trắng, trong nhà đen) */
     veThang() { const e = S.expT || P.exp[0]; stats.thang = (stats.thang || 0) + 1; S.expN = S.expN ? S.expN + (e - S.expN) * 0.12 : e; renderer.toneMappingExposure = S.expN; A[I.misc * 4] = 1; renderer.render(scene, camera); A[I.misc * 4] = 0; },
+    /** render3d tự hạ bậc khi máy yếu: bỏ phản chiếu màn hình + khối sáng, 2 mẫu khử răng cưa, đầu người lùi bậc sớm. Chỉ đổi giá trị, không biên dịch lại gì. */
+    haBac(n) { stats.haBac = n; P.ssr = n ? 0 : 1; setU(I.ssr, screen && !off.has('ssr') ? P.ssr : 0, P.ssrLen, P.ssrRough, 0); if (screen) screen.khoiSang = !n; pipeline?.soMau(n ? 2 : caps.msaa); nguoi?.haBac(n); },
     /** Ảnh chụp từ canvas: có ống thì chạy trọn ống (vẽ thẳng cảnh HDR ra màn hình sẽ mất phơi sáng, bảng màu) */
     chup() { if (pipeline) pipeline.render(); else this.veThang(); },
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
