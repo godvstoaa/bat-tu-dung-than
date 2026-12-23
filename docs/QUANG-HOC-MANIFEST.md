@@ -155,7 +155,7 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và áo quần nhâ
 ## 8. Checklist nghiệm thu
 
 - [x] Ảnh trước / sau cùng góc, cùng giờ: `output/quang-hoc-2026-12-22/canh-ngay*.jpg`, `canh-toi.jpg`, `canh-nha.jpg` (cảnh), `mat-*.jpg`, `mieng-noi.jpg` (người).
-- [x] Không lỗi trang. Còn cảnh báo X4008 (chia cho 0 trong nhánh không chạy của trình biên dịch D3D) và `[facegen]` có sẵn từ trước.
+- [x] Không lỗi trang. Cảnh báo X4008 (chia cho 0 trong `qhPerturb` ở 5 vật liệu xa, ngọc, đèn) đã hết: quét 14 điểm nhìn mức cao, 2 mức thấp, 2 mức vừa, 2 cảm ứng. Cùng dòng đó chặn luôn pháp tuyến 0/0 khi tam giác suy biến. Còn lại `[facegen]` có sẵn từ trước và một dòng X3557 ở mức vừa (vòng lặp một bước được trải ra, vô hại).
 - [x] Đo khung hình `?qh=off` và bật, xen kẽ, cùng bản dựng production: §10.3.
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.

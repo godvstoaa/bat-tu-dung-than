@@ -29,8 +29,8 @@ vec2 qhRock( vec3 p, float d ) {
 // bẻ pháp tuyến theo chênh cao THẬT (mét) giữa hai điểm ảnh kề — Mikkelsen 2010, không chuẩn hoá nên độ dốc đúng ở mọi cự ly
 vec3 qhPerturb( vec3 X, vec3 Y, vec3 N, vec2 dH, float lim ) {
   vec3 r1 = cross( Y, N ), r2 = cross( N, X ); float d = dot( X, r1 ), a = abs( d );
-  vec3 g = sign( d ) * ( dH.x * r1 + dH.y * r2 ); float l = length( g ), m = a * lim; if ( l > m ) g *= m / l;
-  return normalize( a * N - g );
+  vec3 g = sign( d ) * ( dH.x * r1 + dH.y * r2 ); g *= min( 1.0, a * lim / max( length( g ), 1e-12 ) );
+  return normalize( max( a, 1e-12 ) * N - g ); // a = 0 (tam giác suy biến) từng cho 0/0
 }
 // lục neon → lục cỏ thật: độ sáng nén về albedo cỏ đo được (≤ 0,15), sắc ngả ô liu, úa dần theo mùa
 float qhGreenK( vec3 c ) { return smoothstep( 1.05, 1.36, c.g / max( c.r, 1e-3 ) ) * smoothstep( 1.50, 2.20, c.g / max( c.b, 1e-3 ) ); }
