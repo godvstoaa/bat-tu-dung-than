@@ -69,8 +69,10 @@ vec3 qhAirT(vec3 off, float dist) {
 }
 vec3 qhAerial(vec3 col, vec3 off) {
   float dist = length(off);
-  vec3 T = qhAirT(off, dist);
-  return col * T + qhAirColor(off / max(dist, 1e-3)) * (1.0 - T);
+  vec3 T = qhAirT(off, dist), A = qhAirColor(off / max(dist, 1e-3));
+  // nhìn thẳng mặt trời thấp: lớp không khí ngắn trước nhà cửa không thể chói bằng cả bầu trời sau nó → nén mềm, xa thì trả lại để chân trời vẫn liền
+  A *= mix(1.0 / (1.0 + max(max(A.r, max(A.g, A.b)) - 0.55, 0.0) * 1.1), 1.0, smoothstep(1500.0, 7000.0, dist));
+  return col * T + A * (1.0 - T);
 }
 `;
 

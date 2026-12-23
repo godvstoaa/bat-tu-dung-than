@@ -190,6 +190,8 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     if (clouds) { clouds.uW.z = P.cloudCover; clouds.update({ dir: shadowDir, dt, x, z, strength: S.indoor || S.heaven ? 0 : mix(P.cloudShadow[0], P.cloudShadow[1], S.nightMix) }); }
     if (far) { if (!far.done) far.step(); far.group.visible = !S.indoor && !S.heaven; }
     glow.update(camera, t, S.indoor || S.heaven ? 0 : (S.lampK || 0) * P.glow, renderer.domElement.height);
+    // mây dưới chân lúc ngự kiếm (effects.js: vật liệu không nhận sáng): lấy đúng độ sáng của một khối trắng dưới nắng + trời lúc này, đêm không còn trắng loá
+    if ((S.vanT = (S.vanT ?? 0) - dt) < 0 && S.sky3) { S.vanT = 0.6; const c = S.sky3.map((e, i) => Math.min(0.8, (S.sunCol[i] * 0.42 + e) * 0.29)); for (const g of scene.children) if (g.name === 'giatri') g.traverse((o) => { const m = o.material; if (m?.isMeshBasicMaterial && m.transparent && m.blending === THREE.NormalBlending) m.color.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace); }); S.van = c; }
     domeU.uTime.value = t; local?.update(t); phuXaKhung(); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt); nguoi?.khung(dt);
   }
   return {

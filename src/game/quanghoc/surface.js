@@ -241,8 +241,14 @@ ${rough ? indoorSurface(I) + latSurface(I) : ''}      #ifdef QH_RELIEF
       float qhWet = qhF.w * qhUp * smoothstep( 0.18, 0.55, gQhV ) * qhU[${I.light}].w * ( 1.0 - smoothstep( 90.0, 260.0, qhD ) );
       {
         float pd = smoothstep( 0.55, 0.67, qhA.a * 0.62 + qhC.a * 0.26 + ( 0.5 - min( roughnessFactor, 1.0 ) ) * 0.10 + 0.06 ) * smoothstep( 0.93, 0.985, qhNw.y );
-        diffuseColor.rgb *= mix( 1.0, mix( 0.68, 0.50, pd ), qhWet );
-        roughnessFactor = mix( roughnessFactor, mix( min( roughnessFactor, 0.42 ), 0.055, pd ), qhWet );
+        // đất, cỏ, gỗ mộc là mặt XỐP: nước ngấm vào, chỉ sẫm đi chứ không thành gương (trước 23/12 trăng soi vườn rau trắng như sương giá)
+        float xM = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), xop = smoothstep( 0.20, 0.42, ( xM - min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) / max( xM, 1e-3 ) );
+        #ifdef QH_OWN
+          xop = max( xop, gQhGr );
+        #endif
+        pd *= 1.0 - xop;
+        diffuseColor.rgb *= mix( 1.0, mix( mix( 0.68, 0.50, pd ), 0.76, xop ), qhWet );
+        roughnessFactor = mix( roughnessFactor, mix( mix( min( roughnessFactor, 0.42 ), 0.055, pd ), max( roughnessFactor * 0.9, 0.80 ), xop ), qhWet );
         normal = normalize( mix( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, pd * qhWet * 0.94 ) );
       }` : ''}
     }
