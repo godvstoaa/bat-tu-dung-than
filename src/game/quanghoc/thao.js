@@ -140,7 +140,7 @@ export function initThao({ renderer, scene, high = true }) {
   function tag() { scene.traverse((o) => { if (o.isLight) { o.layers.enable(CAP_LAYER); o.layers.enable(CAP_LOW); return; } if (!o.isMesh || seen.has(o)) return; seen.add(o); if (o.isSkinnedMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; if (ms.every(lit3)) { list.push(o); thaoStats.tagged++; } }); gate(); }
   let job = null, C = null, cov = null, ver = -1, lastCap = -99, busy = false, t = 0;
   function quad(j, q) {
-    const h = S / 2, x0 = (q & 1) ? 0 : -h, y0 = (q >> 1) ? 0 : -h, tg = rt[front ^ 1], N2 = N / 2; cam.left = x0; cam.right = x0 + h; cam.bottom = y0; cam.top = y0 + h; 
+    const h = S / 2, x0 = (q & 1) ? 0 : -h, y0 = (q >> 1) ? 0 : -h, tg = rt[front ^ 1], N2 = N / 2; cam.left = x0; cam.right = x0 + h; cam.bottom = y0; cam.top = y0 + h;
     const k = { ac: renderer.autoClear, sa: renderer.shadowMap.autoUpdate, mw: scene.matrixWorldAutoUpdate, bg: scene.background, t: renderer.getRenderTarget(), a: renderer.getClearAlpha() }; renderer.getClearColor(clr);
     tg.viewport.set((q & 1) * N2, (q >> 1) * N2, N2, N2); tg.scissor.copy(tg.viewport); tg.scissorTest = true; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false; scene.background = null; const mx = getU(I.misc, 0); setU(I.cap, 1, 0, 2125, WATER); U.qhU.value[I.misc * 4] = 1;
     renderer.setRenderTarget(tg); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false);
