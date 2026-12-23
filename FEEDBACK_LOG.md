@@ -11,7 +11,7 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Đã đổi**: đổi hẳn phương pháp — không vá texture cũ mà bỏ phần đầu cũ, dựng đầu mới hoàn toàn bằng mã (`src/game/quanghoc/nguoi*.js`): hộp sọ theo số đo người Kinh, 22 hồ sơ mặt khác nhau lấy khối từ chính mặt cũ, nhãn cầu có giác mạc khúc xạ, mi/môi có khối, da tán xạ dưới bề mặt + vân lỗ chân lông + nếp nhăn theo tuổi, tóc từng lọn có bóng dọc sợi, chớp mắt/đảo mắt/thở riêng từng người, 4 bậc chi tiết dựng ở luồng phụ.
 - **Chỉnh tiếp trong ngày**: ba lượt sửa nét (bản đầu như ma-nơ-canh → lấy khối riêng từ mặt cũ; hạ chân tóc; mở mắt), thêm răng, lưỡi, khoang miệng và miệng nói theo từng tiếng, râu tóc trắng hết cháy, áo hết «rằn ri» ở xa.
 - **Bằng chứng**: `output/quang-hoc-2026-12-22/mat-truoc-sau.jpg`, `mat-can-canh.jpg`, `mieng-noi.jpg`, số đo ở `docs/QUANG-HOC-MANIFEST.md` §11
-- **Còn thua GTA 6**: tóc là lọn bẹt chứ chưa phải sợi động; nét mặt mới có hàm, mí, mày. Vòng sau: khuôn nét mặt kiểu FACS (§12)
+- **Còn thua GTA 6**: tóc là lọn bẹt chứ chưa phải sợi động; da thiếu tàn nhang, sẹo có chủ ý như mặt quét. Vòng 23/12 đã thêm 15 cơ mặt kiểu FACS và bộ não biểu cảm riêng từng người (manifest §12)
 - **Kết quả**: chưa phản hồi
 - **Rút thành luật?**: có → `ART_BIBLE.md` §9 luật 23
 

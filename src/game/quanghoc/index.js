@@ -145,6 +145,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     const mvC = MOON.map((v) => v * mv);
     domeU.uCloudSun.value.set(...[0, 1, 2].map((i) => (sunI[i] * 1.06 + mvC[i]) * P.cloudSun)); domeU.uCloudAmb.value.set(...[0, 1, 2].map((i) => mix(D.avg[i] * P.sky * K, (S.moon || D).avg[i] * P.moonSky * 0.55, nm) * P.cloudAmb * tint[i]));
     if (clouds) env.u.uCover.value.set(...[0, 1, 2].map((i) => (I3[i] * P.cloudSun * 0.07 + E[i] / Math.PI) / skyK), 0.32);
+    nguoi?.datNang(sunDir, indoor ? 0 : (1 - nm) * ss(0.0, 0.10, sunDir.y));
     S.heaven = heaven; S.indoor = indoor; S.lampK = off.has('lamp') ? 0 : ss(0.32, 0.8, night);
     dome.visible = nm < 0.995 || !!clouds; if (world.sky) world.sky.visible = nm > 0.01;
     // --- phơi sáng + bảng màu

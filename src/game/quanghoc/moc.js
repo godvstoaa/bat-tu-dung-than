@@ -21,7 +21,7 @@ export const HERO = { uHero: { value: new THREE.Vector4(0, -1e4, 0, 0) } };
 export const mocReady = () => !!R;
 export const mocKind = (model) => OF_MODEL[model] || (KIND[model] ? model : null);
 const SEASON = { xuan: 0, ha: 1, thu: 2, dong: 3 };
-export const mocStats = { kinds: 0, buildMs: 0, thoMs: 0, tho: 0, thoLoi: 0, trees: 0, near: 0, mid: 0, far: 0, tris: 0, draws: 0, rebuilds: 0 };
+export const mocStats = { kinds: 0, buildMs: 0, thoMs: 0, tho: 0, thoLoi: 0, nenLa: 0, nenXa: 0, nenLoi: 0, nenMs: 0, nenCho: 0, trees: 0, near: 0, mid: 0, far: 0, tris: 0, draws: 0, rebuilds: 0 };
 
 const WIND_V = /* glsl */`
 #ifdef USE_INSTANCING
@@ -39,11 +39,12 @@ const V_MOVE = /* glsl */`#include <begin_vertex>
   float qF = sin( uT * ( 4.6 + aM.y * 3.0 ) + aM.y * 40.0 + qP ) * 0.0024 * aM.x * ( 0.35 + aB.x ) * qG;
   float qH = aM.x * max( 0.0, aB.x - 0.75 ) * ( sin( uT * 1.35 + qP + position.y * 8.0 + aM.y * 3.0 ) * 0.014 + 0.010 ) * qG; // tơ liễu
   transformed.xz += qW * ( qA + qH ); transformed += normal * qF;`;
-// Vùng rỗng của ảnh lá mang màu 0 nên mức thu nhỏ trả về «màu × độ phủ». Nâng độ phủ mà quên chia lại màu → mép lá đen như viền mực (đo 23/12: mép còn 22–40 % màu thật).
+// at: cỡ ảnh; số âm = ảnh nén BC3, màu trong ảnh là màu thật (nen.js), không cần chia lại.
+// Ảnh không nén: vùng rỗng của ảnh lá mang màu 0 nên mức thu nhỏ trả về «màu × độ phủ». Nâng độ phủ mà quên chia lại màu → mép lá đen như viền mực (đo 23/12: mép còn 22–40 % màu thật).
 const F_TAP = /* glsl */`
 vec4 mocTap( sampler2D t, vec2 u, float at, float k ) {
-  vec4 q = texture2D( t, u ); vec2 a = dFdx( u ) * at, b = dFdy( u ) * at; float ml = 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 );
-  q.rgb *= min( 1.0 / max( q.a, 0.02 ), mix( 1.35, 8.0, clamp( ml, 0.0, 1.0 ) ) ); q.a *= 1.0 + max( 0.0, ml ) * k; return q; }`; // k: mip nhỏ giữ độ phủ, cây xa không bị thưa lá
+  vec4 q = texture2D( t, u ); float s = abs( at ); vec2 a = dFdx( u ) * s, b = dFdy( u ) * s; float ml = 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 );
+  if ( at > 0.0 ) q.rgb *= min( 1.0 / max( q.a, 0.02 ), mix( 1.35, 8.0, clamp( ml, 0.0, 1.0 ) ) ); q.a *= 1.0 + max( 0.0, ml ) * k; return q; }`; // k: mip nhỏ giữ độ phủ, cây xa không bị thưa lá
 const F_BUMP = /* glsl */`
 vec3 mocBump( vec3 P, vec3 N, float h, float hx, float hy ) { vec3 a = dFdx( P ), b = dFdy( P ), r1 = cross( b, N ), r2 = cross( N, a ); float d = dot( a, r1 ); return normalize( abs( d ) * N - sign( d ) * ( ( hx - h ) * r1 + ( hy - h ) * r2 ) ); }`;
 
@@ -52,7 +53,7 @@ const transTint = (K) => { const h = K.col[SEASON[seasonOf()] ?? 1][0]; return K
 function leafMaterial(tex, bark, K) {
   const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, alphaToCoverage: !LITE, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, envMapIntensity: 0.9 });
   m.name = 'moc'; m.defines = { ...m.defines, QH_LEAF: '' };
-  const u = { tBark: { value: bark }, uAt: { value: tex.image.width }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.60 : K.leaf === 'blossom' ? 0.7 : 0.8 }, uTc: { value: transTint(K) } };
+  const u = m.userData.mocU = { tBark: { value: bark }, uAt: { value: tex.userData.at }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.60 : K.leaf === 'blossom' ? 0.7 : 0.8 }, uTc: { value: transTint(K) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WIND, HERO, u);
     sh.vertexShader = V_PARS + sh.vertexShader.replace('#include <begin_vertex>', V_MOVE);
@@ -73,7 +74,7 @@ function leafMaterial(tex, bark, K) {
   if ( vM.x > 0.5 ) normal = normalize( vNormal );
   else { vec3 n = normalize( vNormal ); float h = texture2D( tBark, vB ).a, hx = texture2D( tBark, vB + dFdx( vB ) ).a, hy = texture2D( tBark, vB + dFdy( vB ) ).a; normal = mocBump( - vViewPosition, n, h * 0.05, hx * 0.05, hy * 0.05 ); }`);
   };
-  m.customProgramCacheKey = () => 'moc-3|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
+  m.customProgramCacheKey = () => 'moc-4|qh1'; m.userData.windLibForest = true; m.userData.windV2Forest = 'fol'; return m;
 }
 
 // --------------------------------------------------------------------------------------------- ảnh xa
@@ -82,24 +83,24 @@ const BAKE_V = 'attribute vec4 aM; attribute vec2 aB; varying vec4 vM; varying v
 const BAKE_F = /* glsl */`varying vec4 vM; varying vec2 vB, vU; varying vec3 vN; uniform sampler2D tL, tBark; uniform float uMode, uAt;${F_TAP}
 void main() { vec3 c; if ( vM.x > 0.5 ) { vec4 q = mocTap( tL, vU, uAt, 0.16 ); if ( q.a < 0.40 ) discard; c = min( q.rgb * mix( vec3( 0.92, 1.08, 0.80 ), vec3( 1.42, 1.28, 1.04 ), vM.w ) * mix( 0.26, 0.86, vM.z ), vec3( 1.0 ) ); } else { vec4 b = texture2D( tBark, vB ); c = b.rgb * b.rgb * vM.z * 0.62; } // thẻ phẳng không có AO màn hình và bóng tự che của tán → gộp sẵn vào ảnh (đo: thiếu thì xa sáng hơn gần 1,3 lần)
   gl_FragColor = uMode < 0.5 ? vec4( sqrt( c ), 1.0 ) : vec4( normalize( vN ) * 0.5 + 0.5, 1.0 ); }`;
-let bakeMat = null, bakeScene = null, bakeMesh = null, bakeCam = null;
+let bakeMat = null, bakeScene = null, bakeMesh = null, bakeCam = null; const bakeSau = {}; // cỡ → độ sâu dùng chung khi nướng. Trước 23/12 mỗi ảnh giữ một bộ đệm riêng suốt đời: 25 loài × 3 dáng × 2 ảnh = 225 MB bỏ không (đo ở tầng WebGL)
 function impostor(geo, tex, bark, K, ww) {
-  const F = LITE ? 64 : 128, S = Math.max(1.06, ww * 1.03), mk = (name) => { const t = new THREE.WebGLRenderTarget(F * AZ, F * EL.length, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); t.texture.name = name; t.texture.anisotropy = 2; return t; };
-  const rt = [mk('moc-xa'), mk('moc-xa-n')];
+  const F = LITE ? 64 : 128, S = Math.max(1.06, ww * 1.03), mk = (name, f) => { const w = f * AZ, h = f * EL.length, t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, depthTexture: (bakeSau[f] ||= new THREE.DepthTexture(w, h, THREE.UnsignedIntType)), generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); t.texture.name = name; t.texture.anisotropy = 2; return t; };
+  const co = [F, F >> 1], rt = [mk('moc-xa', co[0]), mk('moc-xa-n', co[1])]; // hướng mặt lá trong tán đổi chậm: nửa cỡ là đủ, bớt 112 MB
   if (!bakeScene) { bakeMat = new THREE.ShaderMaterial({ vertexShader: BAKE_V, fragmentShader: BAKE_F, side: THREE.DoubleSide, toneMapped: false, fog: false, uniforms: { tL: { value: null }, tBark: { value: null }, uMode: { value: 0 }, uAt: { value: 1024 } } }); bakeMesh = new THREE.Mesh(geo, bakeMat); bakeMesh.frustumCulled = false; bakeScene = new THREE.Scene(); bakeScene.add(bakeMesh); bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20); }
-  bakeMesh.geometry = geo; bakeMat.uniforms.tL.value = tex; bakeMat.uniforms.uAt.value = tex.image.width; bakeMat.uniforms.tBark.value = bark; const h = S / 2; bakeCam.left = bakeCam.bottom = -h; bakeCam.right = bakeCam.top = h; bakeCam.updateProjectionMatrix();
+  bakeMesh.geometry = geo; bakeMat.uniforms.tL.value = tex; bakeMat.uniforms.uAt.value = tex.userData.at; bakeMat.uniforms.tBark.value = bark; const h = S / 2; bakeCam.left = bakeCam.bottom = -h; bakeCam.right = bakeCam.top = h; bakeCam.updateProjectionMatrix();
   const keep = { t: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), ac: R.autoClear, sh: R.shadowMap.autoUpdate };
   R.autoClear = false; R.shadowMap.autoUpdate = false;
   for (let m = 0; m < 2; m++) {
-    bakeMat.uniforms.uMode.value = m; R.setClearColor(0x000000, 0); // nền rỗng tuyệt đối: shader chia lại cho độ phủ nên mép tán giữ đúng màu lá (trước: three nhân màu nền với alpha 0 → viền đen)
-    rt[m].scissorTest = false; rt[m].viewport.set(0, 0, F * AZ, F * EL.length); R.setRenderTarget(rt[m]); R.clear();
-    for (let e = 0; e < EL.length; e++) for (let a = 0; a < AZ; a++) { const an = a / AZ * Math.PI * 2, ce = Math.cos(EL[e]); bakeCam.position.set(Math.sin(an) * ce * 8, 0.5 + Math.sin(EL[e]) * 8, Math.cos(an) * ce * 8); bakeCam.lookAt(0, 0.5, 0); bakeCam.updateMatrixWorld(); rt[m].viewport.set(a * F, e * F, F, F); R.setRenderTarget(rt[m]); R.render(bakeScene, bakeCam); }
-    rt[m].viewport.set(0, 0, F * AZ, F * EL.length); // mip dựng khi rời đích vẽ
+    const f = co[m]; bakeMat.uniforms.uMode.value = m; R.setClearColor(0x000000, 0); // nền rỗng tuyệt đối: shader chia lại cho độ phủ nên mép tán giữ đúng màu lá (trước: three nhân màu nền với alpha 0 → viền đen)
+    rt[m].scissorTest = false; rt[m].viewport.set(0, 0, f * AZ, f * EL.length); R.setRenderTarget(rt[m]); R.clear();
+    for (let e = 0; e < EL.length; e++) for (let a = 0; a < AZ; a++) { const an = a / AZ * Math.PI * 2, ce = Math.cos(EL[e]); bakeCam.position.set(Math.sin(an) * ce * 8, 0.5 + Math.sin(EL[e]) * 8, Math.cos(an) * ce * 8); bakeCam.lookAt(0, 0.5, 0); bakeCam.updateMatrixWorld(); rt[m].viewport.set(a * f, e * f, f, f); R.setRenderTarget(rt[m]); R.render(bakeScene, bakeCam); }
+    rt[m].viewport.set(0, 0, f * AZ, f * EL.length); // mip dựng khi rời đích vẽ
   }
   R.setRenderTarget(keep.t); R.setClearColor(keep.c, keep.a); R.autoClear = keep.ac; R.shadowMap.autoUpdate = keep.sh;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), S * 0.75); g.boundingBox = new THREE.Box3(new THREE.Vector3(-h, 0, -h), new THREE.Vector3(h, 1, h));
   const mt = new THREE.MeshStandardMaterial({ map: rt[0].texture, alphaTest: 0.38, alphaToCoverage: !LITE, roughness: 0.85, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide }); mt.name = 'moc-xa'; mt.defines = { ...mt.defines, QH_LEAF: '' };
-  const u = { tNrm: { value: rt[1].texture }, uS: { value: S }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.45 : 0.55 }, uTc: { value: transTint(K) } };
+  const u = { tNrm: { value: rt[1].texture }, uNen: { value: 0 }, uS: { value: S }, uTr: { value: K.leaf === 'needle' || K.leaf === 'spray' ? 0.45 : 0.55 }, uTc: { value: transTint(K) } };
   mt.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WIND, u);
     sh.vertexShader = 'uniform float uT, uGust, uS; uniform vec2 uDir; varying vec4 vF; varying float vK; varying vec2 vY;\n' + sh.vertexShader.replace('#include <begin_vertex>', /* glsl */`
@@ -118,18 +119,19 @@ function impostor(geo, tex, bark, K, ww) {
     vec3 rt = normalize( vec3( l.z, 0.0, - l.x ) ), up = cross( l, rt ); transformed = vec3( 0.0, 0.5, 0.0 ) + ( rt * position.x + up * position.y ) * uS;
     transformed.xz += qW * sin( uT * 0.9 + qP ) * 0.009 * max( 0.0, uv.y ) * uv.y * qG; vY = normalize( vec2( qR[ 0 ].x, qR[ 0 ].z ) ); }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNrm; uniform float uTr; uniform vec3 uTc; varying vec4 vF; varying float vK; varying vec2 vY;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tNrm; uniform float uNen, uTr; uniform vec3 uTc; varying vec4 vF; varying float vK; varying vec2 vY;')
       .replace('#include <map_fragment>', /* glsl */`
-  { vec4 q = mix( texture2D( map, vF.xy ), texture2D( map, vF.zw ), vK ); q.rgb /= max( q.a, 0.02 ); vec2 a = dFdx( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ), b = dFdy( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ); q.a *= 1.0 + max( 0.0, 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 ) ) * 0.22; diffuseColor *= vec4( q.rgb * q.rgb, q.a );
+  { vec4 q = texture2D( map, vF.xy ), q2 = texture2D( map, vF.zw ); if ( uNen > 0.5 ) { q.rgb *= q.a; q2.rgb *= q2.a; } q = mix( q, q2, vK ); q.rgb /= max( q.a, 0.02 ); vec2 a = dFdx( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ), b = dFdy( vF.xy ) * vec2( ${F * AZ}.0, ${F * EL.length}.0 ); q.a *= 1.0 + max( 0.0, 0.5 * log2( max( dot( a, a ), dot( b, b ) ) + 1e-6 ) ) * 0.22; diffuseColor *= vec4( q.rgb * q.rgb, q.a );
     #ifdef QH_LIGHT
       gQhLeaf = uTr; gQhLeafT = uTc;
     #endif
   }`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.25;') // tán thật tự che phần lớn ánh trời phản chiếu; thẻ phẳng thì không → màng xám phủ lên lá
-      .replace('#include <normal_fragment_maps>', /* glsl */`{ vec4 n4 = mix( texture2D( tNrm, vF.xy ), texture2D( tNrm, vF.zw ), vK ); vec3 n = n4.xyz / max( n4.a, 0.02 ) * 2.0 - 1.0; n = normalize( vec3( n.x * vY.x - n.z * vY.y, n.y, n.x * vY.y + n.z * vY.x ) ); normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`);
+      .replace('#include <normal_fragment_maps>', /* glsl */`{ vec4 n4 = texture2D( tNrm, vF.xy ), m4 = texture2D( tNrm, vF.zw ); if ( uNen > 0.5 ) { n4.rgb *= n4.a; m4.rgb *= m4.a; } n4 = mix( n4, m4, vK ); vec3 n = n4.xyz / max( n4.a, 0.02 ) * 2.0 - 1.0; n = normalize( vec3( n.x * vY.x - n.z * vY.y, n.y, n.x * vY.y + n.z * vY.x ) ); normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`);
   };
-  mt.customProgramCacheKey = () => `moc-xa3-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
-  return { geo: g, mat: mt, rt };
+  mt.customProgramCacheKey = () => `moc-xa4-${F}|qh1`; mt.userData.windLibForest = true; mt.userData.windV2Forest = 'imp';
+  const xa = { geo: g, mat: mt, rt, /** đổi sang ảnh đã nén, trả hai ảnh chụp lại cho card */ doi([a, b]) { a.name = 'moc-xa'; b.name = 'moc-xa-n'; R.initTexture(a); R.initTexture(b); mt.map = a; u.tNrm.value = b; u.uNen.value = 1; for (const t of rt) { t.depthTexture = null; t.dispose(); } xa.rt = null; } };
+  if (nenDuoc()) { xaCho.push(xa); nenCayXa(); } return xa;
 }
 
 // ------------------------------------------------------------------------------------------- luồng phụ sinh cây (moc-tho.js)
@@ -147,14 +149,34 @@ function thoCay() {
   } catch (e) { THO.hong = true; nghiTho(); return null; }
   return THO.w.reduce((a, b) => (b.viec < a.viec ? b : a));
 }
-const nhoTho = (m) => new Promise((xong) => { const w = thoCay(); if (!w) { xong(null); return; } m.id = ++THO.so; THO.cho.set(m.id, xong); w.viec++; w.postMessage(m); });
+const nhoTho = (m) => new Promise((xong) => { const w = thoCay(); if (!w) { xong(null); return; } m.id = ++THO.so; THO.cho.set(m.id, xong); w.viec++; w.postMessage(m, m.nen?.D ? [m.nen.D.buffer] : []); });
+
+// ------------------------------------------------------------------------------------------- nén ảnh lá, ảnh cây xa (nen.js): 304 → 76 MB
+let S3 = null; const nenDuoc = () => (S3 ??= !/(^|,)nen(,|$)/.test(new URLSearchParams(globalThis.location?.search || '').get('qhoff') || '') && R.extensions.has('WEBGL_compressed_texture_s3tc') && R.extensions.has('WEBGL_compressed_texture_s3tc_srgb')); // đo riêng: ?qhoff=nen. Điện thoại không có S3TC → giữ ảnh thường
+const anhNen = (muc, srgb, af) => { const t = new THREE.CompressedTexture(muc, muc[0].width, muc[0].height, THREE.RGBA_S3TC_DXT5_Format, THREE.UnsignedByteType, THREE.UVMapping, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, af, srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace); t.needsUpdate = true; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; return t; };
+const doi = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Đọc ảnh vừa chụp về máy mà không bắt card dừng: chép vào bộ đệm, chờ card báo xong rồi mới lấy */
+async function docAnh(rt) {
+  const gl = R.getContext(), w = rt.width, h = rt.height, giu = R.getRenderTarget(), b = gl.createBuffer(); R.setRenderTarget(rt); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); R.setRenderTarget(giu);
+  const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); let ok = false; for (let i = 0; i < 300 && !ok && !gl.isContextLost(); i++) { await doi(12); const k = gl.clientWaitSync(s, 0, 0); if (k === gl.WAIT_FAILED) break; ok = k !== gl.TIMEOUT_EXPIRED; } gl.deleteSync(s);
+  let D = null; if (ok) { D = new Uint8Array(w * h * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, D); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } gl.deleteBuffer(b); return D;
+}
+const xaCho = [], DUNG = new Map(); let xaChay = false; // DUNG: khoá ảnh lá → các vật liệu đang dùng nó
+/** Lần lượt từng ảnh, chỉ khi không còn loài nào đang chờ sinh: người chơi thấy cây trước, bộ nhớ hạ sau. Phần tử: ảnh lá { la: [loài, mùa, cỡ], khoa } hoặc cây xa của impostor() */
+async function nenCayXa() {
+  if (xaChay) return; xaChay = true; while (xaCho.length) {
+    mocStats.nenCho = xaCho.length; await doi(THO.cho.size ? 500 : 24); if (THO.cho.size) continue; const f = xaCho.shift(), T = [];
+    if (f.la) { try { const k = await nhoTho({ nen: { la: f.la } }); if (!k) throw new Error('Worker không trả ảnh lá'); mocStats.nenMs += Math.round(k.ms); const cu = TEX.get(f.khoa), t = anhNen(k.muc, true, 4); t.userData.at = -f.la[2]; t.name = cu.name; R.initTexture(t); TEX.set(f.khoa, t); for (const m of DUNG.get(f.khoa) || []) { m.map = t; m.userData.mocU.uAt.value = t.userData.at; } cu.dispose(); mocStats.nenLa++; } catch (e) { mocStats.nenLoi++; console.warn('[quanghoc] nén ảnh lá hỏng, giữ ảnh thường:', e); } continue; }
+    try { for (const rt of f.rt) { const D = await docAnh(rt), k = D && await nhoTho({ nen: { D, w: rt.width, h: rt.height, srgb: false } }); if (!k) break; mocStats.nenMs += Math.round(k.ms); T.push(anhNen(k.muc, false, 2)); } if (T.length === 2) { f.doi(T); mocStats.nenXa++; } else mocStats.nenLoi++; } catch (e) { mocStats.nenLoi++; console.warn('[quanghoc] nén ảnh cây xa hỏng, giữ ảnh thường:', e); }
+  } xaChay = false; mocStats.nenCho = 0;
+}
 // lên card rồi thì bỏ bản trong bộ nhớ máy: 66 lưới + 22 ảnh lá ≈ 100 MB (mất ngữ cảnh đồ hoạ thì render3d dựng lại cả trang, không ai đọc lại mảng)
 const boMang = function () { this.array = null; }, thanhCay = (a) => { const g = thanhLuoi(THREE, a); for (const k in g.attributes) g.attributes[k].onUpload(boMang); g.index.onUpload(boMang); return g; };
 const TEX = new Map();
 const anhByte = (D, w, h) => { const t = new THREE.DataTexture(D, w, h, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { t.image = { data: null, width: w, height: h }; t.onUpdate = null; }; return t; };
 function anhLa(khoa, kind, K, se, size, D) {
   if (TEX.has(khoa)) return TEX.get(khoa); let t; if (D) t = anhByte(new Uint8Array(D.buffer), size, size); else { const c = document.createElement('canvas'); c.width = c.height = size; veLa(c.getContext('2d'), kind, K, se, size); t = new THREE.CanvasTexture(c); t.anisotropy = 4; }
-  t.colorSpace = THREE.SRGBColorSpace; t.name = `moc-la-${kind}`; TEX.set(khoa, t); return t;
+  if (D && nenDuoc()) { xaCho.push({ la: [kind, se, size], khoa }); nenCayXa(); } t.userData.at = size; t.colorSpace = THREE.SRGBColorSpace; t.name = `moc-la-${kind}`; TEX.set(khoa, t); return t;
 }
 function anhVo(loai, D) { if (TEX.has(loai)) return TEX.get(loai); const t = anhByte(D || veVo(loai), VO_W, VO_H); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.name = `moc-vo-${loai}`; TEX.set(loai, t); return t; }
 
@@ -167,8 +189,8 @@ export function mocTemplate(kind) {
   const pr = (async () => {
     const K = KIND[kind]; if (!K || !R) return null; const se = SEASON[seasonOf()] ?? 1, size = LITE ? 512 : 1024, khoa = `${K.leaf}|${K.col[se]}|${size}`, n = VARIANTS();
     const kq = await nhoTho({ kind, se, size, lite: LITE, n, la: !TEX.has(khoa), vo: !TEX.has(K.bark) }); if (kq) { mocStats.tho++; mocStats.thoMs += Math.round(kq.ms); }
-    let t1 = performance.now(), ms = 0; const tex = anhLa(khoa, kind, K, se, size, kq?.la), bark = anhVo(K.bark, kq?.vo), mat = leafMaterial(tex, bark, K), out = []; ms += performance.now() - t1;
-    for (let v = 0; v < n; v++) { await rest(); t1 = performance.now(); const g = kq ? kq.cay[v] : growTree(kind, v + 1, { lite: LITE }), near = thanhCay(g.near), far = impostor(near, tex, bark, K, g.ww); out.push({ near: { geo: near, mat }, mid: { geo: thanhCay(g.mid), mat }, far, ww: g.ww, stats: g.stats }); ms += performance.now() - t1; }
+    let t1 = performance.now(), ms = 0; const tex = anhLa(khoa, kind, K, se, size, kq?.la), bark = anhVo(K.bark, kq?.vo), mat = leafMaterial(tex, bark, K), out = []; if (!DUNG.has(khoa)) DUNG.set(khoa, []); DUNG.get(khoa).push(mat); ms += performance.now() - t1;
+    for (let v = 0; v < n; v++) { await rest(); t1 = performance.now(); const g = kq ? kq.cay[v] : growTree(kind, v + 1, { lite: LITE }), near = thanhCay(g.near), far = impostor(near, TEX.get(khoa) /* có thể vừa đổi sang bản nén */, bark, K, g.ww); out.push({ near: { geo: near, mat }, mid: { geo: thanhCay(g.mid), mat }, far, ww: g.ww, stats: g.stats }); ms += performance.now() - t1; }
     mocStats.kinds++; mocStats.buildMs += Math.round(ms); return out;
   })();
   TPL.set(kind, pr); return pr;

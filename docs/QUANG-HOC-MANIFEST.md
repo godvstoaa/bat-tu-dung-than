@@ -115,13 +115,18 @@ Máy đo: RTX 4070 laptop, 32 luồng, bản dựng production, mức «high». 
 |---|---|---|---|
 | Khung hình so với `?qh=off` | không chậm quá 5 % | −23 % tới −11 %, giữa −14 % (sáu nơi, ngày và đêm, §10.3) | đạt |
 | Vào game so với `?qh=off` | (không đặt) | 22,3 so với 22,3 giây (giữa của 3 lần, trình duyệt trắng) | ngang |
-| Bộ nhớ texture + bộ đệm của đường ống | 70 / 30 / 6 MB | 194,9 / 71,4 MB | **vượt** |
+| Bộ nhớ đồ hoạ **cả game** so với `?qh=off` (ảnh + bộ đệm vẽ + lưới, đếm ở lớp WebGL) | không hơn bản cũ | cao 1.021 / 1.045 MB · vừa 884 / 913 · thấp 441 / 530 | đạt |
+| Trong đó phần đường ống tự khai | 70 / 30 / 6 MB | 194,9 / 71,4 / 22 MB | vượt số đặt ban đầu, bù lại bằng chỗ khác |
 | Lưới đầu người | (không đặt) | 38,3 MB cho 23 bộ xương, 78 lưới | |
 | Sampler thêm mỗi vật liệu | 2 / 2 / 1 | 3, vật soi bóng 5 | **vượt**, chưa chạm trần 16 |
 | Tổng CPU biên dịch shader lần vào đầu | (không đặt) | 126 so với 106 giây CPU của bản cũ (+20 %) | máy ít nhân sẽ thấy |
 
-- **Bộ nhớ nằm ở đâu** (high, 1600×900): khung HDR 4 mẫu khử răng cưa + bloom + lịch sử 77,6 MB · trường thế giới 52 · mây 19 · ảnh mặt đất cho cỏ 15,7 · AO và luồng sáng 14,6 · núi xa 10 · môi trường 6.
-  Ngân sách ban đầu quên tính khung HDR. Trên iPhone chỉ chạy đường nhẹ (trường 256², không mây khối, không AO), đầu mới tắt mặc định.
+- **Bộ nhớ nằm ở đâu** (cao, 1600×900, 1.021 MB): lưới 232 · ảnh tạo từ `render3d` (mô hình, tường, đất, khung HDR) 409 · ảnh do three tạo (bóng, môi trường, xương) 102 · ảnh cây 100 · bộ đệm vẽ 4 mẫu 76 · trường thế giới, mây, núi 61 · hậu kỳ 16 · mặt đất cho cỏ 13 · còn lại 12.
+  **Đính chính**: số 194,9 MB báo ở vòng trước chỉ là phần tự khai, thiếu ảnh cây và đệm độ sâu. Đếm lại cả game thì khi đó là **1.558 MB**, hơn bản cũ 513 MB. Hai lần sửa:
+  1. 1.558 → 1.228: mỗi lần nướng ảnh cây xa để lại một đệm độ sâu riêng (225 MB, không bao giờ dùng lại) → 75 ảnh dùng chung một đệm; ảnh pháp tuyến cây xa hạ nửa cỡ.
+  2. 1.228 → 1.021: **bộ nén khối BC3 viết bằng JS** (`nen.js`), chạy trong Worker sau khi đã vào game. 25 ảnh lá + 75 ảnh cây xa, 5,33 → 1,33 MB mỗi ảnh 1024², màu lệch trung bình 2,6–3,9 / 255, độ phủ lệch 1,3–2,0 / 255. Xong ở giây thứ 12 sau khi vào, 0 hỏng.
+     Máy không có S3TC thì giữ ảnh gốc (tắt tay: `?qhoff=nen`). Bốn cảnh có nén và không nén nhìn như nhau.
+  Trên iPhone chỉ chạy đường nhẹ (trường 256², không mây khối, không AO), đầu mới tắt mặc định.
 - **Giá từng phần ở 4K, đại lộ ban ngày (khung 35 ms)**: tô bề mặt + ánh sáng 7,0 (đêm 10,3) · MSAA 4 mẫu 6,5 · cây 3,9 · AO + luồng sáng 2,4 · SMAA 1,4 · bloom 0,8 · bóng 0,6 · mây 0,4 · cỏ 0,4.
 - **Mức thấp**: ~60 khung/giây, vào game 7,4–10 giây (bản cũ 12,8). **Mức vừa**: 48–60 khung/giây. Màn cảm ứng 844×390: 54–60. Máy yếu tự hạ bậc 0 → 1 → 2.
 - **Đính chính**: các con số «GPU 11,74 so với 23,37 ms, nhanh gấp đôi» ghi trong lúc làm là **sai**: bản cũ khi đó bị đo lúc phiên khác đang chiếm GPU. Bảng §10.3 thay cho chúng.
@@ -160,10 +165,11 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và áo quần nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 40/40 · `npm run test:game` 0 hỏng · `npm run test:game:server` 8/8 · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 45/45 · `npm run test:game` 0 hỏng · `npm run test:game:server` 8/8 · bản dựng production.
 - [ ] `npm run docs:check` 12/14: phụ lục A1, A2 sinh tự động đang do phiên khác giữ; người gộp nhánh chạy `node scripts/docs-game-gen.mjs`.
 - [ ] iPhone: chưa thử trên máy thật.
-- [ ] Bộ nhớ đường ống vượt ngân sách đặt ra (§6).
+- [x] Bộ nhớ đồ hoạ cả game không hơn bản cũ ở cả ba mức (§6).
+- [x] Nghiệm thu bản production: cao, `?qh=off`, thấp, màn cảm ứng 844×390 đều vào được, không lỗi ngoài cảnh báo `[facegen]` có sẵn.
 
 ## 9. Đã thử / chưa thử
 
@@ -186,8 +192,12 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và áo quần nhâ
 | Dải nối cổ 11 mm rải hạt | thấy hạt ở 1 m | nối liền lưới |
 | Nếp nhăn nhuốm đỏ | như vết xước | chỉ làm lõm + tối nhẹ |
 | Tự nắn cổ thẳng lên khi động tác cúi đầu | phụ kiện, mũ lệch | để phiên giữ động tác xử |
+| Nén ảnh lá ngay trong lúc sinh cây | luồng phụ bận thêm 3 giây đúng lúc vào game | chuyển sang hàng đợi sau khi vào |
+| Đo khoảng cách môi – răng bằng hàng đỉnh gần nhất | báo răng chọc qua môi 3–8 mm mà mắt không thấy | hàng đỉnh đó nằm mặt trong của môi; đổi sang chiếu tia từ ngoài vào |
+| Vùng chừa bờ mí cố định cho mọi đầu | bờ mí trẻ con, mắt to bị má kéo tới 1,45 mm | vùng chừa theo số đo mắt từng người (`yMat`, `rMat`) |
+| Trọng số xương hàm tắt hẳn trong 14 mm dưới cằm | da dưới cằm gấp vào nhau khi há to (tới 52 tam giác) | giảm đều suốt 45 mm |
 
-**Chưa thử**: WebGPU + TSL, ánh sáng gián tiếp dội nhiều lần (probe hoặc surfel), tóc sợi có động lực, khuôn nét mặt FACS, bộ nhớ đệm chương trình giữa hai lần vào
+**Chưa thử**: WebGPU + TSL, ánh sáng gián tiếp dội nhiều lần (probe hoặc surfel), tóc có động lực, bộ nhớ đệm chương trình giữa hai lần vào
 (trình duyệt tự giữ, chưa điều khiển), gộp lưới tĩnh của `landmarks` (5.800 vật), chia nhỏ khung bằng `OffscreenCanvas`.
 
 ## 10. Cảnh vật: cách làm và số đo
@@ -390,9 +400,9 @@ nguoi.js        gắn vào nhân vật, chọn bậc, chớp mắt, đảo mắt
 ### 11.6 So thẳng với mặt cũ, và so với GTA 6
 
 - Ba mặt cũ do AI sinh có nét dịu (`npc_phunhan`, `npc_quan`, `npc_ngu`) **thắng** các bản đầu của tôi. Chỉ sau ba lượt chỉnh đẹp, cả 22 mặt mới hơn bản cũ trong ảnh cùng nắng.
-- `npc_merchant` cũ có nụ cười hở răng rất rộng. Bản mới mới chỉ cười hé (chưa có cơ nâng môi trên) → xem §12.
-- **Còn cách GTA 6**: tóc của ta là lọn bẹt, không phải sợi động; nét mặt chỉ có hàm, mí, mày, chưa có hệ cơ mặt; da tính bằng công thức nên thiếu tàn nhang, sẹo, mạch máu
-  «có chủ ý» như da quét. Camera trong game gần nhất 2,4 m (mặt cao 130–150 điểm ảnh ở 1080p), ở cỡ đó khác biệt còn lại chủ yếu là **chuyển động nét mặt**.
+- `npc_merchant` cũ có nụ cười hở răng rất rộng. Bản mới nay cười hở răng được (§12).
+- **Còn cách GTA 6**: tóc của ta là lọn bẹt, không phải sợi động; nét mặt có 15 cơ (§12) nhưng MetaHuman có khoảng 800 khớp + 700 hình sửa; da tính bằng công thức nên thiếu tàn nhang, sẹo, mạch máu
+  «có chủ ý» như da quét. Camera trong game gần nhất 2,4 m (mặt cao 130–150 điểm ảnh ở 1080p), ở cỡ đó khác biệt còn lại chủ yếu là **tóc**.
 
 ### 11.7 Dáng đầu trong động tác (số đo cho phiên giữ động tác)
 
@@ -406,17 +416,144 @@ Cổ đổ về trước 46° (`hero_m`), người thật khoảng 28°. Động
 ở vai · `npc_thay` tóc trắng lòi qua mũ · `npc_linh` góc miếng che má tưa · `npc_lao` cổ họng gãy cạnh sau râu · đường nối da cổ thấy được ở 0,6 m · viền khuất trễ một khung khi mặt lướt nhanh sát ống kính.
 Camera trong game không tới gần hơn 2,4 m nên các lỗi này chỉ thấy khi chụp soi.
 
-## 12. Goal vòng sau
+## 12. Nét mặt: hệ cơ mặt và bộ não biểu cảm (vòng 23/12)
 
-**Mục tiêu**: nét mặt biết biểu cảm, vì đó là khoảng cách lớn nhất còn lại so với game 3A ở cự ly chơi (mặt cao 130–150 điểm ảnh).
+> Vì sao làm: ở cự ly chơi, khoảng cách lớn nhất còn lại so với GTA 6 là gương mặt **đứng im** (§11.6). Răng, lưỡi, mí, hàm đã có, còn thiếu cơ mặt.
+
+### 12.1 Nguồn và số rút ra
+
+| Nguồn | Số | Dùng cho |
+|---|---|---|
+| [Khoé miệng qua bốn mức cười](https://pubmed.ncbi.nlm.nih.gov/36171175/), [đối chiếu](https://www.oraljournal.com/archives/2019/vol5issue4/PartE/5-4-57-930.pdf) | khoé dời 9,2 · 11,4 · 13,5 · 16,0 mm; nâng 37° ± 15°, lùi 44° ± 21° | AU 12 |
+| [Nâng môi trên khi cười](https://digitalsmiledesign.com/files/Old-Website-Assets/Static/Sabri_Smile_Components_05.pdf), [nam / nữ](https://etd.ohiolink.edu/acprod/odb_etd/ws/send_file/send?accession=osu155714207053924&disposition=inline) | 5,2 mm nam, 5,7 mm nữ, khoảng 2–12 | AU 10 + 12 |
+| [Ozsoy 2023](https://journals.sagepub.com/doi/full/10.1089/fpsam.2022.0364), [trán, 30 người](https://eymj.org/DOIx.php?id=10.3349%2Fymj.2022.0605) | mày nâng 3,3 ± 2,4 mm ở mốc trong; trung bình 5,6 mm (1–11,2) | AU 1, 2 |
+| [Vùng gian mày, 29 người](https://pmc.ncbi.nlm.nih.gov/articles/PMC12715876/) | cau mày kéo da theo góc 32–48° so với phương ngang. **Không có số mm** → giả định 4 mm | AU 4 |
+| [Lệch hai bên ở người khoẻ](https://pubmed.ncbi.nlm.nih.gov/12438870/) | hai nửa mặt lệch nhau 0,48–2,28 mm, nghiêng về bên trái | bất đối xứng |
+| [Schmidt 2009](https://sites.pitt.edu/~kschmidt/schmidtetal2009.pdf), 57 người | cười tự nhiên lên trong 0,60 ± 0,25 s, cười diễn 0,54 ± 0,17 s; nhướn mày tự nhiên 0,74 ± 0,54 s; AU 6 đi kèm 97 % nụ cười tự nhiên, 56 % nụ cười diễn; hai bên lệch thời lượng 0,17 s | nhịp, độ «thật» của nụ cười |
+| [Nota 2021](https://pure.mpg.de/pubman/item/item_3333829_1/component/file_3333830/Nota_Trujillo_Holler_2021_Facial%20signals%20and%20social%20actions%20in%20multimodal%20face-to-face%20interaction.pdf), 34 cặp, 11.331 lượt nói | bảng ở 12.4 | xác suất và độ dài từng nét khi trò chuyện |
+| [Digital Humans 12/2025](https://arxiv.org/html/2512.13674v1), [Compressed Skinning 2024](https://arxiv.org/pdf/2406.11597), [MetaHuman qua Epic 2024](https://arxiv.org/pdf/2401.16534), [TopoRig 9/2026](https://arxiv.org/html/2609.15746v1) | nét lúc rảnh phải độc lập với tiếng nói; mặt đầy đủ của MetaHuman cần khoảng 800 khớp + 700 hình sửa; cách mới đều lái bằng véc-tơ AU | chọn kiến trúc |
+
+### 12.2 Phương án đã cân
+
+| | Cách | Được | Mất | |
+|---|---|---|---|---|
+| A | Morph target, mỗi cơ một bản | chuẩn ngành | bậc 0: 27.000 đỉnh × 17 cơ × 8 byte ≈ 3,7 MB mỗi đầu, nhân 22 đầu, thêm bản riêng cho tóc, râu | bỏ |
+| B | Ảnh lệch 64 × 64 mỗi cơ (dự định cũ ở mục Goal) | một bộ cho mọi đầu | môi trên và môi dưới chung điểm ảnh nên không hở răng được; tóc, râu không có toạ độ mặt | bỏ |
+| C | Thêm khớp xương mặt | rẻ | mỗi đỉnh chỉ có bốn trọng số, đã dùng hết cho mí, hàm, khoé | bỏ |
+| **D** | **Trường cơ giải tích**: mỗi cơ là một đến ba khối chuông trong hệ mm chung, tính thẳng ở phần đỉnh | 0 byte; một bản cho 22 đầu, 4 bậc, cả tóc và râu; chỉnh bằng số đo mm | phải dựng lại pháp tuyến bằng sai phân (3 lần tính mỗi đỉnh) | **chọn** |
+
+### 12.3 Cơ mặt (`nguoi-co.js`)
+
+Toạ độ khuôn: gốc giữa hai mắt, x sang trái nhân vật, y lên, z ra trước. Mỗi đầu quy về khuôn bằng năm mốc riêng (mày, cánh mũi, khe môi, cằm, nửa bề rộng miệng) nên trẻ con miệng cao hơn 10 mm vẫn đúng chỗ.
+Môi trên và môi dưới phân biệt bằng trọng số xương hàm. Bờ mí không bị trường đẩy (mí do xương mí lái, không thì hở nhãn cầu).
+
+| AU | Cơ | Khối chuông (dời ở tâm khối, w = 1) | Kèm theo |
+|---|---|---|---|
+| 1 · 2 | trán trong · ngoài | lên 5,2 · 5,0 mm ở mày, 2,2 · 1,9 mm giữa trán | nếp ngang trán |
+| 4 | cau mày | vào 2,9, xuống 2,9 mm; gian mày nhô 1,5 mm | hai nếp dọc |
+| 6 · 7 | nâng má · siết mí | má lên 4,2, nhô 1,5 mm; mí dưới nâng theo xương mí | chân chim, nếp dưới mắt |
+| 9 | nhăn mũi | cánh mũi lên 4,0 mm | nếp sống mũi |
+| 10 | nâng môi trên | 4,5 mm, chỉ môi trên | rãnh mũi – má |
+| 12 | gò má lớn (cười) | khoé ra 7,7, lên 7,3, lùi 4,8 mm; má dồn lên 5,2 | má nhô, rãnh mũi – má |
+| 12 mạnh (`n12h`) | phần tách môi của nụ cười, chỉ chạy khi w > 0,35 | môi trên lên thêm 2,0, môi dưới xuống 2,4 mm | cười nhẹ môi vẫn khép |
+| 14 | lúm khoé | khoé lùi 3,6 mm | nếp ngoặc quanh khoé |
+| 15 | hạ khoé | 5,4 mm xuống | nếp khoé xuống cằm |
+| 16 | hạ môi dưới | 4,2 mm, chỉ môi dưới | lộ răng dưới khi nói «a» |
+| 17 | đẩy cằm | cằm lên 4,2 mm, nhô 1,8 | cằm sần vỏ cam |
+| 24 | mím môi | môi dẹt 60 %, lùi 2 mm | môi nhạt màu |
+| 38 | nở cánh mũi | 1,4 mm | theo nhịp thở khi gắng sức |
+
+27 khối, 23 trọng số, chung một bảng sinh ra cả GLSL lẫn hàm đo trong JS (hai bên lệch nhau trung bình 0,000004 mm, lớn nhất 0,00007 mm). Cằm ngắn hơn khuôn thì phần dời dưới môi nhân `sc` = tỉ lệ cằm, không thì môi dưới phu nhân biến mất khi mím.
+
+### 12.4 Nhịp và xác suất (`nguoi-net.js`)
+
+Lên và xuống theo đường **giật tối thiểu** (10t³ − 15t⁴ + 6t⁵), nên tốc độ đỉnh tỉ lệ với biên độ như số đo thật. Độ dài log-normal, tham số suy từ trung vị và khoảng tứ phân vị của Nota 2021:
+
+| Nét | Trên 100 lượt nói | Trung vị (ms) | σ log | Cơ |
+|---|---|---|---|---|
+| cười | 28,1 | 1.800 | 0,80 | 12, 6 (94 % khi nói), 10, 25 |
+| nhướn mày | 27,7 | 640 | 1,06 | 1 + 2 |
+| cau mày | 11,8 | 960 | 0,95 | 4, 7 |
+| nheo mắt | 11,4 | 920 | 0,86 | 7, 6 |
+| mở to mắt | 4,7 | 680 | 0,79 | 5, 1 + 2 |
+| nhướn một bên | 3,8 | 400 | 0,73 | 2 một bên, 4 bên kia |
+| mím môi | 3,4 | 620 | 0,65 | 24, 17 |
+| cau + nhướn (lo) | 2,2 | 1.080 | 0,95 | 1 + 4 |
+| trễ khoé | 1,9 | 620 | 0,69 | 15, 17 |
+| nhăn mũi | 1,4 | 520 | 0,79 | 9, 10 |
+
+**Ai làm gì, khi nào** (luật §3 trong rule.md):
+
+1. **Đang nói**: mỗi câu mới bốc nét theo bảng trên, nhân với tính cách và tâm trạng; nét bắt đầu lệch −0,25…+0,5 s so với câu.
+2. **Đang nghe hoặc được nhìn**: nửa xác suất, một lần mỗi 2,5 s trung bình, khoảng cách log-normal.
+3. **Một mình**: một phần tư xác suất (đo được 4,3 nét nhỏ mỗi phút; ngáp khoảng 30 phút một lần). Đây là **giả định**, chưa tìm được số đo cho mặt lúc rảnh.
+4. **Sự kiện**: tâm trạng (`ch.mood()`) nhảy ≥ 0,05 thì phản ứng sau 0,25–1,1 s tuỳ người, có người không phản ứng. Vui → cười thật; buồn → cau, trễ khoé; hưng phấn → nhướn mày.
+5. **Bắt gặp ánh mắt** người chơi ở dưới 4 m → nhướn mày chào rồi cười, xác suất theo độ hướng ngoại, nghỉ 20–60 s mới lặp.
+6. **Môi trường**: mặt hướng về phía nắng thì nheo (AU 4 + 6 + 7), đêm thì thôi.
+7. **Động tác thân**: vung, bê, gắng sức thì nghiến răng, nở mũi; ngủ gật thì nhắm mắt, mặt chùng.
+8. **Lây cười**: người đứng cạnh dưới 3 m đang cười → cười theo sau 0,4–1,6 s, xác suất theo tính dễ chịu.
+9. **Nền**: tâm trạng giữ một nét nền rất nhẹ; mỗi người có một bên trội cố định và lệch hai bên 0,5–2,3 mm.
+10. **Trí nhớ**: vừa làm nét nào thì điểm của nét đó giảm e^(−Δt/12 s); nét vừa có người khác trong 6 m làm dưới 0,4 s thì × 0,2 (trừ lây cười).
+
+### 12.5 Ngân sách
+
+| | Trần | Đo được |
+|---|---|---|
+| Luồng chính, 37 người | ≤ 0,03 ms mỗi khung | 0,011 ms |
+| Card màn hình, phần cơ mặt của một đầu ở 0,45 / 1,2 / 2,4 / 6 m | ≤ 0,10 ms cả cảnh | 0,067 / 0,04 / 0,01 / 0,007 ms |
+| Cả đầu người (da, tóc, mắt, miệng) ở cùng cự ly | (không đặt) | 0,64 / 0,33 / 0,14 / 0,08 ms |
+| Lệnh vẽ thêm | 0 | 0 |
+| Bộ nhớ thêm | ≤ 0,1 MB | 3 KB (hai ma trận 64 byte cho mỗi trong 23 bộ xương) |
+| CPU biên dịch thêm | ≤ 5 % | +0,6 s, khoảng 0,5 % |
+
+### 12.6 Kết quả kiểm
+
+| Phép kiểm | Kết quả | Ngưỡng |
+|---|---|---|
+| Khoé miệng dời, góc nâng, 22 đầu | 10,5–12,2 mm · 37–40° | 9–16 mm · 22–52° |
+| Môi trên lên · mở miệng cười lộ răng | 5,5–6,5 mm · 9,5–11,5 mm | ≥ 5 · ≥ 4 mm |
+| Mày lên | 4,1–4,8 mm | 3–7 mm |
+| Bờ mí bị kéo theo | ≤ 0,29 mm (trước 1,45) | < 0,3 mm |
+| Da lật mặt, 22 đầu × 8 nét mạnh | 0–3 tam giác (trước 52) | ≤ 6 |
+| Răng chọc qua môi, 22 đầu × 12 nét | không có; gần nhất 1,7 mm (bậc 1), 0,3 mm (bậc 0, mép môi `npc_nu`) | không chọc |
+| 10 phút, 22 người, 7.208 câu: tỉ lệ từng nét so với Nota 2021 | −24 … +20 % | ± 35 % |
+| AU 6 đi kèm nụ cười thật | 95,0 % | ≥ 90 % |
+| Hai người trùng nét cùng lúc | 6,9 % khi trò chuyện, **ngẫu nhiên cũng 6,8 %** (dịch vòng chuỗi thời gian) · 0,2 % khi rảnh · 0,8 % khi được nhìn | bằng mức ngẫu nhiên |
+| Tin vui đến cả nhóm | 83 % phản ứng, trễ 0,22 / 0,43 / 0,78 s (10 / 50 / 90 %) | rải ≥ 0,3 s |
+| Hai người cùng mô hình, cùng câu | lệch nét trung bình 2,2 mm, lớn nhất 8,6 mm | ≥ 3 mm lúc lớn nhất |
+| Tự tương quan nụ cười | 0,20 | < 0,3 |
+
+Ngưỡng «trùng nét < 5 %» đặt ban đầu bỏ: khi cả nhóm cùng nói, ngẫu nhiên đã là 6,8 %. So với mức ngẫu nhiên mới đúng câu hỏi «có đồng loạt không».
+
+Bằng mắt: bảng 22 người × 12 nét, 4 người × 6 nét trong game lúc 10 h, 17h24, 21 h, ba bậc chi tiết gần – vừa – xa (`output/quang-hoc-2026-12-22/net-*.jpg`).
+
+### 12.7 Lỗi đã gặp ở vòng này
+
+| Nhìn thấy | Nguyên nhân | Sửa |
+|---|---|---|
+| Má nứt một khe từ khoé miệng tới tai | đỉnh khoé bị hai tam giác kéo ngược nhau (có từ vòng trước) | chia lại quạt tam giác ở khoé |
+| Răng dưới như gạch xám, răng trên ngả vàng, viền môi lấp lánh | ánh sáng trong miệng không theo khe hở thật; độ bóng môi quá hẹp | đèn miệng đọc khe hở từ cơ môi (`dHe`), nới độ nhám viền môi |
+| Cười nhẹ đã tách môi | khối tách môi tỉ lệ thẳng với w | `n12h` chỉ mở từ w 0,35 |
+| Người đứng cách 8–20 m cười thì nhìn xuyên đầu | bậc vừa chưa có khoang miệng | khoang miệng nhẹ 124 tam giác; bậc vừa cũng nói được |
+| Ở xa đứng cứng giữa nụ cười hay cú chớp mắt | bộ não ngừng chạy khi xuống bậc xa, nét giữ nguyên | tự về nghỉ (`veNghi`) |
+| Nếp cười màu cam | hệ số nhuộm máu quá tay | hạ còn ngang vùng da bên cạnh |
+
+## 13. Goal vòng sau
+
+Đã xong ở vòng này: hệ cơ mặt + bộ não biểu cảm (§12), bộ nhớ (§6).
+
+**Mục tiêu**: cảnh đầu tiên người chơi nhìn thấy (sân Sơn Môn, đại lộ, trời, núi) và vùng đất ngoài thành không còn chi tiết nào lộ «đồ hoạ web».
 
 | # | Việc | Kỹ thuật cụ thể | Đạt khi |
 |---|---|---|---|
-| 1 | Cười, nhăn, nhướng, bặm | 12 trường dịch chuyển kiểu FACS (AU 1, 2, 4, 6, 7, 9, 10, 12, 15, 17, 24, 25) sinh trong `nguoi-khuon.js`, nén vào một ảnh lệch 64 × 64 mỗi AU, cộng ở phần đỉnh; trộn theo tâm trạng vui–buồn, hưng phấn đã có trong `characters.js` | `npc_merchant` cười hở răng trên; hai người cùng câu thoại lệch nét ≥ 3 mm; ≤ 0,03 ms mỗi khung cho 37 người |
-| 2 | Tóc lay | dao động lọn hai khớp trong phần đỉnh, lực từ gia tốc xương `Head` + trường gió có sẵn | đuôi tóc trễ 80–160 ms khi quay đầu; 0 lệnh vẽ thêm |
-| 3 | Bớt việc luồng chính | gộp `landmarks` tĩnh (5.800 vật → dưới 1.200) bằng `BatchedMesh`; ghi trạng thái động để bỏ `updateMatrixWorld` | khung ở đại lộ giảm thêm ≥ 20 %, lượt vẽ < 1.200 |
-| 4 | Bộ nhớ đường ống | trường thế giới 52 → 26 MB (lớp xa 512²), mây 1.536² → 1.024² | high ≤ 160 MB |
-| 5 | Biên dịch trên máy ít nhân | chia shader chuẩn thành bản gần / bản xa (bỏ hạt, bùn, PCSS ngoài 60 m), đo bằng `output/fxc.py` | tổng CPU biên dịch ≤ bản cũ |
-| 6 | iPhone | chạy thử đường nhẹ trên máy thật, theo dõi bộ nhớ | 10 phút đi lại không tải lại trang |
+| 1 | Viền mây lẻ có vân sọc; vật nằm trong mây có răng cưa | chi tiết nhỏ lấy ở mặt trước khối mây thay vì từng bước dò; trung bình ô 2 × 2 qua đạo hàm; độ sâu lấy bốn điểm xa nhất | phóng to 2 × không thấy sọc, chênh giữa hai điểm ảnh kề ≤ 3 / 255 |
+| 2 | Cây hoa như giấy cắt | màu hoa theo số đo phản xạ, cánh rời nhỏ hơn, tán lá sáng xuyên | so ảnh hoa thật cùng cự ly |
+| 3 | Tường khuất nắng có mạch gạch sáng (mức thấp) | hệ số ranh sáng–tối của Chiang 2019 trên pháp tuyến bẻ | không điểm sáng nào trên tường quay lưng với nắng |
+| 4 | Núi xa răng cưa, phẳng | lọc độ cao theo cự ly, tô theo hướng dốc | viền trời không răng cưa ở 1600×900 |
+| 5 | Đồi ngoài thành nhọn như kim tự tháp, đá kéo sọc | lưới đất xa mịn dần sau khi vào; đá chiếu ba mặt có khối nứt; tảng đá sinh bằng mã trên dốc không đi được | ảnh `rung` không còn tam giác phẳng quá 20 m |
+| 6 | Tóc lay | dao động lọn hai khớp trong phần đỉnh, lực từ gia tốc xương `Head` + trường gió có sẵn | đuôi tóc trễ 80–160 ms khi quay đầu; 0 lệnh vẽ thêm |
+| 7 | Bớt việc luồng chính | gộp `landmarks` tĩnh (5.800 vật → dưới 1.200) bằng `BatchedMesh` | khung ở đại lộ giảm thêm ≥ 20 % |
+| 8 | Biên dịch trên máy ít nhân | chia shader chuẩn thành bản gần / bản xa, đo bằng `output/fxc.py` | tổng CPU biên dịch ≤ bản cũ |
+| 9 | iPhone | chạy thử đường nhẹ trên máy thật, theo dõi bộ nhớ | 10 phút đi lại không tải lại trang |
 
-Bước đầu tiên của vòng sau: việc 1, bắt đầu từ AU 12 + 25 + 10 (cười hở răng) vì có sẵn răng, lưỡi, khoang miệng.
+Bước đầu tiên: việc 1–5, vì đều nằm ngay trong khung hình đầu tiên hoặc trong ảnh nghiệm thu.

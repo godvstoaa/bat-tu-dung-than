@@ -91,9 +91,9 @@ export function vatLieuToc(soi, { a2c = true } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: a2c }), U = { uSoi: { value: soi } }; m.name = 'qh-toc'; m.defines.QH_TOC = m.defines.QH_NGUOI = '';
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${V_PARS}`).replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${V_NAN}`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = dNan( transformed );').replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${V_MAIN}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${V_PARS}`).replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${V_NAN}`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef USE_SKINNING\ndCoPhap( position * 1000.0, objectNormal );\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = dNan( transformed ) + gCo * 0.001;').replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${V_MAIN}`);
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${F_CHUNG}\n${F_PARS}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${F_MAIN}`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3( 0.046 ); material.specularF90 = mix( 0.09, 0.28, gTbac ); gQhAO = mix( 1.0, gQhAO, 0.6 );').replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${F_AFTER}`);
   };
-  m.customProgramCacheKey = () => 'qh-toc-9'; m.userData.U = U; return m;
+  m.customProgramCacheKey = () => 'qh-toc-12'; m.userData.U = U; return m;
 }

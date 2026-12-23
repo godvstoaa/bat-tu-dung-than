@@ -2,7 +2,7 @@
 //  QUANG HỌC › THỢ DỰNG ĐẦU (chạy trong Worker; trình duyệt không cho Worker thì gọi thẳng `lam` ở luồng chính).
 //  Vào: { khoa, q, khoi, kieu, hat, bac, ep, coAo, cu, bim, vo } — ra: mảng đỉnh của đầu và tóc ở một bậc chi tiết, sẵn để đẩy lên card màn hình.
 // ============================================================================
-import { dungNua } from './nguoi-khuon.js';
+import { dungNua, nanMat, NC } from './nguoi-khuon.js';
 import { ghepDau, epCoAo } from './nguoi-dau.js';
 import { dungToc, boiDaDau } from './nguoi-toc.js';
 import { layKhoi } from './nguoi-khoi.js';
@@ -21,10 +21,13 @@ function voNgoai(g, t) {
 /** Bề ngang, bề sâu, đỉnh đầu kể cả tóc (mét, hệ khuôn đầu) — phụ kiện đội đầu đọc ở lưới «qh-dau».userData.so */
 const soDo = (g, t) => { let x = 0, a = -9, b = 9, y = 0; for (const s of [g, t]) if (s) for (let i = 0; i < s.pos.length; i += 3) { const Y = s.pos[i + 1]; if (Y > y) y = Y; if (Y < 0.005 || Y > 0.09) continue; x = Math.max(x, Math.abs(s.pos[i])); a = Math.max(a, s.pos[i + 2]); b = Math.min(b, s.pos[i + 2]); } return { rong: x * 2, sau: a - b, dinh: y }; };
 
+/** Mốc của đầu này sau khi nắn (mm): mày, cánh mũi, khe môi, cằm, nửa bề rộng miệng; cỡ mặt so với khuôn; giữa hai bờ mí và nửa khoảng cách của chúng — cho cơ mặt (nguoi-co.js) */
+export const mocCo = (h) => { const f = nanMat(h.q), y = (a, b, c) => f([a, b, c])[1], M = h.M, k = f([M.ml, M.st(M.ml), 14]); let a = -99, b = 99; h.hang.forEach(({ g }, r) => { if (g === 'mi2' || g === 'bo2') for (let c = r * NC, e = c + NC; c < e; c++) { const x = h.P[c * 3], v = h.P[c * 3 + 1]; if (x < M.xi || x > M.xo || h.P[c * 3 + 2] < -40) continue; if (v > a) a = v; if (v < b) b = v; } }); return { yMat: (a + b) / 2, rMat: (a - b) / 2, yMay: y(30, 20, 22), yMui: y(13.4, -36, 22), yMieng: y(0, M.st(0), 22), yCam: y(0, -92, 18), ml: k[0], he: 1 - 0.14 * (h.q.be || 0) }; };
+
 export function lam({ khoa, q, khoi = null, kieu, hat = 1, bac, ep = null, coAo = null, cu = null, bim = null, vo = false }) {
   const t0 = performance.now(), h = nua(khoa, q, khoi), g0 = ghepDau(h, bac), t = dungToc(kieu, h, Math.min(bac, 2), hat, { cu, bim }); if (t) boiDaDau(g0, t.DA); const g = epCoAo(g0, ep, coAo, bac < 2);
   const n = g.tot, nor = new Int16Array(n * 4), uv = new Uint16Array(n * 2); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(g.nor[i * 3 + k] * 32767); for (let i = 0; i < n * 2; i++) uv[i] = Math.round(Math.min(1, Math.max(0, g.uv[i])) * 65535);
-  const M = h.M, o = { khoa, bac, M: { eye: [...M.eye], xi: M.xi, xo: M.xo, W: M.W, H: M.H, yo: M.yo, yi: M.yi }, q: { ...h.q, khoi: null }, dau: { pos: g.pos, nor, uv, pt: g.pt, A: g.A, C: g.C, SI: g.SI, SW: g.SW, ix: g.ix }, toc: t && t.tris ? { pos: t.pos, nor: t.nor, tan: t.tan, uv: t.uv, h: t.h, SI: t.SI, SW: t.SW, ix: t.ix } : null, vo: vo ? voNgoai(g, t) : null, so: soDo(g, t), ms: 0 };
+  const M = h.M, o = { khoa, bac, M: { eye: [...M.eye], xi: M.xi, xo: M.xo, W: M.W, H: M.H, yo: M.yo, yi: M.yi, co: mocCo(h) }, q: { ...h.q, khoi: null }, dau: { pos: g.pos, nor, uv, pt: g.pt, A: g.A, C: g.C, SI: g.SI, SW: g.SW, ix: g.ix }, toc: t && t.tris ? { pos: t.pos, nor: t.nor, tan: t.tan, uv: t.uv, h: t.h, SI: t.SI, SW: t.SW, ix: t.ix } : null, vo: vo ? voNgoai(g, t) : null, so: soDo(g, t), ms: 0 };
   o.ms = performance.now() - t0; return o;
 }
 /** Mảng chuyển quyền sở hữu qua luồng khác, không chép */
