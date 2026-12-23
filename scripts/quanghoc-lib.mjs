@@ -126,7 +126,13 @@ export const measure = (page, ms = 5000) => page.evaluate((ms) => new Promise((r
       if (n - t0 < ms && pend.length < 8) { cur = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, cur); }
     }
     if (n - t0 < ms + 400) requestAnimationFrame(tick); else { const s = (a) => a.slice().sort((x, y) => x - y), P = (a, k) => a.length ? +a[Math.min(a.length - 1, Math.floor(a.length * k))].toFixed(2) : null; const a = s(ts), g = s(gpu);
-      res({ n: ts.length, fps: +(1000 / (ts.reduce((x, y) => x + y, 0) / ts.length)).toFixed(1), p50: P(a, 0.5), p95: P(a, 0.95), gpuN: g.length, gpu50: P(g, 0.5), gpu95: P(g, 0.95), ...(({ calls, tris }) => ({ calls, tris }))(R.frameStats?.() || {}), tex: r.info.memory.textures, geo: r.info.memory.geometries, progs: r.info.programs?.length }); }
+      res({ n: ts.length, fps: +(1000 / (ts.reduce((x, y) => x + y, 0) / ts.length)).toFixed(1), p50: P(a, 0.5), p95: P(a, 0.95), gpuN: g.length, gpu10: P(g, 0.1), gpu50: P(g, 0.5), gpu95: P(g, 0.95), ...(({ calls, tris }) => ({ calls, tris }))(R.frameStats?.() || {}), tex: r.info.memory.textures, geo: r.info.memory.geometries, progs: r.info.programs?.length }); }
   };
   requestAnimationFrame(tick);
 }), ms);
+/** Đo thẳng giá một khung: vẽ liền n khung rồi ép GPU trả kết quả. Trả [ms CPU gửi lệnh, ms trọn khung]. Dùng khi trang đã tạm dừng vòng lặp (ab).
+ *  Đồng hồ GPU (measure) tính cả lúc GPU chờ CPU nên vô nghĩa khi nghẽn ở CPU (đo 23/12: tắt phần nào cũng ra 16,5 ms). */
+export const veDo = (page, n = 5) => page.evaluate((n) => {
+  const R = window.__hq.renderer, r = R.webgl, gl = r.getContext(), b = new Uint8Array(4), sy = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); r.state.bindFramebuffer?.(gl.FRAMEBUFFER, null); }, ve = () => { if (R.composer) R.composer.render(); else if (R.qh) R.qh.veThang(); else r.render(R.scene, R.camera); };
+  ve(); sy(); const t0 = performance.now(); for (let i = 0; i < n; i++) ve(); const t1 = performance.now(); sy(); return [(t1 - t0) / n, (performance.now() - t0) / n];
+}, n);

@@ -3,7 +3,7 @@
 // theo fps và frameStats() chạy như cũ.
 import * as THREE from 'three';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { fsMat, rt, rtBytes } from './gpu.js';
+import { fsMat, ghiKho, rt, rtBytes } from './gpu.js';
 import { U, I, setU } from './chunks.js';
 import { bakeLut, bakeLutNow, LUT_N, EV_MIN, EV_MAX } from './grade.js';
 
@@ -100,13 +100,14 @@ export function createPipeline({ renderer, scene, camera, fs, msaa = 4, smaa = f
     if (!baking) baking = { n, it: bakeLut(n) };
     return luts.day;
   };
-  const mC = fsMat(F_COMP, {
+  const mC = fsMat(F_COMP, { // userData.qhMan ở dưới: vẽ ra đích phụ (có SMAA) hoặc thẳng ra màn hình
     tH: { value: hdr.texture }, tB: { value: null }, tL: { value: null }, tV: { value: null }, tD: { value: hdr.depthTexture }, uNF: { value: new THREE.Vector2(0.3, 1000) }, tG0: { value: luts.day }, tG1: { value: luts.day },
     uPx: { value: new THREE.Vector2() }, uExp: { value: new THREE.Vector4(2.4, 0.42, 0.4, 0.9) }, uFx: { value: new THREE.Vector4(0.07, 0.055, 0.16, 0.012) }, uGm: { value: 0 }, uT: { value: 0 }, uVol: { value: 0 }, uDbg: { value: 0 },
   });
   // công tắc giữ tên cũ để đoạn hạ bậc theo fps trong render3d.js dùng nguyên
   const bloomCtl = { enabled: bloom, strength: 0, threshold: 0 };
-  const smaaPass = smaa ? new SMAAPass(1, 1) : null; if (smaaPass) { smaaPass.enabled = false; smaaPass.renderToScreen = true; }
+  const smaaPass = smaa ? new SMAAPass(1, 1) : null; if (smaaPass) { smaaPass.enabled = false; smaaPass.renderToScreen = true; for (const k of ['materialEdges', 'materialWeights', 'materialBlend']) if (smaaPass[k]) ghiKho(smaaPass[k]); if (smaaPass.materialBlend) smaaPass.materialBlend.userData.qhMan = 1; }
+  mC.userData.qhMan = 1;
   const hooks = { afterScene: null, beforeScene: null };
   const stats = { frames: 0, bloom: 0, smaa: 0, lum: 0, lut: 0 };
   let reset = true, tPrev = 0;

@@ -12,7 +12,7 @@
 //  dò 1.024 bước. Chỉ tính lại khi nắng xoay > 0,25° (~1 phút), khi người chơi đi > 90 m hoặc khi có công trình mới.
 // ============================================================================
 import * as THREE from 'three';
-import { fsMat, rt, rtBytes, VERT } from './gpu.js';
+import { fsMat, ghiKho, rt, rtBytes, VERT } from './gpu.js';
 import { I, setU } from './chunks.js';
 import { tallList, tallVersion } from '../obstacles.js';
 import { LIGHTS } from '../lights.js';
@@ -69,10 +69,10 @@ void main() {
 const F_LDIR = /* glsl */`varying vec2 vUv; uniform sampler2D tS; void main() { vec4 d = textureLod(tS, vUv, 0.0); gl_FragColor = vec4(d.xy, d.w > 1e-5 ? clamp(d.z / d.w, 0.3, 16.0) : 3.0, d.w); }`;
 const F_COPY = 'varying vec2 vUv; uniform sampler2D tS; void main() { gl_FragColor = textureLod(tS, vUv, 0.0); }';
 
-const inst = (vert, frag, uniforms, eq) => new THREE.ShaderMaterial({
+const inst = (vert, frag, uniforms, eq) => ghiKho(new THREE.ShaderMaterial({
   uniforms, vertexShader: vert, fragmentShader: frag, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
   transparent: true, blending: THREE.CustomBlending, blendEquation: eq, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
-});
+}));
 function instGeo(cap) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);

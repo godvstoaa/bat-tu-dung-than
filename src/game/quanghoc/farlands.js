@@ -66,10 +66,11 @@ export function createFarlands({ renderer, fs, high = true, uT = { value: 0 } } 
   const SEC = high ? 16 : 12, NT = high ? 2048 : 960, NR = high ? 88 : 44, TW = high ? 4096 : 2048, TH = high ? 320 : 192, group = new THREE.Group(); group.name = 'qh-farlands';
   const mk = (type, w = TW, h = TH, lin = false) => { const t = new THREE.WebGLRenderTarget(w, h, { type, format: THREE.RGBAFormat, minFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, magFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, wrapS: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: false }); return t; };
   const map = mk(THREE.HalfFloatType, TW, TH, true); map.texture.name = 'qh-nui';
+  const m1 = fsMat(F_BASE), m2 = fsMat(F_EROSION, { tH: { value: null }, uN: { value: new THREE.Vector2(TW, TH) } }), m3 = fsMat(F_NORMAL, { tH: m2.uniforms.tH, uN: m2.uniforms.uN }); // dựng sớm để hamNong() biên dịch song song
   let baked = false; const F32 = renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType;
   function bake() {
-    baked = true; const a = mk(F32), b = mk(F32), uN = { value: new THREE.Vector2(TW, TH) }, tH = { value: null };
-    fs.begin(); const m1 = fsMat(F_BASE), m2 = fsMat(F_EROSION, { tH, uN }), m3 = fsMat(F_NORMAL, { tH, uN }); fs.pass(m1, a); tH.value = a.texture; fs.pass(m2, b); tH.value = b.texture; fs.pass(m3, map); fs.end();
+    baked = true; const a = mk(F32), b = mk(F32), tH = m2.uniforms.tH;
+    fs.begin(); fs.pass(m1, a); tH.value = a.texture; fs.pass(m2, b); tH.value = b.texture; fs.pass(m3, map); fs.end();
     a.dispose(); b.dispose(); m1.dispose(); m2.dispose(); m3.dispose();
   }
   const snow = { xuan: 1080, ha: 1500, thu: 1220, dong: 780 }[seasonOf()] ?? 1300; // đường tuyết (m)
@@ -105,8 +106,10 @@ export function createFarlands({ renderer, fs, high = true, uT = { value: 0 } } 
   mat.customProgramCacheKey = () => 'qh-farlands-2|qh1';
   // lưới chỉ giữ (góc, bán kính); cao độ lấy từ ảnh trong vertex shader
   let sec = 0;
+  // vật mồi một tam giác rỗng: cho khâu hâm nóng của render3d thấy vật liệu núi TRƯỚC khung đầu (núi dựng dần sau đó, trước đây biên dịch giữa khung: khựng 0,5 s)
+  const moi = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), mat); moi.name = 'nui:moi'; moi.frustumCulled = false; moi.geometry.setIndex([0, 1, 2]); group.add(moi);
   function step() {
-    if (!baked) { bake(); return true; } if (sec >= SEC) return false;
+    if (!baked) { bake(); return true; } if (sec >= SEC) return false; if (sec === SEC - 1) { group.remove(moi); moi.geometry.dispose(); }
     const n = NT / SEC, i0 = sec * n, L = NR + 1, pos = new Float32Array((n + 1) * L * 3), idx = new Uint16Array(n * NR * 6); let o = 0, q = 0;
     for (let i = 0; i <= n; i++) for (let j = 0; j < L; j++) { pos[o++] = (i0 + i) / NT; pos[o++] = j / NR; pos[o++] = 0; if (i < n && j < NR) { const a = i * L + j, b = a + L; idx.set([a, a + 1, b, b, a + 1, b + 1], q); q += 6; } }
     const g = new THREE.BufferGeometry(), am = (sec + 0.5) / SEC * Math.PI * 2, rm = (R0 + RW / 2) * 1000; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(Math.cos(am) * rm, 500, Math.sin(am) * rm), 4300);

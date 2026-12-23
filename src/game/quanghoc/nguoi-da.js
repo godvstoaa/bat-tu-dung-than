@@ -8,6 +8,7 @@
 //  Mắt: giác mạc lồi khúc xạ xuống mống mắt, tụ quang phía đối đèn, bờ mí đổ bóng lên nhãn cầu, màng nước mắt soi trời.
 // ============================================================================
 import * as THREE from 'three';
+import { ghiKho } from './gpu.js';
 
 /** Vị trí hai «xương số» trong bộ xương đầu (nguoi-dau.js › XUONG) */
 export const SO = 14, SO2 = 15, CONG = 0.16;
@@ -47,15 +48,18 @@ void main() {
     gl_FragColor = vec4( a, b ) * 0.5 + 0.5;
   #endif
 }`;
+let vanMat = null;
+/** Hai chương trình nướng, gửi biên dịch từ lúc vào game (gpu.js › hamNong). */
+export const chuanBiVanDa = () => (vanMat ||= [{}, { CAO: '' }].map((defines) => ghiKho(new THREE.ShaderMaterial({ defines, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: VAN, depthTest: false, depthWrite: false, toneMapped: false, fog: false }))));
 /** Sinh hai ảnh lát trên GPU (một lần). */
 export function sinhVanDa(renderer, cao = 512) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), geo = new THREE.PlaneGeometry(2, 2), sc = new THREE.Scene(), me = new THREE.Mesh(geo); me.frustumCulled = false; sc.add(me);
   const cu = renderer.getRenderTarget(), au = renderer.autoClear, sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-  const lam = (def, name) => {
+  const [mDoc, mCao] = chuanBiVanDa(), lam = (mat, name) => {
     const t = new THREE.WebGLRenderTarget(cao, cao, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, stencilBuffer: false, generateMipmaps: true, colorSpace: THREE.NoColorSpace }); t.texture.anisotropy = 4; t.texture.name = name;
-    me.material = new THREE.ShaderMaterial({ defines: def, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: VAN, depthTest: false, depthWrite: false, toneMapped: false, fog: false }); renderer.setRenderTarget(t); renderer.render(sc, cam); me.material.dispose(); return t.texture;
+    me.material = mat; renderer.setRenderTarget(t); renderer.render(sc, cam); me.material.dispose(); return t.texture;
   };
-  const r = { doc: lam({}, 'qh-da-doc'), cao: lam({ CAO: '' }, 'qh-da-cao') }; renderer.setRenderTarget(cu); renderer.autoClear = au; renderer.shadowMap.autoUpdate = sh; geo.dispose(); return r;
+  const r = { doc: lam(mDoc, 'qh-da-doc'), cao: lam(mCao, 'qh-da-cao') }; vanMat = null; renderer.setRenderTarget(cu); renderer.autoClear = au; renderer.shadowMap.autoUpdate = sh; geo.dispose(); return r;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- GLSL

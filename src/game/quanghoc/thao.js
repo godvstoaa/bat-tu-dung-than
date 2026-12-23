@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { WIND } from '../fx-foliage.js';
 import { U, I, setU, getU } from './chunks.js';
+import { ghiKho } from './gpu.js';
 import { tallVersion } from '../obstacles.js';
 import { WATER } from '../terrain.js';
 import { litterTrees } from './moc.js';
@@ -131,7 +132,7 @@ export function initThao({ renderer, scene, high = true }) {
   // --- chụp mặt đất
   const fsm = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform highp sampler2D t; void main(){ ivec2 o = ivec2(gl_FragCoord.xy) * ${N / G}; float m = 0.0, lo = 1e5, hi = -1e5, s = 0.0; for (int y = 0; y < ${N / G}; y++) for (int x = 0; x < ${N / G}; x++) { vec4 c = texelFetch(t, o + ivec2(x, y), 0); m = max(m, c.g); s += c.g; if (c.g > 0.03) { lo = min(lo, c.b); hi = max(hi, c.b); } } gl_FragColor = vec4(m, lo, hi, s / ${(N / G) ** 2}.0); }` })); fsm.frustumCulled = false;
-  const fscn = new THREE.Scene(); fscn.add(fsm); const fcam = new THREE.Camera(), clr = new THREE.Color(), seen = new WeakSet();
+  ghiKho(fsm.material); const fscn = new THREE.Scene(); fscn.add(fsm); const fcam = new THREE.Camera(), clr = new THREE.Color(), seen = new WeakSet();
   const lit3 = (m) => m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) && m.fog !== false && !m.transparent && !(m.alphaTest > 0) && m.defines?.QH_LEAF === undefined && m.defines?.QH_GRASS === undefined; // cờ là chuỗi rỗng: phải so với undefined
   // chỉ chụp vật đã biên dịch xong chương trình: chụp vật lạ là ép biên dịch ngay giữa khung (đo lần đầu: khựng 4,7 s)
   const PR = renderer.properties, list = [], ready = (m, o) => { const q = PR.get(m), p = q.currentProgram; return !!p && (!p.isReady || p.isReady()) && !!q.instancing === !!o.isInstancedMesh; };

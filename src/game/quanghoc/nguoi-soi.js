@@ -4,6 +4,7 @@
 //  xếp thứ tự trong suốt; không có MSAA thì rải theo nhiễu xanh. R ánh phản chiếu mặt sợi · TT ánh xuyên sợi khi ngược nắng · TRT ánh nâu dội trong sợi.
 // ============================================================================
 import * as THREE from 'three';
+import { ghiKho } from './gpu.js';
 import { SO2, F_CHUNG, V_NAN } from './nguoi-da.js';
 
 const SOI = /* glsl */`
@@ -24,9 +25,11 @@ void main() { // R sáng tối lớp đặc · G độ phủ vừa · B độ ph
   }
   gl_FragColor = vec4( sang, vua, thua, id0 );
 }`;
+let soiMat = null;
+export const chuanBiSoi = () => (soiMat ||= ghiKho(new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: SOI, depthTest: false, depthWrite: false, toneMapped: false, fog: false })));
 export function sinhSoi(renderer, w = 512, h = 1024) {
   const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, stencilBuffer: false, generateMipmaps: true, colorSpace: THREE.NoColorSpace }); t.texture.anisotropy = 8; t.texture.name = 'qh-soi-toc';
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene(), me = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: SOI, depthTest: false, depthWrite: false, toneMapped: false, fog: false })); me.frustumCulled = false; sc.add(me);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene(), me = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), chuanBiSoi()); me.frustumCulled = false; sc.add(me); soiMat = null;
   const cu = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(t); renderer.render(sc, cam); renderer.setRenderTarget(cu); renderer.shadowMap.autoUpdate = sh; me.geometry.dispose(); me.material.dispose(); return t.texture;
 }
 

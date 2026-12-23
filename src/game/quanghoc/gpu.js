@@ -19,9 +19,20 @@ export function createFS(renderer) {
   };
 }
 
-export const fsMat = (frag, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({
+// Kho vật liệu vẽ toàn màn hình / nướng ảnh: biên dịch SONG SONG ngay lúc dựng (hamNong). Trước 23/12 mỗi cái biên dịch đúng lúc dùng, luồng chính đứng chờ
+// tổng ~1,3 s khi vào game.
+const kho = new Set();
+export const ghiKho = (m) => { kho.add(m); return m; };
+export const fsMat = (frag, uniforms = {}, extra = {}) => ghiKho(new THREE.ShaderMaterial({
   uniforms, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false, toneMapped: false, fog: false, ...extra,
-});
+}));
+/** Gửi mọi chương trình trong kho cho trình điều khiển biên dịch, không chờ. userData.qhMan: vật liệu có lúc vẽ thẳng ra màn hình (khoá chương trình khác đích phụ). */
+export function hamNong(renderer) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  const me = new THREE.Mesh(g, null), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), cu = renderer.getRenderTarget(), tam = new THREE.WebGLRenderTarget(1, 1), n = kho.size; me.frustumCulled = false; sc.add(me);
+  for (const m of kho) { me.material = m; renderer.setRenderTarget(tam); renderer.compile(sc, cam); if (m.userData.qhMan) { renderer.setRenderTarget(null); renderer.compile(sc, cam); } }
+  renderer.setRenderTarget(cu); tam.dispose(); g.dispose(); kho.clear(); return n;
+}
 
 export function rt(w, h, { type = THREE.HalfFloatType, format = THREE.RGBAFormat, filter = THREE.LinearFilter, wrap = THREE.ClampToEdgeWrapping, depth = false, name = 'qh' } = {}) {
   const t = new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), {

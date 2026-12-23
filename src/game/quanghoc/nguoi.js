@@ -11,8 +11,8 @@ import { warmObject } from '../assets.js';
 import { XUONG } from './nguoi-dau.js';
 import { HO_SO, soDau } from './nguoi-ho-so.js';
 import { NHAN } from './nguoi-nhan.js';
-import { vatLieuDau, sinhVanDa } from './nguoi-da.js';
-import { vatLieuToc, sinhSoi } from './nguoi-soi.js';
+import { vatLieuDau, sinhVanDa, chuanBiVanDa } from './nguoi-da.js';
+import { vatLieuToc, sinhSoi, chuanBiSoi } from './nguoi-soi.js';
 import { catDau, banCat, gocCua, catStats } from './nguoi-cat.js';
 
 const cho = new Set(); let H = null; // nhân vật chờ gắn · bộ điều khiển (index.js tạo)
@@ -62,6 +62,7 @@ const heSoDa = (x) => { const t = kep(x * 5 + 0.5), k = 1 + x * 0.45, m = (a, b)
 export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong = true }) {
   const NGUONG = [[190, 62, 27, 12], [260, 84, 34, 14], [1e9, 110, 40, 17]][3 - tier], TOI_DA = [3, 2, 0][3 - tier], DAY = NGUONG[3] * 0.62; let heSo = 1, toiDa = TOI_DA; // điểm ảnh chiều cao đầu để dùng từng bậc · số đầu bậc cao nhất cùng lúc
   let vl = null, tho = null, thoHong = false, dangLam = null, dem = 0, sanSang = false, dangNong = false; const rig = new Map(), nguoi = new Set(), hang = new Map(), st = nguoiStats, nong = new WeakMap();
+  chuanBiVanDa(); chuanBiSoi();
   const vatLieu = () => vl || (vl = { dau: vatLieuDau(sinhVanDa(renderer), { a2c }), toc: vatLieuToc(sinhSoi(renderer), { a2c }) });
 
   // ----- xưởng: một việc một lúc, đầu to nhất trên màn hình làm trước

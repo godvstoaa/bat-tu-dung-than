@@ -5,7 +5,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { installHook, isInstalled, shadowMode, U, I, setU, getU, hookStats } from './chunks.js';
-import { createFS, rtBytes } from './gpu.js';
+import { createFS, hamNong, rtBytes } from './gpu.js';
 import { solar, luma } from './atmos.js';
 import { createSky, createDome, createEnvScene } from './sky.js';
 import { createPipeline } from './post.js';
@@ -164,6 +164,32 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     envRT?.dispose(); envRT = next; scene.environment = next.texture; stats.env++;
   }
 
+  // VẼ KHÔNG CHỜ BIÊN DỊCH: vật nạp muộn (người, thú, đồ gỗ) có chương trình chưa xong thì khung này bỏ qua nó, gửi biên dịch song song rồi vẽ khi sẵn sàng.
+  // Trước đây lần vẽ đầu ép luồng chính đứng chờ 0,5 s mỗi chương trình (đo 23/12: ba lần trong 3 giây đầu). stats.hoan = số vật liệu đã hoãn.
+  const hoan = [], PR = renderer.properties; stats.hoan = 0; stats.boVe = 0; // hoan: [vật, vật liệu, biến thể, sổ hoãn]
+  if (renderer.extensions.has('KHR_parallel_shader_compile') && !off.has('hoan')) {
+    const ve = renderer.renderBufferDirect;
+    renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) {
+      if (mat.isMeshStandardMaterial && U.qhU.value[I.misc * 4] > 0.5) {
+        // cùng một vật liệu nhưng vật có xương · nhân bản · màu đỉnh bốn kênh · số khuôn hình khác nhau thì three dùng chương trình KHÁC
+        const q = PR.get(mat), va = mat.vertexColors === true && geo.attributes.color?.itemSize === 4, mt = geo.morphAttributes, mo = mt.position || mt.normal || mt.color, nm = mo ? mo.length : 0;
+        const b = (obj.isSkinnedMesh ? 1 : 0) | (obj.isInstancedMesh ? (obj.instanceColor ? 6 : 2) : 0) | (va ? 8 : 0) | (nm << 4), doi = !mat.transparent && q.__version !== undefined && q.__version !== mat.version;
+        const S = q.qhS && !(doi && q.qhS.ver !== mat.version) ? q.qhS : (q.qhS = { ver: mat.version, duoc: new Set(), cho: new Map(), t: 0 }); // vật liệu vừa đổi (needsUpdate): chương trình cũ không dùng được nữa
+        if (!S.duoc.has(b)) {
+          const c = S.cho.get(b), p = q.currentProgram, xong = c?.isReady ? c.isReady() : c === undefined && !doi && p && q.skinning === !!obj.isSkinnedMesh && q.instancing === !!obj.isInstancedMesh && q.vertexAlphas === va && q.morphTargetsCount === nm && p.isReady();
+          if (xong || (S.t && performance.now() - S.t > 4000)) S.duoc.add(b); // quá 4 s thì thôi hoãn, vẽ như cũ
+          else { stats.boVe++; if (c === undefined) { S.cho.set(b, null); S.t ||= performance.now(); hoan.push([obj, mat, b, S]); stats.hoan++; } return; }
+        }
+      }
+      return ve.call(renderer, cam, sc, geo, mat, obj, grp);
+    };
+  }
+  const guiHoan = () => {
+    if (!hoan.length) return; const L = hoan.splice(0), cu = renderer.getRenderTarget(); renderer.setRenderTarget(pipeline ? pipeline.hdr : null);
+    for (const b of new Set(L.map((e) => e[2]))) { const K = L.filter((e) => e[2] === b); renderer.compile({ traverse(f) { for (const e of K) f(e[0]); }, traverseVisible() {} }, camera, scene); for (const [, m, , S] of K) S.cho.set(b, PR.get(m).currentProgram || null); }
+    renderer.setRenderTarget(cu);
+  };
+  stats.hamNong = hamNong(renderer); // mọi lượt vẽ toàn màn hình + nướng ảnh: gửi biên dịch song song trước
   // Môi trường phải có NGAY LÚC DỰNG, trước mọi lượt biên dịch: thiếu envMap thì khoá chương trình đổi khi có nó → biên dịch lại
   // (đo 22/12: thiếu tới khung đầu = khung đầu 30,6 s; thiếu tới applyTime đầu = thừa 55 chương trình)
   lutDir.set(0.42, 0.78, 0.46).normalize(); S.lk = 's'; field.ensure(); sky.update(lutDir, field.target, 4, caps.lutW); bakeEnv();
@@ -173,7 +199,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     { const al = S.indoor || S.heaven ? 0 : alt; TAM.on = !S.indoor && !S.heaven; TAM.x = x; TAM.z = z; TAM.alt = al < 6 ? 0 : al; TAM.k = al > (TAM.k > 1 ? 18 : 26) ? 1.8 : 1; }
     if (TAM.on) chay(TAM.alt ? 3 : 1.6);
     moc?.update(x, z, t, hero); thao?.update({ x, y, z, camera, dt, active: !S.indoor });
-    field.ensure();
+    guiHoan(); field.ensure();
     A[0] = camera.position.x; A[1] = camera.position.y; A[2] = camera.position.z; A[3] = t;
     if (S.lutDirty) { S.lutDirty = false; sky.update(lutDir, field.target, 4, caps.lutW); stats.lut++; bakeEnv(); }
     // trong phòng: đèn hướng xoay về phía cửa sổ, trời và nắng dội thành đèn giả
