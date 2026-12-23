@@ -48,7 +48,7 @@ vec4 ground( vec2 w, out float y ) { // x màu gói, y mức xanh, z cao độ, 
   float lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); y = hi - lo > 0.75 ? c.b : mix( mix( a, b, q.x ), mix( d, e, q.x ), q.y ); return c;
 }`;
 const V_PARS = /* glsl */`
-attribute vec4 aP, aT; centroid varying vec3 vGC; varying vec2 vGT; uniform float uT, uGust; uniform vec2 uDir; uniform vec4 uHero, uLod; uniform vec3 uTip; uniform vec2 uBloom;
+attribute vec4 aP, aT; centroid varying vec3 vGC; varying vec2 vGT; uniform float uT, uGust, uPx; uniform vec2 uDir; uniform vec4 uHero, uLod; uniform vec3 uTip; uniform vec2 uBloom;
 ${GROUND}
 float h2( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h2( i ), h2( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h2( i + vec2( 0.0, 1.0 ) ), h2( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
@@ -58,24 +58,28 @@ void blade() {
   vec2 root = aT.xy + of * aT.z; float y, t = position.x, sd = position.y, bi = position.z; vec4 g = ground( root, y ); vec3 gc = unpackC( g.r );
   float r1 = h2( floor( root * 37.0 ) + bi ), r2 = fract( r1 * 57.31 ), r3 = fract( r1 * 113.7 ), dist = distance( root, cameraPosition.xz ), big = vn( root * 0.21 ), clump = vn( root * 1.3 + 9.0 );
   // giữ lá theo mức xanh của nền; chuyển cấp: lá co dần về 0 ở hai mép vòng
-  float keep = step( aP.z * 0.96 + 0.02, smoothstep( 0.16, 0.52, g.g ) * ( 0.72 + 0.5 * clump ) ), k = keep * smoothstep( uLod.x - 3.0, uLod.x, dist ) * ( 1.0 - smoothstep( uLod.y - 4.0, uLod.y, dist ) );
+  // đồng hoang (g.a → 1): cỏ úa ngả ô liu nên mức xanh thấp, vẫn mọc kín; hai phần ba số lá gần là lớp thấp trải nền, phần còn lại mới vươn cao
+  float r4 = fract( r1 * 211.3 ), tham = uLod.x < 0.0 ? g.a * step( 0.36, r4 ) : 0.0, keep = step( aP.z * 0.96 + 0.02, mix( smoothstep( 0.16, 0.52, g.g ), smoothstep( 0.06, 0.26, g.g ), g.a ) * ( 0.72 + 0.5 * clump ) ), k = keep * smoothstep( uLod.x - 3.0, uLod.x, dist ) * ( 1.0 - smoothstep( uLod.y - 4.0, uLod.y, dist ) );
   k *= smoothstep( 0.35, 1.3, distance( vec3( root.x, y, root.y ), cameraPosition ) );
-  float wild = g.a, h = mix( 0.082, 0.255, wild ) * ( 0.55 + 0.9 * r2 ) * ( 0.45 + 1.05 * big ) * ( 0.70 + 0.6 * clump ); if ( r3 > 0.965 ) h *= mix( 1.0, 1.7, wild ); h = min( h, mix( 0.17, 0.62, wild ) );
+  float wild = g.a, h = mix( 0.082, 0.255, wild ) * ( 0.55 + 0.9 * r2 ) * ( 0.45 + 1.05 * big ) * ( 0.70 + 0.6 * clump ); if ( r3 > 0.965 ) h *= mix( 1.0, 1.7, wild ); h = min( h, mix( 0.17, 0.62, wild ) ) * mix( 1.0, 0.36 + 0.20 * r2, tham );
   float fl = uLod.x < 0.0 ? step( 1.0 - uBloom.x * ( 0.35 + 1.3 * vn( root * 0.33 + 40.0 ) ), h2( floor( root * 53.0 ) + bi + 7.0 ) ) : 0.0; if ( fl > 0.5 ) h *= 1.35; h *= k * uLod.w;
   float an = ( r1 + bi * 0.23 ) * 6.2831853 + clump * 2.5; vec2 dv = vec2( cos( an ), sin( an ) );
   // gió: sóng lớn chạy trên đồng + rung nhỏ từng lá
   float wv = vn( root * 0.075 - uDir * uT * 0.55 ), wf = sin( uT * ( 2.6 + r2 * 1.7 ) + r1 * 40.0 + root.x * 0.6 ) * 0.5 + 0.5, wd = uGust * ( smoothstep( 0.30, 0.85, wv ) * 0.75 + 0.10 ) * ( 0.75 + 0.35 * wf );
   vec2 away = root - uHero.xz; float hd = length( away ), tr = uHero.w * smoothstep( 0.72, 0.10, hd ) * step( abs( uHero.y - y ), 1.2 );
-  vec2 lean = dv * ( 0.22 + 0.55 * r3 ) + uDir * wd * mix( 0.45, 0.85, wild ) + ( hd > 1e-3 ? away / hd : dv ) * tr * 1.5; float ll = length( lean ); lean *= min( 1.0, 1.15 / max( ll, 1e-3 ) ); ll = min( ll, 1.15 );
+  vec2 lean = dv * ( 0.22 + 0.55 * r3 + 0.30 * tham ) + uDir * wd * mix( 0.45, 0.85, wild ) + ( hd > 1e-3 ? away / hd : dv ) * tr * 1.5; float ll = length( lean ); lean *= min( 1.0, 1.15 / max( ll, 1e-3 ) ); ll = min( ll, 1.15 );
   vec3 P0 = vec3( root.x, y - 0.012, root.y ), P2 = P0 + vec3( lean.x * h, h * sqrt( max( 0.08, 1.0 - 0.62 * ll * ll ) ), lean.y * h ), P1 = P0 + vec3( lean.x * h * 0.18, h * 0.72, lean.y * h * 0.18 );
   vec3 a = mix( P0, P1, t ), b = mix( P1, P2, t ), p = mix( a, b, t ), tg = normalize( b - a + vec3( 0.0, 1e-4, 0.0 ) );
   vec3 v = normalize( cameraPosition - p ), s0 = normalize( vec3( -dv.y, 0.0, dv.x ) ), s1 = normalize( cross( tg, v ) + 1e-4 ); s1 *= dot( s1, s0 ) < 0.0 ? -1.0 : 1.0; vec3 s = normalize( mix( s0, s1, 0.62 ) );
-  float w = uLod.z * ( 0.75 + 0.5 * r2 ) * ( 0.8 + 0.5 * wild ) * ( 1.0 - t * t * 0.92 ) * step( 0.001, k );
+  // lá hẹp hơn một điểm ảnh thì lúc trúng lúc trượt mẫu → cả đồng lấp lánh khi quay máy (đo 23/12: 10,8 % điểm ảnh). Bề rộng không xuống dưới ~1,2 điểm ảnh; đổi lại nét riêng
+  // từng lá (sáng tối, khô tươi, hướng mặt) nhạt dần về trung bình, đúng như mắt trộn nhiều lá trong một điểm ảnh. ro: 1 = lá đủ rộng để thấy riêng.
+  float wt = uLod.z * ( 0.75 + 0.5 * r2 ) * ( uLod.x < 0.0 ? mix( 1.0, 0.86, wild ) : 0.8 + 0.5 * wild ), wm = 0.60 * uPx * distance( vec3( root.x, y, root.y ), cameraPosition ), ro = smoothstep( 0.22, 1.0, wt / wm );
+  float w = max( wt * ( 1.0 - t * t * 0.92 ), wm * ( 1.0 - 0.85 * smoothstep( 0.55, 1.0, t ) ) ) * step( 0.001, k );
   if ( fl > 0.5 ) w *= t < 0.6 ? 0.40 : 3.3;
-  gPos = p + s * sd * w; vec3 n = normalize( cross( s, tg ) ); if ( dot( n, v ) < 0.0 ) n = -n; gNor = normalize( n * 0.42 + vec3( 0.0, 0.92, 0.0 ) + s * sd * 0.30 );
+  gPos = p + s * sd * w; vec3 n = normalize( cross( s, tg ) ); if ( dot( n, v ) < 0.0 ) n = -n; gNor = normalize( n * 0.42 * mix( 0.35, 1.0, ro ) + vec3( 0.0, 0.92, 0.0 ) + s * sd * 0.30 * ro );
   // màu: gốc = nền sẫm (che khuất), ngọn sáng ngả vàng; từng khóm lệch sắc, vài lá khô
-  float lum = dot( gc, vec3( 0.30, 0.59, 0.11 ) ); vec3 fresh = mix( gc, vec3( 0.105, 0.150, 0.040 ) * ( lum / 0.115 ), 0.45 ), tip = fresh * uTip * ( 1.05 + 0.45 * r2 ), dry = vec3( 0.300, 0.245, 0.105 ) * ( 0.6 + 0.6 * r2 );
-  tip = mix( tip, dry, step( 0.92 - 0.10 * big - 0.34 * uBloom.y, r3 ) * 0.75 ); vGC = mix( fresh * 0.40, tip, smoothstep( 0.0, 0.85, t ) ) * ( 0.86 + 0.28 * big ); vGT = vec2( t, k );
+  float lum = dot( gc, vec3( 0.30, 0.59, 0.11 ) ); vec3 fresh = mix( gc, vec3( 0.105, 0.150, 0.040 ) * ( lum / 0.115 ), 0.45 ), tip = fresh * mix( uTip, vec3( 1.42, 1.32, 1.04 ), wild * 0.7 ) * ( 1.05 + 0.45 * mix( 0.5, r2, ro ) ) * mix( vec3( 1.0 ), mix( vec3( 1.16, 1.0, 0.86 ), vec3( 0.80, 0.94, 0.98 ), mix( 0.5, r4, ro ) ), wild ) * ( 1.0 - 0.24 * tham ), dry = vec3( 0.300, 0.245, 0.105 ) * ( 0.6 + 0.6 * mix( 0.5, r2, ro ) );
+  float kho = 0.92 - 0.10 * big - 0.34 * uBloom.y - 0.10 * wild; tip = mix( tip, dry, mix( 1.0 - kho, step( kho, r3 ), ro ) * 0.75 ); vGC = mix( fresh * 0.40, tip, smoothstep( 0.0, 0.85, t ) ) * ( 0.86 + 0.28 * big ); vGT = vec2( t, k );
   if ( fl > 0.5 && t > 0.6 ) { float q = vn( root * 0.45 + 70.0 ); vGC = q < 0.42 ? vec3( 0.62, 0.60, 0.52 ) : q < 0.66 ? vec3( 0.68, 0.44, 0.035 ) : vec3( 0.34, 0.22, 0.56 ); }
   if ( k <= 0.001 ) gPos = vec3( 0.0, -1e5, 0.0 );
 }`;
@@ -100,22 +104,22 @@ function material(name, vp, call, frag, extra = {}) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${vp}`).replace('#include <beginnormal_vertex>', `${call}\nvec3 objectNormal = gNor;`).replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\ncentroid varying vec3 vGC; ${frag.pars}`).replace('#include <map_fragment>', frag.color).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => `${name}-1|qh1`; return m;
+  m.customProgramCacheKey = () => `${name}-3|qh1`; return m;
 }
 
 /** Gọi trước khi dựng thế giới (render3d), để world3d biết mà không dựng hệ cỏ cũ. */
 export function initThao({ renderer, scene, high = true }) {
   if (!renderer.extensions.has('EXT_color_buffer_float')) return null;
   ON = thaoStats.on = true;
-  const S = high ? 160 : 112, N = high ? 640 : 448, TL = 2, G = S / TL, R = high ? [0, 14, 38, 64] : [0, 10, 24, 42], D = high ? [95, 26, 4.5] : [52, 14, 3];
+  const S = high ? 160 : 112, N = high ? 640 : 448, TL = 2, G = S / TL, R = high ? [0, 14, 38, 64] : [0, 10, 24, 42], D = high ? [140, 26, 4.5] : [70, 14, 3];
   const mk = () => { const t = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false }); t.texture.name = 'qh-dat'; return t; };
   const rt = [mk(), mk()], small = new THREE.WebGLRenderTarget(G, G, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }); let front = 0;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 700); cam.up.set(0, 0, -1); const HI = 260, LO = 3.2, FAR = 700, gl = renderer.getContext();
-  const u = { tG: { value: rt[0].texture }, uC: { value: new THREE.Vector4(1e7, 1e7, S, N) }, uHero: { value: new THREE.Vector4(0, -1e4, 0, 0) }, uTip: { value: new THREE.Vector3(1.62, 1.46, 1.02) }, uBloom: { value: new THREE.Vector2(...({ xuan: [0.030, 0.05], ha: [0.018, 0.0], thu: [0.012, 0.30], dong: [0.008, 0.22] }[seasonOf()] || [0.01, 0.2])) } }; // tỉ lệ hoa dại · độ úa
+  const u = { tG: { value: rt[0].texture }, uC: { value: new THREE.Vector4(1e7, 1e7, S, N) }, uHero: { value: new THREE.Vector4(0, -1e4, 0, 0) }, uPx: { value: 1e-3 }, uTip: { value: new THREE.Vector3(1.62, 1.46, 1.02) }, uBloom: { value: new THREE.Vector2(...({ xuan: [0.030, 0.05], ha: [0.018, 0.0], thu: [0.012, 0.30], dong: [0.008, 0.22] }[seasonOf()] || [0.01, 0.2])) } }; // tỉ lệ hoa dại · độ úa
   // --- ba cấp cỏ
   const root = new THREE.Group(); root.name = 'thao'; root.userData.noCollide = true; scene.add(root);
   const FR = { pars: 'varying vec2 vGT;', color: '{ diffuseColor.rgb = vGC;\n#ifdef QH_LIGHT\n gQhLeaf = 0.42 * vGT.x; gQhLeafT = vec3( 1.10, 1.18, 0.50 );\n#endif\n}' };
-  const L = [[TL, D[0], high ? 4 : 3, 1, 0.0048], [TL * 2, D[1], 2, 1, 0.0105], [TL * 4, D[2], 1, 5, 0.021]].map(([sz, d, seg, tuft, wd], l) => {
+  const L = [[TL, D[0], high ? 3 : 2, 1, 0.0042], [TL * 2, D[1], 2, 1, 0.0105], [TL * 4, D[2], 1, 5, 0.021]].map(([sz, d, seg, tuft, wd], l) => {
     const n = Math.round(sz * sz * d), geo = patchGeo(n, seg, tuft, 71 + l), side = Math.ceil(R[l + 1] * 2 / sz) + 2, cap = side * side, at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); at.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aT', at);
     const mat = material(`thao-${l}`, V_PARS, 'blade();', FR); Object.assign(mat.userData.u, u, { uLod: { value: new THREE.Vector4(l ? R[l] - 1 : -9, R[l + 1], wd, [1, 1.05, 1.15][l]) } });
     const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1; m.matrixAutoUpdate = false; m.name = `thao:${l}`; m.visible = false; root.add(m); return { m, geo, at, sz, tris: geo.index.count / 3, r0: l ? R[l] - 5 : 0, r1: R[l + 1] };
@@ -156,7 +160,7 @@ export function initThao({ renderer, scene, high = true }) {
     busy = true; const buf = new Float32Array(G * G * 4);
     renderer.readRenderTargetPixelsAsync(small, 0, 0, G, G, buf).then(() => { front ^= 1; u.tG.value = rt[front].texture; u.uC.value.set(j.x, j.z, S, N); C = j; cov = buf; let c = 0, n = 0; for (let i = 0; i < G * G; i++) if (buf[i * 4] > 0.12) { n++; c += buf[i * 4 + 3]; } thaoStats.cov = +(c / (G * G)).toFixed(3); thaoStats.tiles = n; thaoStats.caps++; busy = false; }, () => { busy = false; });
   }
-  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
+  const kt = new THREE.Vector2(), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
   function cull(px, pz, camera) {
     const t0 = performance.now(); fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let tris = 0; const x0 = C.x - S / 2, z1 = C.z + S / 2, cx = camera.position.x, cz = camera.position.z;
     L.forEach((l, li) => {
@@ -179,7 +183,7 @@ export function initThao({ renderer, scene, high = true }) {
     root, stats: thaoStats, u, L,
     /** (px, py, pz) người chơi; camera máy quay; chạy trước khi vẽ cảnh. */
     update({ x: px, y: py, z: pz, camera, dt, active = true }) {
-      t += dt; root.visible = active; if (!active) return; u.uHero.value.set(px, py, pz, 1);
+      t += dt; root.visible = active; if (!active) return; u.uHero.value.set(px, py, pz, 1); u.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.getDrawingBufferSize(kt).y); // góc nhìn của một điểm ảnh
       if (!job && !busy) { const far = !C || Math.hypot(px - C.x, pz - C.z) > 14 || Math.abs(py - C.y) > 4, st = ver !== tallVersion.n || t - lastCap > 12; if ((far && t - lastCap > 0.25) || (st && t - lastCap > 3)) { ver = tallVersion.n; lastCap = t; tag(); job = { x: Math.round(px / 8) * 8, y: py, z: Math.round(pz / 8) * 8, q: 0 }; } }
       if (job) { const t0 = performance.now(); quad(job, job.q++); if (job.q > 3) { const j = job; job = null; finish(j); } thaoStats.capMs = +(Math.max(thaoStats.capMs * 0.98, performance.now() - t0)).toFixed(2); }
       if (cov) { cull(px, pz, camera); if (t - litAt > 1) { litAt = t; litter(px, pz); } }

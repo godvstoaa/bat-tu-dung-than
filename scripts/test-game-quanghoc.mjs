@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { installHook, hookStats } from '../src/game/quanghoc/chunks.js';
+import { installHook, hookStats, NHUOM } from '../src/game/quanghoc/chunks.js';
 import { growTree as sinhCay, thanhLuoi, KIND, rngOf } from '../src/game/quanghoc/moc-gen.js';
 import { chuoiMip, nenAnh, giaiBC3 } from '../src/game/quanghoc/nen.js';
 import { dungPhuXa } from '../src/game/quanghoc/phuxa.js';
@@ -21,12 +21,24 @@ import { CO, TEN, KHOI, truong, coGlsl, coFrag } from '../src/game/quanghoc/nguo
 import { SO, SO2, NET, NET2, HAM as XHAM } from '../src/game/quanghoc/nguoi-da.js';
 import { BANG_NET, KENH } from '../src/game/quanghoc/nguoi-net.js';
 import { moPhong } from './quanghoc-net.mjs';
-import { nhanCua } from '../src/game/quanghoc/nguoi-cat.js';
+import { nhanCua, khongDoCai, ganVai } from '../src/game/quanghoc/nguoi-cat.js';
+import { suaPhap, phapStats } from '../src/game/quanghoc/nguoi-min.js';
+import { detLo, xuongMay, mepCo } from '../src/game/quanghoc/nguoi-may.js';
+import { DOI, choNgoi, matVanh, boBui, RAU_SAN } from '../src/game/quanghoc/nguoi-do.js';
+import { RIG_META, BAKED_OUTFIT } from '../src/game/npc-variety.js';
 import { vaMauXa, luoiRach, xaStats } from '../src/game/quanghoc/nguoi-xa.js';
 import { tia } from '../src/game/quanghoc/tia.js';
-import { voMo, motLuot, xepDac, ganMaTran, nheStats } from '../src/game/quanghoc/nhe.js';
+import { voMo, motLuot, xepDac, ganMaTran, nheStats, bienDichBen, soVe } from '../src/game/quanghoc/nhe.js';
+import * as T0 from '../src/game/terrain.js';
+import { dungCot, dungKhoi, chonCot, chonKhoi, chonRung, SO_DANG } from '../src/game/quanghoc/dahinh.js';
+import { dungRe, DANG as DANG_DAO } from '../src/game/quanghoc/daobay.js';
+import { buPhu } from '../src/game/quanghoc/moc-tex.js';
+import { skyRadiance, skyRadianceTho, MT_TROI, MT_NANG } from '../src/game/quanghoc/atmos.js';
 import { BIG } from '../src/game/tienphu/flora-spec.js';
 import { OF_MODEL } from '../src/game/quanghoc/moc-gen.js';
+import { cauMay, CAU } from '../src/game/quanghoc/maynhe.js';
+import { createDecalPool } from '../src/game/impact/impact-fx-decal.js';
+import { MAX_FOOT } from '../src/game/impact/impact-recipes.js';
 
 const growTree = (...a) => { const t = sinhCay(...a); return { ...t, near: thanhLuoi(THREE, t.near), mid: thanhLuoi(THREE, t.mid) }; };
 const NHANH = process.argv.includes('--nhanh'); let pass = 0; const fails = [];
@@ -129,6 +141,13 @@ check('miệng (bậc 1 và 2): khép thì không lộ răng, túi miệng; hé 
     return K; };
   let it = 1e9; for (const [id, o] of [...dau0, ...[...dau2].map(([id, o]) => [`${id} bậc 2`, o])]) for (const yaw of [0, 0.6, -0.6]) { const k0 = chieu(o.dau, 0, yaw), k1 = chieu(o.dau, 0.09, yaw), lo = k0.filter((v) => v > 3).length, ho = k1.reduce((s, v, i) => { if (v >= 0) return s; const d = i - i % 45; return s + (k1.subarray(d, i).some((e) => e >= 0) && k1.subarray(i + 1, d + 45).some((e) => e >= 0) ? 1 : 0); }, 0) /* ô trống có da ở cả hai bên mới là lỗ; mép ngoài là viền cằm */, thay = k1.filter((v) => v > 3).length; assert.equal(lo, 0, `${id} hướng ${yaw}: khép miệng mà lộ ${lo} ô`); assert.equal(ho, 0, `${id} hướng ${yaw}: nhìn xuyên ${ho} ô`); assert.ok(k1.includes(4) && thay > 40, `${id} hướng ${yaw}: chỉ thấy ${thay} ô trong miệng`); it = Math.min(it, thay); } return `ít nhất ${it} mm² trong miệng lộ ra khi hé`;
 });
+check('trẻ em mang tỉ lệ trẻ em (đo thật 5–6,5 tuổi), không phải người lớn thu nhỏ', () => {
+  const doMat = (o) => { const P = o.dau.pos, da = []; for (let i = 0; i < P.length / 3; i++) if (o.dau.pt[i * 4] === 0) { const p = [P[i * 3] * 1000, P[i * 3 + 1] * 1000, P[i * 3 + 2] * 1000]; if (p[2] > -78 && !(Math.abs(p[0]) > 60 && p[2] < -66)) da.push(p); }
+    const g = da.filter((p) => Math.abs(p[0]) < 0.4 && p[2] > -30), rong = (a, b) => 2 * Math.max(...da.filter((p) => p[1] >= a && p[1] <= b && p[2] > -56).map((p) => p[0])) /* không tính tai */, sau = (l) => l.reduce((a, p) => (p[2] < a[2] ? p : a), [0, 0, 1e3]), nho = (l) => l.reduce((a, p) => (p[2] > a[2] ? p : a), [0, 0, -1e3]);
+    const chop = nho(g.filter((p) => p[1] > -50 && p[1] < -18)), goc = sau(g.filter((p) => p[1] > -8 && p[1] < 22)), chan = sau(g.filter((p) => p[1] < chop[1] - 3 && p[1] > chop[1] - 16)), c = nho(g.filter((p) => p[1] > -108 && p[1] < -72)), cam = g.filter((p) => p[2] > c[2] - 9).reduce((a, p) => (p[1] < a[1] ? p : a), [0, 1e3, 0]);
+    return { mui: goc[1] - chan[1], duoi: chan[1] - cam[1], nho: chop[2] - chan[2], ham: (o.q.be > 0.5 ? rong(-57, -51) : rong(-67, -61)) / rong(-18, -12) /* ngang góc hàm: mặt trẻ em ngắn hơn nên góc hàm nằm cao hơn */, mat: o.M.H / o.M.W }; };
+  const L = [], lon = [], ham = [], co = []; for (const [id, o] of dau0) { const d = doMat(o); if (o.q.be > 0.5) { L.push(`${id} mũi ${d.mui.toFixed(0)}/${d.duoi.toFixed(0)} nhô ${d.nho.toFixed(1)}`); assert.ok(d.mui < d.duoi * 1.02, `${id}: mũi dài hơn từ mũi xuống cằm (${d.mui.toFixed(1)} / ${d.duoi.toFixed(1)} mm)`); assert.ok(d.nho < 11, `${id}: chóp mũi nhô ${d.nho.toFixed(1)} mm`); ham.push([id, d.ham, d]); assert.ok(d.mat > 0.37, `${id}: mắt dẹt ${d.mat.toFixed(2)}`); } else { lon.push(d); if (o.q.nu > 0.5) co.push(d.ham); } } const tb = (k) => lon.reduce((a, d) => a + d[k], 0) / lon.length; assert.equal(L.length, 2); for (const [id, , d] of ham) { assert.ok(d.mui / d.duoi < tb('mui') / tb('duoi') * 0.95, `${id}: mũi / nửa dưới ${(d.mui / d.duoi).toFixed(2)}`); assert.ok(d.nho < tb('nho') * 0.86, `${id}: mũi nhô ${d.nho.toFixed(1)}, người lớn ${tb('nho').toFixed(1)}`); } { const m = co.reduce((a, x) => a + x, 0) / co.length; for (const [id, x] of ham) assert.ok(x > m * 1.05, `${id}: góc hàm / gò má ${x.toFixed(2)}, phụ nữ ${m.toFixed(2)}: má phải đầy hơn`); L.push(`góc hàm / gò má ${ham.map((e) => e[1].toFixed(2)).join(" · ")}, phụ nữ ${m.toFixed(2)}`); } L.push(`người lớn ${tb('mui').toFixed(0)}/${tb('duoi').toFixed(0)} nhô ${tb('nho').toFixed(1)}`); return L.join(' · ');
+});
 check('bộ số da, tóc gửi cho shader đều hữu hạn', () => { for (const id of dau0.keys()) { const o = dau0.get(id), [a, b] = soDau(HO_SO[id], o.M, o.q, 1.3, HO_SO[id].da); huuHan(a, `${id}.so`); huuHan(b, `${id}.so2`); } });
 
 // --------------------------------------------------------------------------------------------------- cơ mặt, bộ não nét mặt (manifest §12)
@@ -176,5 +195,126 @@ check('lưới xa rách UV → có màu theo đỉnh đúng ảnh; lưới lành
   } finally { globalThis.document = cu; }
 });
 
+// --------------------------------------------------------------------------------------------------- vòng 3: trời, đá, đảo bay, lá thu nhỏ, lúc nạp
+const theTich = (g) => { const P = g.attributes.position.array, I = g.index?.array, n = I ? I.length : P.length / 3; let v = 0; for (let t = 0; t < n; t += 3) { const [a, b, c] = [0, 1, 2].map((e) => (I ? I[t + e] : t + e) * 3); v += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]); } return v / 6; };
+check('màu trời đã đổi từ ba vạch phổ sang sRGB: chân trời hết ngả lục, trắng vẫn gần trắng', () => {
+  for (const M of [MT_TROI, MT_NANG]) for (const h of M) assert.ok(Math.abs(h[0] + h[1] + h[2] - 1) < 0.12, `hàng ${h} cộng lại ${(h[0] + h[1] + h[2]).toFixed(3)}`); // phổ phẳng → màu gần trung tính
+  let xau = -9, cu = -9; for (const cao of [20, 35, 55, 70]) for (const az of [40, 90, 140]) for (const y of [0.03, 0.08]) { const e = cao / 57.2958, a = az / 57.2958, r = Math.sqrt(1 - y * y), S = [Math.cos(e), Math.sin(e), 0], D = [Math.cos(a) * r, y, Math.sin(a) * r], luc = (c) => c[1] / ((c[0] + c[2]) / 2) - 1; xau = Math.max(xau, luc(skyRadiance(D, S).slice())); cu = Math.max(cu, luc(skyRadianceTho(D, S).slice())); }
+  assert.ok(xau < cu * 0.75, `độ lục ${xau.toFixed(3)} so với bản ba vạch ${cu.toFixed(3)}`); const z = skyRadiance([0, 1, 0], [0.7071, 0.7071, 0]); assert.ok(z[2] > z[1] && z[1] > z[0], `đỉnh trời ${z}`); return `độ lục chân trời ${(xau * 100).toFixed(1)} % (ba vạch: ${(cu * 100).toFixed(1)} %)`;
+});
+check('cụm cột sa thạch và khối đá: lưới lành, thể tích dương, có bậc trồng cây, đúng ngân sách', () => {
+  const ra = []; for (let k = 0; k < SO_DANG; k++) for (const gan of [true, false]) { const g = dungCot(401 + k * 91, gan), n = tam(g); luoiLanh(g, `cột ${k}`); assert.ok(theTich(g) > 0.2, `cột ${k}: thể tích ${theTich(g)}`); assert.ok(g.userData.bac.length >= 6 && g.userData.bac.some((b) => b.dinh), `cột ${k}: thiếu bậc`); assert.ok(n < (gan ? 4600 : 900), `cột ${k}: ${n} tam giác`); g.computeBoundingBox(); assert.ok(g.boundingBox.max.y < 1.08 && g.boundingBox.min.y > -0.02); ra.push(n); }
+  for (let k = 0; k < 3; k++) for (const gan of [true, false]) { const g = dungKhoi(k, gan); luoiLanh(g, `khối ${k}`); assert.ok(theTich(g) > 0.5); assert.ok(tam(g) < (gan ? 2400 : 420), `khối ${k}: ${tam(g)}`); } return `cột ${ra.join(' / ')} tam giác`;
+});
+check('cột, khối đá, rừng sườn: cùng hạt cùng chỗ, không chắn sườn đi được, cây không mọc trong đá', () => {
+  const C = chonCot(1), C2 = chonCot(1); assert.equal(C.length, C2.length); assert.deepEqual(C[7], C2[7]); assert.ok(C.length > 200 && C.length < 420, `${C.length} cụm cột`); const di = T0.MAX_WALK_SLOPE; let nam = 0, tamDi = 0; const vaoDuoc = (c) => { for (let k = 0; k < 24; k++) { const a = k / 24 * 6.2832; let ok = true; for (let r = c.R * 0.2; r < c.R * 2.6 && ok; r += 2) ok = T0.slopeAt(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, 2) <= di; if (ok) return true; } return false; }; /* có hướng nào đi bộ thẳng tới tâm cột không */
+  for (const c of C) { if (c.R <= 11 && vaoDuoc(c)) tamDi++; /* cột rộng hơn 11 m đã có va chạm (dada.js › addSolid3) */ for (let k = 0; k < 6; k++) { const a = k / 6 * 6.2832 + 0.4; if (T0.slopeAt(c.x + Math.cos(a) * c.R * 0.7, c.z + Math.sin(a) * c.R * 0.7, 4) < di) nam++; } for (const q of ['x', 'z', 'y0', 'R', 'H', 'gx', 'gz', 'yaw']) assert.ok(Number.isFinite(c[q]), q); assert.ok(c.H > c.R * 1.5); }
+  const N = C.length * 6; assert.equal(tamDi, 0, `${tamDi} cụm không va chạm mà đi bộ tới được`); assert.ok(nam / N < 0.12, `${(nam / N * 100).toFixed(1)} % chân cột lấn chỗ đi được`);
+  let nk = 0, thoai = 0, mom = 0; for (let j = -40; j < 40; j += NHANH ? 5 : 2) for (let i = -40; i < 40; i += NHANH ? 5 : 2) for (const k of chonKhoi(i, j)) { if (k.R) { mom++; continue; } nk++; if (Math.hypot(k.gx, k.gz) < di) thoai++; assert.ok(k.c > 1 && k.c < 12); } assert.equal(thoai, 0, `${thoai} khối đá trên sườn thoải`);
+  let cay = 0, trong = 0; for (let k = 0; k < 3; k++) for (const t of chonRung(k, C, 1)) { cay++; assert.ok(Number.isFinite(t.y) && t.h > 5 && t.h < 22); for (const c of C) if (Math.hypot(c.x - t.x, c.z - t.z) < c.R * 0.6 && t.y < c.y0 + c.H * 0.9) { trong++; break; } } assert.equal(trong, 0, `${trong} cây mọc trong cột`); return `${C.length} cụm cột (${(nam / N * 100).toFixed(1)} % chân lấn sườn đi được) · ${nk} khối, ${mom} mỏm · ${cay} cây`;
+});
+check('rễ đá đảo bay: sâu hơn đáy đĩa gốc ở mọi điểm, vành nhô 0–10 %, lưới lành', () => {
+  const ra = []; for (const [i, D] of DANG_DAO.entries()) { const g = dungRe({ ...D, nT: 72, nR: 26 }), P = g.attributes.position; luoiLanh(g, `đảo ${i}`); let sau = 0, vanh = 0; for (let v = 0; v < P.count; v++) { const r = Math.hypot(P.getX(v), P.getZ(v)), y = -P.getY(v); sau = Math.max(sau, y); vanh = Math.max(vanh, r); if (r < 0.90) assert.ok(y > 0.48 - 0.46 * r, `đảo ${i}: ở ${r.toFixed(2)} chỉ sâu ${y.toFixed(3)}`); } assert.ok(vanh > 1 && vanh < 1.10, `vành ${vanh}`); assert.ok(sau > 0.8 && sau < 1.7); ra.push(sau.toFixed(2)); } return `sâu ${ra.join(' / ')} bán kính`;
+});
+check('ảnh lá thu nhỏ giữ nguyên độ phủ (Castaño): lệch ≤ 3 điểm phần trăm ở mọi mức còn đo được', () => {
+  const S = 256, D = new Uint8ClampedArray(S * S * 4), r = rngOf(77); for (let k = 0; k < 420; k++) { const x = r() * S, y = r() * S, a = r() * 6.283, l = 8 + r() * 14, w = 1.6 + r() * 2.2; for (let t = 0; t < l; t += 0.5) for (let u = -w; u <= w; u += 0.5) { const X = (x + Math.cos(a) * t - Math.sin(a) * u) | 0, Y = (y + Math.sin(a) * t + Math.cos(a) * u) | 0; if (X >= 0 && Y >= 0 && X < S && Y < S) { const o = (Y * S + X) * 4 + 3; D[o] = Math.max(D[o], 235 * Math.min(1, Math.max(0, (w - Math.abs(u)) * 0.62 + 0.08 * r()))); } } } /* mép mềm như ảnh vẽ thật */
+  const B = buPhu(D, S); let A = Float32Array.from({ length: S * S }, (_, i) => D[i * 4 + 3] / 255), w = S; const phu = (k) => { let n = 0; for (const v of A) if (v * k > 0.42) n++; return n / A.length; }, goc = phu(1); let xau = 0, tran = 0; for (let m = 1; m < B.length && w > 16; m++) { const h = w >> 1, C = new Float32Array(h * h); for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) { const i = y * 2 * w + x * 2; C[y * h + x] = (A[i] + A[i + 1] + A[i + w] + A[i + w + 1]) / 4; } A = C; w = h; xau = Math.max(xau, Math.abs(phu(B[m]) - goc)); tran = Math.max(tran, Math.abs(phu(1) - goc)); } assert.ok(xau < 0.03, `lệch ${(xau * 100).toFixed(1)} điểm`); return `phủ gốc ${(goc * 100).toFixed(0)} %, lệch nhiều nhất ${(xau * 100).toFixed(1)} điểm (không bù: ${(tran * 100).toFixed(1)})`;
+});
+check('mây nhẹ: bốn dáng khác nhau, nằm gọn trong ô, không có cục rời', () => {
+  const D = [0, 1, 2, 3].map((i) => cauMay(71 + i * 13)), rong = []; for (const [i, B] of D.entries()) {
+    assert.equal(B.length, CAU, `dáng ${i}: ${B.length} cầu`); let x0 = 9, x1 = -9; for (const [x, y, z, r] of B) { const q = r * 1.16; x0 = Math.min(x0, x - q); x1 = Math.max(x1, x + q); assert.ok(Math.abs(x) + q < 1.1 && Math.abs(z) + q < 0.72 && y + q < 0.52, `dáng ${i}: cầu ${[x, y, z, r].map((v) => v.toFixed(2))} ra ngoài ô`); }
+    const noi = new Set([0]); for (let d = true; d;) { d = false; for (let a = 0; a < B.length; a++) if (!noi.has(a) && [...noi].some((b) => Math.hypot(B[a][0] - B[b][0], B[a][1] - B[b][1], B[a][2] - B[b][2]) < (B[a][3] + B[b][3]) * 0.9)) { noi.add(a); d = true; } } assert.equal(noi.size, B.length, `dáng ${i}: ${B.length - noi.size} cục rời`); rong.push((x1 - x0).toFixed(2)); }
+  for (let i = 1; i < 4; i++) assert.notDeepEqual(D[i], D[0]); assert.deepEqual(cauMay(71), D[0]); return `bề ngang ${rong.join(' / ')} (ô 2,2)`;
+});
+check('mức thấp không có ô dấu chân: bước trên cỏ, tuyết, cát không ném lỗi (trước 23/12 lỗi này làm đứng hẳn game)', () => {
+  const ra = []; for (const q of ['low', 'mid', 'high']) { const P = createDecalPool(new THREE.Scene(), { quality: q, seg: 96, scheduler: null }); P.flush(); let dat = 0; for (let k = 0; k < 140; k++) dat += P.foot(3 + k * 0.7, 2, 5, 0.3, k % 2 === 0, 0.5, 0.4, 0.3, 0.6, 20, 4, true, k % 3 === 0) ? 1 : 0; assert.equal(P.aliveFoot, MAX_FOOT[q], `${q}: ${P.aliveFoot} dấu sống`); assert.equal(dat > 0, MAX_FOOT[q] > 0); ra.push(`${q} ${P.aliveFoot}`); P.dispose?.(); }
+  return ra.join(' · ');
+});
+{ // compileAsync của three treo mãi khi vật liệu đang chờ bị huỷ; bản bền phải xong và ghi tên kẻ bị huỷ
+  const con = { type: 'MeshStandardMaterial', name: 'con' }, huy = { type: 'MeshStandardMaterial', name: 'chim-cu' }, PR = new Map(); let hoi = 0; PR.set(con, { currentProgram: { isReady: () => ++hoi > 3 } }); PR.set(huy, { currentProgram: { isReady: () => false } });
+  const gia = { properties: { get: (m) => PR.get(m) || {} }, extensions: { get: () => ({}) }, compile: () => new Set([con, huy]) }, truoc = nheStats.matCho; bienDichBen(gia); setTimeout(() => PR.delete(huy), 25); const kq = await Promise.race([gia.compileAsync('cảnh', 'máy').then(() => 'xong'), new Promise((r) => setTimeout(r, 1500, 'treo'))]);
+  check('biên dịch chờ không treo khi một vật liệu bị huỷ giữa chừng, và gọi được tên nó', () => { assert.equal(kq, 'xong'); assert.equal(nheStats.matCho, truoc + 1); assert.match(nheStats.matTen, /chim-cu/); return nheStats.matTen; });
+}
+check('mặt đất hỏi độ dốc, bóng xa bằng pháp tuyến gốc (hỏi bằng pháp tuyến đã bẻ thì cỏ thành vụn sáng tối, lấp lánh khi quay máy)', () => {
+  const S = readFileSync(new URL('../src/game/quanghoc/surface.js', import.meta.url), 'utf8'), C = readFileSync(new URL('../src/game/quanghoc/chunks.js', import.meta.url), 'utf8');
+  for (const m of ['gQhGr *= smoothstep( 0.55, 0.72,', 'float co = qhGreenK(', 'float rk = ( 1.0 - smoothstep( 0.58, 0.76,', 'float rx = ( 1.0 - smoothstep( 0.56, 0.77,']) { const d = S.split('\n').find((l) => l.includes(m)); assert.ok(d, 'mất dòng ' + m); assert.ok(d.includes('qhDoc') && !d.includes('qhNw.y'), 'còn hỏi bằng pháp tuyến đã bẻ: ' + m); }
+  const b = C.slice(C.indexOf('#define QH_BE_PHAP') - 220, C.indexOf('#define QH_BE_PHAP')); for (const k of ['USE_NORMALMAP', 'USE_BUMPMAP', 'QH_OWN', 'QH_WATER', 'QH_ROCK']) assert.ok(b.includes(k), 'QH_BE_PHAP thiếu ' + k);
+  assert.ok(/#if defined\( QH_BE_PHAP \)[^\n]*\n\s*qhPrepare\([^\n]*nonPerturbedNormal/.test(S) && /#elif defined\( QH_BE_PHAP \)[^\n]*\n\s*qhPrepare\([^\n]*nonPerturbedNormal/.test(C)); return '4 mặt nạ độ dốc, 2 chỗ hỏi trường';
+});
+check('lá cỏ không hẹp hơn một điểm ảnh ở mọi cự ly, mọi cỡ màn hình', () => {
+  const T = readFileSync(new URL('../src/game/quanghoc/thao.js', import.meta.url), 'utf8'), k = +(/wm = ([\d.]+) \* uPx \* distance/.exec(T) || [])[1]; assert.ok(k * 2 >= 1 && k * 2 <= 1.6, 'bề rộng tối thiểu ' + k * 2 + ' điểm ảnh'); assert.ok(/w = max\( wt \*/.test(T) && /uPx\.value = 2 \* Math\.tan\(camera\.fov/.test(T)); return `tối thiểu ${(k * 2).toFixed(1)} điểm ảnh`;
+});
+{ // sổ «đã vẽ được chưa»: đầu lơ lửng không thân (24/12) là do hỏi theo LƯỚI, mà lưới cắt cổ dùng chung cho nhiều người còn vật liệu thì mỗi người một bản
+  const PR = new Map(), gia = { properties: { get: (m) => { if (!PR.has(m)) PR.set(m, {}); return PR.get(m); }, has: (m) => PR.has(m) } }; let gio = 0; const st = {}, so = soVe(gia, st, { han: 10000, gio: () => gio });
+  const hinh = (nm) => ({ attributes: {}, morphAttributes: nm ? { position: Array(nm).fill(0) } : {} }), vl = (ten) => ({ ten, isMeshStandardMaterial: true, version: 0 }), ct = (xong) => ({ xong, isReady() { return this.xong; } }), nguoi = (g, m) => ({ isSkinnedMesh: true, geometry: g, material: m });
+  const goc = hinh(12), cat = hinh(0), mA = vl('A'), mB = vl('B'), A = nguoi(goc, mA), B = nguoi(goc, mB); for (const m of [mA, mB]) PR.set(m, { currentProgram: ct(true), skinning: true, instancing: false, vertexAlphas: false, morphTargetsCount: 12 });
+  const gui = () => { for (const [o, m, b, S] of so.hang.splice(0)) { assert.equal(o.material, m); S.cho.set(b, m.p = ct(false)); PR.get(m).morphTargetsCount = o.geometry.morphAttributes.position?.length || 0; PR.get(m).currentProgram = m.p; } };
+  check('đổi lưới thân chỉ khi đúng chương trình sẽ vẽ đã sẵn: người thứ hai dùng chung lưới cắt cổ vẫn phải chờ chương trình của mình', () => {
+    assert.ok(so.san(A) && so.san(B), 'lưới gốc đã có chương trình'); assert.equal(so.san(A, cat), false); assert.equal(so.hang.length, 1); assert.equal(so.hang[0][0].geometry, cat, 'gửi biên dịch bằng đúng lưới cắt'); assert.equal(A.geometry, goc, 'không đụng vào vật thật');
+    gui(); assert.equal(so.san(A, cat), false, 'đang biên dịch'); mA.p.xong = true; assert.equal(so.san(A, cat), true); assert.equal(so.san(B, cat), false, 'người B chưa có chương trình'); assert.equal(st.hoan, 2); gui(); mB.p.xong = true; assert.ok(so.san(B, cat)); return st.hoan + ' lần gửi cho 2 người';
+  });
+  check('mỗi biến thể có hạn chờ riêng, quá hạn mới ép vẽ (trước đây biến thể hỏi muộn bị tính giờ theo biến thể đầu → đứng hình)', () => {
+    const m = vl('C'), a = nguoi(hinh(12), m), b = nguoi(cat, m); gio = 0; assert.equal(so.san(a), false); gui(); gio = 9000; assert.equal(so.san(b), false); gui(); gio = 12000; assert.equal(so.san(a), true, 'a quá 10 giây'); assert.equal(so.san(b), false, 'b mới chờ 3 giây'); assert.equal(st.quaHan, 1); return 'quá hạn ' + st.quaHan;
+  });
+  check('vật vừa thay vật liệu thì vẽ tạm bằng vật liệu cũ, trừ khi vật liệu cũ đã huỷ, đã đổi hoặc hình đã khác', () => {
+    const cu = vl('cũ'), moi = vl('mới'), o = nguoi(cat, moi); PR.set(cu, { currentProgram: ct(true) }); Object.assign(o, { qhVe: cu, qhVb: 0, qhVg: cat }); assert.equal(so.lui(o), cu); cu.version = 1; assert.equal(so.lui(o), null); cu.version = 0; o.qhVg = goc; assert.equal(so.lui(o), null); o.qhVg = cat; PR.delete(cu); assert.equal(so.lui(o), null); o.qhVe = moi; assert.equal(so.lui(o), null); return '4 trường hợp';
+  });
+}
+check('mức thấp và điện thoại gửi biên dịch từ đầu màn nạp (trước 24/12: mở màn rồi đứng hình 4,7 giây chờ shader mặt đất)', () => {
+  const W = readFileSync(new URL('../src/game/world3d.js', import.meta.url), 'utf8'), a = W.indexOf('async prepare('), P = W.slice(a, W.indexOf('terrainMeshes:', a)); assert.equal(P.split('hamSom()').length - 1, 2, 'gọi ở đầu và ở cuối'); assert.ok(P.indexOf('hamSom()') < P.indexOf('await '), 'gửi trước lần chờ đầu tiên'); assert.ok(/Promise\.race\([^\n]*setTimeout\(r, 9000\)/.test(P), 'có trần chờ');
+  const J = readFileSync(new URL('../src/game/fx-juice.js', import.meta.url), 'utf8'); assert.ok(J.indexOf('leaves.instanceColor = new') > 0 && J.indexOf('leaves.instanceColor = new') < J.indexOf('scene.add(leaves)'), 'lá rơi có màu từ lúc dựng'); return '2 lượt, trần 9 giây';
+});
+check('cỏ Blender cũ ở mức thấp, điện thoại: mặt sau lá không đen, sắc lá đi cùng mặt đất (móc tìm đúng mã của flora)', () => {
+  const V = readFileSync(new URL('../src/game/flora/flora-shaders.js', import.meta.url), 'utf8'), C = readFileSync(new URL('../src/game/quanghoc/chunks.js', import.meta.url), 'utf8'), S = readFileSync(new URL('../src/game/quanghoc/surface.js', import.meta.url), 'utf8'), X = readFileSync(new URL('../src/game/quanghoc/index.js', import.meta.url), 'utf8');
+  assert.ok(V.includes("FRAG_NORMAL = 'normal = normalize(vNormal);'"), 'flora đổi câu đặt pháp tuyến'); for (const k of ['FRAG_VARY', 'FRAG_CARD_COMMON', 'FRAG_FLOWER_COMMON']) assert.ok(new RegExp('export const ' + k + ' = [^\\n]*centroid varying vec3 vGCol').test(V), k + ' đổi dấu nhận'); assert.ok(/FRAG_FLOWER_COLOR = [^\n]*seasonalFlowerTint/.test(V));
+  const m = C.slice(C.indexOf('const coCu = '), C.indexOf('const HOA = ')); for (const k of ["includes('centroid varying vec3 vGCol')", 'nonPerturbedNormal = normal;', '#define QH_GRASS', 'qhGreen( diffuseColor.rgb', 'gQhLeaf = 0.30']) assert.ok(m.includes(k), 'coCu thiếu ' + k); assert.ok(C.includes('coCu(sh); } return q;'));
+  assert.equal(X.split('thao ? 1 : 0').length - 1, 2, 'cờ có cỏ dựng hình phải đặt ở cả hai chỗ'); assert.ok(S.includes('0.28 * duoi * qhCoThat') && S.includes('mix( 3.0, 26.0, qhCoThat )')); return '3 loại: lá, thẻ, hoa';
+});
+// ---- căn cước và đồ đội của NPC (24/12)
+check('giới tính, tuổi của đầu dựng bằng mã khớp bảng NPC (trước 24/12: npc_villager là phụ nữ mà dựng thành ông già có chân râu)', () => {
+  let n = 0; for (const [id, M] of Object.entries(RIG_META)) { const q = HO_SO[id]?.q; if (!q) continue; n++; const nu = M.gender === 'nữ'; assert.ok(nu ? (q.nu || 0) >= 0.9 : (q.nu || 0) <= 0.4, id + ' ghi «' + M.gender + '» mà nu = ' + (q.nu || 0)); if (nu) assert.ok(!(HO_SO[id].rau > 0) && !RAU_SAN.has(id), id + ' là nữ mà có râu'); if (M.ageMax <= 12) assert.equal(q.be, 1, id + ' là trẻ con'); if (M.ageMin >= 55) assert.ok(q.tuoi >= 0.7, id + ' già mà tuoi = ' + q.tuoi); if (M.ageMax <= 32 && M.ageMax > 12) assert.ok((q.tuoi || 0) < 0.3, id + ' trẻ mà tuoi = ' + q.tuoi); } assert.equal(n, 22); return n + ' người';
+});
+const viecDo = (id, them) => { const H = HO_SO[id], B = NHAN[id]; return lam({ khoa: id, q: H.q, khoi: H.khoi || null, kieu: id, hat: 1.3, bac: 2, ep: B.ep, coAo: null, cu: B.cu || null, bim: B.bim || null, ...them }); };
+check('mũ của NPC ngồi đúng trên đầu mới: vành ngang trán, lòng mũ ôm trọn tóc, không lọn nào chọc ra ngoài', () => {
+  const CAO = { npc_hat_merchant: 118, npc_hat_waiter: 86, npc_hat_guard: 132, npc_hat_scholar: 105, npc_hat_official: 116, npc_hat_veiled: 108, npc_hat_conical: 114, npc_hat_daoist: 104 }, P = Object.keys(RIG_META).filter((id) => !BAKED_OUTFIT.has(id)).slice(0, NHANH ? 2 : 8), M0 = new THREE.Matrix4(), p = new THREE.Vector3(); let n = 0, xauNhat = 0, ten = '';
+  for (const id of P) for (const [mu, d] of Object.entries(DOI)) { if (d.bui) continue; const o = viecDo(id, { mu: { y: d.y, nga: d.nga, dai: d.dai || 0 } }), E = o.so.vien, C = E && choNgoi(d, o.so); assert.ok(C, id + ' ' + mu + ': không đo được viền'); n++;
+    p.copy(C.goc).multiplyScalar(1000).addScaledVector(C.len, d.vanh * C.co.y).addScaledVector(C.truoc, d.r[1] * C.co.z); const y0 = matVanh(d, p.z); assert.ok(Math.abs(p.y - y0) < 1.5, id + ' ' + mu + ': vành lệch mặt phẳng ' + (p.y - y0).toFixed(1)); const tran = matVanh(d, E.zt); assert.ok(tran > 34 && tran < 104, id + ' ' + mu + ': vành ở ' + tran.toFixed(0) + ' mm trên mắt');
+    M0.makeBasis(new THREE.Vector3().crossVectors(C.len, C.truoc), C.len, C.truoc).scale(C.co).setPosition(C.goc).invert(); let r = 0; for (let i = 0; i < o.toc.pos.length; i += 3) { p.fromArray(o.toc.pos, i).applyMatrix4(M0).multiplyScalar(1000); if (p.y < d.vanh + 6) continue; const h = (p.y - d.vanh) / (CAO[mu] - d.vanh), k = Math.max(Math.hypot(p.x / d.r[0], p.z / d.r[1]), h); if (k > r) r = k; } if (r > xauNhat) { xauNhat = r; ten = id + ' ' + mu; } assert.ok(r < 1.06, id + ' ' + mu + ': tóc chiếm ' + (r * 100).toFixed(0) + ' % lòng mũ'); }
+  return n + ' cặp người–mũ, chật nhất ' + (xauNhat * 100).toFixed(0) + ' % (' + ten + ')';
+});
+check('trâm, dải buộc cài lên búi sợi của chính người đó; búi khối liền trong món bị bỏ', () => {
+  let n = 0; for (const id of ['hero_m', 'hero_f', 'npc_merchant', 'npc_villager', 'npc_ba', 'npc_nu']) { const o = viecDo(id, {}), C = choNgoi(DOI.npc_hair_jadebun, o.so); assert.ok(C, id + ' không có búi'); assert.ok(C.co.x > 0.25 && C.co.x < 0.8 && Math.abs(C.co.x - C.co.z) < 1e-9, id + ' cỡ ' + C.co.x); const c = o.so.bui.c; assert.ok(c[1] > 90 && c[1] < 200, id + ' búi ở ' + c[1]); n++; } for (const id of ['master', 'npc_lao']) assert.equal(choNgoi(DOI.npc_hair_jadebun, viecDo(id, {}).so), null, id + ': không có búi thì trả null (nguoi.js giấu trâm)');
+  const hop = (x, y, z, a) => new THREE.BoxGeometry(a[0], a[1], a[2]).translate(x, y, z), bui = hop(0, 0, 0, [0.1, 0.09, 0.1]), tram = hop(0, 0.03, 0, [0.27, 0.01, 0.01]), g = new THREE.BufferGeometry(), gp = (k) => Float32Array.from([...bui.attributes[k].array, ...tram.attributes[k].array]); g.setAttribute('position', new THREE.BufferAttribute(gp('position'), 3)); g.setIndex([...bui.index.array, ...Array.from(tram.index.array, (i) => i + 24)]); const c = boBui(g); assert.equal(c.index.count, 36); assert.ok(Math.min(...c.index.array) >= 24); assert.equal(boBui(g), c); return n + ' người';
+});
+check('râu khối của NPC đổi thành râu sợi mọc từ da, cho cả người vốn không râu', () => {
+  const kq = []; for (const id of ['hero_m', 'npc_merchant']) for (const rau of ['dai', 'de']) { const a = viecDo(id, {}), b = viecDo(id, { rau }); assert.ok(b.toc.ix.length > a.toc.ix.length * 1.05, id + ' ' + rau); let day = 0, duoi = 0; for (let i = 0; i < b.toc.pos.length; i += 3) { assert.ok(Number.isFinite(b.toc.pos[i])); if (b.toc.pos[i + 2] > -0.02) { day = Math.min(day, b.toc.pos[i + 1]); if (b.toc.pos[i + 1] < -0.1) duoi++; } } assert.ok(rau === 'dai' ? day < -0.17 : day < -0.12 && day > -0.19, id + ' ' + rau + ' ngọn ở ' + (day * 1000).toFixed(0)); assert.ok(duoi > 40); kq.push((day * -1000).toFixed(0)); }
+  const Z = readFileSync(new URL('../src/game/npc-gear3d.js', import.meta.url), 'utf8'), Y = readFileSync(new URL('../src/game/quanghoc/nguoi.js', import.meta.url), 'utf8'); for (const k of ['probe = root.userData.qhMoc || probe', '!o.userData.qhDau && o.skeleton', '_p3.copy(probe.mu.goc); scale.copy(probe.mu.co)', 'probe = doCu;', 'extras.cua !== probe']) assert.ok(Z.includes(k), 'npc-gear3d.js mất móc: ' + k); for (const k of ['g.mRau.visible = false', 'g.mRau.visible = true', 'userData.qhMoc = null', 'khongDoCai(c)']) assert.ok(Y.includes(k), 'nguoi.js mất: ' + k); assert.equal(typeof khongDoCai, 'function'); return 'ngọn râu dưới mắt ' + kq.join(' / ') + ' mm';
+});
+check('pháp tuyến hỏng của mô hình đời đầu: mặt cong mượt lại, mép gấp vẫn sắc, lưới lành và lưới có tiếp tuyến không bị đụng', () => {
+  const xe = (geo, dai, Kieu) => { const c = geo.toNonIndexed(), n = c.attributes.position.count, A = new Kieu(n * 3), k = Kieu === Int8Array ? 127 : 32767, g = new THREE.BufferGeometry(); for (let i = 0; i < n * 3; i++) A[i] = Math.round(c.attributes.normal.array[i] * dai * k); g.setAttribute('position', c.attributes.position); g.setAttribute('normal', new THREE.BufferAttribute(A, 3, true)); g.setIndex([...Array(n).keys()]); return g; };
+  const N = (g, i) => new THREE.Vector3().fromBufferAttribute(g.attributes.normal, i).normalize(), P = (g, i) => new THREE.Vector3().fromBufferAttribute(g.attributes.position, i).normalize(), lech = (g, h) => { let t = 0; for (let i = 0; i < g.attributes.position.count; i++) t = Math.max(t, Math.acos(Math.min(1, N(g, i).dot(h(g, i)))) * 57.3); return t; };
+  const cau = xe(new THREE.SphereGeometry(0.9, 48, 30), 0.01, Int8Array), truoc = lech(cau, P); assert.ok(truoc > 20, 'mẫu hỏng phải lệch nhiều: ' + truoc); assert.equal(suaPhap(cau), true); const sau = lech(cau, P); assert.ok(sau < 4, 'cầu còn lệch ' + sau); assert.equal(suaPhap(cau), false, 'chỉ sửa một lần');
+  const hop = xe(new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), 0.012, Int16Array), H = Array.from({ length: hop.attributes.position.count }, (_, i) => N(hop, i)); assert.equal(suaPhap(hop), true); assert.ok(lech(hop, (_, i) => H[i]) < 1, 'cạnh hộp bị bo tròn');
+  const lanh = xe(new THREE.SphereGeometry(1, 12, 8), 1, Int16Array), v = lanh.attributes.normal.version; assert.equal(suaPhap(lanh), false); assert.equal(lanh.attributes.normal.version, v); const tt = xe(new THREE.SphereGeometry(1, 12, 8), 0.01, Int16Array); tt.setAttribute('tangent', new THREE.BufferAttribute(new Float32Array(tt.attributes.position.count * 4), 4)); assert.equal(suaPhap(tt), false);
+  const Y = readFileSync(new URL('../src/game/quanghoc/nguoi.js', import.meta.url), 'utf8'), X = readFileSync(new URL('../src/game/quanghoc/index.js', import.meta.url), 'utf8'); assert.ok(Y.includes('suaPhapNguoi(ch.obj)') && X.includes('else soatPhap()')); return `cầu 8 bit lệch ${truoc.toFixed(0)}° → ${sau.toFixed(1)}° · đã sửa ${phapStats.sua}`;
+});
+check('áo nhuộm: chỗ móc trong characters.js còn nguyên, nhãn vải theo đỉnh đúng, da và tóc không bị nhuộm', () => {
+  const Y = readFileSync(new URL('../src/game/characters.js', import.meta.url), 'utf8'); for (const [a] of NHUOM) assert.equal(Y.split(a).length - 1, 1, 'characters.js: ' + a);
+  for (const k of ['vec3 hq_recolor(vec3 hsv, vec3 t, float ref, float full)', 'float hq_hd(float a, float b)', 'float hq_skin_hue(vec3 hsv)', 'vec3 hq_rgb2hsv(vec3 c)', 'uniform vec4 uKR; uniform vec4 uKS; uniform vec4 uNR; uniform vec4 uNS;', 'uniform vec2 uRef; uniform vec2 uFull; uniform vec4 uVar;', 'float hqCloth = 0.0;']) assert.ok(Y.includes(k), 'characters.js thiếu ' + k);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3)); g.setIndex([0, 1, 2, 2, 1, 3, 3, 1, 4, 5, 6, 7]); assert.equal(ganVai(g, 'x', {}, Uint8Array.from([0, 0, 1, 2])), true); const V = Array.from({ length: 8 }, (_, i) => g.attributes.aVai.getX(i)); // vải 1 · đỉnh chung 0,75 · còn lại 0,5
+  assert.deepEqual(V.map((v) => Math.round(v * 100) / 100), [1, 0.75, 1, 0.75, 0.5, 0.5, 0.5, 0.5]); assert.equal(ganVai(g, 'x', {}, null), false); const C = readFileSync(new URL('../src/game/quanghoc/chunks.js', import.meta.url), 'utf8'); assert.ok(C.includes('vQhMau = vec4( aQhMau.rgb, aVai.x )') && C.includes('qhV > 0.25')); assert.ok(NHUOM[0][1].includes('max( hq_key( hsv, uKR ), hq_neut( hsv, uNR ) )'), 'lưới chưa có nhãn phải giữ phép cũ');
+});
+check('miếng vải dệt: kín, không tam giác suy biến, trọng số xương cộng bằng 1; cổ khoét trong shader và JS là một công thức', () => {
+  const kq = []; for (const [vanh, tho] of [[false, false], [false, true], [true, false], [true, true], [{ r: 30, y: -126, z: -88 }, false]]) {
+    const N = 84, V = new Float32Array(N * 3), L = [...Array(N).keys()], si = new Uint16Array(N * 4), sw = new Float32Array(N * 4); for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2, r = (vanh ? 128 : 74) + 9 * Math.sin(3 * a) + 3 * Math.sin(17 * a); V.set([r * Math.sin(a), -176 + 16 * Math.sin(2 * a + 1), -80 + r * 0.8 * Math.cos(a)], k * 3); si.set([3, 7, 0, 0], k * 4); const w = 0.5 + 0.5 * Math.sin(a); sw.set([1 - w * 0.6, w * 0.6, 0, 0], k * 4); }
+    const o = detLo(V, L, () => -80, vanh, tho), nx = o.X.length, P = (i) => (i < nx ? o.X[i] : [V[(i - nx) * 3], V[(i - nx) * 3 + 1], V[(i - nx) * 3 + 2]]), E = new Map(); assert.ok(o.X.flat().every(Number.isFinite)); let nho = 1e9;
+    for (let t = 0; t < o.tam.length; t += 3) { const T = [o.tam[t], o.tam[t + 1], o.tam[t + 2]], [a, b, c] = T.map(P), u = b.map((v, e) => v - a[e]), w = c.map((v, e) => v - a[e]); nho = Math.min(nho, Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2); for (let e = 0; e < 3; e++) { const p = T[e], q = T[(e + 1) % 3], k = Math.min(p, q) * 1e5 + Math.max(p, q); E.set(k, (E.get(k) || 0) + 1); } }
+    const le = [...E.values()].filter((v) => v === 1).length; assert.ok([...E.values()].every((v) => v <= 2), 'cạnh dùng hơn hai lần'); assert.equal(le, N + o.co, 'mép hở'); assert.ok(nho > 0.05, 'tam giác suy biến ' + nho);
+    const A = (a) => ({ getComponent: (i, e) => a[i * 4 + e] }), W = xuongMay(o, V, L, A(si), A(sw), { co: [[3, 0.72], [5, 0.28]], xuong: new Set([3, 5]) }); assert.equal(W.length, nx); for (const w of W) { assert.ok(w.length >= 1 && w.length <= 4); assert.ok(Math.abs(w.reduce((s, x) => s + x[1], 0) - 1) < 1e-5 && w.every((x) => x[1] >= 0)); } kq.push(o.tam.length / 3);
+  }
+  const S = readFileSync(new URL('../src/game/quanghoc/surface.js', import.meta.url), 'utf8'), C = readFileSync(new URL('../src/game/quanghoc/chunks.js', import.meta.url), 'utf8'), M = [-206, 58, -173, 52]; assert.ok(S.includes('q9 = pow( abs( P.x ) / 93.0, 1.6 )') && S.includes('mix( qhCo[ 42 ] + qhCo[ 43 ] * q9, qhCo[ 40 ] + qhCo[ 41 ] * q9, smoothstep( - 130.0, - 40.0, P.z ) )'));
+  for (const [x, z, y] of [[0, 0, -206], [93, 0, -148], [0, -200, -173], [-93, -200, -121]]) assert.ok(Math.abs(mepCo(M, x, z) - y) < 1e-6); assert.ok(C.includes('uniform float qhCo[ 44 ]') && /CO0 = new Float32Array\( ?44 ?\)|CO0 = Float32Array\.from\(\{ length: 44/.test(C), 'qhCo phải đủ 44 ô'); for (const [id, B] of Object.entries(NHAN)) if (B.det) { assert.equal((B.det.mau || [0, 0, 0]).length, 3, id); if (B.det.k === 3) assert.equal(B.det.mep.length, 4, id); }
+  return 'tam giác ' + kq.join(' / ');
+});
 console.log(`\ntest-game-quanghoc: ${pass} đạt, ${fails.length} hỏng · tam giác trung bình mỗi bậc ${T.map((v) => Math.round(v / ids.length)).join(' / ')} · dựng lâu nhất ${mx.toFixed(0)} ms`);
 if (fails.length) { console.error(fails.join('\n')); process.exit(1); }

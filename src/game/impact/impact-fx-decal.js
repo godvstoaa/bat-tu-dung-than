@@ -158,7 +158,7 @@ export function createDecalPool(scene, { quality = 'high', seg = 96, scheduler =
    * flat: nền phẳng — false thì bám lưới địa hình. Trả false nếu atlas chưa vẽ xong.
    */
   function add(cellI, x, y, z, size, yaw, r, g, b, a, lifeS, fadeS, flat, impact) {
-    if (!ready || cellI < 0) return false;
+    if (!ready || cellI < 0 || (!impact && !nFoot)) return false;             // mức thấp không có ô dấu chân (MAX_FOOT.low = 0): thiếu chặn này thì ghi quá cuối mảng và đứng luôn vòng lặp game
     const i = alloc(impact), q0 = size / (4 * (fill[CELL_KIND[cellI]] || 0.4));
     age[i] = 0; life[i] = lifeS; fade[i] = fadeS; baseA[i] = a; px[i] = x; pz[i] = z;
     const ay = Math.abs(Math.sin(yaw)) + Math.abs(Math.cos(yaw));              // nửa bề rộng của hình vuông đã xoay

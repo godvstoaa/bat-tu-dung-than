@@ -47,10 +47,10 @@ export function khoiMat({ d, cam = 0 }) {
     const k = 1 + s / r; p[0] = tam[0] + x * k; p[1] = tam[1] + y * k; p[2] = tam[2] + z * k; return p; };
 }
 function nanMat0(q) {
-  const ky = 0.085 * q.dai - 0.19 * q.be, kt = 0.07 * q.tran + 0.05 * q.be, kr = 5.2 * q.rong + 1.5 * q.be, kh = 5.0 * q.ham - 2.0 * q.nu * (1 - q.be) - 1.6 * q.be, kn = 1 - 0.05 * q.be;
+  const ky = 0.085 * q.dai - 0.19 * q.be, kt = 0.07 * q.tran + 0.05 * q.be, kr = 5.2 * q.rong - 1.0 * q.be, kh = 5.0 * q.ham - 2.0 * q.nu * (1 - q.be) - 2.6 * q.be, kn = 1 - 0.03 * q.be, kc = 6.8 * q.be, km = 4.4 * q.be;
   return (p) => { const x = p[0], y = p[1], z = p[2], ax = abs(x), sg = x < 0 ? -1 : 1, tr = ss(-112, -30, z);
-    if (y < -12) p[1] = -12 + max(y + 12, -110) * (1 + ky) + min(0, y + 122); else if (y > 24) p[1] = 24 + (y - 24) * (1 + kt * ss(-90, 10, z));
-    p[0] = sg * (ax * mix(1, kn, ss(-14, -60, y) * tr) + kr * ss(36, 66, ax) * ss(-100, -30, z) * (1 - 0.5 * ss(20, 80, y)) * (1 - 0.4 * ss(-40, -100, y)) + kh * ss(24, 56, ax) * ss(-34, -76, y) * (1 - ss(-108, -150, y)) * tr); return p; };
+    if (y < -12) p[1] = -12 + max(y + 12, -110) * (1 + ky) + min(0, y + 122) + kc * ss(-14, -38, y) * (1 - ss(-44, -102, y)) * tr; else if (y > 24) p[1] = 24 + (y - 24) * (1 + kt * ss(-90, 10, z));
+    p[0] = sg * (ax * mix(1, kn, ss(-14, -60, y) * tr) + kr * ss(36, 66, ax) * ss(-100, -30, z) * (1 - 0.5 * ss(20, 80, y)) * (1 - 0.4 * ss(-40, -100, y)) + kh * ss(24, 56, ax) * ss(-34, -76, y) * (1 - ss(-108, -150, y)) * tr + (km ? km * ss(22, 54, ax) * ss(-16, -46, y) * (1 - ss(-52, -92, y)) * tr : 0)); return p; };
 }
 
 function reliefGrid(q) { // bản đồ độ sâu 2 mm đã gồm đặc điểm giới, tuổi, béo gầy
@@ -64,7 +64,7 @@ function reliefGrid(q) { // bản đồ độ sâu 2 mm đã gồm đặc điể
     z += -t * 2.3 * exp(-(((x - 21 - max(0, -36 - y) * 0.42) / 2.7) ** 2)) * ss(-28, -38, y) * ss(-78, -60, y); // rãnh mũi má
     z += (0.9 + t * 1.6) * exp(-(((x - 24.5 - max(0, -36 - y) * 0.42) / 7) ** 2)) * ss(-26, -40, y) * ss(-74, -56, y); // khối má phía ngoài rãnh
     z += w * (4.6 * g(44, -46, 18, 24) + 3.2 * g(52, -70, 16, 18) + 2.2 * g(24, -96, 22, 12)); // béo
-    z += B * (4.6 * g(40, -40, 20, 19) + 2.0 * g(50, -64, 16, 16) + 3 * g(0, 58, 36, 22) - 3.2 * g(22, 22, 22, 9) - 3 * g(0, -90, 18, 12)); // trẻ con: má phính, trán dô
+    z += B * (5.4 * g(40, -44, 20, 20) + 3.0 * g(48, -64, 18, 18) + 1.6 * g(26, -80, 15, 13) + 1.7 * g(0, -46, 15, 9) + 2.4 * g(56, 16, 12, 18) + 3 * g(0, 58, 36, 22) - 3.2 * g(22, 22, 22, 9) - 2.4 * g(0, -90, 16, 11)); // trẻ con: má phính tới ngang miệng, thái dương đầy, trán dô, cằm nhỏ
     z += q.goMa * 2.8 * g(43, -20, 12, 9) + q.may * 2.4 * g(20, 22, 18, 7) + q.cam * 3.2 * g(0, -90, 14, 9) + q.ham * (3.4 * g(54, -66, 11, 16) + 1.6 * g(24, -92, 13, 9));
     G[j * NX + i] = z;
   }
@@ -74,12 +74,12 @@ const at = (G, x, y) => { const u = clamp(abs(x) / HX, 0, NX - 1.001), v = clamp
 
 /** Khoảng cách tới da (mũi, sọ, cổ; chưa có mí và môi) */
 export function khoang(q) {
-  const G = reliefGrid(q), n = q.nu, B = q.be, w = q.beo, m = 1 + q.muiTo * 0.10 - n * 0.075, sb = q.songMui * 2.2 - n * 0.9 - B * 3.4, tip = -n * 2.6 - B * 6.5 + q.songMui * 0.8, cr = 58 - n * 9 - B * 14 + w * 6;
+  const G = reliefGrid(q), n = q.nu, B = q.be, w = q.beo, m = 1 + q.muiTo * 0.10 - n * 0.075, sb = q.songMui * 2.2 - n * 0.9 * (1 - B) - B * 5.6, tip = -n * 2.6 * (1 - B) - B * 8.4 + q.songMui * 0.8, cr = 58 - n * 9 - B * 14 + w * 6;
   const jaw = (z) => (z > 4 ? -104.5 : z > -58 ? mix(-104.5, -74 - w * 5, ss(4, -60, z) * 0.55 + clamp((4 - z) / 62) * 0.45) : -74 - w * 5 + (-58 - z) * 0.9);
   const D = (px, y, z) => {
     const x = abs(px), h = at(G, x, y), gx = (at(G, x + 2, y) - at(G, x - 2, y)) / 4, gy = (at(G, x, y + 2) - at(G, x, y - 2)) / 4;
     let f = (z - h) / sqrt(1 + gx * gx + gy * gy); // khối mặt
-    f = smax(f, -84 - z, 24); f = smax(f, x - (71.2 - n * 3.2 + w * 3 - ss(-14, -98, y) * 13 + ss(10, 60, y) * 4), 14); f = smax(f, (jaw(z) - y) * 0.86, 13); f = smax(f, y - 84, 44);
+    f = smax(f, -84 - z, 24); f = smax(f, x - (71.2 - n * 3.2 + w * 3 - ss(-14, -98, y) * 13 * (1 - 0.5 * B) + ss(10, 60, y) * 4), 14); f = smax(f, (jaw(z) - y) * 0.86, 13); f = smax(f, y - 84, 44);
     let d = smin(f, ell(x, y, z, 0, 42 + B * 4, -69, 75.5 - n * 1.2, 82 + B * 3, 87.5 - n * 3), 16); // sọ
     d = smin(d, smin(cone(x, y, z, 0, -34, -76, 0, -138, -97, cr - 9, cr), cone(x, y, z, 0, -138, -97, 0, -215, -112, cr, cr + 27), 16), 17); // cổ nghiêng ra trước, loe xuống vai
     d = smin(d, cone(x, y, z, 57 - n * 5 - B * 6, -26, -92, 20 - n * 2, -178, -55, 12.5 - n * 2, 8 - n), 13); // cơ ức đòn chũm: từ sau tai xuống xương ức
@@ -88,10 +88,10 @@ export function khoang(q) {
       const z1 = 14.8 + sb, z2 = 22.4 + sb * 0.55 + tip * 0.35, z3 = 29.6 + tip;
       let s = cone(x, y, z, 0, 18, 17.8 + sb * 0.6, 0, 7, z1, 6, 5.4); s = smin(s, cone(x, y, z, 0, 7, z1, 0, -13, z2, 5.4, 5.9), 4); s = smin(s, cone(x, y, z, 0, -13, z2, 0, -31, z3, 5.9, 7), 4); // sống
       s = smin(s, cone(x, y, z, 0, 8, z1 - 7.6, 0, -30, 17.6 + tip * 0.5, 8.6, 12.6 * m), 6); // sườn mũi loe xuống
-      s = smin(s, ell(x, y, z, 0, -34.4, 28.6 + tip, 9.4 * m, 8, 10.4), 5); // chóp
+      s = smin(s, ell(x, y, z, 0, -34.4 + B * 1.4, 28.6 + tip + B * 0.8, 9.4 * m * (1 + 0.14 * B), 8 * (1 + 0.1 * B), 10.4), 5 + 2 * B); // chóp (trẻ con: tròn, không gãy ở mép dưới)
       s = smin(s, ell(x, y, z, 13.4 * m, -35.8, 20.4 + tip * 0.4, 6.9 * m, 7.2, 9.4), 4.6); // cánh
       s = smin(s, cone(x, y, z, 0, -42, 20, 0, -40.2, 31 + tip, 3.2, 3.4), 3); // trụ mũi
-      d = smin(d, s, 6);
+      d = smin(d, s, 6 + 5 * B);
       if (B < 0.4) { const c = 0.86, e = 0.51, X = x - 7.9 * m, Z = z - 26.6 - tip * 0.6, a = X * c + Z * e, b = Z * c - X * e; d = smax(d, -ell(a, y, b, 0, -43.6, 0, 3.0 * m, 4.6, 5.0), 2.4); } /* trẻ con: mũi nhỏ, chỉ tô tối (nguoi-dau.js) */ // lỗ mũi bầu dục chếch (lõm nông, phần tối do ảnh da lo)
     }
     return d;
@@ -111,11 +111,11 @@ export const NC = COT.length + 12;
 
 /** Đường mốc phụ thuộc x: mí, nếp mí, môi. e: số đo mắt / miệng của đầu này */
 export function moc(q) {
-  const n = q.nu, B = q.be, W = (31.8 - n * 0.4 + q.matTo * 1.6) * (1 + B * 0.02), xi = 17.4 - n * 0.4, xo = xi + W, tilt = 2.6 + n * 0.9 + q.matXech * 2.2 - q.tuoi * 2.4, H = 8.9 + n * 0.9 + q.matTo * 1.25 + B * 1.4 - q.tuoi * 1.7;
+  const n = q.nu, B = q.be, W = (31.8 - n * 0.4 + q.matTo * 1.6) * (1 - B * 0.025), xi = 17.4 - n * 0.4, xo = xi + W, tilt = 2.6 + n * 0.9 + q.matXech * 2.2 - q.tuoi * 2.4, H = 8.9 + n * 0.9 + q.matTo * 1.25 + B * 2.1 - q.tuoi * 1.7;
   const yi = -1.9 - max(0, tilt - 2.6) * 0.5, yo = yi + tilt, sh = (u, a, b) => { u = clamp(u, 1e-4, 1 - 1e-4); const p = a / (a + b); return (u ** a * (1 - u) ** b) / (p ** a * (1 - p) ** b); };
   const up = (x) => { const u = (x - xi) / W; return u <= 0 ? yi : u >= 1 ? yo : mix(yi, yo, u) + (H * 0.52) * sh(u, 0.56, 0.74); }, lo = (x) => { const u = (x - xi) / W; return u <= 0 ? yi : u >= 1 ? yo : mix(yi, yo, u) - (H * 0.48) * sh(u, 0.9, 0.66); };
   const fold = 1.3 + q.mi * 3.0 - q.tuoi * 0.9, crease = (x) => { const u = clamp((x - xi) / W, -0.12, 1.14); return up(clamp(x, xi, xo)) + fold * (0.42 + 0.58 * sh(clamp(u * 0.86 + 0.1), 0.5, 0.42)) + max(0, u - 0.9) * -4; };
-  const ml = 25.0 - n * 2.0 - B * 4.0, k = 1 + q.moiDay * 0.28 + n * 0.10 - q.tuoi * 0.32, ys = -62.8, nhec = (x) => (0.30 + n * 0.75 + B * 0.5 - q.tuoi * 0.7) * clamp(x / ml) ** 2.4, bow = (x) => { const u = clamp(x / ml), p = 5.4; return x < p ? mix(8.3, 9.5, ss(0, p, x)) * k : 9.5 * k * (1 - ((x - p) / (ml - p)) ** 1.35 * 1.0) ** 0.92 * (u < 1 ? 1 : 0); };
+  const ml = 25.0 - n * 2.0 * (1 - B) - B * 3.4, k = 1 + q.moiDay * 0.28 + n * 0.10 - q.tuoi * 0.32, ys = -62.8, nhec = (x) => (0.30 + n * 0.75 + B * 0.5 - q.tuoi * 0.7) * clamp(x / ml) ** 2.4, bow = (x) => { const u = clamp(x / ml), p = 5.4; return x < p ? mix(8.3, 9.5, ss(0, p, x)) * k : 9.5 * k * (1 - ((x - p) / (ml - p)) ** 1.35 * 1.0) ** 0.92 * (u < 1 ? 1 : 0); };
   const upB = (x) => nhec(x) + (x < ml ? ys + max(0.25, bow(x) || 0) : ys + 0.25), loB = (x) => { const u = clamp(x / ml); return nhec(x) + ys - 0.4 * u * u - max(0.25, 10.6 * k * (1 - u * u) ** 0.78); }, st = (x) => { const u = clamp(x / ml); return nhec(x) + ys + 0.80 * ss(0, 0.44, u) * (1 - ss(0.44, 1, u)) - 0.30 * exp(-((x / 3.6) ** 2)) - 0.4 * u * u; }; /* khe môi: trũng ở giữa phải trơn, không thì hé miệng ra viền môi dưới gãy thành chữ V */
   return { xi, xo, W, H, up, lo, crease, ml, upB, loB, st, yi, yo, eye: [31.5 - n * 0.5 + B * 0.2, 0, 0], re: 12 };
 }
@@ -144,7 +144,7 @@ export function dungNua(q0 = {}) {
     const u = clamp(x / ml), fall = 1 - u ** 2.4; let dz = 0; if (x > ml + 12) return 0;
     if (g === 'moiT') { const s = 1 - t; dz = (3.4 * sin(clamp(s * 1.25 + 0.16) * PI * 0.62) ** 0.9 * (1 - s * 0.42) + 0.8 * exp(-((x / 3.4) ** 2)) * (1 - s)) * fall * vol - 2.6 * exp(-s * 8) * (1 - u ** 6) + 0.5 * exp(-(((s - 1) / 0.16) ** 2)) * fall; }
     else if (g === 'moiD') dz = 3.9 * sin(clamp(t * 1.15 + 0.12) * PI * 0.66) * (1 - t * 0.62) * fall * vol * (1 - 0.10 * exp(-((x / 2.6) ** 2))) - 2.8 * exp(-t * 8) * (1 - u ** 6);
-    else if (g === 'nhan') dz = (0.55 * exp(-(((x - 4.6) / 1.9) ** 2)) - 1.15 * exp(-((x / 2.6) ** 2))) * ss(0, 0.25, t) * ss(1.25, 0.8, t) + 1.5 * t * t * fall * vol;
+    else if (g === 'nhan') dz = (0.55 * exp(-(((x - 4.6) / 1.9) ** 2)) - 1.15 * exp(-((x / 2.6) ** 2))) * ss(0, 0.25, t) * ss(1.25, 0.8, t) + 1.5 * (1 - 0.5 * q.be) * t * t * fall * vol;
     else dz = 0.9 * exp(-t * 7) * fall * vol - 1.4 * exp(-(((t - 0.36) / 0.2) ** 2)) * (1 - ss(10, 24, x));
     return dz - 1.5 * exp(-(((x - ml - 0.6) / 4.2) ** 2)) * exp(-(((y + 62.9) / 4) ** 2)); };
   const dau = (g) => hang.findIndex((h) => h.g === g), cuoi = (g) => NR - 1 - [...hang].reverse().findIndex((h) => h.g === g);

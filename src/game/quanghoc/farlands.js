@@ -61,25 +61,39 @@ void main() {
   gl_FragColor = vec4(n.x, n.z, h.r, h.g);
 }`;
 
+// 4) bắt sống núi: hàng đỉnh cách nhau ~70 m, sống núi nằm lọt giữa hai hàng → viền trời thành răng cưa. Mỗi đỉnh lưới dò trong nửa ô trên và
+//    nửa ô dưới; có cực đại nằm trong khoảng thì dời đỉnh ra đúng đó. Sống núi đi từ ô này sang ô kia thì hai đỉnh gặp nhau ở biên → viền liền.
+const F_SONG = /* glsl */`uniform highp sampler2D tH; uniform vec2 uN, uL; ${POLAR}
+float Hv(int x, float y) { float t = clamp(y, 0.0, uN.y - 1.0), i = floor(t); int a = int(i); return mix(texelFetch(tH, ivec2(x, a), 0).r, texelFetch(tH, ivec2(x, min(a + 1, int(uN.y) - 1)), 0).r, t - i); }
+void main() {
+  float j = floor(gl_FragCoord.y), nr = uL.y - 1.0; int x = int(mod(floor(floor(gl_FragCoord.x) / uL.x * uN.x), uN.x));
+  float k = uN.y / nr, y0 = j * k - 0.5, best = -1e9, at = 0.0, h0 = Hv(x, y0);
+  for (int i = -8; i <= 8; i++) { float d = float(i) / 16.0, h = Hv(x, y0 + d * k); if (h > best) { best = h; at = d; } }
+  bool trong = abs(at) < 0.499 || (at > 0.0 ? Hv(x, y0 + (at + 0.0625) * k) <= best : Hv(x, y0 + (at - 0.0625) * k) <= best); // cực đại thật, không phải sườn đang leo tiếp
+  if (!trong || j < 0.5 || j > nr - 0.5) { at = 0.0; best = h0; }
+  gl_FragColor = vec4(at, best, 0.0, 1.0);
+}`;
+
 /** @param renderer bộ vẽ · uT { value } giây (mù trôi) */
 export function createFarlands({ renderer, fs, high = true, uT = { value: 0 } } = {}) {
-  const SEC = high ? 16 : 12, NT = high ? 2048 : 960, NR = high ? 88 : 44, TW = high ? 4096 : 2048, TH = high ? 320 : 192, group = new THREE.Group(); group.name = 'qh-farlands';
+  const SEC = high ? 16 : 12, NT = high ? 2048 : 960, NR = high ? 96 : 48, TW = high ? 4096 : 2048, TH = high ? 320 : 192, group = new THREE.Group(); group.name = 'qh-farlands';
   const mk = (type, w = TW, h = TH, lin = false) => { const t = new THREE.WebGLRenderTarget(w, h, { type, format: THREE.RGBAFormat, minFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, magFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, wrapS: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: false }); return t; };
   const map = mk(THREE.HalfFloatType, TW, TH, true); map.texture.name = 'qh-nui';
-  const m1 = fsMat(F_BASE), m2 = fsMat(F_EROSION, { tH: { value: null }, uN: { value: new THREE.Vector2(TW, TH) } }), m3 = fsMat(F_NORMAL, { tH: m2.uniforms.tH, uN: m2.uniforms.uN }); // dựng sớm để hamNong() biên dịch song song
+  const song = mk(THREE.HalfFloatType, NT, NR + 1); song.texture.name = 'qh-nui-song';
+  const m1 = fsMat(F_BASE), m2 = fsMat(F_EROSION, { tH: { value: null }, uN: { value: new THREE.Vector2(TW, TH) } }), m3 = fsMat(F_NORMAL, { tH: m2.uniforms.tH, uN: m2.uniforms.uN }), m4 = fsMat(F_SONG, { tH: m2.uniforms.tH, uN: m2.uniforms.uN, uL: { value: new THREE.Vector2(NT, NR + 1) } }); // dựng sớm để hamNong() biên dịch song song
   let baked = false; const F32 = renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType;
   function bake() {
     baked = true; const a = mk(F32), b = mk(F32), tH = m2.uniforms.tH;
-    fs.begin(); fs.pass(m1, a); tH.value = a.texture; fs.pass(m2, b); tH.value = b.texture; fs.pass(m3, map); fs.end();
-    a.dispose(); b.dispose(); m1.dispose(); m2.dispose(); m3.dispose();
+    fs.begin(); fs.pass(m1, a); tH.value = a.texture; fs.pass(m2, b); tH.value = b.texture; fs.pass(m3, map); fs.pass(m4, song); fs.end();
+    a.dispose(); b.dispose(); m1.dispose(); m2.dispose(); m3.dispose(); m4.dispose();
   }
   const snow = { xuan: 1080, ha: 1500, thu: 1220, dong: 780 }[seasonOf()] ?? 1300; // đường tuyết (m)
-  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, envMapIntensity: 1 }), u = { tNui: { value: map.texture }, uT, uSnow: { value: snow } };
+  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, envMapIntensity: 1 }), u = { tNui: { value: map.texture }, tSong: { value: song.texture }, uT, uSnow: { value: snow } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vMp; varying vec2 vMu; uniform highp sampler2D tNui; ${POLAR}`)
-      .replace('#include <beginnormal_vertex>', 'vMu = position.xy; vec4 qm = textureLod( tNui, vMu, 0.0 ); vec3 objectNormal = vec3( qm.x, sqrt( max( 0.0, 1.0 - dot( qm.xy, qm.xy ) ) ), qm.y );')
-      .replace('#include <begin_vertex>', 'float qa = vMu.x * 6.28318531, qr = radV( vMu.y ) * 1000.0; vec3 transformed = vec3( cos( qa ) * qr, qm.z * 1000.0, sin( qa ) * qr ); vMp = transformed;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vMp; varying vec2 vMu; uniform highp sampler2D tNui, tSong; ${POLAR}`)
+      .replace('#include <beginnormal_vertex>', `ivec2 qi = ivec2( int( mod( position.x + 0.5, ${NT}.0 ) ), int( position.y + 0.5 ) ); vec4 qs = texelFetch( tSong, qi, 0 ); vMu = vec2( position.x / ${NT}.0, ( position.y + qs.x ) / ${NR}.0 ); vec4 qm = textureLod( tNui, vMu, 0.0 ); vec3 objectNormal = vec3( qm.x, sqrt( max( 0.0, 1.0 - dot( qm.xy, qm.xy ) ) ), qm.y );`)
+      .replace('#include <begin_vertex>', 'float qa = vMu.x * 6.28318531, qr = radV( vMu.y ) * 1000.0; vec3 transformed = vec3( cos( qa ) * qr, qs.y * 1000.0, sin( qa ) * qr ); vMp = transformed;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMp; varying vec2 vMu; uniform highp sampler2D tNui; uniform float uT, uSnow;')
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
@@ -87,10 +101,10 @@ export function createFarlands({ renderer, fs, high = true, uT = { value: 0 } } 
   vec4 qm = texture2D( tNui, vMu ); vec3 wn = vec3( qm.x, sqrt( max( 0.0, 1.0 - dot( qm.xy, qm.xy ) ) ), qm.y ); float rid = qm.w; // rid > 0,5: gờ · < 0,5: khe
   // chi tiết nhỏ hơn ảnh: tán rừng (~26 m) và thớ đá đứng (~14 × 60 m), tắt dần khi quá xa để không nhấp nháy
   float px = length( vViewPosition ) * 0.0011, fd = 1.0 - smoothstep( 9.0, 16.0, px ); vec3 q = vMp / 26.0, e = vec3( 0.45, 0.0, 0.0 );
-  float c0 = qhNoise3( q ), r0 = qhNoise3( vMp * vec3( 0.070, 0.016, 0.070 ) ), big = qhNoise3( vMp * 0.0042 + 9.0 );
+  float c0 = qhNoise3( q ), r0 = qhNoise3( vMp * vec3( 0.070, 0.016, 0.070 ) ), big = qhNoise3( vMp * 0.0042 + 9.0 ), c1 = qhNoise3( vec3( vMp.x * 0.8 + vMp.z * 0.6, vMp.y * 1.3, vMp.z * 0.8 - vMp.x * 0.6 ) * 0.0128 + 4.0 );
   vec3 gc = vec3( qhNoise3( q + e.xyy ) - c0, qhNoise3( q + e.yxy ) - c0, qhNoise3( q + e.yyx ) - c0 );
   float cliff = smoothstep( 0.78, 0.60, wn.y + ( big - 0.5 ) * 0.10 - ( rid - 0.5 ) * 0.22 ), hi = smoothstep( 560.0, 1050.0, vMp.y + ( big - 0.5 ) * 360.0 + ( rid - 0.5 ) * 260.0 ), rock = clamp( max( cliff, hi * 0.85 ), 0.0, 1.0 );
-  float sn = smoothstep( uSnow - 160.0, uSnow + 170.0, vMp.y + ( big - 0.5 ) * 240.0 - ( rid - 0.5 ) * 420.0 ) * smoothstep( 0.50, 0.74, wn.y + ( c0 - 0.5 ) * 0.12 );
+  float sn = smoothstep( uSnow - 160.0, uSnow + 170.0, vMp.y + ( big - 0.5 ) * 240.0 - ( rid - 0.5 ) * 420.0 ) * smoothstep( 0.50, 0.74, wn.y + ( c1 - 0.5 ) * 0.10 * ( 1.0 - smoothstep( 16.0, 34.0, px ) ) + ( c0 - 0.5 ) * 0.12 * fd );
   wn = normalize( wn - gc * ( 1.0 - rock ) * ( 1.0 - sn ) * 1.5 * fd - vec3( 1.0, 0.0, 1.0 ) * ( r0 - 0.5 ) * rock * ( 1.0 - sn ) * 0.75 * fd );
   normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz );
   vec3 forest = mix( vec3( 0.026, 0.048, 0.024 ), vec3( 0.075, 0.092, 0.036 ), clamp( c0 * 0.65 + big * 0.55 - 0.1, 0.0, 1.0 ) ), stone = mix( vec3( 0.120, 0.112, 0.102 ), vec3( 0.300, 0.278, 0.246 ), clamp( r0 * 0.7 + rid * 0.5 - 0.1, 0.0, 1.0 ) );
@@ -103,7 +117,7 @@ export function createFarlands({ renderer, fs, high = true, uT = { value: 0 } } 
   gl_FragColor.rgb = mix( gl_FragColor.rgb, qhAirColor( normalize( o ) ), m * 0.90 ); }
 #endif`);
   };
-  mat.customProgramCacheKey = () => 'qh-farlands-2|qh1';
+  mat.customProgramCacheKey = () => 'qh-farlands-4|qh1';
   // lưới chỉ giữ (góc, bán kính); cao độ lấy từ ảnh trong vertex shader
   let sec = 0;
   // vật mồi một tam giác rỗng: cho khâu hâm nóng của render3d thấy vật liệu núi TRƯỚC khung đầu (núi dựng dần sau đó, trước đây biên dịch giữa khung: khựng 0,5 s)
@@ -111,9 +125,9 @@ export function createFarlands({ renderer, fs, high = true, uT = { value: 0 } } 
   function step() {
     if (!baked) { bake(); return true; } if (sec >= SEC) return false; if (sec === SEC - 1) { group.remove(moi); moi.geometry.dispose(); }
     const n = NT / SEC, i0 = sec * n, L = NR + 1, pos = new Float32Array((n + 1) * L * 3), idx = new Uint16Array(n * NR * 6); let o = 0, q = 0;
-    for (let i = 0; i <= n; i++) for (let j = 0; j < L; j++) { pos[o++] = (i0 + i) / NT; pos[o++] = j / NR; pos[o++] = 0; if (i < n && j < NR) { const a = i * L + j, b = a + L; idx.set([a, a + 1, b, b, a + 1, b + 1], q); q += 6; } }
+    for (let i = 0; i <= n; i++) for (let j = 0; j < L; j++) { pos[o++] = i0 + i; pos[o++] = j; pos[o++] = 0; if (i < n && j < NR) { const a = i * L + j, b = a + L; idx.set([a, a + 1, b, b, a + 1, b + 1], q); q += 6; } }
     const g = new THREE.BufferGeometry(), am = (sec + 0.5) / SEC * Math.PI * 2, rm = (R0 + RW / 2) * 1000; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(Math.cos(am) * rm, 500, Math.sin(am) * rm), 4300);
     const m = new THREE.Mesh(g, mat); m.receiveShadow = false; m.castShadow = false; m.matrixAutoUpdate = false; m.renderOrder = -9; m.name = `nui:${sec}`; group.add(m); sec++; return true;
   }
-  return { group, step, get done() { return sec >= SEC; }, map, u, bytes: () => TW * TH * 8, tris: () => group.children.reduce((a, m) => a + m.geometry.index.count / 3, 0) };
+  return { group, step, get done() { return sec >= SEC; }, map, u, bytes: () => (TW * TH + NT * (NR + 1)) * 8, tris: () => group.children.reduce((a, m) => a + m.geometry.index.count / 3, 0) };
 }

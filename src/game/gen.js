@@ -18,30 +18,35 @@ const LOCAL = {
   flow: ([N]) => ({ data: flowData(N), N }),
 };
 
-let worker = null, broken = typeof Worker === 'undefined';
+// Máy từ 12 luồng: ba thợ (ô địa hình · kết cấu đất, nước, độ sâu · vị trí cây); từ 8 luồng: hai. Trước đây kết cấu đất, hàng trăm ô đồi, độ sâu nước, dòng chảy, vị trí cây xếp chung một hàng dù chẳng cái nào cần cái nào
+// → màn nạp chờ tổng thời gian của tất cả. Ô địa hình luôn đi cùng MỘT thợ nên bản mới của một ô vẫn luôn tới sau bản cũ. Điện thoại, máy yếu: một thợ như cũ.
+const NHAN = globalThis.navigator?.hardwareConcurrency || 4, SO_THO = NHAN < 8 || /iPhone|iPad|Android/i.test(globalThis.navigator?.userAgent || '') ? 1 : NHAN < 12 ? 2 : 3;
+const thoCua = (op) => (op === 'chunk' ? 0 : Math.min(SO_THO - 1, op === 'trees' ? 2 : 1));
+const worker = [null, null, null]; let broken = typeof Worker === 'undefined';
 let seq = 0;
 const waiting = new Map();
 
-function getWorker() {
+function getWorker(op) {
   if (broken) return null;
-  if (!worker) {
+  const k = thoCua(op);
+  if (!worker[k]) {
     try {
-      worker = new Worker(new URL('./gen.worker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = (e) => {
+      const W = (worker[k] = new Worker(new URL('./gen.worker.js', import.meta.url), { type: 'module' }));
+      W.onmessage = (e) => {
         const { id, res, err } = e.data, w = waiting.get(id);
         if (!w) return;
         waiting.delete(id);
         if (err) { console.warn('[gen] worker lỗi, chạy tại chỗ:', w.op, err); w.resolve(LOCAL[w.op](w.args)); } else w.resolve(res);
       };
-      worker.onerror = (e) => {
+      W.onerror = (e) => {
         console.warn('[gen] worker hỏng, chuyển về luồng chính:', e.message || e);
-        broken = true; worker = null;
+        broken = true; worker.fill(null);
         for (const [, w] of waiting) w.resolve(LOCAL[w.op](w.args));
         waiting.clear();
       };
-    } catch (e) { broken = true; worker = null; }
+    } catch (e) { broken = true; worker.fill(null); }
   }
-  return worker;
+  return worker[k];
 }
 
 // tile cỏ bake Blender (ground-tile.js): tải + giải mã MỘT lần trên luồng chính, bắt đầu ngay lúc nạp mô-đun.
@@ -61,11 +66,11 @@ export function gen(op, ...args) {
     groundWaiting = true;
     return tileP.then((t) => { groundWaiting = false; const p = send(op, [args[0], t]); flush(); return p; });
   }
-  if (!groundWaiting) return send(op, args);
+  if (!groundWaiting || thoCua(op) !== thoCua('ground')) return send(op, args);
   return new Promise((resolve) => held.push(() => resolve(send(op, args))));
 }
 function send(op, args) {
-  const w = getWorker();
+  const w = getWorker(op);
   if (!w) return new Promise((r) => setTimeout(() => r(LOCAL[op](args)), 0));
   return new Promise((resolve) => {
     const id = ++seq;

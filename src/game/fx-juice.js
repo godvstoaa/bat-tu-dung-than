@@ -150,8 +150,13 @@ export function createJuice(scene, {
 
   // --- lá rơi / cánh hoa: 100 lá card 2 tam giác, màu theo mùa, drift theo gió WIND-V2 ---
   const LEAF_N = 100;
-  const leafGeo = new THREE.PlaneGeometry(0.2, 0.28);
-  const leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false, fog: true }), LEAF_N);
+  // phiến lá nhọn hai đầu, gập theo gân giữa, mép cong (10 tam giác) và nhận nắng thật — trước là tấm vuông không nhận sáng: ngày như giấy vụn, đêm vẫn vàng rực
+  const leafGeo = new THREE.BufferGeometry(); {
+    const P = [], C = [], I = [], H = 5; for (let i = 0; i <= H; i++) { const t = i / H, w = 0.088 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.82)), 0.85) + 0.002, y = (t - 0.5) * 0.30, z = 0.05 * (t - 0.4) * (t - 0.4); P.push(-w, y, z + w * 0.42, 0, y, z, w, y, z + w * 0.42); C.push(1, 1, 1, 0.62, 0.58, 0.50, 0.94, 0.94, 0.94); if (i < H) for (const k of [0, 1]) { const a = i * 3 + k; I.push(a, a + 1, a + 4, a, a + 4, a + 3); } }
+    leafGeo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); leafGeo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); leafGeo.setIndex(I); leafGeo.computeVertexNormals();
+  }
+  const leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true, fog: true }), LEAF_N);
+  leaves.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LEAF_N * 3).fill(1), 3); // có màu từ đầu: màu theo mùa gán ở khung đầu tiên từng đổi chương trình, luồng chính đứng chờ 0,4 s
   leaves.frustumCulled = false; leaves.visible = false; scene.add(leaves);
   const leafData = Array.from({ length: LEAF_N }, () => ({ x: 0, y: 0, z: 0, ph: r() * 6.28, sp: 0.4 + r() * 0.8, sz: 0.7 + r() * 0.6, live: false }));
   const LEAF_SEASON = {

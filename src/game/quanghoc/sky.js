@@ -1,10 +1,11 @@
 // QUANG HỌC › LUT khí quyển trên GPU (Hillaire 2020) + vòm trời + môi trường phản chiếu. Bản CPU cùng mô hình: atmos.js.
 import * as THREE from 'three';
 import { fsMat, rt } from './gpu.js';
-import { ATM } from './atmos.js';
+import { ATM, MT_TROI } from './atmos.js';
 import { U, I, N_U, GLSL_ATLAS } from './chunks.js';
 
 const f = (v) => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; };
+const cotMT = [0, 1, 2].map((c) => `vec3(${MT_TROI.map((r) => f(r[c]))})`).join(', '); // GLSL xếp theo cột
 const MEDIUM = /* glsl */`
 #define PI 3.14159265359
 const float Rg = ${f(ATM.Rg)}, Rt = ${f(ATM.Rt)};
@@ -68,6 +69,7 @@ void main() {
     L += T * S * (1.0 - st) / max(e, vec3(1e-7)); T *= st;
   }
   if (g) L += T * Tr(Rg, s.y) * max(0.0, s.y) * ${f(ATM.ground)} / PI;
+  L = max(mat3(${cotMT}) * L, vec3(0.02 * L.g)); // ba vạch phổ → sRGB (atmos.js)
   gl_FragColor = vec4(min(L, vec3(4.0)), 1.0);
 }`;
 
@@ -106,7 +108,7 @@ vec3 qhSkyLut(vec3 d) {
 /** Vòm trời ban ngày + chạng vạng từ LUT; đêm nhường cho vòm ngân hà cũ (alpha → 0). */
 export function createDome(shared) {
   const m = new THREE.ShaderMaterial({
-    name: 'QuangHocDome', side: THREE.BackSide, depthWrite: false, depthTest: true, transparent: true, fog: false, toneMapped: false,
+    name: 'QuangHocDome', side: THREE.BackSide, depthWrite: false, depthTest: true, transparent: true, fog: false, toneMapped: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: { qhU: U.qhU, qhField: U.qhField, ...shared },
     vertexShader: DOME_V,
@@ -128,6 +130,9 @@ export function createDome(shared) {
         }
         // nhân sẵn alpha: ngày phủ kín vòm cũ; đêm chỉ còn mây, vòm ngân hà + sao lộ ra ở chỗ trời quang
         gl_FragColor = vec4((col + disc) * day * Tc + cloud, 1.0 - (1.0 - day) * Tc);
+        #ifdef TONE_MAPPING // vẽ thẳng ra màn hình (mức thấp): phơi sáng + đường cong + sRGB như mọi vật khác. Thiếu khối này trời ban ngày ra màu chàm thẫm (23/12)
+          float al = max(gl_FragColor.a, 1e-3); gl_FragColor.rgb = linearToOutputTexel(vec4(toneMapping(gl_FragColor.rgb / al), 1.0)).rgb * gl_FragColor.a;
+        #endif
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), m);

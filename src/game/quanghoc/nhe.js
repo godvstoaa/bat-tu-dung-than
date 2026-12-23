@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { isInstalled } from './chunks.js';
 
-export const nheStats = { vo: 0, mo: 0, motLuot: 0, bo: 0, xet: 0 }; // vo: vật liệu vỏ nhà đã đổi · mo: số lần chuyển đặc↔mờ · bo: nhánh ẩn được bỏ qua (cộng dồn) · xet: vật đã xét
+export const nheStats = { vo: 0, mo: 0, motLuot: 0, bo: 0, xet: 0, matCho: 0, matTen: '' }; // vo: vật liệu vỏ nhà đã đổi · mo: số lần chuyển đặc↔mờ · bo: nhánh ẩn được bỏ qua (cộng dồn) · xet: vật đã xét
 
 /**
  * Vật liệu vỏ nhà làm mờ được: ĐẶC khi độ mờ = 1, trong suốt một lượt khi đang mờ.
@@ -30,6 +30,43 @@ export function motLuot(m) {
 
 const loai = (o) => { let k = o._qhK; if (k === undefined) { const c = o.geometry?.attributes.color; k = o._qhK = (o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : o.isSkinnedMesh ? 3 : 0) + (c && c.itemSize === 4 ? 4 : 0); } return k; };
 const GAN = 30;
+/**
+ * compileAsync bền. Bản của three hỏi currentProgram.isReady() của từng vật liệu đang chờ; vật liệu nào bị huỷ giữa chừng thì currentProgram mất, hàm văng lỗi
+ * trong setTimeout và lời hứa KHÔNG BAO GIỜ xong → màn nạp đứng tới hết giờ chờ (đo 23/12: 57 s thay vì 15–20 s, khoảng một lần trong sáu lần vào).
+ * Kẻ huỷ có sẵn trong game: fx-creatures.js thay vật liệu đàn chim khi mô hình chim tải xong. Ở đây vật liệu đã huỷ thì thôi chờ, đếm vào nheStats.matCho.
+ */
+export function bienDichBen(renderer) {
+  const PR = renderer.properties;
+  renderer.compileAsync = (scene, camera, dich = null) => {
+    const M = renderer.compile(scene, camera, dich);
+    return new Promise((xong) => {
+      const xem = () => { for (const m of M) { const p = PR.get(m).currentProgram; if (!p) { nheStats.matCho++; nheStats.matTen = (m.type + ' ' + (m.name || m.customProgramCacheKey?.() || '')).slice(0, 90); } if (!p || p.isReady()) M.delete(m); } if (M.size) setTimeout(xem, 10); else xong(scene); };
+      if (renderer.extensions.get('KHR_parallel_shader_compile') !== null) xem(); else setTimeout(xem, 10);
+    });
+  };
+}
+/**
+ * SỔ «ĐÃ VẼ ĐƯỢC CHƯA»: chương trình cho đúng bộ (vật liệu, hình, loại vật) đã biên dịch xong chưa? Chưa thì ghi vào hàng gửi biên dịch song song (index.js › guiHoan).
+ * Cùng một vật liệu nhưng vật có xương · nhân bản · màu đỉnh bốn kênh · số khuôn hình khác nhau thì three dùng chương trình KHÁC → mỗi biến thể một dòng, một đồng hồ riêng.
+ * `xet` hỏi cho một vật liệu · `san` hỏi cho cả vật (nguoi.js hỏi TRƯỚC khi đổi lưới thân) · `lui` vật liệu lần trước còn dùng vẽ tạm được không (cùng hình, chưa huỷ, chưa đổi).
+ * Vật mang ba dấu qhVe · qhVb · qhVg = vật liệu, số hiệu, hình đã được xét là vẽ được lần gần nhất. `hang`: [vật, vật liệu, biến thể, sổ của vật liệu].
+ */
+export function soVe(renderer, st, { han = 10000, gio = () => performance.now() } = {}) {
+  const PR = renderer.properties, hang = []; st.hoan = st.boVe = st.veLui = st.quaHan = 0;
+  function xet(mat, geo, obj) {
+    const q = PR.get(mat), va = mat.vertexColors === true && geo.attributes.color?.itemSize === 4, mt = geo.morphAttributes, mo = mt.position || mt.normal || mt.color, nm = mo ? mo.length : 0;
+    const b = (obj.isSkinnedMesh ? 1 : 0) | (obj.isInstancedMesh ? (obj.instanceColor ? 6 : 2) : 0) | (va ? 8 : 0) | (nm << 4), doi = !mat.transparent && q.__version !== undefined && q.__version !== mat.version;
+    const S = q.qhS && !(doi && q.qhS.ver !== mat.version) ? q.qhS : (q.qhS = { ver: mat.version, duoc: new Set(), cho: new Map(), t: new Map() }); // vật liệu vừa đổi (needsUpdate): chương trình cũ không dùng được nữa
+    if (S.duoc.has(b)) return true;
+    const c = S.cho.get(b), p = q.currentProgram, t = S.t.get(b), xong = c?.isReady ? c.isReady() : c === undefined && !doi && !!p && q.skinning === !!obj.isSkinnedMesh && q.instancing === !!obj.isInstancedMesh && q.vertexAlphas === va && q.morphTargetsCount === nm && p.isReady();
+    if (xong || (t !== undefined && gio() - t > han)) { if (!xong) st.quaHan++; S.duoc.add(b); return true; } // quá hạn thì thôi hoãn, vẽ như cũ (luồng chính đứng chờ tới khi biên dịch xong)
+    if (c === undefined) { S.cho.set(b, null); S.t.set(b, gio()); hang.push([geo === obj.geometry && mat === obj.material ? obj : Object.create(obj, { geometry: { value: geo }, material: { value: mat } }), mat, b, S]); st.hoan++; }
+    return false;
+  }
+  const lui = (obj, geo = obj.geometry) => { const c = obj.qhVe; return c && c !== obj.material && obj.qhVg === geo && c.version === obj.qhVb && !Array.isArray(obj.material) && PR.has(c) && PR.get(c).currentProgram?.isReady() ? c : null; };
+  const san = (obj, geo = obj.geometry) => { let ok = true; for (const m of [].concat(obj.material)) if (m?.isMeshStandardMaterial && !(obj.qhVe === m && obj.qhVb === m.version && obj.qhVg === geo) && !xet(m, geo, obj)) ok = false; return ok; };
+  return { hang, xet, lui, san };
+}
 /**
  * Thứ tự vẽ vật đặc: nhóm, renderOrder, rồi vật có tâm trong 30 m vẽ TRƯỚC (che được phần lớn màn hình, vật xa khỏi tô những điểm ảnh bị khuất); trong mỗi quãng gom theo vật liệu,
  * loại vật, gần trước xa sau. Đo 23/12: 4K bờ sông 22,3 → 17,5 ms, đại lộ 33,9 → 30,3 ms; 1600×900 không đổi. Bốn quãng hay gần trước hẳn thì tốn thêm lần đổi vật liệu, không lợi hơn.

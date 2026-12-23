@@ -25,7 +25,7 @@ export const KIND = {
   xoai: { form: 'dome', w: 0.88, yb: 0.22, fork: 0.18, base: 0.032, leaf: 'lance', bark: 'nut', card: 0.105, n: 1700, lobes: 9, col: [[96, 38, 34], [104, 38, 29], [98, 36, 30], [102, 34, 29]] },
   da: { form: 'umbrella', w: 1.28, yb: 0.42, fork: 0.22, base: 0.052, leaf: 'oval', bark: 'bach', card: 0.092, n: 2100, lobes: 14, roots: 16, col: [[96, 38, 33], [104, 36, 29], [98, 34, 30], [102, 32, 29]] },
   muamy: { form: 'umbrella', w: 1.42, yb: 0.52, fork: 0.26, base: 0.036, leaf: 'pinnate', bark: 'nut', card: 0.090, n: 2000, lobes: 14, col: [[92, 42, 34], [98, 40, 31], [90, 38, 32], [96, 36, 31]] },
-  sakura: { form: 'umbrella', w: 1.18, yb: 0.36, fork: 0.20, base: 0.034, leaf: 'blossom', bark: 'dao', card: 0.110, n: 1500, lobes: 11, col: [[344, 62, 84], [100, 40, 34], [22, 58, 40], [344, 62, 84]] },
+  sakura: { form: 'umbrella', w: 1.18, yb: 0.36, fork: 0.20, base: 0.034, leaf: 'blossom', bark: 'dao', card: 0.110, n: 1500, lobes: 11, col: [[345, 60, 86], [100, 40, 34], [22, 58, 40], [345, 60, 86]] },
   lieutang: { form: 'weep', w: 1.02, yb: 0.30, fork: 0.26, base: 0.036, leaf: 'willow', bark: 'nut', card: 0.120, n: 1700, lobes: 9, col: [[74, 50, 42], [84, 46, 35], [58, 52, 42], [68, 36, 38]] },
   duonglhasa: { form: 'column', w: 0.34, yb: 0.10, fork: 0.9, base: 0.018, leaf: 'round', bark: 'bach', card: 0.066, n: 1600, lobes: 12, col: [[82, 46, 40], [92, 40, 35], [48, 70, 46], [52, 46, 42]] },
   tanbi: { form: 'dome', w: 0.66, yb: 0.24, fork: 0.42, base: 0.024, leaf: 'pinnate', bark: 'nut', card: 0.078, n: 1700, lobes: 12, col: [[90, 44, 37], [98, 40, 32], [54, 60, 42], [70, 34, 35]] },

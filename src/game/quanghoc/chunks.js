@@ -78,6 +78,11 @@ vec3 qhAerial(vec3 col, vec3 off) {
 
 // Trường thế giới (bóng xa, độ thoáng trời, hắt sáng, đèn đêm) + ảnh màn hình khung trước (AO, bóng tiếp xúc)
 const LIGHT_FN = /* glsl */`
+// QH_BE_PHAP: vật liệu bẻ pháp tuyến theo ảnh vân (kể cả bằng mã riêng: đất QH_OWN, nước, đá). Trường bóng xa và độ thoáng phải hỏi bằng pháp tuyến GỐC: chỗ hỏi lệch theo
+// pháp tuyến tới 1,4 m, bẻ theo từng điểm ảnh thì mỗi điểm hỏi một nơi → mặt cỏ, mặt đất thành vụn sáng tối cỡ một điểm ảnh, lấp lánh khi quay máy (đo 24/12).
+#if defined( USE_NORMALMAP ) || defined( USE_BUMPMAP ) || defined( QH_OWN ) || defined( QH_WATER ) || ( defined( QH_ROCK ) && ! defined( DOUBLE_SIDED ) )
+#define QH_BE_PHAP
+#endif
 float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0, gQhSkin = 0.0, gQhRS = 0.0; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
 vec2 gQhS = vec2(-1e5); vec3 gQhW = vec3(0.0), gQhN = vec3(0.0, 1.0, 0.0);
 vec3 qhScreenAt(vec3 w) {
@@ -93,6 +98,7 @@ vec3 qhScreenAt(vec3 w) {
 void qhPrepare(vec3 w, vec3 n) {
   gQhW = w; gQhN = n;
   if (qhU[${I.misc}].x < 0.5) return;
+  float cao = smoothstep(60.0, 200.0, w.y) * 0.62 + smoothstep(290.0, 430.0, w.y) * 0.95; gQhB = cao; // trên cao: đáy đảo bay, đá treo nhận nắng hắt từ mặt đất bên dưới; trên tầng mây 345 m thì thêm mặt mây trắng
   vec3 sc = qhScreenAt(w);
   gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x); gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
   // lệch theo pháp tuyến: tường quay về phía nắng không tự lấy bóng của chính khối nhà mình
@@ -108,7 +114,7 @@ void qhPrepare(vec3 w, vec3 n) {
   // hộp công trình lấy đỉnh cao nhất của cả nhà: mái dốc nằm DƯỚI đỉnh hộp nên không được để hộp nhà mình che mái mình
   float y = max(w.y, st.r + 0.05), own = smoothstep(0.12, 0.38, n.y) * step(st.r + 0.32 * (st.a - st.r), y) * step(1.2, st.a - st.r);
   y = mix(y, max(y, st.a), own);
-  gQhG = st.r; gQhS = sn.rg - y; gQhB = sn.b;
+  gQhG = st.r; gQhS = sn.rg - y; gQhB = max(sn.b * (1.0 - min(cao, 1.0)), cao);
   float up = clamp((y - st.r) / max(st.b, 1.0), 0.0, 1.0);
   gQhV = mix(1.0, mix(st.g, 1.0, up * up * (3.0 - 2.0 * up)), qhU[${I.amb}].z);
 }
@@ -160,6 +166,8 @@ const PROLOGUE = /* glsl */`
   mat3 qhV3 = mat3( viewMatrix );
   #ifdef QH_DA_LAY
     gQhN = normalize( geometryNormal * qhV3 ); // khối chi tiết (surface.js) đã đọc trường: chỉ cập nhật pháp tuyến. Gọi lần hai thì trình biên dịch chép đôi cả khối (đo 23/12: 1.323 → 1.228 lệnh)
+  #elif defined( QH_BE_PHAP ) // hỏi bóng xa theo mặt tường THẬT: lệch theo pháp tuyến đã bẻ thì mép gạch «ngẩng lên» hỏi trúng chỗ có nắng → sọc trắng giữa bóng râm (mức thấp, 23/12)
+    qhPrepare( cameraPosition - vViewPosition * qhV3, normalize( nonPerturbedNormal * qhV3 ) ); gQhN = normalize( geometryNormal * qhV3 );
   #else
     qhPrepare( cameraPosition - vViewPosition * qhV3, normalize( geometryNormal * qhV3 ) );
   #endif
@@ -170,18 +178,18 @@ const PROLOGUE = /* glsl */`
 // phản chiếu theo màn hình: thay phần môi trường ở nơi dò trúng; nước luôn soi, đá chỉ soi khi ướt / bóng
 const SSR_USE = /* glsl */`
 #if defined( QH_SSR ) && defined( USE_FOG ) && defined( RE_IndirectSpecular )
-vec4 qhQ = vec4( 0.0 );
+vec4 qhQ = vec4( 0.0 ); float qhRg = material.roughness;
+#ifdef QH_WATER // gợn sóng nhỏ hơn điểm ảnh: hai điểm kề soi hai nơi khác hẳn nhau → mặt hồ vỡ vụn. Phần pháp tuyến biến thiên giữa hai điểm ảnh chuyển thành độ nhám (Tokuyoshi 2019) → bóng soi mờ đi đúng mức
+{ vec3 a = dFdx( geometryNormal ), b = dFdy( geometryNormal ); float r4 = qhRg * qhRg; r4 *= r4; qhRg = sqrt( sqrt( r4 + min( 0.5 * ( dot( a, a ) + dot( b, b ) ), 0.10 ) ) ); }
+#endif
 if ( qhU[${I.ssr}].x > 0.0 && qhU[${I.misc}].x > 0.5 && material.roughness < qhU[${I.ssr}].z ) {
 	vec3 qhR = reflect( - geometryViewDir, geometryNormal ) * mat3( viewMatrix );
 	#ifdef QH_WATER
 		qhR.y = max( qhR.y, 0.015 ); qhR = normalize( qhR );
 	#endif
-	qhQ = qhSSR( gQhW, qhR, material.roughness ); qhQ.rgb *= qhQ.a;
+	qhQ = qhSSR( gQhW, qhR, qhRg );
 }
-// bốn điểm ảnh của một ô 2 × 2 mang bốn độ lệch dò khác nhau: lấy trung bình qua đạo hàm (Drobot 2014) → bớt nửa hạt mà không tốn lần đọc nào
-{ vec2 o = 0.5 - mod( floor( gl_FragCoord.xy ), 2.0 ); qhQ += dFdx( qhQ ) * o.x; qhQ += dFdy( qhQ ) * o.y; qhQ = max( qhQ, vec4( 0.0 ) ); }
 if ( qhQ.a > 0.002 ) {
-	qhQ.rgb /= qhQ.a;
 	gQhRS = qhQ.a * qhU[${I.ssr}].x * smoothstep( qhU[${I.ssr}].z, qhU[${I.ssr}].z * 0.6, material.roughness );
 	radiance = mix( radiance, qhQ.rgb, gQhRS );
 	#ifdef USE_CLEARCOAT
@@ -214,6 +222,11 @@ const DIR_SHADOW = /* glsl */`
 				directLight.color *= qhSunVis( 1.0 );
 			#endif
 		}
+		#if ( defined( QH_DETAIL ) || defined( USE_NORMALMAP_TANGENTSPACE ) ) && !defined( QH_LEAF )
+		if ( gQhLeaf <= 0.0 ) { // mặt quay lưng với nắng mà mạch gạch bẻ pháp tuyến ngược lên vẫn «bắt nắng» → vệt sáng giữa bóng râm. Chiang 2019 (Taming the Shadow Terminator): tắt êm theo pháp tuyến CHƯA bẻ
+			float qhG = clamp( dot( nonPerturbedNormal, directLight.direction ) / max( dot( geometryNormal, directLight.direction ) * dot( nonPerturbedNormal, geometryNormal ), 1e-4 ), 0.0, 1.0 ); directLight.color *= qhG * ( 1.0 + qhG - qhG * qhG );
+		}
+		#endif
 		#endif
 `;
 
@@ -301,24 +314,64 @@ let installed = false, shadowBase = '';
 /** Bóng mềm dần (PCSS) hay PCF của three. Gọi trước lần biên dịch đầu tiên. */
 export const shadowMode = (soft) => { THREE.ShaderChunk.shadowmap_pars_fragment = shadowBase + shadow(I, soft); };
 const FN = Symbol('qh.fn'), RAW = Symbol('qh.raw');
-const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(36);
+const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(44);
 
 function attach(sh, m) {
   const u = sh.uniforms; if (!u || u.qhU) return;
-  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec3 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 36 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
+  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec4 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 44 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
   // USE_SKINNING: three chỉ khai báo cờ này cho phần đỉnh → trước 23/12 mọi nhánh da / vải ở phần điểm ảnh im lặng không chạy
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
 /** Thảm cỏ tiên phủ (tienphu/lawn-turf.js) lát ảnh cỏ 13 m nên nhìn từ trên thấy ô vuông lặp → giữ màu chữ ký của phủ, mặt cỏ tính theo toạ độ (surface.js › qhTham) */
 const thamCo = (sh) => { if (!sh.fragmentShader.includes('if (uOn > 0.5) {')) return; hookStats.tham = (hookStats.tham || 0) + 1; sh.fragmentShader = `#define QH_THAM\nvec3 gThamC = vec3( 0.0 );\n${sh.fragmentShader.replace('if (uOn > 0.5) {', 'gThamC = diffuseColor.rgb;\nif (uOn > 9.0) {')}`; };
+/**
+ * Cỏ Blender của game (flora/*.js) còn dùng ở mức thấp và điện thoại. Ba chỗ phải hợp với cách tô mới:
+ *  · mã gốc đặt lại `normal` sau khi three đã lật nó cho mặt sau, còn pháp tuyến gốc vẫn lật → phép tắt nắng theo mặt phẳng (Chiang) coi mặt sau lá là khuất nắng: lá đen thui (24/12);
+ *  · lá không phải tường: bỏ nổi khối, bùn, rêu (QH_GRASS), đặt độ xuyên sáng của lá;
+ *  · sắc lá qua cùng phép «lục neon → lục cỏ thật» với mặt đất, không thì bụi cỏ sáng hơn nền như dán vào. Hoa giữ màu cánh, chỉ đổi phần xanh.
+ */
+const coCu = (sh) => {
+  const F = sh.fragmentShader; if (!F.includes('centroid varying vec3 vGCol')) return; hookStats.coCu = (hookStats.coCu || 0) + 1; const hoa = F.includes('seasonalFlowerTint');
+  sh.fragmentShader = `#define QH_GRASS\n#define QH_LEAF\n${F.replace('normal = normalize(vNormal);', 'normal = normalize(vNormal); nonPerturbedNormal = normal;').replace('#include <alphamap_fragment>', `#ifdef QH_LIGHT
+if ( qhU[${I.misc}].x > 0.5 ) { float k = qhGreenK( diffuseColor.rgb ); ${hoa ? 'diffuseColor.rgb = qhGreen( diffuseColor.rgb, k, qhU[' + I.surf + '].w );' : 'diffuseColor.rgb = qhGreen( diffuseColor.rgb, mix( 0.55, 1.0, k ), clamp( qhU[' + I.surf + '].w + ( vGH - 0.5 ) * 0.3, 0.0, 1.0 ) ) * mix( 0.80, 1.40, vGH );'} gQhLeaf = 0.30; gQhLeafT = vec3( 1.10, 1.16, 0.55 ); }
+#endif
+#include <alphamap_fragment>`)}`;
+};
 const HOA = new Set([0xe85a7a, 0xf2a6c0, 0xe8a02a]); // màu bồn hoa theo mùa (tienphu/mats.js › flower)
 const tagVuon = (m) => { if (!m.isMeshStandardMaterial) return; if (m.name === 'estate_fixtures_baked_PBR') m.defines.QH_GAN = ''; if (m.map) return; const h = m.color.getHex(); if (m.roughness === 0.8 && HOA.has(h)) m.defines.QH_BON = ''; else if (m.roughness === 0.95 && h === 0x3f6b3a) m.defines.QH_GIAU = ''; };
-const defWrap = Object.assign(function (sh) { if (sh?.shaderID) attach(sh, this); }, { [RAW]: null });
+/**
+ * Áo nhuộm (characters.js › hq_recolor). Ngưỡng chọn vải (KEYS) và bảng màu ghi theo sRGB, shader lại so và tô trên màu tuyến tính → chỉ bắt được 0–55 % diện tích áo, phần sót giữ màu gốc thành vết loang như quét sơn
+ * (đo 24/12, tuyến tính → sRGB: npc_lao 33 → 69 %, npc_nu 50 → 93 %, master 0 → 79 %, npc_merchant 0 → 63 %). Ở đây so và tô trong sRGB, mép mặt nạ mềm, và chỉ nhuộm chỗ có NHÃN VẢI (nguoi-cat.js › ganVai → vQhMau.w:
+ * 1 vải · 0,75 đỉnh chung · 0,5 da, tóc, mũ): so trong sRGB mà không có nhãn thì da mặt nhạt màu cũng thành «vải trắng», áo lem lên mặt. Lưới chưa có nhãn (0: iPhone, vài khung đầu) giữ nguyên phép cũ.
+ * Màu đích kéo về dải vải nhuộm thật: S 0,82 → 0,65, V 0,80 → 0,70 (lụa đỏ đo được ~0,64 / 0,70); để nguyên thì đỏ, lục trên cả tấm áo thành màu nguyên chất (ART_BIBLE §5 cấm). qhNhuom: cùng phép cho vải dệt mới (surface.js).
+ * Tắt: ?qhoff=nhuom.
+ */
+export const NHUOM = [
+  ['float robe = uTint.x * max(hq_key(hsv, uKR), hq_neut(hsv, uNR));', 'vec3 qhS = hq_rgb2hsv( qhMa( diffuseColor.rgb ) ); float qhV = vQhMau.w, qhKd = smoothstep( 0.55, 0.72, qhV ), qhT = smoothstep( 0.80, 0.97, qhV ); bool qhN = qhV > 0.25;\n  float robe = uTint.x * ( qhN ? qhKd * max( qhKey( qhS, uKR, qhT ), qhNeu( qhS, uNR, qhT ) ) : max( hq_key( hsv, uKR ), hq_neut( hsv, uNR ) ) );'],
+  ['float nSashHit = hq_neut(hsv, uNS);', 'float nSashHit = qhN ? qhKd * qhNeu( qhS, uNS, qhT ) : hq_neut( hsv, uNS );'],
+  ['float sashKeyHit = hq_key(hsv, uKS);', 'float sashKeyHit = qhN ? qhKd * qhKey( qhS, uKS, qhT ) : hq_key( hsv, uKS );'],
+  ['if (robe > 0.5) {', 'if ( qhN ) { diffuseColor.rgb = mix( diffuseColor.rgb, qhDoi( qhS, uPri, uRef.x, uFull.x ), robe ); if ( sash > 0.002 ) diffuseColor.rgb = mix( diffuseColor.rgb, qhDoi( qhS, mix( uAcc, uUpp, hasUpp * nSashHit ), uRef.y, uFull.y ), sash ); hqCloth = max( robe, sash ); } else if (robe > 0.5) {'],
+];
+const HAM_NHUOM = `vec3 qhMa( vec3 c ) { return pow( max( c, vec3( 0.0 ) ), vec3( 0.4545 ) ); }
+float qhKey( vec3 h, vec4 k, float t ) { return ( 1.0 - smoothstep( k.y, k.y * mix( 1.5, 2.2, t ) + 0.004, hq_hd( h.x, k.x ) ) ) * smoothstep( k.z * 0.62, k.z, h.y ) * smoothstep( k.w * 0.45, k.w, h.z ) * ( 1.0 - hq_skin_hue( h ) * ( 1.0 - t ) ); }
+float qhNeu( vec3 h, vec4 k, float t ) { return k.w * ( 1.0 - smoothstep( k.x, k.x * mix( 1.35, 1.7, t ) + 0.01, h.y ) ) * smoothstep( k.y * 0.70, k.y, h.z ) * ( 1.0 - smoothstep( k.z, k.z + 0.08, h.z ) ) * ( 1.0 - hq_skin_hue( h ) * ( 1.0 - t ) ); }
+vec3 qhDoi( vec3 h, vec3 t, float r, float f ) { t.z *= 1.0 - 0.15 * t.y; t.y *= 1.0 - 0.25 * t.y; return pow( max( hq_recolor( h, t, r, f ), vec3( 0.0 ) ), vec3( 2.2 ) ); }
+vec3 qhNhuom( vec3 c ) {
+	vec3 h = hq_rgb2hsv( qhMa( c ) ); float ro = uTint.x * max( qhKey( h, uKR, 1.0 ), qhNeu( h, uNR, 1.0 ) ), ns = qhNeu( h, uNS, 1.0 ), hu = uVar.w * step( 0.5, uTint.z ), sa = ( 1.0 - ro ) * max( uTint.y * qhKey( h, uKS, 1.0 ), mix( uTint.y, uTint.z, hu ) * ns );
+	c = mix( c, qhDoi( h, uPri, uRef.x, uFull.x ), ro ); if ( sa > 0.002 ) c = mix( c, qhDoi( h, mix( uAcc, uUpp, hu * ns ), uRef.y, uFull.y ), sa ); return c * ( max( ro, sa ) > 0.5 ? 1.0 + uVar.z * 0.18 : 1.0 );
+}
+`;
+const nhuom = (sh) => {
+  const F = sh.fragmentShader, i = F.lastIndexOf('void main() {'); if (i < 0 || F.includes('vec3 qhNhuom(')) return; const co = F.includes('vec3 hq_recolor(') && F.includes('uniform vec4 uKR') && NHUOM.every(([a]) => F.includes(a)) && F.includes('vQhMau;');
+  if (co) hookStats.nhuom = (hookStats.nhuom || 0) + 1; else if (F.includes('vec3 hq_recolor(')) hookStats.nhuomLech = (hookStats.nhuomLech || 0) + 1;
+  let duoi = F.slice(i); if (co && !I.tatNhuom) for (const [a, b] of NHUOM) duoi = duoi.replace(a, () => b); sh.fragmentShader = F.slice(0, i) + (co ? HAM_NHUOM : 'vec3 qhNhuom( vec3 c ) { return c; }\n') + duoi;
+};
+const defWrap = Object.assign(function (sh) { if (!sh?.shaderID) return; attach(sh, this); if (sh.skinning) nhuom(sh); }, { [RAW]: null });
 function wrapOf(f) {
   if (!f) return defWrap;
   let w = wraps.get(f);
   if (!w) {
-    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader?.includes('uTurfMean')) thamCo(sh); return q; };
+    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader) { if (sh.shaderID && sh.skinning) nhuom(sh); if (sh.fragmentShader.includes('uTurfMean')) thamCo(sh); coCu(sh); } return q; };
     w[RAW] = f; w.toString = () => f.toString(); wraps.set(f, w); hookStats.custom++;
   }
   return w;
@@ -339,8 +392,8 @@ export function installHook() {
   { const t = new THREE.Data3DTexture(noiseData(64), 64, 64, 64); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; t.name = 'qh-nhieu'; U.qhNz.value = t; }
   const C = THREE.ShaderChunk, keep = { ...C };
   C.common += PARS;
-  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa; attribute vec4 aQhMau; centroid varying vec3 vQhMau;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa; vQhMau = aQhMau.rgb;\n#endif\n';
-  C.map_fragment += '\n#if defined( QH_MAU ) && defined( USE_MAP ) && defined( STANDARD )\n\tif ( vQhMau.r + vQhMau.g + vQhMau.b > 0.012 ) diffuseColor.rgb = diffuse * vQhMau * vQhMau; // lưới xa rách UV: màu đọc sẵn ở đỉnh (nguoi-xa.js)\n#endif\n';
+  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa; attribute vec4 aQhMau; attribute vec4 aVai; centroid varying vec4 vQhMau;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa; vQhMau = vec4( aQhMau.rgb, aVai.x );\n#endif\n';
+  C.map_fragment += '\n#if defined( QH_MAU ) && defined( USE_MAP ) && defined( STANDARD )\n\tif ( vQhMau.r + vQhMau.g + vQhMau.b > 0.012 ) diffuseColor.rgb = diffuse * vQhMau.rgb * vQhMau.rgb; // lưới xa rách UV: màu đọc sẵn ở đỉnh (nguoi-xa.js)\n#endif\n';
   // --- sương: phối cảnh không khí theo hướng nhìn
   C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n\tvarying highp vec3 vQhLoc;\n#endif\n';
   // vQhLoc: toạ độ của chính vật, tính bằng mét (đã nhân tỉ lệ) — vân bề mặt bám theo vật khi nó di chuyển

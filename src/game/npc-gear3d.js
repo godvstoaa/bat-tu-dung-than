@@ -559,7 +559,7 @@ export function attachNpcGear(root, bone, gear, { rigId = 'hero_m', build = null
       // lưới da lớn nhất hiện có; lưới gần (nhiều đỉnh hơn) về sau thì đo lại — mỗi lưới chỉ đo một lần
       if (!probe || (!probe.big && (++probeScan % 60) === 0)) {
         let best = null;
-        root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton && o.geometry?.attributes?.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
+        root.traverse((o) => { if (o.isSkinnedMesh && !o.userData.qhDau && o.skeleton && o.geometry?.attributes?.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
         if (best && best !== probeMesh) {
           probeMesh = best;
           const pk = headProbeKey(best);
@@ -567,6 +567,8 @@ export function attachNpcGear(root, bone, gear, { rigId = 'hero_m', build = null
           probe = resolveHeadProbe(root, best, bone.Head.name);          // [vòng 3] mốc của lưới đo ra miệng TRƯỚC tâm sọ
         }
       }
+      // [Quang Học 24/12] đang hiện đầu dựng bằng mã (quanghoc/nguoi-do.js): món đội đầu lấy chỗ ngồi đo trên CHÍNH đầu đó, không lấy số của đầu cũ
+      const doCu = probe; probe = root.userData.qhMoc || probe; if (extras && extras.cua !== probe) { for (const e of extras) e.removeFromParent(); extras = null; }
       if (probe) {
         bone.Head.getWorldQuaternion(_hq);                        // mũ/râu theo mọi cúi / ngẩng / ngoảnh của đầu
         _up.copy(probe.upL).applyQuaternion(_hq);
@@ -578,13 +580,13 @@ export function attachNpcGear(root, bone, gear, { rigId = 'hero_m', build = null
         _right.crossVectors(_up, _fwd).normalize();
         _fwd.crossVectors(_right, _up).normalize();
         bone.Head.getWorldPosition(_p0);
-        const hScale = Math.min(1.12, Math.max(0.86, probe.headW / 0.172)) * (0.65 + 0.35 * bx);   // tỉ lệ theo bề rộng đầu thật của rig (đo 11,9–18,9 cm)
+        const hScale = probe.mu ? probe.mu.co.x : Math.min(1.12, Math.max(0.86, probe.headW / 0.172)) * (0.65 + 0.35 * bx);   // tỉ lệ theo bề rộng đầu thật của rig (đo 11,9–18,9 cm)
         const seat = HEAD_SEAT[headItem] || HEAD_SEAT.default;
         if (slots.head) {
           const scale = _p2;                                             // (dùng lại biến tạm: setFromBasis chép ngay)
           scale.setScalar(hScale);
-          _p3.copy(probe.crownL);
-          if (seat.back != null) {                                 // đồ tóc: cài ở sau đỉnh sọ (nơi có búi sẵn) — không chất búi trên đỉnh
+          _p3.copy(probe.crownL); if (probe.mu) { _p3.copy(probe.mu.goc); scale.copy(probe.mu.co); }
+          else if (seat.back != null) {                                 // đồ tóc: cài ở sau đỉnh sọ (nơi có búi sẵn) — không chất búi trên đỉnh
             _p3.addScaledVector(probe.upL, -seat.back * hScale).addScaledVector(probe.fwdL, -seat.backF * hScale);
           } else if (seat.top != null) _p3.addScaledVector(probe.upL, seat.top - seat.topY * hScale);   // mũ chóp: đỉnh chóp nằm trên đỉnh sọ
           else if (seat.brow != null) {                           // [vòng 3] mũ giáp: vành mũ nằm trên vành mắt; chóp chứa lô tóc
@@ -597,10 +599,10 @@ export function attachNpcGear(root, bone, gear, { rigId = 'hero_m', build = null
           if (seat.extra && !extras) {                            // [vòng 3] phần dựng bằng mã đi kèm (một lần / nhân vật)
             const build = HEAD_EXTRAS[seat.extra];
             // lỗi dựng phần thêm không được làm ngỏng vòng lặp khung của game: bỏ qua và đánh dấu đã thử (không thử lại mỗi khung)
-            extras = [];
+            extras = []; extras.cua = probe;
             // gốc món mũ nằm cách tâm sọ: (đỉnh sọ − độ hạ) theo trục đầu — phần thêm tính toạ độ theo gốc này (lần đầu truyền thiếu đỉnh sọ → vành nổi lên trên mũ)
-            const originRel = probe.crownL.dot(probe.upL) - (seat.drop + seat.rim) * hScale;
-            try { if (build) { for (const e of build(probe, hScale, rigId, originRel, seat) || []) { extras.push(e); slots.head.add(e); } } } catch (e) { console.warn('[npc-gear3d] không dựng được phần thêm của', headItem, e && e.message); }
+            const originRel = probe.crownL.dot(probe.upL) - (probe.mu ? 0 : (seat.drop + seat.rim) * hScale);
+            try { if (build) { for (const e of build(probe, hScale, rigId, originRel, probe.qh ? null : seat) || []) { extras.push(e); slots.head.add(e); } } } catch (e) { console.warn('[npc-gear3d] không dựng được phần thêm của', headItem, e && e.message); }
           }
         }
         if (slots.face) { _p3.copy(probe.mouthL).applyQuaternion(_hq).add(_p0); setFromBasis(slots.face, _p3, _right, _up, _fwd, _p2.setScalar(hScale)); }
@@ -635,6 +637,7 @@ export function attachNpcGear(root, bone, gear, { rigId = 'hero_m', build = null
           setFromBasis(slots.face, _p3, _right, _up, _fwd, _p2.setScalar(hScale));
         }
       }
+      probe = doCu;
     }
 
     // --- 2. Cổ / vai & đồ đeo lưng (Spine02, neck) ---

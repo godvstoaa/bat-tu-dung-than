@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { installHook, isInstalled, shadowMode, U, I, setU, getU, hookStats } from './chunks.js';
 import { createFS, hamNong, rtBytes } from './gpu.js';
 import { ganTia, tiaStats } from './tia.js';
-import { ganMaTran, xepDac, nheStats } from './nhe.js';
+import { ganMaTran, xepDac, bienDichBen, motLuot, soVe, nheStats } from './nhe.js';
 export { motLuot } from './nhe.js';
 import { solar, luma } from './atmos.js';
 import { createSky, createDome, createEnvScene } from './sky.js';
@@ -16,6 +16,8 @@ import { createField } from './field.js';
 import { createScreen } from './screen.js';
 import { createClouds } from './clouds.js';
 import { createFarlands } from './farlands.js';
+import { createDaoBay } from './daobay.js';
+import { createDa } from './dada.js';
 import { createGlow } from './glow.js';
 import { seasonOf } from '../season.js';
 import { mocStats } from './moc.js';
@@ -24,17 +26,24 @@ import { phuXaGhep, phuXaKhung, phuXaStats } from './phuxa.js';
 import { thanhXaStats } from './thanhxa.js';
 import { TAM, chay } from './tam.js';
 import { installLocalClouds, LOCAL } from './mayle.js';
+import { createMayNhe } from './maynhe.js';
 import { createRoomEnv, nhaStats, restyle } from './trongnha.js';
 import { tickBigLods, lodStats } from './lodlon.js';
 import { createPhong, phongStats } from './phong.js';
-import { taoNguoi, nguoiStats } from './nguoi.js';
+import { taoNguoi, nguoiStats, soatPhap } from './nguoi.js';
+import { tatPhap } from './nguoi-min.js';
 export { initMoc } from './moc.js';
 export { initThao } from './thao.js';
 export { denTroi } from './dentroi.js';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const QH_ON = Q.get('qh') !== 'off' && installHook();
+let _hamSom = null;
+/** Mở màn sớm (mức thấp, điện thoại): render3d mở màn mà không hâm nóng gì, nên khung đầu tiên đứng chờ từng shader — đo 24/12: 4,7 s riêng mặt đất.
+ *  world3d.js › prepare gọi hàm này ở đầu (luồng biên dịch còn rảnh cả chục giây) và ở cuối (vật vừa dựng). Màn nạp đầy đủ thì trả về ngay. */
+export const hamSom = () => (_hamSom ? _hamSom() : Promise.resolve());
 const off = new Set((Q.get('qhoff') || '').split(',')); // đo từng phần: ?qhoff=ao,field,vol,cloud,lamp,bloom
+tatPhap(off.has('phap')); I.tatNhuom = off.has('nhuom'); // áo nhuộm theo ngưỡng cũ (chunks.js › NHUOM)
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -42,7 +51,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 // đơn vị game: độ rọi mặt trời ngoài khí quyển. 4,2 → tường trắng có nắng rơi vào 78 % sRGB ở phơi sáng ngày
 /** Bảng số chỉnh tay (đọc / sửa sống khi dò ảnh: __hq.renderer.qh.P). */
 export const P = {
-  sun: 4.2, sky: 1.9, skyTint: [1.16, 1.0, 0.82], ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
+  sun: 4.2, sky: 1.9, skyTint: [1.0, 1.0, 1.0], ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
   moon: 0.9, moonSky: 2.3,                            // trăng: đèn hướng, trời
   exp: [2.55, 3.1], expPhong: [1.7, 1.45], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
   fog: 0.00021, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
@@ -64,7 +73,7 @@ export function capsOf({ quality, coarse, ios }) {
 
 export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse = false, ios = false, moc = null, thao = null }) {
   if (!QH_ON || !isInstalled()) return null;
-  const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft); if (!off.has('tia')) ganTia(renderer.getContext()); if (!off.has('nhe')) { ganMaTran(scene); renderer.setOpaqueSort(xepDac); }
+  const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft); bienDichBen(renderer); if (!off.has('tia')) ganTia(renderer.getContext()); if (!off.has('nhe')) { ganMaTran(scene); renderer.setOpaqueSort(xepDac); }
   const fs = createFS(renderer), state = { bloomK: 0.055 };
   const glow = createGlow(); scene.add(glow.points);
   const field = createField(renderer, fs, { N: caps.N, near: caps.near, world, on: !off.has('field'), onLamps: (a) => { glow.fill((put) => { for (let i = 0; i < a.length; i += 8) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]); }); } });
@@ -82,18 +91,25 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const clouds = pipeline && caps.cloud && !off.has('cloud') ? createClouds({ renderer, fs, field, size: caps.cloud }) : null;
   if (clouds) { domeU.tCloud.value = clouds.texture; domeU.uCloudOn.value = 1; } else caps.cloud = 0;
   const local = clouds && screen && caps.tier >= 2 && !off.has('mayle') ? installLocalClouds({ camera, shared: { tN: { value: clouds.noise }, uCloudSun: domeU.uCloudSun, uCloudAmb: domeU.uCloudAmb } }) : null; // render3d dựng đảo bay SAU dòng này → sky-aaa.js thấy LOCAL
+  const mayNhe = !local && caps.tier < 2 && !off.has('mayle') ? createMayNhe({ renderer, fs, camera, shared: { uCloudSun: domeU.uCloudSun, uCloudAmb: domeU.uCloudAmb } }) : null; // mức thấp, điện thoại: mây nướng sẵn sáu hướng sáng
   const far = off.has('far') ? null : createFarlands({ renderer, fs, high: caps.tier >= 2, uT: domeU.uTime });
   if (far) { scene.add(far.group); camera.far = 16000; camera.updateProjectionMatrix(); }
+  const dao = off.has('dao') ? null : createDaoBay({ high: caps.tier >= 2, a2c: caps.msaa > 0 }); if (dao) scene.add(dao.group);
+  const da = off.has('da') ? null : createDa({ scene, tier: caps.tier });
+  // Núi xa, rễ đảo, cột đá dựng từng phần. Màn nạp có 5–7 giây luồng chính ngồi không (chờ tải, chờ shader): làm vào những lúc đó, tới khi mở màn thì đã xong.
+  // Trước đây mỗi khung hình đầu tiên làm một phần → mở màn chậm 1 giây, rồi còn vài khung khựng tới 67 ms. Trình duyệt không có requestIdleCallback (Safari): vẫn làm theo khung.
+  const buoc = () => { for (const p of [far, dao, da, mayNhe]) if (p && !p.done) { p.step(); stats.buocRanh++; return true; } return false; };
+  if (typeof requestIdleCallback === 'function') { const ranh = (h) => { if (h.timeRemaining() < 6 || buoc()) requestIdleCallback(ranh); }; requestIdleCallback(ranh); }
   const phong = off.has('phong') ? null : createPhong({ scene, sun });
-  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0 });
+  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0, san: (o, g) => !coHoan || so.san(o, g), thayDuoc: (o) => !!so.lui(o) });
   const env = createEnvScene(), roomEnv = createRoomEnv(), pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, envKey = '';
 
   const A = U.qhU.value;
   setU(I.misc, 0, 0, caps.N, caps.lutW);
-  setU(I.surf, 0.78, 0.35, 0.16, 0);
+  setU(I.surf, 0.78, thao ? 1 : 0, 0.16, 0);
   setU(I.scr, 1, 1, 0, 0);
-  const stats = { lut: 0, env: 0, time: 0, indoor: 0, caps, hook: hookStats };
+  const stats = { lut: 0, env: 0, time: 0, indoor: 0, buocRanh: 0, caps, hook: hookStats };
   const S = { key: '', day: null, moon: null, nightMix: 0, adapt: 1, moonLut: false, sunCol: [1, 1, 1] };
   const _c = new THREE.Color(), lutDir = new THREE.Vector3(), shadowDir = new THREE.Vector3(0, 1, 0);
 
@@ -134,7 +150,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     const hy = Math.max(0, lightDir.y); { const b = hy * P.bounce; setU(I.bounce, I3[0] * b * GROUND[0], I3[1] * b * GROUND[1], I3[2] * b * GROUND[2], 1); }
     S.lampBase = off.has('lamp') ? 0 : indoor ? P.lampIn * mix(P.lampDay, 1, nm) : P.lamp * ss(0.32, 0.8, night); setU(I.lamp, S.lampBase, 0);
     setU(I.amb, caps.ao ? P.ao : 0, caps.ao ? P.contact : 0, field.ready && !indoor ? P.vis : 0, indoor ? 1 : 0);
-    setU(I.surf, P.albedo, 0.35, P.macro, DRY); setU(I.fx, P.relief, P.micro, P.grime, mix(P.wet[0], P.wet[1], S.damp = ss(0.55, 0.95, night) * (indoor || heaven ? 0 : 1)));
+    setU(I.surf, P.albedo, thao ? 1 : 0, P.macro, DRY); setU(I.fx, P.relief, P.micro, P.grime, mix(P.wet[0], P.wet[1], S.damp = ss(0.55, 0.95, night) * (indoor || heaven ? 0 : 1)));
     setU(I.chr, P.skin, P.rim[0] * (indoor ? 0.04 : 1), P.rim[1] * (indoor ? 0.12 : 1), P.cua); setU(I.ssr, screen && !off.has('ssr') ? P.ssr : 0, P.ssrLen, P.ssrRough, 0);
     setSh(); if (screen?.volU) { screen.volU.x = indoor ? P.volPhong : P.volSun; screen.volU.w = indoor ? P.volLamp * 0.12 : P.volLamp; }
     A[I.misc * 4 + 1] = indoor ? 0.10 : 0.0; // hemi trên vật liệu PBR: ngoài trời đã có môi trường lo
@@ -156,6 +172,8 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
       state.bloomK = mix(P.bloom[0], P.bloom[1], Math.max(nm, gold * 0.6)); pipeline.fx.z = mix(0.14, 0.24, nm);
     } else S.expT = mix(P.exp[0], P.exp[1], nm) * (indoor ? mix(P.expPhong[0], P.expPhong[1], nm) : heaven ? 0.9 : 1); // vẽ thẳng: không có tự phơi sáng, trong phòng nâng tay
     S.sky3 = E; Object.assign(S, { nightMix: nm, adapt: ad, K, skyK, sunCol: I3, horizon: M.horizon.map((v) => v * skyK) });
+    // lần đầu = đầu màn nạp (render3d.js › napDau): shader đầu người nặng nhất game (7 giây) đi TRƯỚC cả cảnh. Gọi sau thì nó xếp cuối hàng gửi, mọi thứ khác đã xong mà màn nạp vẫn đứng chờ nó.
+    if (!S.nongDau) { S.nongDau = true; nguoi?.hamNong(); }
     return S;
   }
   if (pipeline) pipeline.relook = () => S.look && pipeline.setLook(...S.look);
@@ -170,21 +188,14 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
 
   // VẼ KHÔNG CHỜ BIÊN DỊCH: vật nạp muộn (người, thú, đồ gỗ) có chương trình chưa xong thì khung này bỏ qua nó, gửi biên dịch song song rồi vẽ khi sẵn sàng.
   // Trước đây lần vẽ đầu ép luồng chính đứng chờ 0,5 s mỗi chương trình (đo 23/12: ba lần trong 3 giây đầu). stats.hoan = số vật liệu đã hoãn.
-  const hoan = [], PR = renderer.properties; stats.hoan = 0; stats.boVe = 0; // hoan: [vật, vật liệu, biến thể, sổ hoãn]
-  if (renderer.extensions.has('KHR_parallel_shader_compile') && !off.has('hoan')) {
+  // Vật chỉ ĐỔI VẬT LIỆU (nhân vật vừa nạp xong bản gần, thay áo) thì trong lúc chờ vẽ tiếp bằng vật liệu cũ: không ai biến mất. stats.veLui đếm số lượt.
+  const PR = renderer.properties, coHoan = renderer.extensions.has('KHR_parallel_shader_compile') && !off.has('hoan'), so = soVe(renderer, stats), hoan = so.hang;
+  if (coHoan) {
     const ve = renderer.renderBufferDirect;
     renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) {
       if (obj.qhVe === mat && obj.qhVb === mat.version && obj.qhVg === geo) return ve(cam, sc, geo, mat, obj, grp); // đã xét đúng bộ ba này (≈ mọi lượt vẽ)
       if (mat.isMeshStandardMaterial && U.qhU.value[I.misc * 4] > 0.5) {
-        // cùng một vật liệu nhưng vật có xương · nhân bản · màu đỉnh bốn kênh · số khuôn hình khác nhau thì three dùng chương trình KHÁC
-        const q = PR.get(mat), va = mat.vertexColors === true && geo.attributes.color?.itemSize === 4, mt = geo.morphAttributes, mo = mt.position || mt.normal || mt.color, nm = mo ? mo.length : 0;
-        const b = (obj.isSkinnedMesh ? 1 : 0) | (obj.isInstancedMesh ? (obj.instanceColor ? 6 : 2) : 0) | (va ? 8 : 0) | (nm << 4), doi = !mat.transparent && q.__version !== undefined && q.__version !== mat.version;
-        const S = q.qhS && !(doi && q.qhS.ver !== mat.version) ? q.qhS : (q.qhS = { ver: mat.version, duoc: new Set(), cho: new Map(), t: 0 }); // vật liệu vừa đổi (needsUpdate): chương trình cũ không dùng được nữa
-        if (!S.duoc.has(b)) {
-          const c = S.cho.get(b), p = q.currentProgram, xong = c?.isReady ? c.isReady() : c === undefined && !doi && p && q.skinning === !!obj.isSkinnedMesh && q.instancing === !!obj.isInstancedMesh && q.vertexAlphas === va && q.morphTargetsCount === nm && p.isReady();
-          if (xong || (S.t && performance.now() - S.t > 4000)) S.duoc.add(b); // quá 4 s thì thôi hoãn, vẽ như cũ
-          else { stats.boVe++; if (c === undefined) { S.cho.set(b, null); S.t ||= performance.now(); hoan.push([obj, mat, b, S]); stats.hoan++; } return; }
-        }
+        if (!so.xet(mat, geo, obj)) { const c = so.lui(obj, geo); if (c) { stats.veLui++; return ve(cam, sc, geo, c, obj, grp); } stats.boVe++; return; }
         obj.qhVe = mat; obj.qhVb = mat.version; obj.qhVg = geo;
       }
       return ve(cam, sc, geo, mat, obj, grp);
@@ -194,6 +205,17 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     if (!hoan.length) return; const L = hoan.splice(0), cu = renderer.getRenderTarget(); renderer.setRenderTarget(pipeline ? pipeline.hdr : null);
     for (const b of new Set(L.map((e) => e[2]))) { const K = L.filter((e) => e[2] === b); renderer.compile({ traverse(f) { for (const e of K) f(e[0]); }, traverseVisible() {} }, camera, scene); for (const [, m, , S] of K) S.cho.set(b, PR.get(m).currentProgram || null); }
     renderer.setRenderTarget(cu);
+  };
+  const daHam = new WeakMap(); stats.hamSom = 0; // vật liệu → các loại vật đã gửi
+  _hamSom = () => {
+    if (S.nongDau || ios) return Promise.resolve(); // vừa, cao: render3d › napDau lo cả cảnh. iPhone: chưa thử được, giữ như cũ
+    restyle(scene); nguoi?.hamNong(); const L = [];
+    scene.traverse((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.geometry) return; const a = o.geometry.attributes, mt = o.geometry.morphAttributes, nm = (mt.position || mt.normal || mt.color)?.length || 0;
+      for (const m of [].concat(o.material || [])) { if (!m?.isMaterial) continue; motLuot(m); const k = [o.isSkinnedMesh ? 1 : 0, o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0, o.isPoints ? 1 : o.isLine ? 2 : o.isSprite ? 3 : 0, a.color?.itemSize || 0, a.tangent ? 1 : 0, nm].join(); let s = daHam.get(m); if (!s) daHam.set(m, s = new Set()); if (s.has(k)) continue; s.add(k); L.push(m === o.material ? o : Object.create(o, { material: { value: m } })); }
+    });
+    if (!L.length) return Promise.resolve(); stats.hamSom += L.length; const cu = renderer.getRenderTarget(); renderer.setRenderTarget(pipeline ? pipeline.hdr : null);
+    try { return renderer.compileAsync({ traverse(f) { for (const o of L) f(o); }, traverseVisible() {} }, camera, scene); } finally { renderer.setRenderTarget(cu); }
   };
   stats.hamNong = hamNong(renderer); // mọi lượt vẽ toàn màn hình + nướng ảnh: gửi biên dịch song song trước
   // Môi trường phải có NGAY LÚC DỰNG, trước mọi lượt biên dịch: thiếu envMap thì khoá chương trình đổi khi có nó → biên dịch lại
@@ -221,10 +243,13 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     { const o = I.lamp * 4, f = t * 7.3, n = Math.sin(f) * Math.sin(f * 0.37 + 1.3) * Math.sin(f * 0.11 + 4.1); A[o] = (S.lampBase || 0) * (1 + n * 0.05); A[o + 2] = floor; if (hero) setU(I.hero, hero.x, hero.y - 1.62, hero.z, stand && !off.has('cap') ? 0.9 : 0); } // lửa đèn hơi động; bóng người dưới đèn
     if (clouds) { clouds.uW.z = P.cloudCover; clouds.update({ dir: shadowDir, dt, x, z, strength: S.indoor || S.heaven ? 0 : mix(P.cloudShadow[0], P.cloudShadow[1], S.nightMix) }); }
     if (far) { if (!far.done) far.step(); far.group.visible = !S.indoor && !S.heaven; }
+    if (dao) { if (!dao.done && (!far || far.done)) dao.step(); dao.group.visible = !S.indoor && !S.heaven; }
+    if (da) { if (!da.done && (!far || far.done)) da.step(); da.update(x, z, y, !S.indoor && !S.heaven); }
+    if (mayNhe) { if (!mayNhe.done && (!far || far.done)) mayNhe.step(); mayNhe.update(t); }
     glow.update(camera, t, S.indoor || S.heaven ? 0 : (S.lampK || 0) * P.glow, renderer.domElement.height);
     // mây dưới chân lúc ngự kiếm (effects.js: vật liệu không nhận sáng): lấy đúng độ sáng của một khối trắng dưới nắng + trời lúc này, đêm không còn trắng loá
     if ((S.vanT = (S.vanT ?? 0) - dt) < 0 && S.sky3) { S.vanT = 0.6; const c = S.sky3.map((e, i) => Math.min(0.8, (S.sunCol[i] * 0.42 + e) * 0.29)); for (const g of scene.children) if (g.name === 'giatri') g.traverse((o) => { const m = o.material; if (m?.isMeshBasicMaterial && m.transparent && m.blending === THREE.NormalBlending) m.color.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace); }); S.van = c; }
-    domeU.uTime.value = t; local?.update(t); phuXaKhung(); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt); nguoi?.khung(dt);
+    domeU.uTime.value = t; local?.update(t); phuXaKhung(); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt); if (nguoi) nguoi.khung(dt); else soatPhap();
   }
   return {
     restyle: () => { restyle(scene); phuXaGhep(scene); }, P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, moc, nguoi, U, state: S, applyTime, frame, dome,
@@ -237,6 +262,6 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     chup() { if (pipeline) pipeline.render(); else this.veThang(); },
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), daoTris: dao?.tris(), da: da ? { ...da.stats } : null, moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

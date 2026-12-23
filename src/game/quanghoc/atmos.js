@@ -13,6 +13,18 @@ export const ATM = {
 };
 const PI = Math.PI;
 
+// Mô hình trên tính ở BA bước sóng 680 / 550 / 440 nm; mắt và màn hình thì nhìn cả dải phổ. Dùng thẳng ba vạch làm đỏ–lục–lam khiến chân
+// trời ngả xanh lục. Hai ma trận dưới đổi ba vạch → sRGB tuyến tính, khớp từ lời giải 48 bước sóng × hàm màu CIE 1931
+// (scripts/quanghoc-quangpho.mjs · 288 hướng trời: lệch màu Δu'v' trung vị 0,0085 → 0,0014, lớn nhất 0,0186 → 0,0070).
+export const MT_NANG = [[0.4528, 0.8098, -0.1706], [-0.0302, 1.0081, 0.0221], [-0.0336, 0.0940, 0.9207]];
+export const MT_TROI = [[0.4923, 0.6168, -0.1177], [-0.0463, 1.0625, -0.0086], [-0.0369, 0.1320, 0.9077]];
+/** Đổi ba vạch phổ → sRGB tuyến tính; màu ngoài gam (nắng sát chân trời) chặn dưới ở 2 % độ sáng. */
+export function doiMau(M, v, o = [0, 0, 0]) {
+  const a = v[0], b = v[1], c = v[2], san = 0.02 * b;
+  for (let i = 0; i < 3; i++) o[i] = Math.max(san, M[i][0] * a + M[i][1] * b + M[i][2] * c);
+  return o;
+}
+
 function ext(h, out) { // hệ số tắt [r,g,b] + tán xạ ở độ cao h (km)
   const dR = Math.exp(-h / ATM.HR), dM = Math.exp(-h / ATM.HM) * ATM.mie, dO = Math.max(0, 1 - Math.abs(h - 25) / 15);
   for (let c = 0; c < 3; c++) out[c] = ATM.bR[c] * dR + ATM.bMe * dM + ATM.bO[c] * dO;
@@ -93,8 +105,8 @@ function msLook(h, ms, out) {
 }
 
 const _x = new Float64Array(5), _t = [0, 0, 0], _m = [0, 0, 0];
-/** Bức xạ trời theo hướng `d` (đơn vị, y lên) với mặt trời ở hướng `s`; h0 km. */
-export function skyRadiance(d, s, out = [0, 0, 0], N = 18, h0 = 0.2) {
+/** Bức xạ trời theo hướng `d` (đơn vị, y lên) với mặt trời ở hướng `s`; h0 km — ba vạch phổ thô. */
+export function skyRadianceTho(d, s, out = [0, 0, 0], N = 18, h0 = 0.2) {
   const r = ATM.Rg + h0, mu = Math.max(d[1], -0.02), D = hitsGround(r, mu) ? groundDist(r, mu) : topDist(r, mu);
   const c0 = d[0] * s[0] + d[1] * s[1] + d[2] * s[2], g = ATM.g;
   const pR = 3 / (16 * PI) * (1 + c0 * c0), k = 3 / (8 * PI) * (1 - g * g) / (2 + g * g), pM = k * (1 + c0 * c0) / Math.pow(1 + g * g - 2 * g * c0, 1.5);
@@ -113,6 +125,9 @@ export function skyRadiance(d, s, out = [0, 0, 0], N = 18, h0 = 0.2) {
   out[0] = L0; out[1] = L1; out[2] = L2; return out;
 }
 
+/** Như trên, đã đổi sang sRGB tuyến tính (đúng như LUT trên GPU ghi ra). */
+export const skyRadiance = (d, s, out = [0, 0, 0], N = 18, h0 = 0.2) => doiMau(MT_TROI, skyRadianceTho(d, s, out, N, h0), out);
+
 export const luma = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 /**
@@ -126,7 +141,7 @@ export function solar(sunDir) {
   const el = Math.asin(Math.max(-1, Math.min(1, s[1])));
   // đĩa mặt trời rộng ~0,5°: khi chạm chân trời nắng tắt dần chứ không cắt phụt
   const vis = Math.min(1, Math.max(0, (el + 0.012) / 0.024));
-  const sun = transmittance(0.05, Math.max(0.004, s[1]), [0, 0, 0]).map((v) => v * vis);
+  const sun = doiMau(MT_NANG, transmittance(0.05, Math.max(0.004, s[1]), [0, 0, 0])).map((v) => v * vis);
   const sky = [0, 0, 0], avg = [0, 0, 0], horizon = [0, 0, 0], zenith = [0, 0, 0], o = [0, 0, 0];
   const NE = 6, NA = 12;
   for (let i = 0; i < NE; i++) {

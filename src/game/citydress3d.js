@@ -435,6 +435,8 @@ function getMats() {
   plazaStone.vertexColors = true;
   const courtGround = tiled('brick', '#ffffff', { rough: 0.96, bump: 0.78 });
   courtGround.vertexColors = true;
+  if (qhOn()) { Object.assign(plazaStone.defines, { QH_LAT: '', QH_LAT_PHO: '0.300, 0.296, 0.284' }); Object.assign(courtGround.defines, { QH_LAT: '', QH_LAT_GACH: '', QH_LAT_PHO: '0.232, 0.236, 0.236' }); Object.assign(pave.defines, { QH_LAT: '', QH_LAT_PHO: '0.286, 0.284, 0.276' });
+    const obc = courtGround.onBeforeCompile; courtGround.onBeforeCompile = (sh, r) => { obc(sh, r); sh.vertexShader = 'attribute vec4 aMep; varying highp vec4 vMep;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMep = aMep;'); sh.fragmentShader = 'varying highp vec4 vMep;\n' + sh.fragmentShader; }; courtGround.customProgramCacheKey = () => 'archTiled-mep'; } // đá phiến, gạch đan chiếu tính theo mét (quanghoc/lat.js)
   const curbMarble = tiled('marble', '#e8e2d4', { rough: 0.80, bump: 0.65 });
 
   const wallPlinth = triplanar('stone', '#c4c2b8', { rough: 0.94, span: SPAN.stone });
@@ -965,6 +967,7 @@ function pushWorldQuad(buf, P, yLift, toneHex, span, seedTag = '') {
     buf.uv.push(q.x / span, q.z / span);
     cc.set(toneHex).multiplyScalar(0.95 + 0.08 * rnd01(`${seedTag}|${q.x}|${q.z}`));
     buf.col.push(cc.r, cc.g, cc.b);
+    if (buf.mep) for (let k = 0; k < 4; k++) { const a = P[k], b = P[(k + 1) % 4], ex = b.x - a.x, ez = b.z - a.z; buf.mep.push(Math.abs((q.x - a.x) * ez - (q.z - a.z) * ex) / (Math.hypot(ex, ez) || 1)); } // khoảng cách tới bốn cạnh (viền gạch, mép lấn cỏ — quanghoc/lat.js)
   }
   const cr = (P[1].x - P[0].x) * (P[2].z - P[0].z) - (P[1].z - P[0].z) * (P[2].x - P[0].x);
   if (cr < 0) buf.idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
@@ -1264,7 +1267,7 @@ function buildCell(id, low, kiosks) {
 
   // Bộ đệm lưới bề mặt lát đá / gạch theo mét thế giới + bó vỉa đá vát cạnh (1 draw call / loại / ô)
   const plazaBuf = { pos: [], uv: [], col: [], idx: [] };
-  const courtBuf = { pos: [], uv: [], col: [], idx: [] };
+  const courtBuf = { pos: [], uv: [], col: [], idx: [], mep: qhOn() ? [] : null };
   const curbBuf = { pos: [], uv: [], idx: [] };
 
   // 1) nền lô lát đá lặp theo mét (triplanar 426 px/m) · biển hiệu tay đỡ gỗ · mái hiên + sạp đa cấu kiện
@@ -1638,6 +1641,7 @@ function buildCell(id, low, kiosks) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
     if (buf.col) geo.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
+    if (buf.mep) geo.setAttribute('aMep', new THREE.Float32BufferAttribute(buf.mep, 4));
     geo.setIndex(buf.idx);
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, mat);
