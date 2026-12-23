@@ -9,9 +9,20 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 - **Lần thứ**: 1 về mặt nhân vật
 - **Chẩn đoán** (soi cận cảnh 22 nhân vật ở 0,62 m): mắt chỉ là hình vẽ trong texture, không có nhãn cầu nên không ướt, không phản chiếu; mi và môi không có khối riêng; da, vải, tóc chung một vật liệu nhám 1,0 không lỗ chân lông, không tán xạ; tóc là một khối đặc; 13 bộ xương không có morph nên không chớp mắt.
 - **Đã đổi**: đổi hẳn phương pháp — không vá texture cũ mà bỏ phần đầu cũ, dựng đầu mới hoàn toàn bằng mã (`src/game/quanghoc/nguoi*.js`): hộp sọ theo số đo người Kinh, 22 hồ sơ mặt khác nhau lấy khối từ chính mặt cũ, nhãn cầu có giác mạc khúc xạ, mi/môi có khối, da tán xạ dưới bề mặt + vân lỗ chân lông + nếp nhăn theo tuổi, tóc từng lọn có bóng dọc sợi, chớp mắt/đảo mắt/thở riêng từng người, 4 bậc chi tiết dựng ở luồng phụ.
-- **Bằng chứng**: `output/quang-hoc-2026-12-22/mat-truoc-sau.jpg`, số đo ở `docs/QUANG-HOC-MANIFEST.md` §11
+- **Chỉnh tiếp trong ngày**: ba lượt sửa nét (bản đầu như ma-nơ-canh → lấy khối riêng từ mặt cũ; hạ chân tóc; mở mắt), thêm răng, lưỡi, khoang miệng và miệng nói theo từng tiếng, râu tóc trắng hết cháy, áo hết «rằn ri» ở xa.
+- **Bằng chứng**: `output/quang-hoc-2026-12-22/mat-truoc-sau.jpg`, `mat-can-canh.jpg`, `mieng-noi.jpg`, số đo ở `docs/QUANG-HOC-MANIFEST.md` §11
+- **Còn thua GTA 6**: tóc là lọn bẹt chứ chưa phải sợi động; nét mặt mới có hàm, mí, mày. Vòng sau: khuôn nét mặt kiểu FACS (§12)
 - **Kết quả**: chưa phản hồi
-- **Rút thành luật?**: có → `ART_BIBLE.md` mục «Quang Học — mặt người»
+- **Rút thành luật?**: có → `ART_BIBLE.md` §9 luật 23
+
+### 2026-12-22 — Toàn bộ đồ hoạ game
+- **Nguyên văn**: «hãy tư duy khác biệt hẳn về đồ họa đang có của game … cho tham vọng gấp 1000 lần hãy tìm cách nâng cấp toàn bộ đồ họa có sẵn trong game lên hàng 3A … các j làm được bằng code thì làm toàn bộ luôn không sử dụng bất kỳ công cụ nào khác»
+- **Lần thứ**: 1 về cách tạo ảnh (các lần trước chê từng món: cây, cỏ, nhà, nội thất)
+- **Chẩn đoán**: 756 MB tài sản nhưng ảnh vẫn phẳng vì khâu tạo ảnh là đường ống mặc định: sương be một màu, không độ khuất, ra khỏi 45 m hết bóng, đêm chỉ 6 đèn
+- **Đã đổi**: đổi tầng giải pháp, từ thêm mô hình sang viết lại ánh sáng dùng chung cho mọi vật liệu (`src/game/quanghoc/`), rồi dựng lại bằng mã trời, mây, núi, cây, cỏ, đá lát, nhà xa, trong nhà
+- **Bằng chứng**: `output/quang-hoc-2026-12-22/canh-*.jpg`; bảng số ở manifest §6, §10
+- **Kết quả**: chưa phản hồi
+- **Rút thành luật?**: có → `ART_BIBLE.md` §4, §9 luật 22, 24, 25
 
 ### 2026-11-27 — Nội thất cửa hàng, NPC độc bản & sản vật riêng (Đợt 1 + Đợt 2 nâng cấp chi tiết bảo tàng AAA)
 - **Nguyên văn**: Đợt 1 «Nội thất trong các cửa hàng đều đang rất sơ sài quét lại toàn bộ cửa hàng có thể vào được...» → Đợt 2 «Tôi thấy nâng cấp của bạn còn rất sơ sài chưa thể gọi là chi tiết được hãy làm thêm đi /goal»
