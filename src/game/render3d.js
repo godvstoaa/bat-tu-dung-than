@@ -1930,7 +1930,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     {
       const p0 = renderer.info.programs.length, t0 = renderer.info.memory.textures, a = performance.now();
       qh?.frame({ x: w.x, y: headV.y - 1.2, z: w.z, t, dt, hero: headV, room: lightRoom, floor: gy, stand: !p.flying, alt: p.flying ? avState.alt : 0 });
-      if (composer) composer.render(); else renderer.render(scene, camera); // KHÔNG đổi giữa composer ↔ vẽ thẳng lúc chơi: đổi đường vẽ = biên dịch lại mọi shader
+      if (composer) composer.render(); else if (qh) qh.veThang(); else renderer.render(scene, camera); // KHÔNG đổi giữa composer ↔ vẽ thẳng lúc chơi: đổi đường vẽ = biên dịch lại mọi shader
       const d = performance.now() - a, dp = renderer.info.programs.length - p0, dt2 = renderer.info.memory.textures - t0;
       lastRenderMs = d;
       record(dp ? `render:+${dp} shader ${renderer.info.programs.slice(-dp).map((q) => `${q.name}:${q.cacheKey.split(',').slice(-4, -2).join('/')}`).join(' ')}` : dt2 > 0 ? `render:+${dt2} tex` : 'render', d); // __perf.top(): khung chậm do biên dịch shader / đẩy texture
@@ -2184,14 +2184,14 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
         if (o.isInstancedMesh && o.count === 0) { restore.push([o, 'count', 0]); o.count = 1; }
         if (o.isMesh && o.userData.terrain && !o.castShadow) { restore.push([o, 'castShadow', false]); o.castShadow = true; }
       });
-      if (composer) composer.render(); else renderer.render(scene, camera);
+      if (composer) composer.render(); else if (qh) qh.veThang(); else renderer.render(scene, camera);
     } finally {
       restore.forEach(([o, k, v]) => { o[k] = v; });
       Object.assign(sc, { left: keep.l, right: keep.r, top: keep.t, bottom: keep.b, far: keep.f }); sc.updateProjectionMatrix(); sun.position.copy(sp);
     }
     await nextFrame();
     if (isCancelled()) return;
-    for (let i = 0; i < 3; i++) { if (composer) composer.render(); else renderer.render(scene, camera); await nextFrame(); }
+    for (let i = 0; i < 3; i++) { if (composer) composer.render(); else if (qh) qh.veThang(); else renderer.render(scene, camera); await nextFrame(); }
   }
 
   // dọn bộ đệm mô hình định kỳ (đi bộ qua nhiều vùng cũng tích texture) — docs/IOS-DICH-CHUYEN-MANIFEST.md §2.3
@@ -2277,10 +2277,10 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     get degrade() { return degrade; },
     // gỡ lỗi hiệu năng: tổng lệnh vẽ / tam giác của CẢ một khung (bóng + cảnh + hậu kỳ)
     webgl: renderer, camera, // đo / gỡ lỗi (scripts/shot-city.mjs)
-    frameStats() { const inf = renderer.info; inf.autoReset = false; inf.reset(); if (composer) composer.render(); else renderer.render(scene, camera); const r = { calls: inf.render.calls, tris: inf.render.triangles, geo: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs.length }; inf.autoReset = true; return r; },
+    frameStats() { const inf = renderer.info; inf.autoReset = false; inf.reset(); if (composer) composer.render(); else if (qh) qh.veThang(); else renderer.render(scene, camera); const r = { calls: inf.render.calls, tris: inf.render.triangles, geo: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs.length }; inf.autoReset = true; return r; },
     info: () => ({ ...renderer.info.render, quality, dynPR, degrade, trees: world.treeCount, pending: world.pending, cam: camera.position.toArray().map((v) => Math.round(v)), target: cam.target.toArray().map((v) => Math.round(v)) }),
     // Ảnh chụp canvas (kiểm thử / chia sẻ): vẽ lại rồi đọc ngay trong cùng tác vụ.
-    snapshot(type = 'image/jpeg') { renderer.render(scene, camera); return canvas.toDataURL(type, 0.85); },
+    snapshot(type = 'image/jpeg') { if (qh) qh.chup(); else renderer.render(scene, camera); return canvas.toDataURL(type, 0.85); },
     // Kiểm thử ánh sáng theo giờ: ghi đè giờ hiển thị (null = giờ thật).
     setDebugHour(h) { debugHour = h; }, qh, get composer() { return composer; },
     // gỡ lỗi: camera tự do { pos:[x,y,z], look:[x,y,z] } — null để trả về bám khách

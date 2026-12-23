@@ -80,7 +80,7 @@ function instGeo(cap) {
   g.instanceCount = 0; return g;
 }
 
-export function createField(renderer, fs, { N, world, on = true, onLamps = null }) {
+export function createField(renderer, fs, { N, near = 1024, world, on = true, onLamps = null }) {
   const HF = THREE.HalfFloatType, M = N >> 1, R = THREE.RedFormat, RG = THREE.RGFormat;
   const target = new THREE.WebGLArrayRenderTarget(N, N, 5, { depthBuffer: false });
   Object.assign(target.texture, { type: HF, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, name: 'qh-field' });
@@ -103,7 +103,8 @@ export function createField(renderer, fs, { N, world, on = true, onLamps = null 
   const lamps = new THREE.Mesh(lampG, inst(V_LAMP, F_LAMP, { uR, uRad, uDir, uH0, uHouse }, THREE.AddEquation)); lamps.frustumCulled = false; scn.add(lamps);
   const drawInst = (which, tgt) => { boxes.visible = which === 'box'; lamps.visible = which === 'lamp'; renderer.setRenderTarget(tgt); renderer.render(scn, cam); };
 
-  const lv = [{ size: 1024, layer: 0, cx: 1e9, cz: 1e9, u: I.L0, reach: 110, min: 0.45 }, { size: 4096, layer: 2, cx: 1e9, cz: 1e9, u: I.L1, reach: 460, min: 2.2 }];
+  // vật nhỏ hơn 0,42 ô bị phình thành cả một ô (cột đèn 0,5 m → mảng tối 4–6 m ở mức thấp, đo 23/12): bỏ khỏi trường
+  const lv = [{ size: near, layer: 0, cx: 1e9, cz: 1e9, u: I.L0, reach: 110, min: Math.max(0.45, 0.42 * near / N) }, { size: 4096, layer: 2, cx: 1e9, cz: 1e9, u: I.L1, reach: 460, min: Math.max(2.2, 0.42 * 4096 / N) }];
   setU(I.L0, 1e7, 1e7, 1 / 1024, 1); setU(I.L1, 1e7, 1e7, 1 / 4096, 4);
   const stats = { on, jobs: 0, full: 0, sun: 0, lamp: 0, boxes: 0, houses: 0, trees: 0, lamps: 0, passes: 0, ready: false };
   const dir = new THREE.Vector3(0.4, 0.8, 0.3), done = new THREE.Vector3(9, 9, 9);

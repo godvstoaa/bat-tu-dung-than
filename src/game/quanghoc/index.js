@@ -41,7 +41,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 export const P = {
   sun: 4.2, sky: 1.9, skyTint: [1.16, 1.0, 0.82], ref: 0.95, adapt: 0.62,          // nắng, hệ số trời, mốc thích nghi, độ thích nghi khi trời tối dần
   moon: 0.9, moonSky: 2.3,                            // trăng: đèn hướng, trời
-  exp: [2.55, 3.1], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
+  exp: [2.55, 3.1], expPhong: [1.7, 1.45], key: [0.62, 0.24], auto: 0.55, evMax: 1.1, // phơi sáng tay ngày / đêm, đích đo, độ kéo, trần kéo
   fog: 0.00021, fogDusk: 0.00052, fogNight: 0.00016, fogRay: 0.000034, fogH: 170,
   bounce: 1.5, vis: 0.85, ao: 1, contact: 0.85,
   lamp: 2.9, cua: 1.5, lampIn: 2.6, lampDay: 0.45, winSun: 1.9, winMoon: 2.8, winSky: 1.0, winDoi: 0.30, volPhong: 0.080, envIn: 1.0, volSun: 0.0011, volLamp: 0.0028,
@@ -53,9 +53,9 @@ const MOON = [0.50, 0.66, 1.0];
 const DRY = { xuan: 0.06, ha: 0.02, thu: 0.30, dong: 0.20 }[seasonOf()] ?? 0.2; // cỏ úa theo mùa (0 non mướt … 1 khô)
 
 export function capsOf({ quality, coarse, ios }) {
-  if (quality === 'low') return { tier: 1, N: 256, lutW: 96, msaa: 0, smaa: false, ao: false, vol: false, cloud: 0, pipe: false };
-  if (coarse || ios) return { tier: 1, N: 256, lutW: 96, msaa: 0, smaa: false, ao: false, vol: false, cloud: 0, pipe: true };
-  if (quality === 'mid') return { tier: 2, N: 512, lutW: 192, msaa: 0, smaa: false, ao: true, vol: false, cloud: 512, pipe: true };
+  if (quality === 'low') return { tier: 1, N: 512, near: 640, lutW: 96, msaa: 0, smaa: false, ao: false, vol: false, cloud: 0, pipe: false };
+  if (coarse || ios) return { tier: 1, N: 256, near: 512, lutW: 96, msaa: 0, smaa: false, ao: false, vol: false, cloud: 0, pipe: true };
+  if (quality === 'mid') return { tier: 2, N: 512, near: 640, lutW: 192, msaa: 0, smaa: false, ao: true, vol: false, cloud: 512, pipe: true };
   return { tier: 3, N: 1024, lutW: 192, msaa: 4, smaa: true, ao: true, vol: true, cloud: 1536, pipe: true };
 }
 
@@ -64,7 +64,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft);
   const fs = createFS(renderer), state = { bloomK: 0.055 };
   const glow = createGlow(); scene.add(glow.points);
-  const field = createField(renderer, fs, { N: caps.N, world, on: !off.has('field'), onLamps: (a) => { glow.fill((put) => { for (let i = 0; i < a.length; i += 8) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]); }); } });
+  const field = createField(renderer, fs, { N: caps.N, near: caps.near, world, on: !off.has('field'), onLamps: (a) => { glow.fill((put) => { for (let i = 0; i < a.length; i += 8) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]); }); } });
   U.qhField.value = field.texture;
   const white = new THREE.DataTexture(new Uint8Array([255, 255, 0, 0]), 1, 1); white.needsUpdate = true; U.qhScreen.value = white;
   const sky = createSky(renderer, fs);
@@ -150,7 +150,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
       const gold = ss(0.42, 0.10, sunDir.y) * (1 - nm);
       S.look = nm > 0.01 ? ['golden', 'night', nm] : ['day', 'golden', gold]; pipeline.setLook(...S.look);
       state.bloomK = mix(P.bloom[0], P.bloom[1], Math.max(nm, gold * 0.6)); pipeline.fx.z = mix(0.14, 0.24, nm);
-    } else renderer.toneMappingExposure = mix(P.exp[0], P.exp[1], nm);
+    } else S.expT = mix(P.exp[0], P.exp[1], nm) * (indoor ? mix(P.expPhong[0], P.expPhong[1], nm) : heaven ? 0.9 : 1); // vẽ thẳng: không có tự phơi sáng, trong phòng nâng tay
     S.sky3 = E; Object.assign(S, { nightMix: nm, adapt: ad, K, skyK, sunCol: I3, horizon: M.horizon.map((v) => v * skyK) });
     return S;
   }
@@ -195,6 +195,10 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   return {
     restyle: () => { restyle(scene); phuXaGhep(scene); }, P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, moc, nguoi, U, state: S, applyTime, frame, dome,
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
+    /** Mức thấp, điện thoại không ống hậu kỳ: vẽ thẳng ra màn hình. Móc bề mặt + ánh sáng chỉ bật trong lượt này (trước đây chỉ post.js bật nên mức thấp mất đèn, núi xa cháy trắng, trong nhà đen) */
+    veThang() { const e = S.expT || P.exp[0]; stats.thang = (stats.thang || 0) + 1; S.expN = S.expN ? S.expN + (e - S.expN) * 0.12 : e; renderer.toneMappingExposure = S.expN; A[I.misc * 4] = 1; renderer.render(scene, camera); A[I.misc * 4] = 0; },
+    /** Ảnh chụp từ canvas: có ống thì chạy trọn ống (vẽ thẳng cảnh HDR ra màn hình sẽ mất phơi sáng, bảng màu) */
+    chup() { if (pipeline) pipeline.render(); else this.veThang(); },
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
     report() { return { ...stats, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },

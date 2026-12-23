@@ -235,7 +235,23 @@ if ( qhU[${I.misc}].x > 0.5 ) {
 		#ifndef USE_SKINNING
 			qhLc *= mix( 1.0, qhCap( qhLw ), qhDk );
 		#endif
-		reflectedLight.directDiffuse += qhLc * mix( 0.45, max( saturate( dot( gQhN, qhLw ) * 0.87 + 0.13 ), gQhLeaf * 0.5 ), qhDk ) * BRDF_Lambert( qhAlb );
+		#ifdef USE_SKINNING // người: đèn treo trên cao, mặt hơi cúi thì tối hơn ngực áo tới 6 lần. Da tán xạ kéo sáng qua mép tối; sàn hắt đèn ngược lên cằm, má
+			#ifdef QH_NGUOI
+				float qhDa9 = 1.0;
+			#else
+				float qhDa9 = gQhSkin;
+			#endif
+			#ifdef QH_DAU
+				float qhKh = gDao;
+			#else
+				float qhKh = gQhAO;
+			#endif
+			float qhNL = dot( gQhN, qhLw ), qhVg = mix( saturate( qhNL * 0.87 + 0.13 ), saturate( qhNL * 0.68 + 0.32 ), qhDa9 );
+			reflectedLight.indirectDiffuse += qhLc * qhKh * ( 0.5 - 0.5 * gQhN.y ) * vec3( 0.26, 0.195, 0.135 ) * BRDF_Lambert( qhAlb );
+		#else
+			float qhVg = max( saturate( dot( gQhN, qhLw ) * 0.87 + 0.13 ), gQhLeaf * 0.5 );
+		#endif
+		reflectedLight.directDiffuse += qhLc * mix( 0.45, qhVg, qhDk ) * BRDF_Lambert( qhAlb );
 		#ifdef STANDARD
 		{ // vệt bóng của đèn: GGX rút gọn, đèn lồng rộng nên không nhọn hơn 0,04
 			vec3 l = ( viewMatrix * vec4( qhLw, 0.0 ) ).xyz; float al = material.roughness * material.roughness + 0.04, a2 = al * al, nh = saturate( dot( geometryNormal, normalize( l + geometryViewDir ) ) ), qd = nh * nh * ( a2 - 1.0 ) + 1.0;
