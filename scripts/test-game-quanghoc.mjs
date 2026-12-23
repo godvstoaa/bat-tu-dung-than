@@ -56,10 +56,10 @@ check('vỏ nhà: đặc khi độ mờ 1, trong suốt khi mờ, một lượt 
   const p = (o) => { const q = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, ...o }); motLuot(q); return q.forceSinglePass; }; assert.equal(p({ depthWrite: false }), true); assert.equal(p({}), false); assert.equal(p({ blending: THREE.AdditiveBlending }), true);
   const k = new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }); motLuot(k); assert.equal(k.forceSinglePass, false, 'kính có hai lớp vẫn vẽ sau trước');
 });
-check('thứ tự vẽ vật đặc: gom theo vật liệu rồi loại vật, trong mỗi loại gần trước xa sau', () => {
+check('thứ tự vẽ vật đặc: trong 30 m trước, rồi gom theo vật liệu, loại vật, gần trước xa sau', () => {
   const g = new THREE.BoxGeometry(), A = new THREE.MeshBasicMaterial(), B = new THREE.MeshBasicMaterial(), L = []; let id = 0;
   for (const mt of [B, A]) for (const z of [9, 3, 6]) { L.push({ id: id++, object: new THREE.Mesh(g, mt), material: mt, groupOrder: 0, renderOrder: 0, z }); L.push({ id: id++, object: new THREE.InstancedMesh(g, mt, 1), material: mt, groupOrder: 0, renderOrder: 0, z: z - 1 }); }
-  L.sort(xepDac); assert.deepEqual(L.map((e) => `${e.material === A ? 'A' : 'B'}${e.object.isInstancedMesh ? 'n' : 't'}${e.z}`), ['At3', 'At6', 'At9', 'An2', 'An5', 'An8', 'Bt3', 'Bt6', 'Bt9', 'Bn2', 'Bn5', 'Bn8']);
+  L.push({ id: id++, object: new THREE.Mesh(g, A), material: A, groupOrder: 0, renderOrder: 0, z: 80 }, { id: id++, object: new THREE.Mesh(g, B), material: B, groupOrder: 0, renderOrder: -1, z: 90 }); L.sort(xepDac); assert.deepEqual(L.map((e) => `${e.material === A ? 'A' : 'B'}${e.object.isInstancedMesh ? 'n' : 't'}${e.z}`), ['Bt90', 'At3', 'At6', 'At9', 'An2', 'An5', 'An8', 'Bt3', 'Bt6', 'Bt9', 'Bn2', 'Bn5', 'Bn8', 'At80']);
 });
 check('ma trận: vật ẩn đứng yên thì không đi vào cây con; dời, thêm con hay hiện lại đều đúng như three', () => {
   const s = new THREE.Scene(), a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Mesh(), w = new THREE.Vector3(), o = (q) => w.setFromMatrixPosition(q.matrixWorld).x; s.add(a); a.add(b); b.add(c); a.position.x = 5; b.position.x = 2; c.position.x = 1; ganMaTran(s);

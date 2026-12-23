@@ -3,12 +3,12 @@
 //  Toạ độ: ô lưới (x, y) → thế giới X = (x − 10)·U, Z = (y − 7)·U, Y hướng lên.
 // ============================================================================
 import * as THREE from 'three';
+import { voMo } from './quanghoc/nhe.js'; // Quang Học: vỏ nhà đặc khi không mờ (trước đây trong suốt vĩnh viễn = vẽ hai lượt)
 import { leanGeometry } from './lean.js';
 import { triplanar } from './archcity/mats.js';
 import { lotusLife, waterSurface } from './lotus.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
-import { voMo } from './quanghoc/nhe.js'; // Quang Học: vỏ nhà đặc khi không mờ (trước đây trong suốt vĩnh viễn = vẽ hai lượt)
 
 export const U = 1.6;
 export const toWorld = (x, y) => ({ x: (x - 10) * U, z: (y - 7) * U });

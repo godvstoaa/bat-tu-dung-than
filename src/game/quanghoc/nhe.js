@@ -3,7 +3,7 @@
 // Đo 23/12 ở đại lộ, mỗi khung: 2.134 lượt vẽ, 274 lần three tra lại chương trình, 10.526 vật tính lại ma trận (5.703 vật đang ẩn).
 //   · Vỏ nhà lớn mang cờ «trong suốt» vĩnh viễn chỉ để có lúc làm mờ khi che người chơi → mỗi mảng vẽ HAI lượt (mặt sau rồi mặt trước),
 //     mỗi lượt three đánh dấu vật liệu «vừa đổi» và tra lại chương trình: 84 lượt vẽ + 186 lần tra thừa mỗi khung.
-//   · Danh sách vật đặc chỉ xếp theo vật liệu; một vật liệu dùng chung cho vật thường và vật nhân bản thì lật chương trình qua lại.
+//   · Danh sách vật đặc chỉ xếp theo vật liệu: vật xa tô trước rồi bị vật gần đè lên; một vật liệu dùng chung cho vật thường và vật nhân bản thì lật chương trình qua lại.
 //   · Vật ẩn vẫn đi hết cây con để tính ma trận.
 import * as THREE from 'three';
 import { isInstalled } from './chunks.js';
@@ -29,10 +29,16 @@ export function motLuot(m) {
 }
 
 const loai = (o) => { let k = o._qhK; if (k === undefined) { const c = o.geometry?.attributes.color; k = o._qhK = (o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : o.isSkinnedMesh ? 3 : 0) + (c && c.itemSize === 4 ? 4 : 0); } return k; };
-/** Thứ tự vẽ vật đặc: như three (nhóm, renderOrder, vật liệu, gần trước xa sau), thêm «loại vật» ngay sau vật liệu. */
+const GAN = 30;
+/**
+ * Thứ tự vẽ vật đặc: nhóm, renderOrder, rồi vật có tâm trong 30 m vẽ TRƯỚC (che được phần lớn màn hình, vật xa khỏi tô những điểm ảnh bị khuất); trong mỗi quãng gom theo vật liệu,
+ * loại vật, gần trước xa sau. Đo 23/12: 4K bờ sông 22,3 → 17,5 ms, đại lộ 33,9 → 30,3 ms; 1600×900 không đổi. Bốn quãng hay gần trước hẳn thì tốn thêm lần đổi vật liệu, không lợi hơn.
+ * `z` của three ở đây là z trước khi chia w: gần đúng bằng cự ly mét.
+ */
 export function xepDac(a, b) {
   if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
   if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+  const x = a.z < GAN; if (x !== b.z < GAN) return x ? -1 : 1;
   const d = a.material.id - b.material.id; if (d !== 0) return d;
   const k = loai(a.object) - loai(b.object); if (k !== 0) return k;
   return a.z !== b.z ? a.z - b.z : a.id - b.id;
