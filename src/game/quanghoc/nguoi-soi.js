@@ -56,7 +56,7 @@ vec3 dSoi( vec3 L, vec3 V, vec3 T, vec3 C, float r, float mo ) {
 void RE_Direct_Toc( const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gcc, const in PhysicalMaterial m, inout ReflectedLight rl ) {
   vec3 L = dl.direction; float nl = dot( gTn, L ), mo = smoothstep( - 0.30, 0.45, nl ) * gTao; vec3 fn = normalize( gv - gTt * dot( gv, gTt ) ); float w = saturate( ( dot( normalize( fn + gTn ), L ) + 1.0 ) * 0.25 ), kj = 1.0 - abs( dot( gTt, L ) );
   rl.directSpecular += dl.color * dSoi( L, gv, gTt, gTc, gTr, mo ) * PI * 0.42;
-  rl.directDiffuse += dl.color * sqrt( gTc ) * RECIPROCAL_PI * mix( w, kj, 0.33 ) * mix( 0.30, 1.0, mo ) * gTao * ( 1.0 + 0.85 * gTtr ); // tóc trắng gần như không hút sáng: ánh sáng dội qua lại nhiều sợi rồi mới ra → sáng gần bằng vải trắng
+  rl.directDiffuse += dl.color * sqrt( gTc ) * RECIPROCAL_PI * mix( w, kj, 0.33 ) * mix( 0.30, 1.0, mo ) * gTao * ( 1.0 + 0.36 * gTtr ); // tóc trắng gần như không hút sáng: ánh sáng dội qua lại nhiều sợi rồi mới ra → sáng gần bằng vải trắng (0,85 thì râu Thầy cháy trắng 74 % giữa nắng, mất hết sợi)
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Toc
@@ -80,7 +80,7 @@ const F_MAIN = /* glsl */`
   vec4 l1 = qhN4( vec3( vTu.x * 2.7 + 3.0, vTu.y * 0.55, 5.0 ) ), l2 = qhN4( vec3( vTu.x * 6.5 + 11.0, vTu.y * 0.9, 9.0 ) ); float lon = l1.r * 0.62 + l2.g * 0.38 - 0.5, kheL = smoothstep( 0.30, 0.52, l1.b * 0.5 + l2.b * 0.5 );
   gTt = normalize( gTt + gTn * lon * 0.62 ); { vec3 bn = cross( gTn, gTt ); gTn = normalize( gTn + bn * ( l2.r - 0.5 ) * 0.9 + bn * ( l1.g - 0.5 ) * 0.7 ); }
   float bac = gTbac = smoothstep( 0.12, 0.45, max( B2.r, B2.g ) ); gTtr = smoothstep( 0.46, 0.58, B2.g ); gTj = ( s - 0.5 ) * 0.13; gTao = clamp( vTh.z, 0.05, 1.0 ) * mix( 0.52 + 0.55 * k.r, 0.70 + 0.34 * k.r, bac ); gTao *= mix( 0.30, 1.0, smoothstep( - 4.0, 27.0, goc ) ) * mix( 0.62, 1.06, kheL ); /* gốc tóc nằm lút giữa đám tóc: tối, không bắt bóng */ gTmong = smoothstep( 0.2, 0.9, lop ) * 0.8 + 0.12; gTc = B2.rgb * ( 0.75 + 0.5 * s ); gTr = mix( 0.30, 0.36, s );
-  normal = normalize( mix( gTn, normalize( v - gTt * dot( v, gTt ) ), 0.45 ) ); gTao = mix( gTao, sqrt( gTao ), gTtr * 0.7 ); diffuseColor.rgb = sqrt( gTc ) * ( mix( 0.26, 0.62, bac ) + 0.30 * gTtr ); roughnessFactor = 0.42; gDR = dMv( 0 );
+  normal = normalize( mix( gTn, normalize( v - gTt * dot( v, gTt ) ), 0.45 ) ); gTao = mix( gTao, sqrt( gTao ), gTtr * 0.7 ); diffuseColor.rgb = sqrt( gTc ) * ( mix( 0.26, 0.62, bac ) + 0.16 * gTtr ); roughnessFactor = 0.42; gDR = dMv( 0 );
 }
 #endif
 `;
@@ -95,5 +95,5 @@ export function vatLieuToc(soi, { a2c = true } = {}) {
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${F_CHUNG}\n${F_PARS}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${F_MAIN}`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3( 0.046 ); material.specularF90 = mix( 0.09, 0.28, gTbac ); gQhAO = mix( 1.0, gQhAO, 0.6 );').replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${F_AFTER}`);
   };
-  m.customProgramCacheKey = () => 'qh-toc-8'; m.userData.U = U; return m;
+  m.customProgramCacheKey = () => 'qh-toc-9'; m.userData.U = U; return m;
 }
