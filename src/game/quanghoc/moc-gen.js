@@ -6,8 +6,8 @@
 //  Lá: thẻ «nhánh nhỏ» 12–20 lá vẽ bằng canvas; pháp tuyến theo thuỳ tán (khối mềm), che khuất tính trên lưới mật độ 3D
 //  (trong tán tối, ngoài sáng) — đó là phần mà model quét đặc 49.000 tam giác không có.
 //  Mọi hình chuẩn hoá: gốc (0,0,0), cao 1.
+//  Thuần số, không dùng three: chạy trong Worker (moc-tho.js), trong Node (bài kiểm) và ở luồng chính khi trình duyệt không cho Worker.
 // ============================================================================
-import * as THREE from 'three';
 
 const TAU = Math.PI * 2, { sin, cos, abs, min, max, sqrt, hypot, pow, exp, floor, round } = Math;
 export const rngOf = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -96,11 +96,17 @@ function skeleton(K, r, lobes) {
 class Mesh {
   constructor() { this.p = []; this.n = []; this.u = []; this.m = []; this.b = []; this.i = []; }
   v(x, y, z, nx, ny, nz, u, v, kind, ph, ao, hue, bu, bv) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v); this.m.push(kind, ph, ao, hue); this.b.push(bu, bv); return this.p.length / 3 - 1; }
+  /** Mảng số thô + khung bao [x0 y0 z0 x1 y1 z1] + bán kính cầu quanh tâm khung */
   geo() {
-    const g = new THREE.BufferGeometry(), f = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k);
-    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('aM', f(this.m, 4)); g.setAttribute('aB', f(this.b, 2));
-    g.setIndex(new THREE.BufferAttribute(this.p.length / 3 > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+    const P = new Float32Array(this.p), o = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const k = i % 3, v = P[i]; if (v < o[k]) o[k] = v; if (v > o[k + 3]) o[k + 3] = v; }
+    const cx = (o[0] + o[3]) / 2, cy = (o[1] + o[4]) / 2, cz = (o[2] + o[5]) / 2; let R = 0; for (let i = 0; i < P.length; i += 3) R = max(R, (P[i] - cx) ** 2 + (P[i + 1] - cy) ** 2 + (P[i + 2] - cz) ** 2);
+    return { p: P, n: new Float32Array(this.n), u: new Float32Array(this.u), m: new Float32Array(this.m), b: new Float32Array(this.b), i: P.length / 3 > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), box: o, cau: sqrt(R) };
   }
+}
+/** Mảng số thô → THREE.BufferGeometry */
+export function thanhLuoi(THREE, a) {
+  const g = new THREE.BufferGeometry(), f = (v, k) => new THREE.BufferAttribute(v, k), [x0, y0, z0, x1, y1, z1] = a.box; g.setAttribute('position', f(a.p, 3)); g.setAttribute('normal', f(a.n, 3)); g.setAttribute('uv', f(a.u, 2)); g.setAttribute('aM', f(a.m, 4)); g.setAttribute('aB', f(a.b, 2)); g.setIndex(f(a.i, 1));
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), a.cau); return g;
 }
 const OPAQUE = 0.004; // góc ảnh lá luôn đặc: đỉnh của vỏ trỏ vào đó để lượt đổ bóng (chỉ đọc alpha của ảnh lá) không đục thủng thân
 function barkTubes(B, S, minR, detail) {
@@ -208,11 +214,11 @@ function growPalm(K, r, lite) {
   }
   return out;
 }
-/** Cây hoàn chỉnh: { near, mid } (BufferGeometry chuẩn hoá cao 1) + bề rộng tán thật. */
+/** Cây hoàn chỉnh: { near, mid } (mảng số thô, chuẩn hoá cao 1; thanhLuoi đổi ra lưới) + bề rộng tán thật. */
 export function growTree(kind, seed = 1, { lite = false } = {}) {
-  const K = KIND[kind], r = rngOf(seed * 7919 + kind.length * 131 + kind.charCodeAt(0) * 977); if (K.form === 'palm' || K.form === 'tre') { const o = K.form === 'tre' ? growBamboo(K, r, lite) : growPalm(K, r, lite), b = o.near.boundingBox; o.ww = max(b.max.x - b.min.x, b.max.z - b.min.z); o.top = b.max.y; o.stats = { nodes: 17, cards: K.n, near: o.near.index.count / 3, mid: o.mid.index.count / 3 }; return o; }
+  const K = KIND[kind], r = rngOf(seed * 7919 + kind.length * 131 + kind.charCodeAt(0) * 977); if (K.form === 'palm' || K.form === 'tre') { const o = K.form === 'tre' ? growBamboo(K, r, lite) : growPalm(K, r, lite), b = o.near.box; o.ww = max(b[3] - b[0], b[5] - b[2]); o.top = b[4]; o.stats = { nodes: 17, cards: K.n, near: o.near.i.length / 3, mid: o.mid.i.length / 3 }; return o; }
   const L = lobesOf(K, r), S = skeleton(K, r, L), C = scatter(K, S, L, r), out = {};
   for (const [name, minR, st, sc] of lite ? [['near', 0.0030, 3, 1.62], ['mid', 0.0048, 7, 2.35]] : [['near', 0.0015, 1, 1], ['mid', 0.0036, 4, 1.82]]) { const B = new Mesh(); barkTubes(B, S, minR, name === 'near'); if (K.roots && name === 'near') aerialRoots(B, K, S, rngOf(seed + 5)); leafCards(B, C, st, sc); out[name] = B.geo(); }
-  const b = out.near.boundingBox; out.ww = max(b.max.x - b.min.x, b.max.z - b.min.z); out.top = b.max.y; out.stats = { nodes: S.n, cards: C.length, near: out.near.index.count / 3, mid: out.mid.index.count / 3 };
+  const b = out.near.box; out.ww = max(b[3] - b[0], b[5] - b[2]); out.top = b[4]; out.stats = { nodes: S.n, cards: C.length, near: out.near.i.length / 3, mid: out.mid.i.length / 3 };
   return out;
 }

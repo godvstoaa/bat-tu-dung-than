@@ -1,10 +1,9 @@
 // QUANG HỌC › MỘC — kết cấu lá và vỏ cây vẽ bằng canvas (0 byte tải). Ảnh lá: 2 × 2 nhánh nhỏ khác nhau; ảnh vỏ: màu + độ cao (alpha) để đánh gờ.
-import * as THREE from 'three';
+// Không dùng three: vẽ được cả trong Worker (OffscreenCanvas). moc.js đổi kết quả ra texture.
 import { rngOf } from './moc-gen.js';
 
 const TAU = Math.PI * 2;
 const hsl = (h, s, l, a = 1) => `hsla(${((h % 360) + 360) % 360},${Math.max(0, Math.min(100, s))}%,${Math.max(0, Math.min(96, l))}%,${a})`;
-const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: false })]; };
 
 // một lá, gốc ở (0,0), ngọn về +x, dài L
 function path(g, type, L) {
@@ -70,18 +69,16 @@ function twig(g, S, K, c, r) { // vẽ một nhánh trong ô S × S, gốc ở g
   for (let i = 0; i < 16 * dens; i++) { const q = stems[Math.floor(r() * stems.length)], t = 0.1 + 0.85 * r(); put(g, q[0](t) + (r() - 0.5) * S * 0.08, q[1](t) + (r() - 0.5) * S * 0.05, q[2](t) + (r() - 0.5) * 2.8, S * big * (0.8 + r() * 0.3), c, r, 0.58); } // lớp sau, tối
   for (const [x, y, a, k] of stems.slice().reverse()) { g.strokeStyle = hsl(...stem); g.lineCap = 'round'; g.lineWidth = Math.max(1.2, S * 0.012 * k); g.beginPath(); g.moveTo(x(0), y(0)); for (let i = 1; i <= 8; i++) g.lineTo(x(i / 8), y(i / 8)); g.stroke(); const n = Math.max(3, Math.round((k === 1 ? 17 : 8) * dens)); for (let i = 0; i < n; i++) { const t = Math.min(1, (k === 1 ? 0.10 : 0.22) + 0.90 * (i + r() * 0.5) / n), sd = i & 1 ? 1 : -1, sp = (type === 'willow' ? 0.42 : 0.95) * (1 - 0.6 * t); put(g, x(t), y(t), a(Math.min(0.97, t)) + sd * (sp + (r() - 0.5) * 0.6), S * big * (1 - 0.25 * t) * (0.82 + r() * 0.34), c, r, 1); } }
 }
-const TEX = new Map();
-export function leafAtlas(kind, K, season, size) {
-  const key = `${K.leaf}|${K.col[season]}|${size}`; if (TEX.has(key)) return TEX.get(key);
-  const [cn, g] = cv(size, size), S = size / 2, r = rngOf(kind.length * 97 + season * 13 + 5), c = K.col[season];
+/** Vẽ ảnh lá size × size vào bút g. lat: vẽ lộn ngược sẵn (Worker trả mảng byte, card không phải lật nữa). */
+export function veLa(g, kind, K, season, size, lat = false) {
+  if (lat) g.setTransform(1, 0, 0, -1, 0, size); const S = size / 2, r = rngOf(kind.length * 97 + season * 13 + 5), c = K.col[season];
   for (let i = 0; i < 4; i++) { g.save(); g.beginPath(); g.rect((i & 1) * S + 2, (i >> 1) * S + 2, S - 4, S - 4); g.clip(); g.translate((i & 1) * S, (i >> 1) * S); twig(g, S, K, c, r); g.restore(); }
   g.fillStyle = hsl(30, 22, 24); g.fillRect(0, size - Math.max(3, size * 0.0058), Math.max(3, size * 0.0058), Math.max(3, size * 0.0058)); // ô đặc cho vỏ (moc-gen OPAQUE)
-  const t = new THREE.CanvasTexture(cn); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.name = `moc-la-${kind}`; TEX.set(key, t); return t;
 }
+export const VO_W = 128, VO_H = 256;
 /** Vỏ cây 128 × 256, lặp được; alpha = độ cao. nut: nứt dọc sâu · thong: vảy lớn đỏ nâu · dao: vân ngang bóng · bach: nhẵn, loang sáng */
-export function barkTexture(type) {
-  if (TEX.has(type)) return TEX.get(type);
-  const W = 128, H = 256, D = new Uint8Array(W * H * 4), r = rngOf(type.charCodeAt(0) * 31 + 7), lat = new Float32Array(4096); for (let i = 0; i < 4096; i++) lat[i] = r();
+export function veVo(type) {
+  const W = VO_W, H = VO_H, D = new Uint8Array(W * H * 4), r = rngOf(type.charCodeAt(0) * 31 + 7), lat = new Float32Array(4096); for (let i = 0; i < 4096; i++) lat[i] = r();
   const vn = (x, y, px, py, o) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), q = (a, b) => lat[((((a % px) + px) % px) * 57 + (((b % py) + py) % py) * 131 + o * 911) & 4095]; return (q(xi, yi) * (1 - u) + q(xi + 1, yi) * u) * (1 - v) + (q(xi, yi + 1) * (1 - u) + q(xi + 1, yi + 1) * u) * v; };
   const cell = (x, y, px, py) => { let a = 9, b = 9, id = 0; const xi = Math.floor(x), yi = Math.floor(y); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const cx = (((xi + i) % px) + px) % px, cy = (((yi + j) % py) + py) % py, k = (cx * 73 + cy * 179) & 4095, d = Math.hypot(xi + i + lat[k] * 0.9 - x, yi + j + lat[(k + 1777) & 4095] * 0.9 - y); if (d < a) { b = a; a = d; id = k; } else if (d < b) b = d; } return [b - a, lat[id]]; };
   const C = { nut: [[0.115, 0.090, 0.068], [0.30, 0.255, 0.205]], thong: [[0.090, 0.050, 0.034], [0.34, 0.205, 0.135]], dao: [[0.070, 0.044, 0.038], [0.225, 0.150, 0.125]], bach: [[0.20, 0.185, 0.155], [0.42, 0.40, 0.35]], dua: [[0.105, 0.088, 0.070], [0.345, 0.310, 0.255]], tre: [[0.070, 0.082, 0.024], [0.285, 0.330, 0.105]] }[type];
@@ -95,5 +92,5 @@ export function barkTexture(type) {
     else { const p = vn((u + w) * 3, v * 4, 3, 4, 8); h = 0.62 + (p - 0.5) * 0.5 + (m - 0.5) * 0.22 - Math.pow(1 - Math.abs(vn(u * 5, v * 14, 5, 14, 9) * 2 - 1), 14) * 0.4; }
     h = Math.max(0, Math.min(1, h)); const k = h * (0.86 + 0.28 * m), o = (y * W + x) * 4; for (let q = 0; q < 3; q++) D[o + q] = Math.round(255 * Math.sqrt(C[0][q] + (C[1][q] - C[0][q]) * k)); D[o + 3] = Math.round(h * 255);
   }
-  const t = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.name = `moc-vo-${type}`; TEX.set(type, t); return t;
+  return D;
 }

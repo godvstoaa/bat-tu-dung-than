@@ -6,9 +6,10 @@
 //        · bảng nhãn cắt đầu cũ · lưới xa rách UV được đọc màu theo đỉnh
 // ============================================================================
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { installHook, hookStats } from '../src/game/quanghoc/chunks.js';
-import { growTree, KIND } from '../src/game/quanghoc/moc-gen.js';
+import { growTree as sinhCay, thanhLuoi, KIND } from '../src/game/quanghoc/moc-gen.js';
 import { dungPhuXa } from '../src/game/quanghoc/phuxa.js';
 import { estates } from '../src/game/mansions.js';
 import { lam } from '../src/game/quanghoc/nguoi-tho.js';
@@ -18,6 +19,7 @@ import { NHAN } from '../src/game/quanghoc/nguoi-nhan.js';
 import { nhanCua } from '../src/game/quanghoc/nguoi-cat.js';
 import { vaMauXa, luoiRach, xaStats } from '../src/game/quanghoc/nguoi-xa.js';
 
+const growTree = (...a) => { const t = sinhCay(...a); return { ...t, near: thanhLuoi(THREE, t.near), mid: thanhLuoi(THREE, t.mid) }; };
 const NHANH = process.argv.includes('--nhanh'); let pass = 0; const fails = [];
 const check = (name, fn) => { try { const r = fn(); pass++; console.log(`  ✓ ${name}${r ? ` — ${r}` : ''}`); } catch (e) { fails.push(`${name} → ${e.message}`); console.log(`  ✗ ${name} → ${e.message}`); } };
 const huuHan = (a, ten) => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) throw new Error(`${ten}[${i}] = ${a[i]}`); };
@@ -32,6 +34,9 @@ check('22 loài cây: lưới lành, gần ≤ 13 000 tam giác, vừa ≤ 5 500
   let mx = 0; for (const k of Object.keys(KIND)) { const a = growTree(k, 1), b = growTree(k, 1, { lite: true }); for (const [n, g] of [['near', a.near], ['mid', a.mid], ['lite.near', b.near], ['lite.mid', b.mid]]) luoiLanh(g, `${k}.${n}`); assert.ok(tam(a.near) <= 13000, `${k} gần ${tam(a.near)}`); assert.ok(tam(a.mid) <= 5500, `${k} vừa ${tam(a.mid)}`); assert.ok(tam(b.near) < tam(a.near), `${k}: bản nhẹ không nhẹ hơn`); mx = Math.max(mx, tam(a.near)); } return `${Object.keys(KIND).length} loài, nặng nhất ${mx}`;
 });
 check('cùng loài khác hạt giống → khác dáng; cùng hạt → y hệt', () => { const a = growTree('hoe', 1).near.attributes.position.array, b = growTree('hoe', 2).near.attributes.position.array, c = growTree('hoe', 1).near.attributes.position.array; assert.ok(a.length !== b.length || a.some((v, i) => v !== b[i])); assert.deepEqual([...c.slice(0, 300)], [...a.slice(0, 300)]); });
+
+check('khung bao, cầu bao tính sẵn trong Worker đúng bằng three tính', () => { for (const k of ['da', 'dua', 'tre', 'kuromatsu']) { const g = growTree(k, 1).near, b = g.boundingBox.clone(), c = g.boundingSphere.clone(); g.computeBoundingBox(); g.computeBoundingSphere(); assert.ok(b.min.distanceTo(g.boundingBox.min) + b.max.distanceTo(g.boundingBox.max) < 1e-6, k); assert.ok(Math.abs(c.radius - g.boundingSphere.radius) + c.center.distanceTo(g.boundingSphere.center) < 1e-6, k); } });
+check('mã chạy trong Worker không kéo three theo (gói Worker nhẹ, khởi động nhanh)', () => { for (const f of ['moc-gen', 'moc-tex', 'moc-tho', 'nguoi-khuon', 'nguoi-dau', 'nguoi-toc', 'nguoi-khoi', 'nguoi-tho']) assert.doesNotMatch(readFileSync(new URL(`../src/game/quanghoc/${f}.js`, import.meta.url), 'utf8'), /from ['"]three/, f); });
 
 // ---------------------------------------------------------------------------------------------------------------- phủ xa
 check('265 khuôn viên xa: một lưới lành, ≤ 140 000 tam giác, khuôn viên nào cũng có nhà', () => {

@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { WIND } from '../fx-foliage.js';
 import { seasonOf } from '../season.js';
-import { KIND, OF_MODEL, growTree, rngOf } from './moc-gen.js';
-import { leafAtlas, barkTexture } from './moc-tex.js';
+import { KIND, OF_MODEL, growTree, thanhLuoi, rngOf } from './moc-gen.js';
+import { veLa, veVo, VO_W, VO_H } from './moc-tex.js';
 import { TAM } from './tam.js';
 
 let R = null, LITE = false; // renderer + mức gọn, index.js đặt
@@ -21,7 +21,7 @@ export const HERO = { uHero: { value: new THREE.Vector4(0, -1e4, 0, 0) } };
 export const mocReady = () => !!R;
 export const mocKind = (model) => OF_MODEL[model] || (KIND[model] ? model : null);
 const SEASON = { xuan: 0, ha: 1, thu: 2, dong: 3 };
-export const mocStats = { kinds: 0, buildMs: 0, trees: 0, near: 0, mid: 0, far: 0, tris: 0, draws: 0, rebuilds: 0 };
+export const mocStats = { kinds: 0, buildMs: 0, thoMs: 0, tho: 0, thoLoi: 0, trees: 0, near: 0, mid: 0, far: 0, tris: 0, draws: 0, rebuilds: 0 };
 
 const WIND_V = /* glsl */`
 #ifdef USE_INSTANCING
@@ -132,6 +132,32 @@ function impostor(geo, tex, bark, K, ww) {
   return { geo: g, mat: mt, rt };
 }
 
+// ------------------------------------------------------------------------------------------- luồng phụ sinh cây (moc-tho.js)
+// Tối đa hai Worker; hết việc 15 giây thì trả bộ nhớ, sang vùng có loài mới lại gọi. Trình duyệt không cho Worker, hoặc Worker hỏng → null, người gọi tự làm ở luồng chính.
+const THO = { w: [], cho: new Map(), so: 0, hong: false, gio: 0 };
+const nghiTho = () => { for (const w of THO.w) w.terminate(); THO.w.length = 0; };
+function thoCay() {
+  if (THO.hong) return null; clearTimeout(THO.gio);
+  if (!THO.w.length) try {
+    for (let i = !LITE && (navigator.hardwareConcurrency || 4) >= 8 ? 2 : 1; i > 0; i--) {
+      const w = new Worker(new URL('./moc-tho.js', import.meta.url), { type: 'module' }); w.viec = 0; THO.w.push(w);
+      w.onmessage = ({ data: o }) => { w.viec--; const f = THO.cho.get(o.id); THO.cho.delete(o.id); if (o.loi) { mocStats.thoLoi++; console.warn('[quanghoc] Worker sinh cây báo lỗi, làm ở luồng chính:', o.loi); } f?.(o.loi ? null : o); if (!THO.cho.size) THO.gio = setTimeout(nghiTho, 15000); };
+      w.onerror = (e) => { console.warn('[quanghoc] Worker sinh cây không chạy, làm ở luồng chính:', e?.message); mocStats.thoLoi++; THO.hong = true; nghiTho(); for (const f of THO.cho.values()) f(null); THO.cho.clear(); };
+    }
+  } catch (e) { THO.hong = true; nghiTho(); return null; }
+  return THO.w.reduce((a, b) => (b.viec < a.viec ? b : a));
+}
+const nhoTho = (m) => new Promise((xong) => { const w = thoCay(); if (!w) { xong(null); return; } m.id = ++THO.so; THO.cho.set(m.id, xong); w.viec++; w.postMessage(m); });
+// lên card rồi thì bỏ bản trong bộ nhớ máy: 66 lưới + 22 ảnh lá ≈ 100 MB (mất ngữ cảnh đồ hoạ thì render3d dựng lại cả trang, không ai đọc lại mảng)
+const boMang = function () { this.array = null; }, thanhCay = (a) => { const g = thanhLuoi(THREE, a); for (const k in g.attributes) g.attributes[k].onUpload(boMang); g.index.onUpload(boMang); return g; };
+const TEX = new Map();
+const anhByte = (D, w, h) => { const t = new THREE.DataTexture(D, w, h, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { t.image = { data: null, width: w, height: h }; t.onUpdate = null; }; return t; };
+function anhLa(khoa, kind, K, se, size, D) {
+  if (TEX.has(khoa)) return TEX.get(khoa); let t; if (D) t = anhByte(new Uint8Array(D.buffer), size, size); else { const c = document.createElement('canvas'); c.width = c.height = size; veLa(c.getContext('2d'), kind, K, se, size); t = new THREE.CanvasTexture(c); t.anisotropy = 4; }
+  t.colorSpace = THREE.SRGBColorSpace; t.name = `moc-la-${kind}`; TEX.set(khoa, t); return t;
+}
+function anhVo(loai, D) { if (TEX.has(loai)) return TEX.get(loai); const t = anhByte(D || veVo(loai), VO_W, VO_H); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.name = `moc-vo-${loai}`; TEX.set(loai, t); return t; }
+
 // ------------------------------------------------------------------------------------------- khuôn theo loài
 const TPL = new Map(), rest = () => new Promise((r) => setTimeout(r, 0));
 export const VARIANTS = () => (LITE ? 1 : 3);
@@ -139,9 +165,10 @@ export const VARIANTS = () => (LITE ? 1 : 3);
 export function mocTemplate(kind) {
   if (TPL.has(kind)) return TPL.get(kind);
   const pr = (async () => {
-    const K = KIND[kind]; if (!K || !R) return null; const t0 = performance.now(), se = SEASON[seasonOf()] ?? 1, tex = leafAtlas(kind, K, se, LITE ? 512 : 1024); let ms = performance.now() - t0; await rest();
-    let t1 = performance.now(); const bark = barkTexture(K.bark), mat = leafMaterial(tex, bark, K), out = []; ms += performance.now() - t1;
-    for (let v = 0; v < VARIANTS(); v++) { await rest(); t1 = performance.now(); const g = growTree(kind, v + 1, { lite: LITE }), far = impostor(g.near, tex, bark, K, g.ww); out.push({ near: { geo: g.near, mat }, mid: { geo: g.mid, mat }, far, ww: g.ww, stats: g.stats }); ms += performance.now() - t1; }
+    const K = KIND[kind]; if (!K || !R) return null; const se = SEASON[seasonOf()] ?? 1, size = LITE ? 512 : 1024, khoa = `${K.leaf}|${K.col[se]}|${size}`, n = VARIANTS();
+    const kq = await nhoTho({ kind, se, size, lite: LITE, n, la: !TEX.has(khoa), vo: !TEX.has(K.bark) }); if (kq) { mocStats.tho++; mocStats.thoMs += Math.round(kq.ms); }
+    let t1 = performance.now(), ms = 0; const tex = anhLa(khoa, kind, K, se, size, kq?.la), bark = anhVo(K.bark, kq?.vo), mat = leafMaterial(tex, bark, K), out = []; ms += performance.now() - t1;
+    for (let v = 0; v < n; v++) { await rest(); t1 = performance.now(); const g = kq ? kq.cay[v] : growTree(kind, v + 1, { lite: LITE }), near = thanhCay(g.near), far = impostor(near, tex, bark, K, g.ww); out.push({ near: { geo: near, mat }, mid: { geo: thanhCay(g.mid), mat }, far, ww: g.ww, stats: g.stats }); ms += performance.now() - t1; }
     mocStats.kinds++; mocStats.buildMs += Math.round(ms); return out;
   })();
   TPL.set(kind, pr); return pr;
