@@ -23,7 +23,7 @@ export async function giai({ k, url, co }) {
   const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); const b0 = await r.blob(), t0 = performance.now();
   const b = await createImageBitmap(b0, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), W = b.width, R = b.height; if (W !== R * 2.5) throw new Error(`ảnh nếp sai khổ ${W}×${R}`);
   const cv = typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: W, height: R }) : new OffscreenCanvas(W, R), c = cv.getContext('2d', { willReadFrequently: true, alpha: false }); c.drawImage(b, 0, 0); b.close();
-  const co2 = Math.min(co, R), data = dongGoi(c.getImageData(0, 0, W, R).data, W, R, co2); return { k, co: co2, data, ms: performance.now() - t0 };
+  const D = c.getImageData(0, 0, W, R).data; cv.width = cv.height = 0; const co2 = Math.min(co, R), data = dongGoi(D, W, R, co2); return { k, co: co2, data, ms: performance.now() - t0 };
 }
 
 function lamViec(d) { let o; try { o = lamDang(d); } catch (x) { globalThis.postMessage({ dang: d.dang, loi: String(x?.message || x).slice(0, 200) }); return; } o.dang = d.dang; globalThis.postMessage(o, [o.T.buffer, o.B.buffer, ...(o.X ? [o.X.buffer] : [])]); }

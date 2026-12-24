@@ -13,6 +13,7 @@ const TAU = Math.PI * 2, { sin, cos, abs, min, max, floor, round, sqrt, pow, cei
 const hsl = (h, s, l, a = 1) => `hsla(${((h % 360) + 360) % 360},${max(0, min(100, s))}%,${max(0, min(96, l))}%,${a})`;
 const bang = (w, h) => (typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : new OffscreenCanvas(w, h));
 const but = (c) => c.getContext('2d', { willReadFrequently: true });
+const tra = (...L) => { for (const c of L) c.width = c.height = 0; }; // trả vùng nhớ ngay: đợi trình duyệt tự dọn thì mỗi ảnh lá treo thêm 10 MB
 
 // ------------------------------------------------------------------------------------------------- một lá, gốc ở (0,0), ngọn về +x, dài L
 function path(g, type, L) {
@@ -55,7 +56,7 @@ function kho(n, w, h, px, r, ve, mui = 2) {
     o(g, i); ve(g, i); g.restore(); const v = r(); o(z, i);
     if (mui === 2) { z.fillStyle = maMau(v); z.fillRect(-w, -h, w * 2, h); z.fillStyle = maMau((v + 0.22) % 1); z.fillRect(-w, 0, w * 2, h); } else for (let e = 0; e < mui; e++) { z.fillStyle = maMau((v + e / mui) % 1); z.beginPath(); z.moveTo(0, 0); z.arc(0, 0, w + h, e / mui * TAU, (e + 1) / mui * TAU + 0.02); z.fill(); } z.restore();
   }
-  m.drawImage(c, 0, 0); m.globalCompositeOperation = 'source-in'; m.drawImage(q, 0, 0); return { n, w, h, px, c, d }; // giữ hình của lá, thay màu bằng mã
+  m.drawImage(c, 0, 0); m.globalCompositeOperation = 'source-in'; m.drawImage(q, 0, 0); tra(q); return { n, w, h, px, c, d }; // giữ hình của lá, thay màu bằng mã
 }
 /** Đóng một dấu vào cả hai bảng (màu, mã hướng) */
 function dong(o, K, i, x, y, a, s, lat) { for (const [g, c] of [[o.g, K.c], [o.m, K.d]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, lat ? -s : s); g.drawImage(c, i * K.w, 0, K.w, K.h, -K.px, -K.h / 2, K.w, K.h); g.restore(); } }
@@ -165,7 +166,7 @@ export function anhLaByte(kind, K, season, size, that = false) {
   const g = but(bang(size, size)), m = but(bang(size, size)), S = size / 2, r = rngOf(kind.length * 97 + season * 13 + 5), c = K.col[season], B = khoLoai(K, c, S, r);
   for (const q of [g, m]) q.setTransform(1, 0, 0, -1, 0, size);
   for (let i = 0; i < 4; i++) { for (const q of [g, m]) { q.save(); q.beginPath(); q.rect((i & 1) * S + 2, (i >> 1) * S + 2, S - 4, S - 4); q.clip(); q.translate((i & 1) * S, (i >> 1) * S); } twig({ g, m }, S, K, c, r, B); g.restore(); m.restore(); }
-  const D = g.getImageData(0, 0, size, size).data, M = m.getImageData(0, 0, size, size).data;
+  const D = g.getImageData(0, 0, size, size).data, M = m.getImageData(0, 0, size, size).data; tra(g.canvas, m.canvas, ...B.flatMap((K) => [K.c, K.d]));
   for (let i = 0; i < D.length; i += 4) { const a = D[i + 3]; if (!a) continue; const k = M[i + 3] > 127 ? 0.6 + 0.37 * M[i] / 255 : 1; D[i + 3] = a * k; if (!that && k < 1) for (let e = 0; e < 3; e++) D[i + e] = NG[(TT[D[i + e]] * k * 4096 + 0.5) | 0]; }
   const n = max(3, size * 0.0058); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * size + x) * 4; D[o] = 75; D[o + 1] = 60; D[o + 2] = 48; D[o + 3] = 255; } // ô đặc cho vỏ (moc-gen OPAQUE)
   return D;

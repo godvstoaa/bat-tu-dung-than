@@ -144,19 +144,21 @@ function impostor(geo, tex, bark, K, ww) {
 }
 
 // ------------------------------------------------------------------------------------------- luồng phụ sinh cây (moc-tho.js)
-// Một, hai hoặc bốn Worker tuỳ số nhân (25 loài ≈ 7,8 giây CPU, phần lớn là vẽ ảnh lá); hết việc 15 giây thì trả bộ nhớ, sang vùng có loài mới lại gọi. Trình duyệt không cho Worker, hoặc Worker hỏng → null, người gọi tự làm ở luồng chính.
-const THO = { w: [], cho: new Map(), so: 0, hong: false, gio: 0 };
-const nghiTho = () => { for (const w of THO.w) w.terminate(); THO.w.length = 0; };
+// Tối đa một, hai hoặc bốn Worker tuỳ số nhân (25 loài ≈ 7,8 giây CPU, phần lớn là vẽ ảnh lá): chỉ mở thêm khi mọi thợ đều đang bận.
+// Thợ rảnh vẫn giữ 30–60 MB (vùng nhớ riêng + mảng chưa dọn) nên thợ phụ rảnh 1,5 giây là nghỉ, thợ cuối cùng 15 giây (đo 24/12: bộ nhớ đỉnh của trang). Sang vùng có loài mới lại gọi.
+// Trình duyệt không cho Worker, hoặc Worker hỏng → null, người gọi tự làm ở luồng chính.
+const THO = { w: [], cho: new Map(), so: 0, hong: false };
+const boTho = (w) => { const i = THO.w.indexOf(w); if (i >= 0) THO.w.splice(i, 1); clearTimeout(w.gio); w.terminate(); }, nghiTho = () => { for (const w of [...THO.w]) boTho(w); };
+function moTho() {
+  const w = new Worker(new URL('./moc-tho.js', import.meta.url), { type: 'module' }); w.viec = 0; THO.w.push(w); mocStats.thoMo = Math.max(mocStats.thoMo || 0, THO.w.length);
+  w.onmessage = ({ data: o }) => { w.viec--; const f = THO.cho.get(o.id); THO.cho.delete(o.id); if (o.loi) { mocStats.thoLoi++; console.warn('[quanghoc] Worker sinh cây báo lỗi, làm ở luồng chính:', o.loi); } f?.(o.loi ? null : o); if (!w.viec) { clearTimeout(w.gio); w.gio = setTimeout(boTho, THO.w[0] === w ? 15000 : 1500, w); } };
+  w.onerror = (e) => { console.warn('[quanghoc] Worker sinh cây không chạy, làm ở luồng chính:', e?.message); mocStats.thoLoi++; THO.hong = true; nghiTho(); for (const f of THO.cho.values()) f(null); THO.cho.clear(); };
+  return w;
+}
 function thoCay() {
-  if (THO.hong) return null; clearTimeout(THO.gio);
-  if (!THO.w.length) try {
-    const nh = navigator.hardwareConcurrency || 4; for (let i = LITE || nh < 8 ? 1 : nh < 16 ? 2 : 4; i > 0; i--) {
-      const w = new Worker(new URL('./moc-tho.js', import.meta.url), { type: 'module' }); w.viec = 0; THO.w.push(w);
-      w.onmessage = ({ data: o }) => { w.viec--; const f = THO.cho.get(o.id); THO.cho.delete(o.id); if (o.loi) { mocStats.thoLoi++; console.warn('[quanghoc] Worker sinh cây báo lỗi, làm ở luồng chính:', o.loi); } f?.(o.loi ? null : o); if (!THO.cho.size) THO.gio = setTimeout(nghiTho, 15000); };
-      w.onerror = (e) => { console.warn('[quanghoc] Worker sinh cây không chạy, làm ở luồng chính:', e?.message); mocStats.thoLoi++; THO.hong = true; nghiTho(); for (const f of THO.cho.values()) f(null); THO.cho.clear(); };
-    }
-  } catch (e) { THO.hong = true; nghiTho(); return null; }
-  return THO.w.reduce((a, b) => (b.viec < a.viec ? b : a));
+  if (THO.hong) return null; let r = null; for (const w of THO.w) if (!r || w.viec < r.viec) r = w; const nh = navigator.hardwareConcurrency || 4;
+  if ((!r || r.viec) && THO.w.length < (LITE || nh < 8 ? 1 : nh < 16 ? 2 : 4)) try { r = moTho(); } catch (e) { THO.hong = true; nghiTho(); return null; }
+  clearTimeout(r.gio); return r;
 }
 const nhoTho = (m) => new Promise((xong) => { const w = thoCay(); if (!w) { xong(null); return; } m.id = ++THO.so; THO.cho.set(m.id, xong); w.viec++; w.postMessage(m, m.nen?.D ? [m.nen.D.buffer] : []); });
 
@@ -165,10 +167,11 @@ let S3 = null; const nenDuoc = () => (S3 ??= !/(^|,)nen(,|$)/.test(new URLSearch
 const anhNen = (muc, srgb, af) => { const t = new THREE.CompressedTexture(muc, muc[0].width, muc[0].height, THREE.RGBA_S3TC_DXT5_Format, THREE.UnsignedByteType, THREE.UVMapping, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, af, srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace); t.needsUpdate = true; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; return t; };
 const doi = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Đọc ảnh vừa chụp về máy mà không bắt card dừng: chép vào bộ đệm, chờ card báo xong rồi mới lấy */
+const demDoc = new Map(); // cỡ → mảng đọc ảnh, thợ nén xong trả lại để dùng tiếp (trước: mỗi ảnh một mảng mới 2–7 MB rồi bỏ)
 async function docAnh(rt) {
   const gl = R.getContext(), w = rt.width, h = rt.height, giu = R.getRenderTarget(), b = gl.createBuffer(); R.setRenderTarget(rt); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); R.setRenderTarget(giu);
   const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); let ok = false; for (let i = 0; i < 300 && !ok && !gl.isContextLost(); i++) { await doi(12); const k = gl.clientWaitSync(s, 0, 0); if (k === gl.WAIT_FAILED) break; ok = k !== gl.TIMEOUT_EXPIRED; } gl.deleteSync(s);
-  let D = null; if (ok) { D = new Uint8Array(w * h * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, D); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } gl.deleteBuffer(b); return D;
+  let D = null; if (ok) { D = demDoc.get(w * h * 4) || new Uint8Array(w * h * 4); demDoc.delete(D.length); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, D); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } gl.deleteBuffer(b); return D;
 }
 const xaCho = [], DUNG = new Map(); let xaChay = false; // DUNG: khoá ảnh lá → các vật liệu đang dùng nó
 /** Lần lượt từng ảnh, chỉ khi không còn loài nào đang chờ sinh: người chơi thấy cây trước, bộ nhớ hạ sau. Phần tử: ảnh lá { la: [loài, mùa, cỡ], khoa } hoặc cây xa của impostor() */
@@ -176,8 +179,8 @@ async function nenCayXa() {
   if (xaChay) return; xaChay = true; while (xaCho.length) {
     mocStats.nenCho = xaCho.length; await doi(THO.cho.size ? 500 : 24); if (THO.cho.size) continue; const f = xaCho.shift(), T = [];
     if (f.la) { try { const k = await nhoTho({ nen: { la: f.la } }); if (!k) throw new Error('Worker không trả ảnh lá'); mocStats.nenMs += Math.round(k.ms); const cu = TEX.get(f.khoa), t = anhNen(k.muc, true, 4); t.userData.at = -f.la[2]; t.userData.bu = cu.userData.bu; t.name = cu.name; R.initTexture(t); TEX.set(f.khoa, t); for (const m of DUNG.get(f.khoa) || []) { m.map = t; m.userData.mocU.uAt.value = t.userData.at; } cu.dispose(); mocStats.nenLa++; } catch (e) { mocStats.nenLoi++; console.warn('[quanghoc] nén ảnh lá hỏng, giữ ảnh thường:', e); } continue; }
-    try { for (const rt of f.rt) { const D = await docAnh(rt), k = D && await nhoTho({ nen: { D, w: rt.width, h: rt.height, srgb: false } }); if (!k) break; mocStats.nenMs += Math.round(k.ms); T.push(anhNen(k.muc, false, 2)); } if (T.length === 2) { f.doi(T); mocStats.nenXa++; } else mocStats.nenLoi++; } catch (e) { mocStats.nenLoi++; console.warn('[quanghoc] nén ảnh cây xa hỏng, giữ ảnh thường:', e); }
-  } xaChay = false; mocStats.nenCho = 0;
+    try { for (const rt of f.rt) { const D = await docAnh(rt), k = D && await nhoTho({ nen: { D, w: rt.width, h: rt.height, srgb: false } }); if (!k) break; if (k.D) demDoc.set(k.D.length, k.D); mocStats.nenMs += Math.round(k.ms); T.push(anhNen(k.muc, false, 2)); } if (T.length === 2) { f.doi(T); mocStats.nenXa++; } else mocStats.nenLoi++; } catch (e) { mocStats.nenLoi++; console.warn('[quanghoc] nén ảnh cây xa hỏng, giữ ảnh thường:', e); }
+  } xaChay = false; mocStats.nenCho = 0; demDoc.clear();
 }
 // lên card rồi thì bỏ bản trong bộ nhớ máy: 66 lưới + 22 ảnh lá ≈ 100 MB (mất ngữ cảnh đồ hoạ thì render3d dựng lại cả trang, không ai đọc lại mảng)
 const boMang = function () { this.array = null; }, thanhCay = (a) => { const g = thanhLuoi(THREE, a); for (const k in g.attributes) g.attributes[k].onUpload(boMang); g.index.onUpload(boMang); return g; };

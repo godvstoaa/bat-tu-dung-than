@@ -22,7 +22,9 @@ const LOCAL = {
 // → màn nạp chờ tổng thời gian của tất cả. Ô địa hình luôn đi cùng MỘT thợ nên bản mới của một ô vẫn luôn tới sau bản cũ. Điện thoại, máy yếu: một thợ như cũ.
 const NHAN = globalThis.navigator?.hardwareConcurrency || 4, SO_THO = NHAN < 8 || /iPhone|iPad|Android/i.test(globalThis.navigator?.userAgent || '') ? 1 : NHAN < 12 ? 2 : 3;
 const thoCua = (op) => (op === 'chunk' ? 0 : Math.min(SO_THO - 1, op === 'trees' ? 2 : 1));
-const worker = [null, null, null]; let broken = typeof Worker === 'undefined';
+const worker = [null, null, null], nghi = [0, 0, 0]; let broken = typeof Worker === 'undefined';
+/** Thợ phụ hết việc 4 giây thì nghỉ (mỗi thợ rảnh giữ khoảng 20 MB); có việc mới thì getWorker mở lại. Thợ 0 đắp ô địa hình suốt lúc chơi nên ở lại như bản cũ. */
+const choNghi = (k) => { if (!k || [...waiting.values()].some((w) => thoCua(w.op) === k)) return; clearTimeout(nghi[k]); nghi[k] = setTimeout(() => { if (![...waiting.values()].some((w) => thoCua(w.op) === k)) { worker[k]?.terminate(); worker[k] = null; } }, 4000); };
 let seq = 0;
 const waiting = new Map();
 
@@ -37,6 +39,7 @@ function getWorker(op) {
         if (!w) return;
         waiting.delete(id);
         if (err) { console.warn('[gen] worker lỗi, chạy tại chỗ:', w.op, err); w.resolve(LOCAL[w.op](w.args)); } else w.resolve(res);
+        choNghi(k);
       };
       W.onerror = (e) => {
         console.warn('[gen] worker hỏng, chuyển về luồng chính:', e.message || e);

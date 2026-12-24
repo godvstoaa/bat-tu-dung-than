@@ -52,7 +52,7 @@ export function taoNep({ tier = 3, tep = tepNep } = {}) {
     e.tex = t; for (const v of e.cho) v.normalMap = t; e.cho.clear(); hien.add(e); st.anh++; st.giai++; st.ms += o.ms; st.msMax = Math.max(st.msMax, o.ms); st.mb += o.co * o.co * 4 * 1.3333 / 1048576;
   }
   function giao() {
-    if (dangLam) return; const i = hang.findIndex((e) => e.co > XA || GAN === XA || tick > 90 && performance.now() - t0 > 5000); /* lưới xa đợi mở màn xong mới tải */ if (i < 0) { if (tho && !viec.size && ++nghi > 1200) { tho.terminate(); tho = null; } return; }
+    if (dangLam) return; const i = hang.findIndex((e) => e.co > XA || GAN === XA || tick > 90 && performance.now() - t0 > 5000); /* lưới xa đợi mở màn xong mới tải */ if (i < 0) { if (tho && !viec.size && ++nghi > 300) { tho.terminate(); tho = null; } return; }
     nghi = 0; const e = dangLam = hang.splice(i, 1)[0], tin = { k: e.k, url: new URL(tep(e.id), document.baseURI).href, co: e.co }; st.cho = hang.length;
     if (moTho()) tho.postMessage(tin); else import('./nguoi-nep-tho.js').then((m) => m.giai(tin)).then(xong, (x) => xong({ k: e.k, loi: String(x?.message || x) }));
   }

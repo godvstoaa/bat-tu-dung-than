@@ -81,8 +81,9 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
   const vatLieu = () => vl || (vl = { dau: vatLieuDau(sinhVanDa(renderer), { a2c }), toc: vatLieuToc(sinhSoi(renderer), { a2c }) });
 
   // ----- xưởng: một việc một lúc, đầu to nhất trên màn hình làm trước
+  let gioNghi = 0; // hết hàng 5 giây thì cho thợ nghỉ (giữ khuôn sáu nửa mặt + vùng nhớ riêng); có người mới thì giao() mở lại, lúc đợi vẫn hiện đầu cũ
   function nhan(o) {
-    dangLam = null; const R = rig.get(o.khoa); if (!R) return;
+    dangLam = null; clearTimeout(gioNghi); gioNghi = setTimeout(() => { if (tho && !dangLam && !hang.size) { tho.terminate(); tho = null; st.thoNghi = (st.thoNghi || 0) + 1; } }, 5000); const R = rig.get(o.khoa); if (!R) return;
     if (o.loi) { st.thoLoi++; R.hong = true; console.warn('[quanghoc] dựng đầu lỗi:', o.khoa, o.bac, o.loi); return; }
     R.M = o.M; R.q = o.q; if (o.vo) R.vo = o.vo; if (o.so && !(R.soBac < o.bac)) { R.so = o.so; R.soBac = o.bac; }
     const kd = `${R.goc}#${o.bac}`; if (!dauChung.has(kd)) dauChung.set(kd, luoiTu(o.dau, false)); // người đội mũ, người có râu gắn thêm: chỉ mái tóc khác, lưới mặt dùng chung

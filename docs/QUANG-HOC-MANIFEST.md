@@ -147,6 +147,7 @@ Máy đo: RTX 4070 laptop, 32 luồng, bản dựng production, mức «high». 
 | Khung hình so với `?qh=off` | không chậm quá 5 % | −23 % tới −11 %, giữa −14 % (sáu nơi, ngày và đêm, §10.3) | đạt |
 | Vào game so với bản `main` đang có | (không đặt) | cao 18,4 so với 19,5 giây (giữa của 10 lượt xen kẽ, tải máy 12–92 %); **lúc máy thật rảnh 15,6–16,3 so với 14,5–14,6**. Máy yếu giả lập 8 nhân nhỏ: 37,0 so với 37,1. Thấp 22,9 so với 25,4 (so với `?qh=off`) | máy rảnh: chậm hơn 1–1,5 giây; mức thấp nhanh hơn. Khung dài nhất sau khi mở màn 0,13–0,22 giây, `main` 0,42–0,43 |
 | Bộ nhớ đồ hoạ **cả game** so với `?qh=off` (ảnh + bộ đệm vẽ + lưới, đếm ở lớp WebGL) | không hơn bản cũ | chỗ có một, hai người: cao 1.084 / 1.116 MB · vừa 976 / 988 · thấp 515 / 625. **Tám kiểu người đứng gần** (cao): 1.426 / 1.807 | đạt cả ba mức; càng đông người càng lợi (§11.13) |
+| Bộ nhớ riêng của tiến trình trang, đỉnh lúc vào, so với bản đang chạy trên web | không hơn | cao 1.657 so với 1.575 MB (+5 %) · thấp 1.220 / 1.169 (+4 %) · Android giả lập 1.637 / 1.491 (+10 %) | **vượt ở đỉnh**; ổn định rồi thì gần bằng (§10.6) |
 | Trong đó phần đường ống tự khai | 70 / 30 / 6 MB | 194,9 / 71,4 / 22 MB | vượt số đặt ban đầu, bù lại bằng chỗ khác |
 | Lưới đầu người | (không đặt) | 38,3 MB cho 23 bộ xương, 78 lưới | |
 | Sampler thêm mỗi vật liệu | 2 / 2 / 1 | 3, vật soi bóng 5 | **vượt**, chưa chạm trần 16 |
@@ -198,12 +199,13 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 96/96 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 98/98 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
 - [x] Cả người, không chỉ mặt: 22 mô hình × 4 phía, đầu ngoảnh ±60°, áo nguyên bản và áo nhuộm 8 bảng màu dân thường + 10 bộ phẩm phục (`ao-truoc-sau.jpg`, §11.11–§11.12).
 - [x] Nếp vải 22 bộ áo × 4 phía, ngày và đêm, lưới gần và lưới xa đặt cạnh nhau, mức cao và mức thấp (`vai-truoc-sau.jpg`, `vai-22-nguoi-*.jpg`, §11.13).
 - [x] Vạt áo bay của `master` nhìn từ sau và chếch trước: không còn mảng xám, mặt lót có nếp (`vat-ao-truoc-sau.jpg`, §11.14).
 - [x] Người ban đêm (21 h) không còn viền cắt dán, áo sẫm không còn vạch trắng ở nếp; ban ngày không đổi (`dem-vien-truoc-sau.jpg`, §11.15).
-- [ ] `npm run docs:check` 12/14: phụ lục A1, A2 sinh tự động đang do phiên khác giữ; người gộp nhánh chạy `node scripts/docs-game-gen.mjs`.
+- [x] `npm run docs:check` 14/14 sau khi gộp vào `main` (24/12).
+- [x] So cả tiến trình trình duyệt với bản đang chạy trên web, bốn loại máy (§10.6): vào nhanh hơn, tải nhẹ hơn, bộ nhớ đỉnh hơn vài phần trăm.
 - [ ] iPhone: chưa thử trên máy thật nên mặc định giữ cách vẽ cũ (§10.6).
 - [x] Cầu chì tự lùi khi máy không chạy nổi: sáu tình huống thử bằng trình duyệt thật (§10.6).
 - [x] Bộ nhớ đồ hoạ cả game không hơn bản cũ ở cả ba mức (§6).
@@ -570,6 +572,21 @@ Khối đá, cột đá và rễ đảo chỉ đặt ở nơi dốc quá 42° ho
 | `chrome://crash` hai lần liền | lần thứ ba vẽ cách cũ, 0 lỗi |
 
 **Lỗi lộ ra nhờ bài thử iPhone**: `ganNguoi` vẫn đọc ảnh áo của năm mô hình ở cả máy không dùng hình mới, và ảnh nén KTX2 của iPhone không đọc được bằng canvas nên báo cảnh báo. Nay máy không dùng hình mới thì thôi ngay dòng đầu; ảnh nén thì bỏ qua, đếm vào `nguoi.xa.nen`.
+
+**So với bản đang chạy trên web** (`3d03be41`, 19/12): mỗi lượt một trình duyệt mới, kho đệm trống, hai bản xen kẽ, máy đang bận việc của phiên khác 56–78 %. Mỗi ô: bản cũ → bản mới.
+
+| Máy | Vào game (giây) | Tải (MB) | Trang: đỉnh bộ nhớ (MB) | Trang: 12 giây sau khi vào | Tiến trình GPU: đỉnh |
+|---|---|---|---|---|---|
+| Máy tính, mức cao | 27,2 → 25,7 | 45,6 → 40,6 | 1.575 → 1.657 (trước khi sửa 1.933) | 1.575 → 1.599 | 2.367 → 2.634 |
+| Máy tính, mức thấp | 40,4 → 34,8 | 41,4 → 37,5 | 1.169 → 1.220 (trước khi sửa 1.349) | 1.165 → 1.189 | 1.586 → 1.536 |
+| Android giả lập, mức vừa | 44,8 → 29,2 | 45,6 → 40,7 | 1.491 → 1.637 (trước khi sửa 1.643) | 1.482 → 1.539 | 1.604 → 1.536 |
+| iPhone giả lập (hình cũ ở cả hai bản) | 60,4 → 64,6 | 89,4 → 90,9 | 1.389 → 1.304 | 1.292 → 1.289 | 1.206 → 1.210 |
+
+- **Đính chính**: §6 trước đây chỉ đếm bộ nhớ ở lớp WebGL và kết luận «không hơn bản cũ». Đếm cả tiến trình trình duyệt thì bản đầu hơn tới 346 MB ở đỉnh. Cảnh không giữ thừa (mảng số của cảnh 257 so với 265 MB); phần hơn nằm ở **luồng phụ làm xong vẫn ngồi đó** và mảng nháp bỏ đi mà chưa dọn.
+- **Cách sửa**: thợ cây chỉ mở thêm khi mọi thợ đều bận, rảnh 1,5 giây là nghỉ (thợ cuối 15 giây); thợ kết cấu đất, thợ vị trí cây nghỉ sau 4 giây; thợ dựng đầu, thợ nếp vải sau 5 giây. Bộ nén đọc mức gốc của ảnh theo từng hàng, dùng lại mảng nháp: 44 → 14,7 MB mỗi ảnh 1024², kết quả giống từng byte (có mốc băm trong bộ kiểm). Canvas vẽ lá, đọc nếp, đọc áo trả vùng nhớ ngay khi đọc xong.
+- Bộ đếm: `qh.report().moc.thoMo` (số thợ cây cao nhất từng mở cùng lúc), `nguoi.thoNghi` (số lần thợ dựng đầu nghỉ).
+- Giả lập sát điện thoại hơn (8 luồng, `?qhoff=nen` vì điện thoại không có S3TC): vào 60,1 → 31,1 giây, đỉnh 1.491 → 1.572 MB, sau 22 giây 1.464 → 1.426 MB.
+- Còn lại: đỉnh ngắn ngay sau khi mở màn, lúc giải ảnh nếp vải của người ở xa cùng lúc với các mô hình nạp sau. Tiến trình GPU ở mức cao hơn khoảng 10 %: nhiều chương trình vẽ hơn.
 
 **Ba chỗ đổi hình lọt khoá, tìm ra nhờ bộ kiểm của phiên khác** (`test-game-flora-hooks`, `test-game-outfits`): màu cỏ xa trên đồi khô, lá sen, lá rơi. Màu của chúng chỉnh cho cách tính sáng mới, ở cách vẽ cũ thì sai (lá rơi ra đốm đen). Nay tắt lớp mới là về đúng hình, đúng vật liệu cũ; có ca kiểm giữ.
 

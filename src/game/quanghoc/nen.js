@@ -8,21 +8,34 @@ const TT = new Float32Array(256), NG = new Uint8Array(4097); // sRGB 8 bit → t
 for (let i = 0; i < 256; i++) { const c = i / 255; TT[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
 for (let i = 0; i <= 4096; i++) { const c = i / 4096; NG[i] = Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)); }
 
-/** Chuỗi mức thu nhỏ của ảnh RGBA 8 bit: màu trung bình có trọng số là độ phủ (srgb: tính trong không gian tuyến tính), chỗ trống lấy màu ở mức thô hơn. → [{ w, h, D }] */
-export function chuoiMip(D, w, h, srgb) {
-  const M = []; let P = new Float32Array(w * h * 4), W = w, H = h;
-  for (let i = 0, n = w * h * 4; i < n; i += 4) { const a = D[i + 3] / 255; if (!a) continue; if (srgb) { P[i] = TT[D[i]] * a; P[i + 1] = TT[D[i + 1]] * a; P[i + 2] = TT[D[i + 2]] * a; } else { const k = a / 255; P[i] = D[i] * k; P[i + 1] = D[i + 1] * k; P[i + 2] = D[i + 2] * k; } P[i + 3] = a; }
-  for (;;) {
-    M.push({ w: W, h: H, P }); if (W === 1 && H === 1) break; const nw = max(1, W >> 1), nh = max(1, H >> 1), Q = new Float32Array(nw * nh * 4), sx = W > 1 ? 4 : 0, sy = H > 1 ? W * 4 : 0;
-    for (let y = 0, o = 0; y < nh; y++) for (let x = 0, i = y * (H > 1 ? 2 : 1) * W * 4; x < nw; x++, o += 4, i += W > 1 ? 8 : 4) for (let e = 0; e < 4; e++) Q[o + e] = (P[i + e] + P[i + sx + e] + P[i + sy + e] + P[i + sx + sy + e]) * 0.25;
-    P = Q; W = nw; H = nh;
+/** Kho mảng nháp: 72 ảnh nén liền nhau mà cấp phát mới từng ảnh thì trang vọt thêm 250 MB ngay sau khi mở màn (đo 24/12). */
+export class KhoNhap {
+  kho = new Map(); dung = [];
+  lay(T, n) { const k = T.name + n, L = this.kho.get(k); const a = L?.length ? L.pop() : new T(n); this.dung.push([k, a]); return a; }
+  tra() { for (const [k, a] of this.dung) { const L = this.kho.get(k); if (L) L.push(a); else this.kho.set(k, [a]); } this.dung.length = 0; }
+}
+const MOI = { lay: (T, n) => new T(n) };
+
+/**
+ * Chuỗi mức thu nhỏ của ảnh RGBA 8 bit: màu trung bình có trọng số là độ phủ (srgb: tính trong không gian tuyến tính), chỗ trống lấy màu ở mức thô hơn. → [{ w, h, D }]
+ * Mức gốc không giữ bản số thực (28 MB ở ảnh 1024²): đọc thẳng từ ảnh vào, từng hàng, hai lượt. Nháp còn 15 MB thay cho 44, kết quả không đổi một byte.
+ */
+export function chuoiMip(D, w, h, srgb, kho = MOI) {
+  const hang = (y, R) => { // một hàng của mức gốc, màu × độ phủ
+    for (let i = y * w * 4, o = 0, n = w * 4; o < n; i += 4, o += 4) { const a = D[i + 3] / 255; if (!a) { R[o] = R[o + 1] = R[o + 2] = R[o + 3] = 0; continue; } if (srgb) { R[o] = TT[D[i]] * a; R[o + 1] = TT[D[i + 1]] * a; R[o + 2] = TT[D[i + 2]] * a; } else { const k = a / 255; R[o] = D[i] * k; R[o + 1] = D[i + 1] * k; R[o + 2] = D[i + 2] * k; } R[o + 3] = a; }
+    return R;
+  };
+  const Ra = kho.lay(Float32Array, w * 4), Rb = kho.lay(Float32Array, w * 4), M = [{ w, h, P: null }]; for (let P = null, W = w, H = h; W > 1 || H > 1;) {
+    const nw = max(1, W >> 1), nh = max(1, H >> 1), Q = kho.lay(Float32Array, nw * nh * 4), sx = W > 1 ? 4 : 0;
+    for (let y = 0, o = 0; y < nh; y++) { const y0 = H > 1 ? y * 2 : y, y1 = H > 1 ? y0 + 1 : y0, A = P || hang(y0, Ra), B = P || (y1 > y0 ? hang(y1, Rb) : A); for (let x = 0, i = P ? y0 * W * 4 : 0, j = P ? y1 * W * 4 : 0, d = W > 1 ? 8 : 4; x < nw; x++, o += 4, i += d, j += d) for (let e = 0; e < 4; e++) Q[o + e] = (A[i + e] + A[i + sx + e] + B[j + e] + B[j + sx + e]) * 0.25; }
+    M.push({ w: nw, h: nh, P: Q }); P = Q; W = nw; H = nh;
   }
   let C1 = null, w1 = 1; for (let k = M.length - 1; k >= 0; k--) {
-    const { w: a, h: b, P: S } = M[k], C = new Float32Array(a * b * 3), O = new Uint8Array(a * b * 4), chia = (M[k + 1]?.w ?? 1) < a ? 1 : 0, chiaY = (M[k + 1]?.h ?? 1) < b ? 1 : 0;
-    for (let y = 0, i = 0, c = 0; y < b; y++) for (let x = 0; x < a; x++, i += 4, c += 3) {
-      const f = S[i + 3]; if (f > (k ? 0.004 : 0.06)) { /* mức gốc: điểm phủ dưới 6 % mang màu đã làm tròn về đen, không tin được */ C[c] = S[i] / f; C[c + 1] = S[i + 1] / f; C[c + 2] = S[i + 2] / f; } else if (C1) { const j = ((y >> chiaY) * w1 + (x >> chia)) * 3; C[c] = C1[j]; C[c + 1] = C1[j + 1]; C[c + 2] = C1[j + 2]; }
+    const { w: a, h: b, P } = M[k], C = kho.lay(Float32Array, k ? a * b * 3 : a * 3), O = kho.lay(Uint8Array, a * b * 4), chia = (M[k + 1]?.w ?? 1) < a ? 1 : 0, chiaY = (M[k + 1]?.h ?? 1) < b ? 1 : 0;
+    for (let y = 0, i = 0; y < b; y++) { const S = P || hang(y, Ra); for (let x = 0, s = P ? i : 0, c = P ? y * a * 3 : 0; x < a; x++, i += 4, s += 4, c += 3) {
+      const f = S[s + 3]; if (f > (k ? 0.004 : 0.06)) { /* mức gốc: điểm phủ dưới 6 % mang màu đã làm tròn về đen, không tin được */ C[c] = S[s] / f; C[c + 1] = S[s + 1] / f; C[c + 2] = S[s + 2] / f; } else if (C1) { const j = ((y >> chiaY) * w1 + (x >> chia)) * 3; C[c] = C1[j]; C[c + 1] = C1[j + 1]; C[c + 2] = C1[j + 2]; } else C[c] = C[c + 1] = C[c + 2] = 0;
       if (srgb) for (let e = 0; e < 3; e++) O[i + e] = NG[min(4096, C[c + e] * 4096 + 0.5) | 0]; else for (let e = 0; e < 3; e++) O[i + e] = min(255, C[c + e] * 255 + 0.5); O[i + 3] = f * 255 + 0.5;
-    }
+    } }
     M[k] = { w: a, h: b, D: O }; C1 = C; w1 = a;
   }
   return M;
@@ -53,7 +66,8 @@ export function nenBC3(S, w, h) {
   return ra;
 }
 /** Ảnh RGBA 8 bit → đủ các mức BC3, đúng dạng mipmaps của THREE.CompressedTexture */
-export const nenAnh = (D, w, h, srgb) => chuoiMip(D, w, h, srgb).map((m) => ({ data: nenBC3(m.D, m.w, m.h), width: m.w, height: m.h }));
+const NHAP = new KhoNhap();
+export const nenAnh = (D, w, h, srgb) => { const L = chuoiMip(D, w, h, srgb, NHAP).map((m) => ({ data: nenBC3(m.D, m.w, m.h), width: m.w, height: m.h })); NHAP.tra(); return L; };
 
 /** Giải một mức BC3 về RGBA (cho phép thử và để đo sai số) */
 export function giaiBC3(N, w, h) {

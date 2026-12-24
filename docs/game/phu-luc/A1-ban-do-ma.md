@@ -3,7 +3,7 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng: **218 tệp game, 80803 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
+Tổng: **218 tệp game, 80806 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
 
 ## A1.1 Theo chương
 
@@ -22,7 +22,7 @@ Tổng: **218 tệp game, 80803 dòng**; **14 tệp máy chủ**. Chưa gán ch�
 | 20 | Xã hội | 1 | 82 |
 | 21 | NPC và AI | 16 | 7477 |
 | 22 | Giao diện, điều khiển | 13 | 8552 |
-| 30 | Kỹ thuật client | 34 | 18053 |
+| 30 | Kỹ thuật client | 34 | 18056 |
 | 31 | Máy chủ, mạng, dữ liệu | 6 | 1061 |
 
 ## A1.2 Mô-đun game `src/game/`
@@ -97,7 +97,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `fx-foliage.js` | 157 | 30 | Client/3D |  | 6: WIND, tickWind, applyWindV2, windDepthMat, windifyForest, sweepCityWind |  |  |
 | `fx-juice.js` | 333 | 30 | Client/3D |  | 5: land, applyCamFx, sitKick, sitDip, createJuice |  | game-impact-hooks, game-quanghoc |
 | `game.css` | 717 | 22 | Client/UI |  | 0 |  | css-narrow |
-| `gen.js` | 85 | 30 | Client/3D |  | 2: gen, genBusy |  |  |
+| `gen.js` | 88 | 30 | Client/3D |  | 2: gen, genBusy |  |  |
 | `gen.worker.js` | 36 | 30 | Client/3D |  | 0 |  |  |
 | `goals-ui.js` | 62 | 11 | Thiết kế game + Client/UI |  | 1: goalsBody |  |  |
 | `goals.js` | 168 | 11 | Thiết kế game + Client/UI |  | 4: realmIdxMirror, LONG_ACHIEVEMENTS, progressMilestones, goalsFor |  | game-goals-upgrade, goals-path |

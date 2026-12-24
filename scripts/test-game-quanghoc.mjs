@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { installHook, hookStats, NHUOM, MI_CU, SANG_CO_DINH, tinhVai, oVai } from '../src/game/quanghoc/chunks.js';
 import { nhuomMau } from '../src/game/quanghoc/nhuom.js';
 import { growTree as sinhCay, thanhLuoi, KIND, rngOf } from '../src/game/quanghoc/moc-gen.js';
-import { chuoiMip, nenAnh, giaiBC3 } from '../src/game/quanghoc/nen.js';
+import { createHash } from 'node:crypto';
+import { chuoiMip, nenAnh, nenBC3, giaiBC3, KhoNhap } from '../src/game/quanghoc/nen.js';
 import { dungPhuXa } from '../src/game/quanghoc/phuxa.js';
 import { estates } from '../src/game/mansions.js';
 import { lam } from '../src/game/quanghoc/nguoi-tho.js';
@@ -109,6 +110,18 @@ check('nén ảnh lá BC3: còn một phần tư, màu lệch ≤ 6/255, mép l�
   const M = chuoiMip(D, W, H, true), N = nenAnh(D, W, H, true); assert.equal(M.length, 10); assert.equal(N.at(-1).width * N.at(-1).height, 1); assert.equal(N[0].data.length, W * H); let ea = 0, eb = 0;
   for (const [i, m] of M.slice(0, 5).entries()) { const O = giaiBC3(N[i].data, m.w, m.h); let e = 0, n = 0, a = 0; for (let j = 0; j < O.length; j += 4) { a += (O[j + 3] - m.D[j + 3]) ** 2; if (m.D[j + 3] > 90) { n += 3; for (let c = 0; c < 3; c++) e += (O[j + c] - m.D[j + c]) ** 2; } } if (n > 300) ea = Math.max(ea, Math.sqrt(e / n)); eb = Math.max(eb, Math.sqrt(a / (O.length / 4))); } assert.ok(ea <= 6 && eb <= 8, `màu ${ea.toFixed(1)}, phủ ${eb.toFixed(1)}`);
   const O = giaiBC3(N[0].data, W, H); let trong = 0, sang = 0; for (let j = 0; j < O.length; j += 4) if (D[j + 3] < 8) { const y = (j / 4 / W) | 0, x = (j / 4) % W; if (x > 0 && x < W - 1 && y > 0 && y < H - 1 && [j - 4, j + 4, j - W * 4, j + W * 4].some((q) => D[q + 3] > 200)) { trong++; if (O[j + 1] > 0.7 * Math.min(...[j - 4, j + 4, j - W * 4, j + W * 4].filter((q) => D[q + 3] > 200).map((q) => D[q + 1]))) sang++; } } assert.ok(trong > 50 && sang / trong > 0.97, `chỗ trống sát mép: ${sang}/${trong} mang màu lá`); return `màu lệch ${ea.toFixed(1)}, phủ ${eb.toFixed(1)}, ${trong} điểm trống sát mép đều mang màu lá`;
+});
+check('nén nhiều ảnh liền nhau dùng lại mảng nháp: kết quả giống từng byte so với cấp phát mới, không ảnh nào dính màu ảnh trước, kho không phình', () => {
+  const anh = (W, H, h, phu) => { const r = rngOf(h), D = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) { const y = (i / W) | 0, x = i % W, co = Math.sin(x * 0.11 + h) * Math.cos(y * 0.07 - h) > phu; for (let e = 0; e < 3; e++) D[i * 4 + e] = co ? 40 + r() * 180 : r() * 255; D[i * 4 + 3] = co ? 255 * Math.min(1, 0.4 + r()) : 0; } return D; };
+  const moi = (D, w, h, s) => chuoiMip(D, w, h, s).map((m) => nenBC3(m.D, m.w, m.h)), L = [[256, 128, 1, 0.1, true], [128, 128, 2, 0.6, false], [256, 128, 3, 2, true], [256, 128, 4, -2, false], [256, 128, 1, 0.1, true]]; // ảnh thứ ba trống hoàn toàn, ngay sau ảnh có màu
+  for (const [w, h, s, p, g] of L) { const D = anh(w, h, s, p), goc = D.slice(), a = moi(D, w, h, g), b = nenAnh(D, w, h, g); assert.equal(a.length, b.length); a.forEach((x, i) => assert.ok(Buffer.compare(Buffer.from(x.buffer), Buffer.from(b[i].data.buffer)) === 0, `ảnh ${s} mức ${i} khác`)); assert.ok(Buffer.compare(Buffer.from(goc.buffer), Buffer.from(D.buffer)) === 0, 'không được sửa ảnh vào'); }
+  const bam = createHash('sha1'); for (const [w, h, s, p, g] of L.slice(0, 4)) for (const x of nenAnh(anh(w, h, s, p), w, h, g)) bam.update(x.data); assert.equal(bam.digest('hex').slice(0, 16), '7bb755e51337fb64', 'mốc: bản nén giữ cả tấm số thực (trước 24/12)');
+  const K = new KhoNhap(), dem = () => [...K.kho.values()].reduce((s, l) => s + l.length, 0); chuoiMip(anh(256, 128, 5, 0), 256, 128, true, K); K.tra(); const n1 = dem(); for (let i = 0; i < 6; i++) { chuoiMip(anh(256, 128, 6 + i, 0), 256, 128, true, K); K.tra(); } assert.equal(dem(), n1);
+});
+check('luồng phụ xong việc thì nghỉ để trả bộ nhớ: thợ cây chỉ mở thêm khi mọi thợ bận, thợ địa hình phụ và thợ dựng đầu tắt khi hết hàng, thợ đắp ô địa hình ở lại', () => {
+  const doc = (f) => readFileSync(new URL('../src/game/' + f, import.meta.url), 'utf8'), m = doc('quanghoc/moc.js'), g = doc('gen.js'), n = doc('quanghoc/nguoi.js'), w = doc('quanghoc/moc-tho.js');
+  assert.ok(m.includes('(!r || r.viec) && THO.w.length <')); assert.ok(/if \(!w\.viec\) \{ clearTimeout\(w\.gio\); w\.gio = setTimeout\(boTho, THO\.w\[0\] === w \? 15000 : 1500, w\); \}/.test(m)); assert.ok(m.includes('clearTimeout(r.gio); return r;'), 'nhận việc mới thì huỷ giờ nghỉ');
+  assert.ok(/const choNghi = \(k\) => \{ if \(!k \|\|/.test(g), 'thợ 0 (ô địa hình) không bao giờ nghỉ'); assert.ok(g.includes('worker[k]?.terminate(); worker[k] = null;')); assert.ok(n.includes('if (tho && !dangLam && !hang.size) { tho.terminate(); tho = null;')); assert.ok(m.includes('if (k.D) demDoc.set(k.D.length, k.D);') && w.includes('D: a.la ? null : D'), 'mảng đọc ảnh được trả lại');
 });
 check('mã chạy trong Worker không kéo three theo (gói Worker nhẹ, khởi động nhanh)', () => { for (const f of ['moc-gen', 'moc-tex', 'moc-tho', 'nen', 'nguoi-khuon', 'nguoi-dau', 'nguoi-toc', 'nguoi-khoi', 'nguoi-tho', 'nguoi-co', 'nguoi-net']) assert.doesNotMatch(readFileSync(new URL(`../src/game/quanghoc/${f}.js`, import.meta.url), 'utf8'), /from ['"]three/, f); });
 
