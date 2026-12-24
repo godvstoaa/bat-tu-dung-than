@@ -9,8 +9,8 @@ import * as THREE from 'three';
 
 export const xaStats = { soat: 0, va: 0, dinh: 0, ms: 0, loi: 0 };
 const daXet = new WeakMap(); // lưới → có rách không
-/** Lưới này có bị rách ảnh không (đã xét bằng vaMauXa) */
-export const luoiRach = (g) => daXet.get(g) === true;
+/** Lưới này có bị rách ảnh không (đã xét bằng vaMauXa). Hỏi THUỘC TÍNH chứ không hỏi sổ theo lưới: bản sao dùng chung thuộc tính (nguoi-cat.js › boKhuon) không có tên trong sổ, tra nhãn sai chỗ là áo nhuộm lốm đốm màu da (24/12). */
+export const luoiRach = (g) => g?.attributes?.aQhMau !== undefined;
 
 /** Cờ từng tam giác bắc ngang mảnh UV (cạnh UV dài hơn 4 lần mức thường so với cạnh thật) và tỉ lệ diện tích */
 function vatNgang(g) {

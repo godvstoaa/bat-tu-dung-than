@@ -56,7 +56,7 @@ void main() {
 const F_VIEW = /* glsl */`varying vec2 vUv; ${MEDIUM} ${LOOK} uniform vec3 uS; uniform vec2 uPx;
 void main() {
   vec2 q = clamp((vUv * uPx - 0.5) / (uPx - 1.0), 0.0, 1.0);
-  float v = q.y * 2.0 - 1.0, lat = sign(v) * v * v * 1.5707963, c = 1.0 - 2.0 * q.x * q.x, mu = sin(lat), hl = cos(lat);
+  float v = q.y * 2.0 - 1.0, a = v * v, c = 1.0 - 2.0 * q.x * q.x, mu = sign(v) * a * (2.0 - a), hl = sqrt(max(0.0, 1.0 - mu * mu)); // nghịch đảo của qhSkyUv (chunks.js)
   vec3 s = vec3(sqrt(max(0.0, 1.0 - uS.y * uS.y)), uS.y, 0.0), d = vec3(hl * c, mu, hl * sqrt(max(0.0, 1.0 - c * c)));
   float r = Rg + 0.2; bool g = hitG(r, mu); float D = g ? gndD(r, mu) : topD(r, mu), c0 = dot(d, s), G = ${f(ATM.g)};
   float pR = 3.0 / (16.0 * PI) * (1.0 + c0 * c0), pM = 3.0 / (8.0 * PI) * (1.0 - G * G) / (2.0 + G * G) * (1.0 + c0 * c0) / pow(1.0 + G * G - 2.0 * G * c0, 1.5);

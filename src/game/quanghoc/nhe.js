@@ -52,7 +52,7 @@ export function bienDichBen(renderer) {
  * Vật mang ba dấu qhVe · qhVb · qhVg = vật liệu, số hiệu, hình đã được xét là vẽ được lần gần nhất. `hang`: [vật, vật liệu, biến thể, sổ của vật liệu].
  */
 export function soVe(renderer, st, { han = 10000, gio = () => performance.now() } = {}) {
-  const PR = renderer.properties, hang = []; st.hoan = st.boVe = st.veLui = st.quaHan = 0;
+  const PR = renderer.properties, hang = []; st.hoan = st.boVe = st.boVeTo = st.veLui = st.veHinhCu = st.quaHan = 0;
   function xet(mat, geo, obj) {
     const q = PR.get(mat), va = mat.vertexColors === true && geo.attributes.color?.itemSize === 4, mt = geo.morphAttributes, mo = mt.position || mt.normal || mt.color, nm = mo ? mo.length : 0;
     const b = (obj.isSkinnedMesh ? 1 : 0) | (obj.isInstancedMesh ? (obj.instanceColor ? 6 : 2) : 0) | (va ? 8 : 0) | (nm << 4), doi = !mat.transparent && q.__version !== undefined && q.__version !== mat.version;
@@ -64,9 +64,43 @@ export function soVe(renderer, st, { han = 10000, gio = () => performance.now() 
     return false;
   }
   const lui = (obj, geo = obj.geometry) => { const c = obj.qhVe; return c && c !== obj.material && obj.qhVg === geo && c.version === obj.qhVb && !Array.isArray(obj.material) && PR.has(c) && PR.get(c).currentProgram?.isReady() ? c : null; };
+  /** Lưới có xương vừa ĐỔI HÌNH sang loại cần chương trình khác (Sư Phụ ngồi xuống: váy thêm 6 dáng) mà chương trình chưa xong → vẽ tiếp hình cũ, khỏi biến mất. Đo 24/12: ông mất tích 2 giây ngay sau khi mở màn. Trả vật thay để vẽ, null nếu không có. */
+  const luiHinh = (obj, mat, geo) => { const g = obj.qhVg; if (!g || g === geo || !obj.isSkinnedMesh || obj.qhVe !== mat || obj.qhVb !== mat.version) return null; if (obj.qhCu?.geometry !== g) Object.defineProperty(obj, 'qhCu', { value: Object.create(obj, { geometry: { value: g } }), configurable: true, writable: true }); return obj.qhCu; };
   const san = (obj, geo = obj.geometry) => { let ok = true; for (const m of [].concat(obj.material)) if (m?.isMeshStandardMaterial && !(obj.qhVe === m && obj.qhVb === m.version && obj.qhVg === geo) && !xet(m, geo, obj)) ok = false; return ok; };
-  return { hang, xet, lui, san };
+  return { hang, xet, lui, luiHinh, san };
 }
+/** three duyệt cả cảnh ở MỖI lần compile chỉ để tìm đèn. Gửi 5 chương trình một đợt thì thành hàng trăm lượt duyệt vài nghìn vật (đo 24/12: 0,5–0,8 giây của luồng chính trong màn nạp).
+ *  Tìm một lần rồi, trong lúc chạy `viec`, cho cảnh chỉ đi qua đúng các đèn đó. Giữ nguyên đối tượng cảnh (không dùng cảnh thế): three ghi trạng thái đèn theo cảnh, đổi cảnh là mọi vật liệu phải nối lại ở lần vẽ đầu. */
+export function chiDen(canh) {
+  const den = []; canh.traverseVisible((o) => { if (o.isLight) den.push(o); }); const di = (fn) => { for (const d of den) fn(d); };
+  return (viec) => { canh.traverseVisible = di; try { return viec(); } finally { delete canh.traverseVisible; } };
+}
+/** Lưới mồi cho THÚ: tệp glb có xương, bốn ảnh PBR, hai mặt, không khuôn hình. Chúng chỉ nạp khi vòng lặp game đã chạy, tức phút chót của màn nạp, nhưng mọi loài dùng CHUNG một chương trình
+ *  → gửi từ đầu bằng một tam giác có đúng các đặc điểm đó (render3d.js › napDau). Đo 24/12: ba con đứng cách 25 m hiện muộn 0,3–1,4 giây sau khi mở màn. */
+export function moiThu() {
+  const g = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['normal', 3], ['uv', 2], ['skinIndex', 4], ['skinWeight', 4]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k));
+  const t = new THREE.Texture(), o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ map: t, normalMap: t, roughnessMap: t, metalnessMap: t, side: THREE.DoubleSide })); o.castShadow = o.receiveShadow = true; return new THREE.Group().add(o);
+}
+/** Vật bị bỏ qua khung này có đáng để giữ màn nạp không: cây cỏ gom chung, vật trong 35 m, hoặc vật to trên màn hình (bán kính trên 1/20 cự ly). Cái bàn trong nhà cách 50 m thì không. */
+export const dangKe = (obj, geo, cam) => {
+  if (obj.isInstancedMesh) return true; const e = obj.matrixWorld.elements, c = cam.matrixWorld.elements, d = Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]); if (d < 35) return true;
+  const r = geo.boundingSphere?.radius || 0; return r * Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])) > d * 0.05;
+};
+const CO_CONG = /^Mesh(Standard|Physical)Material$/; // loại vật liệu mà cổng trên biết hoãn
+/**
+ * Lượt hâm nóng CUỐI màn nạp («Sắp xong…») đợi bao lâu. render3d.js đã gửi sớm từ các khung trước đó nên thường chỉ còn vài trăm ms. Vật liệu chuẩn chưa xong đã có cổng ở trên lo (vật đó hiện sau một nhịp), nên chỉ đợi tối đa `ms`:
+ * đợi được thì nên đợi, vì lần vẽ đầu của một chương trình vừa xong vẫn làm khựng 50–300 ms, để dưới màn che thì hơn.
+ * `thieu()` trả [số khung đã vẽ, số vật ĐÁNG KỂ khung gần nhất phải bỏ qua]: hai khung liền không thiếu gì thì mở màn luôn. Phần lớn chương trình muộn là lưới GẦN của người đứng cách 25 m, chỉ hiện khi máy quay vào dưới 15 m.
+ * Loại khác (bóng đổ, hạt, nét, shader riêng) vẽ lúc chưa xong là luồng chính đứng chờ: đợi cho đủ. Vật liệu bị bỏ giữa chừng cũng không treo được lượt này: chương trình của nó rời danh sách.
+ * Đo 24/12: trước đây đợi trọn 1,9–3,8 giây cho 8–14 chương trình của người và đồ tới muộn. st.nong: đã đợi bao lâu, mở màn khi còn dở những chương trình nào.
+ */
+export const hamVua = (renderer, st, { ms = 1200, thieu = () => [0, 1], gio = () => performance.now() } = {}) => new Promise((ok) => {
+  const t0 = gio(); let cu = thieu()[0], du = 0; const xet = () => {
+    const L = renderer.info.programs.filter((p) => !p.isReady()), t = gio() - t0, [k, n] = thieu(); if (k !== cu) { cu = k; du = n ? 0 : du + 1; }
+    if (L.length && ((t < ms && du < 2) || L.some((p) => !CO_CONG.test(p.type)))) { setTimeout(xet, 12); return; }
+    st.nong = { cho: Math.round(t), du, con: L.map((p) => p.name || p.type) }; ok(L.length);
+  }; xet();
+});
 /**
  * Thứ tự vẽ vật đặc: nhóm, renderOrder, rồi vật có tâm trong 30 m vẽ TRƯỚC (che được phần lớn màn hình, vật xa khỏi tô những điểm ảnh bị khuất); trong mỗi quãng gom theo vật liệu,
  * loại vật, gần trước xa sau. Đo 23/12: 4K bờ sông 22,3 → 17,5 ms, đại lộ 33,9 → 30,3 ms; 1600×900 không đổi. Bốn quãng hay gần trước hẳn thì tốn thêm lần đổi vật liệu, không lợi hơn.

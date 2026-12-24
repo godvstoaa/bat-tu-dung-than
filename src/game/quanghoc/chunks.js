@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { NOISE, noiseData, surface, capture, ssr, shadow } from './surface.js';
 import { tagIndoor, cuaSo, vong } from './trongnha.js';
+import { nhuomMau } from './nhuom.js';
 
 /** Uniform chung. `qhU` là MỘT mảng số thực 30 × vec4: mỗi lần đổi vật liệu chỉ tốn một lệnh uniform4fv. */
 export const N_U = 30;
@@ -29,11 +30,11 @@ export const getU = (i, k) => U.qhU.value[i * 4 + k];
 export const hookStats = { attached: 0, custom: 0, late: 0, skin: 0, missing: [] };
 
 // ---------------------------------------------------------------------------------------------------------------- GLSL
-// Bản đồ vòm trời: phương vị đối xứng quanh mặt trời, cao độ dày mẫu sát chân trời (Hillaire 2020 §5.3).
+// Bản đồ vòm trời: phương vị đối xứng quanh mặt trời, cao độ dày mẫu sát chân trời (Hillaire 2020 §5.3). Hàng = √(1 − √(1 − |y|)) thay cho √(asin|y| / 90°): gần như đều theo góc,
+// nghịch đảo gọn |y| = v²(2 − v²) (sky.js › F_VIEW). Riêng lệnh asin chiếm 10–12 % thời gian biên dịch của MỌI shader có sương (đo 24/12, mười vòng).
 export const GLSL_ATLAS = /* glsl */`
 vec2 qhSkyUv(vec3 d, vec2 az) {
-  float lat = asin(clamp(d.y, -1.0, 1.0));
-  float v = 0.5 + 0.5 * sign(lat) * sqrt(abs(lat) / 1.5707963);
+  float v = 0.5 + 0.5 * sign(d.y) * sqrt(1.0 - sqrt(max(1.0 - abs(d.y), 0.0)));
   float hl = length(d.xz);
   float c = hl > 1e-4 ? dot(d.xz, az) / hl : 1.0;
   return vec2(sqrt(clamp(0.5 - 0.5 * c, 0.0, 1.0)), v);
@@ -325,7 +326,7 @@ const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(44);
 
 function attach(sh, m) {
   const u = sh.uniforms; if (!u || u.qhU) return;
-  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec4 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform vec4 qhNv;\nuniform float qhCo[ 44 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu', 'qhNv']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhNv: nếp vải (nguoi-nep.js) · qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
+  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec4 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform vec4 qhNv;\nuniform float qhCo[ 44 ];\nuniform vec3 qhVn[ 3 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu', 'qhNv']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; u.qhVn = oVai(m); } } // qhNv: nếp vải (nguoi-nep.js) · qhVn: màu vải dệt sau khi nhuộm, độ sáng da tay · qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
   // USE_SKINNING: three chỉ khai báo cờ này cho phần đỉnh → trước 23/12 mọi nhánh da / vải ở phần điểm ảnh im lặng không chạy
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
@@ -364,31 +365,34 @@ const tagVuon = (m) => { if (!m.isMeshStandardMaterial) return; if (m.name === '
  * Tắt: ?qhoff=nhuom.
  */
 export const NHUOM = [
-  ['float robe = uTint.x * max(hq_key(hsv, uKR), hq_neut(hsv, uNR));', 'vec3 qhS = hq_rgb2hsv( qhMa( diffuseColor.rgb ) ); float qhV = vQhMau.w, qhKd = smoothstep( 0.55, 0.72, qhV ), qhT = smoothstep( 0.80, 0.97, qhV ); bool qhN = qhV > 0.25;\n  float robe = uTint.x * ( qhN ? qhKd * max( qhKey( qhS, uKR, qhT ), qhNeu( qhS, uNR, qhT ) ) : max( hq_key( hsv, uKR ), hq_neut( hsv, uNR ) ) );'],
-  ['float nSashHit = hq_neut(hsv, uNS);', 'float nSashHit = qhN ? qhKd * qhNeu( qhS, uNS, qhT ) : hq_neut( hsv, uNS );'],
-  ['float sashKeyHit = hq_key(hsv, uKS);', 'float sashKeyHit = qhN ? qhKd * qhKey( qhS, uKS, qhT ) : hq_key( hsv, uKS );'],
-  ['if (robe > 0.5) {', 'if ( qhN ) { diffuseColor.rgb = mix( diffuseColor.rgb, qhDoi( qhS, uPri, uRef.x, uFull.x ), robe ); if ( sash > 0.002 ) diffuseColor.rgb = mix( diffuseColor.rgb, qhDoi( qhS, mix( uAcc, uUpp, hasUpp * nSashHit ), uRef.y, uFull.y ), sash ); hqCloth = max( robe, sash ); } else if (robe > 0.5) {'],
+  ['float robe = uTint.x * max(hq_key(hsv, uKR), hq_neut(hsv, uNR));', 'float qhV = vQhMau.w, qhT = smoothstep( 0.80, 0.97, qhV ); bool qhN = qhV > 0.25; float qhKd = qhN ? smoothstep( 0.55, 0.72, qhV ) : 1.0; vec3 qhS = qhN ? hq_rgb2hsv( qhMa( diffuseColor.rgb ) ) : hsv;\n  float robe = uTint.x * qhKd * max( qhKey( qhS, uKR, qhT ), qhNeu( qhS, uNR, qhT ) );'],
+  ['float nSashHit = hq_neut(hsv, uNS);', 'float nSashHit = qhKd * qhNeu( qhS, uNS, qhT );'],
+  ['float sashKeyHit = hq_key(hsv, uKS);', 'float sashKeyHit = qhKd * qhKey( qhS, uKS, qhT );'],
+  [/if \(robe > 0\.5\) \{[^}]*\} else if \(sash > 0\.5\) \{[^}]*\}/, '{ bool d = sash > robe; float w = max( robe, sash ); diffuseColor.rgb = mix( diffuseColor.rgb, qhDoi( qhS, d ? mix( uAcc, uUpp, hasUpp * nSashHit ) : uPri, d ? vec2( uRef.y, uFull.y ) : vec2( uRef.x, uFull.x ), qhN ), w ); hqCloth = w; }'],
 ];
 const HAM_NHUOM = `vec3 qhMa( vec3 c ) { return pow( max( c, vec3( 0.0 ) ), vec3( 0.4545 ) ); }
 float qhKey( vec3 h, vec4 k, float t ) { return ( 1.0 - smoothstep( k.y, k.y * mix( 1.5, 2.2, t ) + 0.004, hq_hd( h.x, k.x ) ) ) * smoothstep( k.z * 0.62, k.z, h.y ) * smoothstep( k.w * 0.45, k.w, h.z ) * ( 1.0 - hq_skin_hue( h ) * ( 1.0 - t ) ); }
 float qhNeu( vec3 h, vec4 k, float t ) { return k.w * ( 1.0 - smoothstep( k.x, k.x * mix( 1.35, 1.7, t ) + 0.01, h.y ) ) * smoothstep( k.y * 0.70, k.y, h.z ) * ( 1.0 - smoothstep( k.z, k.z + 0.08, h.z ) ) * ( 1.0 - hq_skin_hue( h ) * ( 1.0 - t ) ); }
-vec3 qhDoi( vec3 h, vec3 t, float r, float f ) { t.z *= 1.0 - 0.15 * t.y; t.y *= 1.0 - 0.25 * t.y; return pow( max( hq_recolor( h, t, r, f ), vec3( 0.0 ) ), vec3( 2.2 ) ); }
-vec3 qhNhuom( vec3 c ) {
-	vec3 h = hq_rgb2hsv( qhMa( c ) ); float ro = uTint.x * max( qhKey( h, uKR, 1.0 ), qhNeu( h, uNR, 1.0 ) ), ns = qhNeu( h, uNS, 1.0 ), hu = uVar.w * step( 0.5, uTint.z ), sa = ( 1.0 - ro ) * max( uTint.y * qhKey( h, uKS, 1.0 ), mix( uTint.y, uTint.z, hu ) * ns );
-	c = mix( c, qhDoi( h, uPri, uRef.x, uFull.x ), ro ); if ( sa > 0.002 ) c = mix( c, qhDoi( h, mix( uAcc, uUpp, hu * ns ), uRef.y, uFull.y ), sa ); return c * ( max( ro, sa ) > 0.5 ? 1.0 + uVar.z * 0.18 : 1.0 );
-}
+vec3 qhDoi( vec3 h, vec3 t, vec2 k, bool n ) { if ( n ) { t.z *= 1.0 - 0.15 * t.y; t.y *= 1.0 - 0.25 * t.y; } vec3 q = hq_recolor( h, t, k.x, k.y ); return n ? pow( max( q, vec3( 0.0 ) ), vec3( 2.2 ) ) : q; }
 `;
-const nhuom = (sh) => {
-  const F = sh.fragmentShader, i = F.lastIndexOf('void main() {'); if (i < 0 || F.includes('vec3 qhNhuom(')) return; const co = F.includes('vec3 hq_recolor(') && F.includes('uniform vec4 uKR') && NHUOM.every(([a]) => F.includes(a)) && F.includes('vQhMau;');
-  if (co) hookStats.nhuom = (hookStats.nhuom || 0) + 1; else if (F.includes('vec3 hq_recolor(')) hookStats.nhuomLech = (hookStats.nhuomLech || 0) + 1;
-  let duoi = F.slice(i); if (co && !I.tatNhuom) for (const [a, b] of NHUOM) duoi = duoi.replace(a, () => b); sh.fragmentShader = F.slice(0, i) + (co ? HAM_NHUOM : 'vec3 qhNhuom( vec3 c ) { return c; }\n') + duoi;
+/** Mí mắt của đầu CŨ (characters.js › hq_lid): có đầu mới thì không ai thấy nữa. Bỏ hai lời gọi là bỏ tám lần đọc ảnh, và hai loại rig mí thành cùng một mã (nguoi.js › chungMa). */
+export const MI_CU = /if \(uBlink > 0\.002\) \{[^}]*\}/;
+const coDoan = (F, a) => (typeof a === 'string' ? F.includes(a) : a.test(F)), bangMau = new WeakMap(); // vật liệu người → bộ uniform màu nhuộm của nó
+/** Ô uniform qhVn của một vật liệu người: [vải, đai, (độ sáng bàn tay, –, –)]. Ai đến trước (biên dịch hay nguoi.js › mauTay) thì tạo */
+export const oVai = (m) => (m.userData.qhVn?.value?.[2]?.isVector3 ? m.userData.qhVn : (m.userData.qhVn = { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(1, 0, 0)] }));
+/** Màu vải dệt sau khi nhuộm → qhVn. Gọi khi vừa biên dịch (có uniform) và khi vừa có màu vải gốc (nguoi.js › mauTay): hai việc đến trước sau tuỳ lúc */
+export function tinhVai(m) { const V = m.userData.qhVn?.value, c = m.userData.qhCo?.value, u = bangMau.get(m); if (!V?.[1]?.isVector3 || !c) return; const mau = [c[32], c[33], c[34]], dai = [0.084, 0.033, 0.067]; V[0].fromArray(u ? nhuomMau(mau, u) : mau); V[1].fromArray(u ? nhuomMau(dai, u) : dai); hookStats.vai = (hookStats.vai || 0) + 1; }
+const nhuom = (sh, m) => {
+  const F = sh.fragmentShader, i = F.lastIndexOf('void main() {'); if (i < 0 || F.startsWith('#define QH_THAN')) return; const nguoi = F.includes('vec3 hq_recolor('); if (!nguoi) return; const co = F.includes('uniform vec4 uKR') && F.includes('vQhMau;') && NHUOM.every(([a]) => coDoan(F, a));
+  if (co) { hookStats.nhuom = (hookStats.nhuom || 0) + 1; if (m) bangMau.set(m, sh.uniforms); } else hookStats.nhuomLech = (hookStats.nhuomLech || 0) + 1; if (m) tinhVai(m); if (I.dauCu) return; // máy không dùng đầu mới (iPhone): không lưới nào bị cắt, không có nhãn vải → giữ nguyên shader gốc
+  let duoi = F.slice(i).replace(MI_CU, ''); if (co && !I.tatNhuom) for (const [a, b] of NHUOM) duoi = duoi.replace(a, () => b); sh.fragmentShader = `#define QH_THAN\n${F.slice(0, i)}${co ? HAM_NHUOM : ''}${duoi}`;
 };
-const defWrap = Object.assign(function (sh) { if (!sh?.shaderID) return; attach(sh, this); if (sh.skinning) nhuom(sh); }, { [RAW]: null });
+const defWrap = Object.assign(function (sh) { if (!sh?.shaderID) return; attach(sh, this); if (sh.skinning) nhuom(sh, this); }, { [RAW]: null });
 function wrapOf(f) {
   if (!f) return defWrap;
   let w = wraps.get(f);
   if (!w) {
-    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader) { if (sh.shaderID && sh.skinning) { nhuom(sh); sangThat(sh); } if (sh.fragmentShader.includes('uTurfMean')) thamCo(sh); coCu(sh); } return q; };
+    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader) { if (sh.shaderID && sh.skinning) { nhuom(sh, this); sangThat(sh); } if (sh.fragmentShader.includes('uTurfMean')) thamCo(sh); coCu(sh); } return q; };
     w[RAW] = f; w.toString = () => f.toString(); wraps.set(f, w); hookStats.custom++;
   }
   return w;

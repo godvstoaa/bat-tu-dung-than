@@ -40,6 +40,11 @@ export function rt(w, h, { type = THREE.HalfFloatType, format = THREE.RGBAFormat
   });
   t.texture.name = name; return t;
 }
+/** Ảnh môi trường RỖNG, đúng kiểu và cỡ mà PMREMGenerator.fromScene trả về (mặt khối 256): khoá chương trình chỉ đọc kiểu ánh xạ và chiều cao, không đọc nội dung */
+export function moiTruongRong() {
+  const t = new THREE.WebGLRenderTarget(768, 1024, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false });
+  t.texture.mapping = THREE.CubeUVReflectionMapping; t.texture.name = 'qh.moi-truong-rong'; return t;
+}
 const BPP = { [THREE.HalfFloatType]: 2, [THREE.FloatType]: 4, [THREE.UnsignedByteType]: 1 };
 const CH = { [THREE.RGBAFormat]: 4, [THREE.RGFormat]: 2, [THREE.RedFormat]: 1 };
 /** Dung lượng (byte) của một đích vẽ — cho biển đo ngân sách. */

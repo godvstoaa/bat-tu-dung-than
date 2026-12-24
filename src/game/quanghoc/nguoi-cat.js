@@ -25,6 +25,16 @@ const kho = new WeakMap(), nguon = new WeakMap();
 export const gocCua = (g) => nguon.get(g);
 /** Bản đã cắt của lưới gốc, null: không cắt được, undefined: chưa thử */
 export const banCat = (g) => kho.get(g);
+/**
+ * Lưới thân CÒN đầu cũ: bỏ 12 khuôn nét mặt (facegen). Có đầu mới rồi thì đầu cũ chỉ hiện khi cao dưới 10–17 điểm ảnh hoặc vài nhịp đầu, không ai thấy nét mặt. Còn mang khuôn thì cùng một thân phải có HAI
+ * chương trình đồ hoạ, trước và sau khi cắt (đo 24/12: 16 giây CPU biên dịch thừa), mỗi đỉnh đọc thêm 24 ô ảnh khuôn. Hình mới dùng chung mọi thuộc tính với hình gốc. Dáng chỉnh áo lúc ngồi (corrIdx) giữ nguyên.
+ */
+const tron = new WeakMap();
+export function boKhuon(m) {
+  const g = m.geometry; if (!g.morphAttributes.position || g.userData.corrIdx !== undefined || nguon.has(g)) return; let k = tron.get(g);
+  if (!k) { k = new THREE.BufferGeometry(); for (const t in g.attributes) k.setAttribute(t, g.attributes[t]); k.setIndex(g.index); for (const x of g.groups) k.addGroup(x.start, x.count, x.materialIndex); k.boundingBox = g.boundingBox; k.boundingSphere = g.boundingSphere; k.userData = { ...g.userData }; tron.set(g, k); catStats.tron++; }
+  m.geometry = k;
+}
 /** Bản đã cắt, bỏ luôn đồ cài đúc liền trong mô hình (khăn buộc búi của lái buôn, băng đầu của thư sinh): dùng khi NPC đội thêm mũ, không thì khăn chọc xuyên qua mũ. Không có đồ cài thì trả chính nó. */
 const boMu = new WeakMap(), chiMu = new WeakMap();
 export function khongDoCai(g) { const ix = chiMu.get(g); if (!ix) return g; let k = boMu.get(g); if (!k) { k = new THREE.BufferGeometry(); for (const t in g.attributes) k.setAttribute(t, g.attributes[t]); for (const t in g.morphAttributes) k.morphAttributes[t] = g.morphAttributes[t]; k.morphTargetsRelative = g.morphTargetsRelative; k.setIndex(new THREE.BufferAttribute(ix, 1)); k.boundingBox = g.boundingBox; k.boundingSphere = g.boundingSphere; k.userData = { ...g.userData }; boMu.set(g, k); nguon.set(k, nguon.get(g)); } return k; }
@@ -55,7 +65,7 @@ export function ganVai(geo, id, B, N = nhanCua(geo, id, B), xuong = null) {
   geo.setAttribute('aVai', new THREE.BufferAttribute(A, 4, true)); catStats.vai++; return true;
 }
 
-export const catStats = { vai: 0, luoi: 0, ms: 0, bo: 0, giu: 0, doi: 0, lech: 0, soat: 0, manh: 0, mep: 0, va: 0, lot: 0, vaAo: 0, lotAo: 0, tocRoi: 0, rauCu: 0, vaHong: 0, det: 0, detTam: 0 };
+export const catStats = { tron: 0, vai: 0, luoi: 0, ms: 0, bo: 0, giu: 0, doi: 0, lech: 0, soat: 0, manh: 0, mep: 0, va: 0, lot: 0, vaAo: 0, lotAo: 0, tocRoi: 0, rauCu: 0, vaHong: 0, det: 0, detTam: 0 };
 
 /** Bán kính vỏ ngoài của đầu mới theo hướng (x,y,z tính từ VO.tam) */
 const banKinhVo = (vo, x, y, z, r) => {

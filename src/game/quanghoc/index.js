@@ -5,10 +5,10 @@
 // ============================================================================
 import * as THREE from 'three';
 import { installHook, isInstalled, shadowMode, U, I, setU, getU, hookStats } from './chunks.js';
-import { createFS, hamNong, rtBytes } from './gpu.js';
+import { createFS, hamNong, rtBytes, moiTruongRong } from './gpu.js';
 import { ganTia, tiaStats } from './tia.js';
-import { ganMaTran, xepDac, bienDichBen, motLuot, soVe, nheStats } from './nhe.js';
-export { motLuot } from './nhe.js';
+import { ganMaTran, xepDac, bienDichBen, motLuot, soVe, hamVua, dangKe, chiDen, nheStats } from './nhe.js';
+export { motLuot, moiThu, chiDen } from './nhe.js';
 import { solar, luma } from './atmos.js';
 import { createSky, createDome, createEnvScene } from './sky.js';
 import { createPipeline } from './post.js';
@@ -32,6 +32,8 @@ import { tickBigLods, lodStats } from './lodlon.js';
 import { createPhong, phongStats } from './phong.js';
 import { taoNguoi, nguoiStats, soatPhap } from './nguoi.js';
 import { tatPhap } from './nguoi-min.js';
+import { caiXuong, xuongStats, xuongSot } from './xuong.js';
+import { IOS } from '../lean.js';
 export { initMoc } from './moc.js';
 export { initThao } from './thao.js';
 export { denTroi } from './dentroi.js';
@@ -43,6 +45,7 @@ let _hamSom = null;
  *  world3d.js › prepare gọi hàm này ở đầu (luồng biên dịch còn rảnh cả chục giây) và ở cuối (vật vừa dựng). Màn nạp đầy đủ thì trả về ngay. */
 export const hamSom = () => (_hamSom ? _hamSom() : Promise.resolve());
 const off = new Set((Q.get('qhoff') || '').split(',')); // đo từng phần: ?qhoff=ao,field,vol,cloud,lamp,bloom
+if (QH_ON && !IOS && !off.has('xuong')) caiXuong(); // chỉ số xương bằng số thực: card khỏi dịch lại shader đỉnh ở lần vẽ đầu (xuong.js). iPhone chưa thử được: giữ như cũ
 tatPhap(off.has('phap')); I.tatNhuom = off.has('nhuom'); // áo nhuộm theo ngưỡng cũ (chunks.js › NHUOM)
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -101,7 +104,9 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const buoc = () => { for (const p of [far, dao, da, mayNhe]) if (p && !p.done) { p.step(); stats.buocRanh++; return true; } return false; };
   if (typeof requestIdleCallback === 'function') { const ranh = (h) => { if (h.timeRemaining() < 6 || buoc()) requestIdleCallback(ranh); }; requestIdleCallback(ranh); }
   const phong = off.has('phong') ? null : createPhong({ scene, sun });
-  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0, coNep: !off.has('nep'), coDang: !off.has('dang'), san: (o, g) => !coHoan || so.san(o, g), thayDuoc: (o) => !!so.lui(o) });
+  const coHoan = renderer.extensions.has('KHR_parallel_shader_compile') && !off.has('hoan'); // cổng «vẽ không chờ biên dịch»: hệ đầu người bên dưới cũng cần biết
+  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0, coNep: !off.has('nep'), coDang: !off.has('dang'), san: (o, g) => !coHoan || so.san(o, g), thayDuoc: (o) => !!so.lui(o), hoan: coHoan });
+  I.dauCu = !nguoi; // chunks.js › nhuom: không có đầu mới thì shader thân người giữ nguyên bản gốc
   const env = createEnvScene(), roomEnv = createRoomEnv(), pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, envKey = '';
 
@@ -183,19 +188,20 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     if (key === envKey) return; envKey = key;
     const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
     const next = pmrem.fromScene((S.indoor ? roomEnv : env).scene, 0.015); renderer.toneMapping = tm;
+    if (!stats.env) stats.envKhop = next.height === envRT?.height; // ảnh rỗng lúc dựng phải cùng cỡ ảnh thật, lệch là mọi chương trình dịch lại lần hai
     envRT?.dispose(); envRT = next; scene.environment = next.texture; stats.env++;
   }
 
   // VẼ KHÔNG CHỜ BIÊN DỊCH: vật nạp muộn (người, thú, đồ gỗ) có chương trình chưa xong thì khung này bỏ qua nó, gửi biên dịch song song rồi vẽ khi sẵn sàng.
   // Trước đây lần vẽ đầu ép luồng chính đứng chờ 0,5 s mỗi chương trình (đo 23/12: ba lần trong 3 giây đầu). stats.hoan = số vật liệu đã hoãn.
-  // Vật chỉ ĐỔI VẬT LIỆU (nhân vật vừa nạp xong bản gần, thay áo) thì trong lúc chờ vẽ tiếp bằng vật liệu cũ: không ai biến mất. stats.veLui đếm số lượt.
-  const PR = renderer.properties, coHoan = renderer.extensions.has('KHR_parallel_shader_compile') && !off.has('hoan'), so = soVe(renderer, stats), hoan = so.hang;
+  // Vật chỉ ĐỔI VẬT LIỆU (nhân vật vừa nạp xong bản gần, thay áo) thì trong lúc chờ vẽ tiếp bằng vật liệu cũ: không ai biến mất. stats.veLui đếm số lượt. Đổi HÌNH thì vẽ tiếp hình cũ (stats.veHinhCu).
+  const PR = renderer.properties, so = soVe(renderer, stats), hoan = so.hang;
   if (coHoan) {
     const ve = renderer.renderBufferDirect;
     renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) {
       if (obj.qhVe === mat && obj.qhVb === mat.version && obj.qhVg === geo) return ve(cam, sc, geo, mat, obj, grp); // đã xét đúng bộ ba này (≈ mọi lượt vẽ)
       if (mat.isMeshStandardMaterial && U.qhU.value[I.misc * 4] > 0.5) {
-        if (!so.xet(mat, geo, obj)) { const c = so.lui(obj, geo); if (c) { stats.veLui++; return ve(cam, sc, geo, c, obj, grp); } stats.boVe++; return; }
+        if (!so.xet(mat, geo, obj)) { const c = so.lui(obj, geo); if (c) { stats.veLui++; return ve(cam, sc, geo, c, obj, grp); } const o = so.luiHinh(obj, mat, geo); if (o) { stats.veHinhCu++; return ve(cam, sc, o.geometry, mat, o, grp); } stats.boVe++; if (dangKe(obj, geo, cam)) stats.boVeTo++; return; }
         obj.qhVe = mat; obj.qhVb = mat.version; obj.qhVg = geo;
       }
       return ve(cam, sc, geo, mat, obj, grp);
@@ -203,7 +209,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   }
   const guiHoan = () => {
     if (!hoan.length) return; const L = hoan.splice(0), cu = renderer.getRenderTarget(); renderer.setRenderTarget(pipeline ? pipeline.hdr : null);
-    for (const b of new Set(L.map((e) => e[2]))) { const K = L.filter((e) => e[2] === b); renderer.compile({ traverse(f) { for (const e of K) f(e[0]); }, traverseVisible() {} }, camera, scene); for (const [, m, , S] of K) S.cho.set(b, PR.get(m).currentProgram || null); }
+    const denSan = chiDen(scene); for (const b of new Set(L.map((e) => e[2]))) { const K = L.filter((e) => e[2] === b); denSan(() => renderer.compile({ traverse(f) { for (const e of K) f(e[0]); }, traverseVisible() {} }, camera, scene)); for (const [, m, , S] of K) S.cho.set(b, PR.get(m).currentProgram || null); }
     renderer.setRenderTarget(cu);
   };
   const daHam = new WeakMap(); stats.hamSom = 0; // vật liệu → các loại vật đã gửi
@@ -220,16 +226,20 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   stats.hamNong = hamNong(renderer); // mọi lượt vẽ toàn màn hình + nướng ảnh: gửi biên dịch song song trước
   // Môi trường phải có NGAY LÚC DỰNG, trước mọi lượt biên dịch: thiếu envMap thì khoá chương trình đổi khi có nó → biên dịch lại
   // (đo 22/12: thiếu tới khung đầu = khung đầu 30,6 s; thiếu tới applyTime đầu = thừa 55 chương trình)
-  lutDir.set(0.42, 0.78, 0.46).normalize(); S.lk = 's'; field.ensure(); sky.update(lutDir, field.target, 4, caps.lutW); bakeEnv();
+  // Chỉ cần nó CÓ MẶT đúng cỡ: ảnh thật (và bảng khí quyển) nướng ở khung nháp đầu tiên, khi shader nướng đã dịch xong. Nướng ngay ở đây thì cả luồng chính lẫn tiến trình đồ hoạ đứng chờ chúng dịch (đo 24/12: 0,3 + 0,45 giây).
+  envRT = moiTruongRong(); scene.environment = envRT.texture; S.lutDirty = true; lutDir.set(0.42, 0.78, 0.46).normalize(); S.lk = 's';
 
+  /** Bảng khí quyển + ảnh môi trường, chỉ khi giờ đã đổi (và lần đầu: trước khung nháp của màn nạp, render3d.js › napDau) */
+  function nuong() { field.ensure(); if (!S.lutDirty) return; S.lutDirty = false; sky.update(lutDir, field.target, 4, caps.lutW); stats.lut++; bakeEnv(); }
   /** Mỗi khung, trước khi vẽ: cập nhật trường quanh người chơi, vị trí camera, LUT nếu giờ đổi. */
   function frame({ x, y = 0, z, t = 0, dt = 0.016, hero = null, room = null, floor = 0, stand = true, alt = 0 }) {
     { const al = S.indoor || S.heaven ? 0 : alt; TAM.on = !S.indoor && !S.heaven; TAM.x = x; TAM.z = z; TAM.alt = al < 6 ? 0 : al; TAM.k = al > (TAM.k > 1 ? 18 : 26) ? 1.8 : 1; }
     if (TAM.on) chay(TAM.alt ? 3 : 1.6);
     moc?.update(x, z, t, hero); thao?.update({ x, y, z, camera, dt, active: !S.indoor });
+    { const n = stats.boVeTo; S.thieu = n - (S.boVe0 || 0); S.boVe0 = n; S.lanVe = (S.lanVe || 0) + 1; } // khung vừa vẽ xong bỏ qua mấy vật vì chương trình chưa sẵn (hamVua đọc)
     guiHoan(); field.ensure();
     A[0] = camera.position.x; A[1] = camera.position.y; A[2] = camera.position.z; A[3] = t;
-    if (S.lutDirty) { S.lutDirty = false; sky.update(lutDir, field.target, 4, caps.lutW); stats.lut++; bakeEnv(); }
+    nuong();
     // trong phòng: đèn hướng xoay về phía cửa sổ, trời và nắng dội thành đèn giả
     let W = null; if (S.indoor && phong) W = phong.update({ key: room, light: shadowDir, dt, floor }); else phong?.leave();
     let extra = null, ek = '';
@@ -252,6 +262,10 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     domeU.uTime.value = t; local?.update(t); phuXaKhung(); if (caps.tier >= 3 && !S.indoor) tickBigLods(x, y, z, dt); if (nguoi) nguoi.khung(dt); else soatPhap();
   }
   return {
+    /** lượt hâm nóng cuối màn nạp (render3d.js › warmScene): đợi vừa đủ. null: đợi hết như cũ (máy không biên dịch song song, iPhone, ?qhoff=cho) */
+    choVua: coHoan && !ios && !off.has('cho') ? () => hamVua(renderer, stats, { thieu: () => [S.lanVe, S.thieu] }) : null,
+    /** gửi ngay những chương trình đang xếp hàng (bình thường đầu mỗi khung mới gửi): lúc màn nạp chưa có khung nào */
+    nuong: () => { nguoi?.soat(); nuong(); },
     restyle: () => { restyle(scene); phuXaGhep(scene); }, P, caps, stats, pipeline, field, sky, screen, clouds, far, glow, thao, moc, nguoi, U, state: S, applyTime, frame, dome,
     set dbg(v) { A[I.scr * 4 + 2] = v; }, // cần ?qhdbg=1
     /** Mức thấp, điện thoại không ống hậu kỳ: vẽ thẳng ra màn hình. Móc bề mặt + ánh sáng chỉ bật trong lượt này (trước đây chỉ post.js bật nên mức thấp mất đèn, núi xa cháy trắng, trong nhà đen) */
@@ -262,6 +276,6 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     chup() { if (pipeline) pipeline.render(); else this.veThang(); },
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), daoTris: dao?.tris(), da: da ? { ...da.stats } : null, moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), daoTris: dao?.tris(), da: da ? { ...da.stats } : null, moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, xuong: { ...xuongStats, sot: xuongSot(scene) }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

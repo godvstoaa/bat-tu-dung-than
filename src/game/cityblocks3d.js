@@ -706,9 +706,10 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
   const buildRange = async (from, to) => {
     const need = new Set();
     for (let k = from; k < to; k++) need.add(houses[order[k]].id);
-    await Promise.all([...need].map((id) => ensureModel(id, post)));
-    // nhà thủ tục AAA: dựng mẫu trước, MỖI mẫu một khối riêng (buildHouse nặng — không nằm giữa vòng lặp dưới)
+    // nhà thủ tục AAA: dựng mẫu trước, MỖI mẫu một khối riêng (buildHouse nặng — không nằm giữa vòng lặp dưới). Phải đứng TRƯỚC ensureModel:
+    // ensureModel gọi procHouse của mọi mẫu trong cùng một việc nên tới 24/12 điểm nhường ở đây vô hiệu (đo: một cú 0,3–0,9 s ngay sau khi mở màn).
     for (const id of need) if (!procDone.has(id) && isProcHouse(id)) { procDone.add(id); await yieldSlice(); procHouse(id); }
+    await Promise.all([...need].map((id) => ensureModel(id, post)));
     const js = new Map(); // mẫu → slot nhà vừa dựng trong bộ nhân bản của mẫu đó
     for (let k = from; k < to; k++) {
       await yieldSlice(); // hết ngân sách khối → chờ tới khung sau (trước khi mở màn: đi tiếp ngay)
