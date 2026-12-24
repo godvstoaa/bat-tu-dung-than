@@ -198,13 +198,14 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 90/90 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 95/95 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
 - [x] Cả người, không chỉ mặt: 22 mô hình × 4 phía, đầu ngoảnh ±60°, áo nguyên bản và áo nhuộm 8 bảng màu dân thường + 10 bộ phẩm phục (`ao-truoc-sau.jpg`, §11.11–§11.12).
 - [x] Nếp vải 22 bộ áo × 4 phía, ngày và đêm, lưới gần và lưới xa đặt cạnh nhau, mức cao và mức thấp (`vai-truoc-sau.jpg`, `vai-22-nguoi-*.jpg`, §11.13).
 - [x] Vạt áo bay của `master` nhìn từ sau và chếch trước: không còn mảng xám, mặt lót có nếp (`vat-ao-truoc-sau.jpg`, §11.14).
 - [x] Người ban đêm (21 h) không còn viền cắt dán, áo sẫm không còn vạch trắng ở nếp; ban ngày không đổi (`dem-vien-truoc-sau.jpg`, §11.15).
 - [ ] `npm run docs:check` 12/14: phụ lục A1, A2 sinh tự động đang do phiên khác giữ; người gộp nhánh chạy `node scripts/docs-game-gen.mjs`.
-- [ ] iPhone: chưa thử trên máy thật.
+- [ ] iPhone: chưa thử trên máy thật nên mặc định giữ cách vẽ cũ (§10.6).
+- [x] Cầu chì tự lùi khi máy không chạy nổi: sáu tình huống thử bằng trình duyệt thật (§10.6).
 - [x] Bộ nhớ đồ hoạ cả game không hơn bản cũ ở cả ba mức (§6).
 - [x] Đợt giảm CPU biên dịch (24/12) không đổi hình: tám cảnh cùng góc trước / sau nhìn như nhau, độ sáng trung bình lệch dưới 1 mức trên 255; 22 bộ áo hai phía, nguyên bản và 8 bảng màu nhuộm, lưới gần và lưới xa.
 - [x] Nghiệm thu bản production (`2fde7af9`): cao, thấp, màn cảm ứng 844×390, `?qhoff=nhuom`, `?qhoff=nguoi` vào được, 0 lỗi; `?qh=off` còn một cảnh báo X3577 vô hại của mã làm loá cũ.
@@ -539,6 +540,36 @@ Lần đầu mở một bản dựng mới trên một máy, driver phải biên
 | **Mức thấp, điện thoại** | trời sai màu, mây đĩa phẳng, hết 800 m là hết thành, đứng game khi giẫm cỏ | mây sáu hướng, trời đúng phơi sáng, 5.334 nhà xa tới 2.400 m, lá rơi có khối | bốn dáng mây 384 × 192, nướng 3–5 ms mỗi dáng, 3,1 MB; cảnh bay 261 lệnh vẽ | `maynhe`, `cityblocks3d`, `fx-juice` |
 
 Khối đá, cột đá và rễ đảo chỉ đặt ở nơi dốc quá 42° hoặc dưới đáy đảo, tức chỗ người chơi vốn không đứng được; luật đi lại giữ nguyên. Cột lớn chặn được người đang bay.
+
+### 10.6 Lên web (24/12): máy nào thấy hình mới, và lối lùi
+
+Đo và xem ảnh mới làm trên một máy (RTX 4070, D3D11) và Android giả lập. Trang thật có đủ loại máy, nên bản đưa lên có công tắc theo máy và cầu chì tự lùi (`src/game/quanghoc/cauchi.js`).
+
+| Máy | Mặc định | Đổi bằng tay |
+|---|---|---|
+| Máy tính, Android | hình mới | `?qh=off` về cách vẽ cũ |
+| iPhone, iPad | cách vẽ cũ: chưa thử trên máy thật, từng bị hệ điều hành đóng trang vì bộ nhớ (docs/IOS-DICH-CHUYEN-MANIFEST.md) | `?qh=on` để thử hình mới |
+
+| Cầu chì nhảy khi | Dấu ghi | Việc làm |
+|---|---|---|
+| card màn hình từ chối một chương trình (vật đó sẽ vô hình) | `shader` | đang ở màn nạp: tải lại một lần, vẽ kiểu cũ · đang chơi: để lần vào sau |
+| mất ngữ cảnh đồ hoạ khi đã ở mức thấp | `ngucanh` | tải lại một lần, vẽ kiểu cũ |
+| hai lần liền trang bị đóng khi đang hiện (không sự kiện nào báo) | `sap` | lần thứ ba vẽ kiểu cũ |
+
+- Dấu giữ 7 ngày rồi thử lại. Tải lại chỉ xảy ra khi vừa ghi được một dấu **mới**, nên không thể lặp vô hạn; chế độ riêng tư không ghi được thì không tải lại.
+- Mất ngữ cảnh ở mức vừa hoặc cao vẫn theo lối có sẵn: hạ xuống mức thấp rồi tải lại.
+- Bộ đếm: `qh.report().cauChi` = { `vi`, `shaderHong`, `daLui` }. Nhật ký sập gửi về máy chủ (`node scripts/crash-logs.mjs`) nay ghi máy đang vẽ bằng cách nào, vì sao.
+
+| Thử bằng Chromium trên bản dựng production (`node scripts/quanghoc-cauchi.mjs <nhóm>`) | Kết quả |
+|---|---|
+| iPhone giả lập: mặc định · `?qh=on` | hình cũ · hình mới, đều 0 lỗi |
+| máy tính bình thường | hình mới, không dấu lùi; rời trang thì dấu «đang chạy» hết |
+| chèn `#error` vào một chương trình lúc nạp | tải lại đúng một lần, vào bằng cách cũ |
+| chương trình hỏng lúc đang chơi | không tải lại; lần vào sau vẽ cách cũ |
+| `forceContextLoss()` ở mức thấp | tải lại một lần; mất nữa thì hiện lời nhắn có sẵn, không tải lại |
+| `chrome://crash` hai lần liền | lần thứ ba vẽ cách cũ, 0 lỗi |
+
+**Lỗi lộ ra nhờ bài thử iPhone**: `ganNguoi` vẫn đọc ảnh áo của năm mô hình ở cả máy không dùng hình mới, và ảnh nén KTX2 của iPhone không đọc được bằng canvas nên báo cảnh báo. Nay máy không dùng hình mới thì thôi ngay dòng đầu; ảnh nén thì bỏ qua, đếm vào `nguoi.xa.nen`.
 
 ## 11. Mặt người
 
@@ -998,7 +1029,7 @@ mức thấp và điện thoại (§10.2), mũ – râu – áo – da tay chân
 | 3 | Lần đầu lại gần mỗi loại người khựng 20–100 ms | chuyển `catDau` và `suaPhap` vào Worker đang dựng đầu (`nguoi-tho.js`), trả về chỉ số và thuộc tính | khung dài nhất khi lại gần người mới ≤ 25 ms |
 | 4 | Bớt việc luồng chính | gộp `landmarks` tĩnh (5.800 vật → dưới 1.200) bằng `BatchedMesh` | khung ở đại lộ giảm thêm ≥ 20 % |
 | 5 | Biên dịch trên máy ít nhân (còn +42 % CPU so với bản cũ) | cho lưới lẻ dùng chung chương trình với lưới nhân bản bằng `instanceMatrix` đơn vị (22 chương trình trùng nguyên mã điểm ảnh, 10,3 giây CPU); tách shader mặt đất thành bản trong thành và bản hoang dã | tổng CPU biên dịch ≤ bản cũ |
-| 6 | iPhone | chạy thử đường nhẹ trên máy thật, theo dõi bộ nhớ, rồi mới bật đầu mới | 10 phút đi lại không tải lại trang |
+| 6 | iPhone (đang tắt mặc định, §10.6) | chạy thử đường nhẹ trên máy thật bằng `?qh=on`, theo dõi bộ nhớ, rồi mới bật mặc định và bật đầu mới | 10 phút đi lại không tải lại trang |
 | 7 | Nếp nhỏ của vải đổi theo động tác (khối lớn đã đúng, §11.14) | nướng thêm hai dáng (giơ tay, bước dài) bằng cùng bộ mô phỏng, trộn ba bộ độ dốc trong shader theo góc khuỷu, vai, đùi đọc từ xương | giơ tay thấy nếp kéo về vai; thêm ≤ 0,2 ms mỗi khung |
 | 8 | Ảnh áo của `hero_f` rách như sơn tróc, bóng nướng sẵn trong ảnh vải | tách bóng nướng khỏi màu bằng lọc theo vùng nhãn vải (Retinex một tỉ lệ), vẽ lại hoa văn trong shader theo toạ độ mm như áo của `master` | soi 1 m không thấy mép hoa văn răng cưa |
 

@@ -5,7 +5,7 @@
 // ============================================================================
 import { crisisActive } from '../engine/crisis.js';
 import * as THREE from 'three';
-import { createQuangHoc, QH_ON, initMoc, initThao, denTroi, motLuot, moiThu, chiDen } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
+import { createQuangHoc, QH_ON, qhGhi, luiNguCanh, initMoc, initThao, denTroi, motLuot, moiThu, chiDen } from './quanghoc/index.js'; // tầng tạo ảnh — import NGAY SAU three để móc vật liệu được cài trước mọi lần biên dịch (docs/QUANG-HOC-MANIFEST.md)
 // gió v2 cây phố (fx-foliage.js — mô-đun của phiên đồ hoạ cỏ / gió): nạp mềm qua glob → thiếu file thì bỏ qua (compileLike vẫn chạy)
 let sweepCityWind = () => {};
 for (const ld of Object.values(import.meta.glob('./fx-foliage.js'))) ld().then((m) => { if (m.sweepCityWind) sweepCityWind = m.sweepCityWind; }).catch(() => {});
@@ -258,7 +258,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   // vẽ nháp với bóng cả thế giới) đo trên CPU chậm 4× tốn 20–30 s — profile 25/11: output/flora-char-2026-11-25/loading/.
   // Trên máy đó shader biên dịch theo lúc vật xuất hiện (vật nạp nền đã có warmObject). Desktop giữ nguyên luồng cũ.
   const earlyReveal = STAGED.early || quality === 'low' || (coarse && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 900); // ?loadstage=early (đợt 2, đo A/B): máy tính cũng mở màn sớm
-  CL.crumb(`vào 3D: mức ${quality}, tỉ lệ điểm ảnh ${renderer.getPixelRatio()}, ${IOS ? 'iOS' : 'không iOS'}`, true);
+  CL.crumb(`vào 3D: mức ${quality}, tỉ lệ điểm ảnh ${renderer.getPixelRatio()}, ${IOS ? 'iOS' : 'không iOS'}, ${qhGhi}`, true);
   CL.setStatsProvider(() => { const m = renderer.info.memory; return `hình ${m.geometries} · texture ${m.textures} · shader ${renderer.info.programs?.length} · lệnh vẽ ${renderer.info.render.calls}`; });
   document.documentElement.dataset.hqQuality = quality; /* để kiểm / hỗ trợ: xem mức đồ hoạ đang dùng */
   // iOS / mức thấp: texture GLB màu ≤ 1024, pháp tuyến / nhám ≤ 512; mọi texture khác ≤ 1024 (three tự thu nhỏ khi đẩy lên GPU)
@@ -282,6 +282,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
     CL.crumb(`MẤT NGỮ CẢNH ĐỒ HỌA (mức ${quality}) · hình ${renderer.info.memory.geometries} · kết cấu ${renderer.info.memory.textures} · trình đổ bóng ${renderer.info.programs?.length}`, true);
     console.warn('[huyenquan] mất ngữ cảnh WebGL — tải lại ở mức thấp');
     try { if (localStorage.getItem('huyenquan:quality') !== 'low') { localStorage.setItem('huyenquan:quality', 'low'); localStorage.setItem('huyenquan:autoLow', '1'); setTimeout(() => location.reload(), 300); return; } } catch (err) { /* ignore */ }
+    if (luiNguCanh()) { setTimeout(() => location.reload(), 300); return; } // đã ở mức thấp mà vẫn mất: lần sau vẽ bằng cách cũ (quanghoc/cauchi.js)
     const d = document.createElement('div'); d.className = 'hq-loading'; d.style.zIndex = 99; d.textContent = 'Máy hết bộ nhớ đồ họa — đóng bớt thẻ / ứng dụng khác rồi tải lại trang.'; document.body.appendChild(d);
   }, false);
   if (quality !== 'high') renderer.shadowMap.type = THREE.PCFShadowMap; // bóng mềm PCFSoft: đắt trên máy yếu

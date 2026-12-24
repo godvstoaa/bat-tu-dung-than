@@ -2,6 +2,7 @@
 //  QUANG HỌC — tầng tạo ảnh của game (docs/QUANG-HOC-MANIFEST.md)
 //  render3d.js chỉ gọi: createQuangHoc(...) · applyTime(...) · frame(...) · pipeline.render()
 //  Tắt để so sánh: ?qh=off — mọi thứ trở về đường ống cũ, không đổi một vật liệu nào.
+//  iPhone mặc định tắt (?qh=on để thử); máy không chạy nổi thì tự lùi 7 ngày (cauchi.js).
 // ============================================================================
 import * as THREE from 'three';
 import { installHook, isInstalled, shadowMode, U, I, setU, getU, hookStats } from './chunks.js';
@@ -33,13 +34,30 @@ import { createPhong, phongStats } from './phong.js';
 import { taoNguoi, nguoiStats, soatPhap } from './nguoi.js';
 import { tatPhap } from './nguoi-min.js';
 import { caiXuong, xuongStats, xuongSot } from './xuong.js';
+import { quyet, lui, canhSong } from './cauchi.js';
 import { IOS } from '../lean.js';
 export { initMoc } from './moc.js';
 export { initThao } from './thao.js';
 export { denTroi } from './dentroi.js';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
-export const QH_ON = Q.get('qh') !== 'off' && installHook();
+const kho = (() => { try { return globalThis.localStorage || null; } catch (e) { return null; } })(); // chế độ riêng tư: chỉ đọc thôi cũng ném lỗi
+const CHON = quyet({ qh: Q.get('qh'), ios: IOS, kho }), cauChi = { vi: CHON.vi, shaderHong: 0, daLui: '' }; // bộ đếm: report().cauChi
+export const QH_ON = CHON.bat && installHook();
+/** cho nhật ký sập (render3d.js): máy đang vẽ bằng lớp nào, vì sao */
+export const qhGhi = QH_ON ? 'Quang Học' : 'cách vẽ cũ (' + (CHON.vi || 'không cài được') + ')';
+const luiVi = (vi) => { const ok = QH_ON && !CHON.vi && lui(kho, vi); if (ok) cauChi.daLui = vi; return ok; }; // ?qh=on: người thử chọn, không lùi hộ
+/** render3d.js › webglcontextlost, khi đã ở mức thấp mà vẫn mất ngữ cảnh. true: nên tải lại, lần sau vẽ kiểu cũ */
+export const luiNguCanh = () => luiVi('ngucanh');
+/** Trình điều khiển từ chối shader thì vật đó vô hình. Báo như three vẫn báo rồi ghi dấu lùi; màn nạp còn che thì tải lại ngay, đang chơi thì để lần vào sau. */
+function gacMay(renderer) {
+  renderer.debug.onShaderError = (gl, program, vs, fs) => {
+    if (gl.isContextLost()) return; cauChi.shaderHong++;
+    console.error('THREE.WebGLProgram: Shader Error (Quang Học)', gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs));
+    const m = document.getElementById('hq-loading'); if (luiVi('shader') && m && !m.hidden) setTimeout(() => location.reload(), 300);
+  };
+  if (!CHON.vi && kho) canhSong({ kho, win: window, tl: document });
+}
 let _hamSom = null;
 /** Mở màn sớm (mức thấp, điện thoại): render3d mở màn mà không hâm nóng gì, nên khung đầu tiên đứng chờ từng shader — đo 24/12: 4,7 s riêng mặt đất.
  *  world3d.js › prepare gọi hàm này ở đầu (luồng biên dịch còn rảnh cả chục giây) và ở cuối (vật vừa dựng). Màn nạp đầy đủ thì trả về ngay. */
@@ -76,6 +94,7 @@ export function capsOf({ quality, coarse, ios }) {
 
 export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, world, quality, coarse = false, ios = false, moc = null, thao = null }) {
   if (!QH_ON || !isInstalled()) return null;
+  gacMay(renderer);
   const caps = capsOf({ quality, coarse, ios }), soft = caps.tier >= 3 && !off.has('pcss'); shadowMode(soft); bienDichBen(renderer); if (!off.has('tia')) ganTia(renderer.getContext()); if (!off.has('nhe')) { ganMaTran(scene); renderer.setOpaqueSort(xepDac); }
   const fs = createFS(renderer), state = { bloomK: 0.055 };
   const glow = createGlow(); scene.add(glow.points);
@@ -276,6 +295,6 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
     chup() { if (pipeline) pipeline.render(); else this.veThang(); },
     resetExposure() { pipeline?.resetExposure(); field.invalidate(); clouds?.invalidate(); },
     /** Biển đo: số lần chạy từng phần + bộ nhớ ước lượng (MB). */
-    report() { return { ...stats, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), daoTris: dao?.tris(), da: da ? { ...da.stats } : null, moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, xuong: { ...xuongStats, sot: xuongSot(scene) }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
+    report() { return { ...stats, cauChi: { ...cauChi }, tia: { ...tiaStats }, nhe: { ...nheStats }, sky: { ...sky.stats }, pipe: pipeline ? { ...pipeline.stats } : null, field: field.stats, screen: screen?.stats, clouds: clouds?.stats, farTris: far?.tris(), daoTris: dao?.tris(), da: da ? { ...da.stats } : null, moc: { ...mocStats }, nha: { ...nhaStats }, nhaxa: nhaXaStats, phuxa: { ...phuXaStats }, thanhxa: { ...thanhXaStats }, tam: { ...TAM }, phong: { ...phongStats }, lod: { ...lodStats }, local: { ...LOCAL.stats }, thao: thao ? { ...thao.stats } : null, nguoi: { ...nguoiStats }, xuong: { ...xuongStats, sot: xuongSot(scene) }, unif: { fog: getU(I.fog, 0), lamp: getU(I.lamp, 0), skyK: getU(I.sky, 3) }, mb: +(((pipeline?.bytes() || 0) + field.bytes() + rtBytes(envRT) + (screen?.bytes() || 0) + (clouds?.bytes() || 0) + (thao?.bytes() || 0) + (far?.bytes() || 0)) / 1048576).toFixed(1) }; },
   };
 }

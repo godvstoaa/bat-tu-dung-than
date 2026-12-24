@@ -45,6 +45,7 @@ import { taoNep, NHAM as NHAM_VAI, nepStats } from '../src/game/quanghoc/nguoi-n
 import { tinhDang, nenDang, lamDang } from '../src/game/quanghoc/nguoi-phap.js';
 import { ganDang } from '../src/game/quanghoc/nguoi-dang.js';
 import { hanPhap } from '../src/game/quanghoc/nguoi-min.js';
+import { quyet, lui, dangLui, canhSong, LUI, SONG, HAN } from '../src/game/quanghoc/cauchi.js';
 import { xuongThuc, xuongNua, caiXuong, xuongStats, xuongSot } from '../src/game/quanghoc/xuong.js';
 import { MAX_FOOT } from '../src/game/impact/impact-recipes.js';
 
@@ -453,5 +454,38 @@ await (async () => {
     assert.ok(R.includes('if (qh?.nguoi?.truocNong(obj) === false) return uploadTextures(obj);')); const kb = I.indexOf('const coHoan = '), dung = I.indexOf('coHoan'); assert.ok(I.includes('hoan: coHoan'), 'không có cổng vẽ không chờ thì không được hoãn'); assert.ok(kb > 0 && dung === kb + 6 && I.split('coHoan = ').length === 2, 'coHoan phải khai báo trước mọi chỗ dùng (dùng trước khai báo là cảnh 3D không khởi tạo được)');
   });
 })();
+// ---- cầu chì: máy nào dùng lớp mới, và tự lùi (cauchi.js)
+{
+  const khoGia = (m = {}) => ({ m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }), hong = { getItem() { throw new Error('cấm'); }, setItem() { throw new Error('đầy'); }, removeItem() { throw new Error('cấm'); } };
+  const suKien = () => { const L = {}; return { addEventListener: (k, f) => (L[k] ||= new Set()).add(f), removeEventListener: (k, f) => L[k]?.delete(f), ban: (k) => { for (const f of [...(L[k] || [])]) f(); }, dem: () => Object.values(L).reduce((s, x) => s + x.size, 0) }; };
+  check('cầu chì: iPhone mặc định tắt, máy khác mặc định bật, ?qh=on và ?qh=off luôn thắng kể cả khi đang có dấu lùi', () => {
+    const T = 1e12, co = () => khoGia({ [LUI]: JSON.stringify({ t: T - 1000, vi: 'shader' }) });
+    assert.deepEqual(quyet({ ios: true, kho: khoGia(), gio: T }), { bat: false, vi: 'iphone' }); assert.deepEqual(quyet({ ios: false, kho: khoGia(), gio: T }), { bat: true, vi: '' }); assert.deepEqual(quyet({ ios: false, kho: null, gio: T }), { bat: true, vi: '' });
+    assert.equal(quyet({ qh: 'on', ios: true, kho: khoGia(), gio: T }).bat, true); assert.equal(quyet({ qh: 'on', ios: false, kho: co(), gio: T }).bat, true); assert.equal(quyet({ qh: 'off', ios: false, kho: khoGia(), gio: T }).bat, false); assert.deepEqual(quyet({ ios: false, kho: co(), gio: T }), { bat: false, vi: 'lui:shader' });
+  });
+  check('cầu chì: ghi dấu lùi được đúng một lần trong hạn (không thể tải lại vô hạn), hết 7 ngày thì thử lại; kho hỏng, dấu hỏng, giờ máy bị vặn thì coi như không có dấu', () => {
+    const T = 1e12, k = khoGia(); assert.equal(lui(k, 'shader', T), true); assert.equal(lui(k, 'ngucanh', T + 5), false); assert.equal(dangLui(k, T + 5), 'shader'); assert.equal(quyet({ kho: k, gio: T + HAN - 1 }).bat, false); assert.equal(quyet({ kho: k, gio: T + HAN }).bat, true); assert.equal(lui(k, 'ngucanh', T + HAN), true);
+    assert.equal(lui(hong, 'shader', T), false); assert.equal(lui(null, 'shader', T), false); assert.equal(quyet({ kho: hong, gio: T }).bat, true); assert.equal(dangLui(khoGia({ [LUI]: '{hỏng' }), T), ''); assert.equal(dangLui(khoGia({ [LUI]: JSON.stringify({ t: T + 9e9, vi: 'shader' }) }), T), '');
+    const cam = khoGia(); cam.setItem = () => {}; assert.equal(lui(cam, 'shader', T), false, 'kho nhận mà không lưu: không được báo là đã lùi');
+  });
+  check('cầu chì: hai lần liền bị giết khi đang hiện thì lùi; rời trang, ẩn trang, một lần sập đơn lẻ thì không', () => {
+    const phien = (k, gio, lam) => { const q = quyet({ kho: k, gio }); if (!q.bat) return q; const win = suKien(), tl = Object.assign(suKien(), { visibilityState: 'visible' }); canhSong({ kho: k, win, tl }); lam?.(win, tl); return q; };
+    const roi = (w) => w.ban('pagehide'), an = (w, d) => { d.visibilityState = 'hidden'; d.ban('visibilitychange'); }, hien = (w, d) => { d.visibilityState = 'visible'; d.ban('visibilitychange'); }, chet = () => {}, T = 1e12;
+    let k = khoGia(); assert.equal(phien(k, T, chet).bat, true); assert.equal(phien(k, T + 1, chet).bat, true); assert.deepEqual(phien(k, T + 2, chet), { bat: false, vi: 'lui:sap' }); assert.equal(phien(k, T + 3, chet).bat, false); assert.equal(phien(k, T + 3 + HAN, roi).bat, true, 'hết hạn thì thử lại, bộ đếm bắt đầu từ đầu'); assert.equal(k.m[SONG], undefined);
+    k = khoGia(); for (const l of [chet, roi, chet, roi, chet, an, chet, roi]) assert.equal(phien(k, T, l).bat, true); // sập xen kẽ rời trang bình thường: không bao giờ đủ hai lần liền
+    k = khoGia(); phien(k, T, (w, d) => { an(w, d); hien(w, d); }); assert.equal(k.m[SONG], '1', 'hiện lại thì đặt dấu lại'); phien(k, T, (w, d) => { an(w, d); hien(w, d); an(w, d); }); assert.equal(k.m[SONG], undefined);
+    const win = suKien(), tl = Object.assign(suKien(), { visibilityState: 'visible' }), go = canhSong({ kho: k, win, tl }); go(); assert.equal(win.dem() + tl.dem(), 0); assert.equal(k.m[SONG], undefined);
+  });
+  check('lớp mới tắt thì nhân vật không bị đụng tới; ảnh nén GPU của iPhone thì bỏ qua, có đếm, không ném lỗi', () => {
+    const N = readFileSync(new URL('../src/game/quanghoc/nguoi.js', import.meta.url), 'utf8'); assert.ok(/export function ganNguoi\([^\n]+\n  if \(!ch\?\.obj \|\| !isInstalled\(\)\) return;/.test(N), 'cổng phải nằm ngay dòng đầu của ganNguoi');
+    const P = [], U = [], I = []; for (let i = 0; i < 40; i++) { P.push(i, 0, 0, i + 1, 0, 0, i, 1, 0); const u = i % 3 ? 0.001 : 0.9; U.push(0, 0, u, 0, 0, u); I.push(i * 3, i * 3 + 1, i * 3 + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1));
+    const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial()); m.material.map = Object.assign(new THREE.CompressedTexture([], 1024, 1024), { image: { width: 1024, height: 1024 } }); const o = new THREE.Group(); o.add(m); const n0 = xaStats.nen, l0 = xaStats.loi; vaMauXa({ obj: o }); vaMauXa({ obj: o }); assert.equal(xaStats.nen - n0, 1, 'mỗi lưới đếm một lần'); assert.equal(xaStats.loi, l0); assert.equal(luoiRach(g), false);
+  });
+  check('cầu chì: nối đúng chỗ trong game — quyết một lần trước khi móc shader, canh ngay khi dựng, mất ngữ cảnh chỉ lùi khi đã ở mức thấp, có bộ đếm', () => {
+    const doc = (f) => readFileSync(new URL('../src/game/' + f, import.meta.url), 'utf8'), I = doc('quanghoc/index.js'), R = doc('render3d.js');
+    assert.ok(I.includes("quyet({ qh: Q.get('qh'), ios: IOS, kho })") && I.includes('export const QH_ON = CHON.bat && installHook();')); assert.ok(/if \(!QH_ON \|\| !isInstalled\(\)\) return null;\s+gacMay\(renderer\);/.test(I)); assert.ok(I.includes('cauChi: { ...cauChi }')); assert.ok(I.includes('QH_ON && !CHON.vi && lui(kho, vi)'), 'người gõ ?qh=on thì không lùi hộ');
+    const m = R.slice(R.indexOf("addEventListener('webglcontextlost'"), R.indexOf('Máy hết bộ nhớ đồ họa')); assert.ok(m.indexOf("!== 'low'") > 0 && m.indexOf('luiNguCanh()') > m.indexOf("!== 'low'")); assert.ok(R.includes('${qhGhi}'), 'nhật ký sập phải ghi máy đang vẽ bằng lớp nào');
+  });
+}
 console.log(`\ntest-game-quanghoc: ${pass} đạt, ${fails.length} hỏng · tam giác trung bình mỗi bậc ${T.map((v) => Math.round(v / ids.length)).join(' / ')} · dựng lâu nhất ${mx.toFixed(0)} ms`);
 if (fails.length) { console.error(fails.join('\n')); process.exit(1); }

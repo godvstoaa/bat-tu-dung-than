@@ -7,7 +7,7 @@
 // ============================================================================
 import * as THREE from 'three';
 
-export const xaStats = { soat: 0, va: 0, dinh: 0, ms: 0, loi: 0 };
+export const xaStats = { soat: 0, va: 0, dinh: 0, ms: 0, nen: 0, loi: 0 }; // nen: ảnh nén GPU (KTX2, iPhone) không đọc được bằng canvas → lưới xa giữ như cũ
 const daXet = new WeakMap(); // lưới → có rách không
 /** Lưới này có bị rách ảnh không (đã xét bằng vaMauXa). Hỏi THUỘC TÍNH chứ không hỏi sổ theo lưới: bản sao dùng chung thuộc tính (nguoi-cat.js › boKhuon) không có tên trong sổ, tra nhãn sai chỗ là áo nhuộm lốm đốm màu da (24/12). */
 export const luoiRach = (g) => g?.attributes?.aQhMau !== undefined;
@@ -27,7 +27,7 @@ function vatNgang(g) {
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
 /** Đọc màu ảnh tại đỉnh → thuộc tính aQhMau (căn bậc hai của màu tuyến tính, 8 bit; 0 = không có). Lưới gần và lưới lành thì bỏ qua. */
 function vaMot(g, map) {
-  if (!g?.index || daXet.has(g)) return; if (g.index.count > 30000 || !g.attributes.uv || !map?.image?.width) { daXet.set(g, false); return; }
+  if (!g?.index || daXet.has(g)) return; if (g.index.count > 30000 || !g.attributes.uv || !map?.image?.width) { daXet.set(g, false); return; } if (map.isCompressedTexture) { xaStats.nen++; daXet.set(g, false); return; }
   const t0 = performance.now(), { co, tiLe } = vatNgang(g); xaStats.soat++; if (tiLe < 0.12) { daXet.set(g, false); return; }
   const W = Math.min(512, map.image.width), H = Math.min(512, map.image.height), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(map.image, 0, 0, W, H); const D = c.getImageData(0, 0, W, H).data;
   const I = g.index.array, U = g.attributes.uv, n = U.count, S = new Float32Array(n * 4), doc = (u, v, o, w) => { const x = Math.min(W - 1, Math.max(0, Math.floor(u * W))), y = Math.min(H - 1, Math.max(0, Math.floor((map.flipY ? 1 - v : v) * H))), q = (y * W + x) * 4; for (let e = 0; e < 3; e++) S[o * 4 + e] += LIN[D[q + e]] * w; S[o * 4 + 3] += w; };

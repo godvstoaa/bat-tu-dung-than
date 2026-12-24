@@ -28,9 +28,9 @@ import { isInstalled, tinhVai, oVai } from './chunks.js';
 const cho = new Set(); let H = null; // nhân vật chờ gắn · bộ điều khiển (index.js tạo)
 /** characters.js gọi ngay trước `return ch`. Không đủ điều kiện thì không làm gì: nhân vật giữ nguyên đầu gốc. */
 export function ganNguoi(ch, { tint = null, player = false } = {}) {
-  if (!ch?.obj) return; if (!NHAN[ch.id] || !HO_SO[ch.id]) { H?.ham(ch.obj); return; }
+  if (!ch?.obj || !isInstalled()) return; if (!NHAN[ch.id] || !HO_SO[ch.id]) { H?.ham(ch.obj); return; } // ?qh=off, iPhone: không đụng gì tới nhân vật (24/12: từng đọc ảnh của năm mô hình vô ích)
   vaMauXa(ch); // lưới xa rách ảnh: làm cho cả máy không dùng đầu mới
-  if (isInstalled()) suaPhapNguoi(ch.obj); // pháp tuyến hỏng của tám mô hình đời đầu (nguoi-min.js); lưới gần nạp sau thì catDau sửa, máy không dùng đầu mới thì soatPhap
+  suaPhapNguoi(ch.obj); // pháp tuyến hỏng của tám mô hình đời đầu (nguoi-min.js); lưới gần nạp sau thì catDau sửa, máy không dùng đầu mới thì soatPhap
   ch.obj.userData.qhNguoi = { tint, player };
   if (H) { H.gan(ch); H.ham(ch.obj); } else { cho.add(ch); const d = ch.dispose; ch.dispose = () => { cho.delete(ch); ch.dispose = d; d?.call(ch); }; }
 }
