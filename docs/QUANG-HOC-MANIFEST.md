@@ -198,7 +198,7 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 95/95 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 96/96 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
 - [x] Cả người, không chỉ mặt: 22 mô hình × 4 phía, đầu ngoảnh ±60°, áo nguyên bản và áo nhuộm 8 bảng màu dân thường + 10 bộ phẩm phục (`ao-truoc-sau.jpg`, §11.11–§11.12).
 - [x] Nếp vải 22 bộ áo × 4 phía, ngày và đêm, lưới gần và lưới xa đặt cạnh nhau, mức cao và mức thấp (`vai-truoc-sau.jpg`, `vai-22-nguoi-*.jpg`, §11.13).
 - [x] Vạt áo bay của `master` nhìn từ sau và chếch trước: không còn mảng xám, mặt lót có nếp (`vat-ao-truoc-sau.jpg`, §11.14).
@@ -570,6 +570,8 @@ Khối đá, cột đá và rễ đảo chỉ đặt ở nơi dốc quá 42° ho
 | `chrome://crash` hai lần liền | lần thứ ba vẽ cách cũ, 0 lỗi |
 
 **Lỗi lộ ra nhờ bài thử iPhone**: `ganNguoi` vẫn đọc ảnh áo của năm mô hình ở cả máy không dùng hình mới, và ảnh nén KTX2 của iPhone không đọc được bằng canvas nên báo cảnh báo. Nay máy không dùng hình mới thì thôi ngay dòng đầu; ảnh nén thì bỏ qua, đếm vào `nguoi.xa.nen`.
+
+**Ba chỗ đổi hình lọt khoá, tìm ra nhờ bộ kiểm của phiên khác** (`test-game-flora-hooks`, `test-game-outfits`): màu cỏ xa trên đồi khô, lá sen, lá rơi. Màu của chúng chỉnh cho cách tính sáng mới, ở cách vẽ cũ thì sai (lá rơi ra đốm đen). Nay tắt lớp mới là về đúng hình, đúng vật liệu cũ; có ca kiểm giữ.
 
 ## 11. Mặt người
 

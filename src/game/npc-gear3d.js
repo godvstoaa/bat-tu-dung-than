@@ -602,7 +602,8 @@ export function attachNpcGear(root, bone, gear, { rigId = 'hero_m', build = null
             extras = []; extras.cua = probe;
             // gốc món mũ nằm cách tâm sọ: (đỉnh sọ − độ hạ) theo trục đầu — phần thêm tính toạ độ theo gốc này (lần đầu truyền thiếu đỉnh sọ → vành nổi lên trên mũ)
             const originRel = probe.crownL.dot(probe.upL) - (probe.mu ? 0 : (seat.drop + seat.rim) * hScale);
-            try { if (build) { for (const e of build(probe, hScale, rigId, originRel, probe.qh ? null : seat) || []) { extras.push(e); slots.head.add(e); } } } catch (e) { console.warn('[npc-gear3d] không dựng được phần thêm của', headItem, e && e.message); }
+            const dung = (seat) => build(probe, hScale, rigId, originRel, seat) || []; // đầu dựng bằng mã đã đo sẵn chỗ ngồi: không nhận số hiệu chỉnh của đầu cũ (seat = null)
+            try { if (build) { for (const e of dung(probe.qh ? null : seat)) { extras.push(e); slots.head.add(e); } } } catch (e) { console.warn('[npc-gear3d] không dựng được phần thêm của', headItem, e && e.message); }
           }
         }
         if (slots.face) { _p3.copy(probe.mouthL).applyQuaternion(_hq).add(_p0); setFromBasis(slots.face, _p3, _right, _up, _fwd, _p2.setScalar(hScale)); }

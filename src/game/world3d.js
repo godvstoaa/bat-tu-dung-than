@@ -724,7 +724,11 @@ ${QH_ON ? DUONG : ''}`)
   float gDry = clamp((vWP.y - 110.0) / 150.0, 0.0, 1.0);
   float cityNoGrass = inCity * smoothstep(155.0, 175.0, oct);
   float gFar = smoothstep(uGrassR * 0.9, uGrassR * 1.6, camDist) * smoothstep(0.35, 0.65, w[0]) * (1.0 - max(wRoad, max(wWalk, wVerge))) * (1.0 - cityNoGrass);
+#ifdef QH
   alb = mix(alb, mix(vec3(0.085, 0.135, 0.040), vec3(0.106, 0.122, 0.060), gDry) * (0.80 + 0.40 * macro2), gFar);
+#else
+  alb = mix(alb, mix(vec3(0.085, 0.135, 0.040), vec3(0.200, 0.235, 0.080), gDry) * (0.80 + 0.40 * macro2), gFar);
+#endif
   float snow = vSplat.w;
 #ifdef QH
   snow *= smoothstep(430.0, 620.0, vWP.y); // đường tuyết của dãy núi xa ở 780 m trở lên: đồi 300–400 m sát thành mà đội tuyết rồi nhân màu cỏ khô thì thành viền kem

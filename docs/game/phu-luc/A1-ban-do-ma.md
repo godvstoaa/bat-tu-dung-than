@@ -3,14 +3,14 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng: **218 tệp game, 80784 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
+Tổng: **218 tệp game, 80803 dòng**; **14 tệp máy chủ**. Chưa gán chương: **0**.
 
 ## A1.1 Theo chương
 
 | chương | tên | số tệp | số dòng |
 |---|---|---|---|
 | 10 | Thế giới | 41 | 13733 |
-| 11 | Mệnh và nhân vật | 18 | 11191 |
+| 11 | Mệnh và nhân vật | 18 | 11192 |
 | 12 | Bói toán và nội dung | 20 | 4153 |
 | 13 | Đời sống | 4 | 663 |
 | 14 | Việc làm | 23 | 6960 |
@@ -22,7 +22,7 @@ Tổng: **218 tệp game, 80784 dòng**; **14 tệp máy chủ**. Chưa gán ch�
 | 20 | Xã hội | 1 | 82 |
 | 21 | NPC và AI | 16 | 7477 |
 | 22 | Giao diện, điều khiển | 13 | 8552 |
-| 30 | Kỹ thuật client | 34 | 18035 |
+| 30 | Kỹ thuật client | 34 | 18053 |
 | 31 | Máy chủ, mạng, dữ liệu | 6 | 1061 |
 
 ## A1.2 Mô-đun game `src/game/`
@@ -95,7 +95,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `fortune-ui.js` | 71 | 12 | Thiết kế game + Nội dung |  | 3: playerChart, fortuneBody, openFortune |  | game-chat-contract, game-chat-history |
 | `fx-creatures.js` | 420 | 30 | Client/3D |  | 3: flapMaterial, craneGeometry, createCreatures |  |  |
 | `fx-foliage.js` | 157 | 30 | Client/3D |  | 6: WIND, tickWind, applyWindV2, windDepthMat, windifyForest, sweepCityWind |  |  |
-| `fx-juice.js` | 331 | 30 | Client/3D |  | 5: land, applyCamFx, sitKick, sitDip, createJuice |  | game-impact-hooks, game-quanghoc |
+| `fx-juice.js` | 333 | 30 | Client/3D |  | 5: land, applyCamFx, sitKick, sitDip, createJuice |  | game-impact-hooks, game-quanghoc |
 | `game.css` | 717 | 22 | Client/UI |  | 0 |  | css-narrow |
 | `gen.js` | 85 | 30 | Client/3D |  | 2: gen, genBusy |  |  |
 | `gen.worker.js` | 36 | 30 | Client/3D |  | 0 |  |  |
@@ -137,7 +137,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `lifeplaces.js` | 39 | 10 | Thiết kế game + Client/3D |  | 9: KEY, STALL, DORM, WELL, TAVERN_DOOR, SPOTS, … |  | game-life |
 | `lifeplaces3d.js` | 66 | 10 | Thiết kế game + Client/3D |  | 2: createLifePlaces, makeYoke |  |  |
 | `lights.js` | 40 | 30 | Client/3D |  | 6: LIGHTS, GLOW_MATS, addLight, removeRoomLights, addGlow, glowAll |  |  |
-| `lotus.js` | 168 | 30 | Client/3D |  | 4: waterSurface, lotusLife, updateLotus, disposeLotus |  |  |
+| `lotus.js` | 180 | 30 | Client/3D |  | 4: waterSurface, lotusLife, updateLotus, disposeLotus |  |  |
 | `luanhoi.js` | 90 | 18 | Thiết kế game |  | 12: PATHS, STARVE_LOW, causeOf, dying, weigh, pathFor, … |  | game-huyenhoc, game-recovery-state |
 | `main.js` | 3259 | 30 | Client/3D |  | 1: startGame | daily | css-narrow, game-facegen, game-impact-hooks, game-interior-map-hooks, save-feedback |
 | `mansion3d.js` | 787 | 10 | Thiết kế game + Client/3D |  | 1: createMansions |  |  |
@@ -157,7 +157,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `npc-chat-core.js` | 194 | 21 | AI/NPC + Nội dung |  | 16: MAX_IN, cleanInput, route, cacheable, affTier, cacheKey, … |  | game-chat-history, game-econ, npc-chat-kv-guard |
 | `npc-chat-ui.js` | 267 | 21 | AI/NPC + Nội dung |  | 1: chatBody |  | game-chat-history |
 | `npc-deep.js` | 54 | 12 | Thiết kế game + Nội dung |  | 2: TONE_OF, npcDeep | liunian-pro, remedy-fate | game-npc-deep |
-| `npc-gear3d.js` | 715 | 11 | Client/3D |  | 8: measureHeadBind, getHeadProbe, trianglesToKeep, trimmedGeometry, helmetSeat, bandGeometry, … |  | game-outfits, game-quanghoc, game-upgrade-gates |
+| `npc-gear3d.js` | 716 | 11 | Client/3D |  | 8: measureHeadBind, getHeadProbe, trianglesToKeep, trimmedGeometry, helmetSeat, bandGeometry, … |  | game-outfits, game-quanghoc, game-upgrade-gates |
 | `npc-navigation.js` | 205 | 21 | AI/NPC + Nội dung |  | 4: npcSegmentClear, planNpcPath, settleNpc, advanceNpc |  | game-npc-navigation |
 | `npc-personas.js` | 156 | 21 | AI/NPC + Nội dung |  | 4: personaAiAllowed, getPersona, personaSystemPrompt, personaBark |  | game-ai-persona, game-fortune, persona-schema |
 | `npc-variety.js` | 898 | 21 | AI/NPC + Nội dung |  | 28: hashStr, seededRng, RIG_META, BAKED_OUTFIT, CHILD_RIGS, MALE_RIGS, … |  | game-facegen, game-npc-variety, game-quanghoc, game-shops-aaa |
@@ -230,7 +230,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `work-games.js` | 209 | 14 | Thiết kế game + Backend |  | 4: rng, HERBS, play, GAME_KINDS |  |  |
 | `work.js` | 392 | 14 | Thiết kế game + Backend |  | 2: ERR, createWork |  |  |
 | `world.js` | 409 | 10 | Thiết kế game + Client/3D |  | 22: COLS, ROWS, TILE, PROPS, HALLS, PLACES, … |  | career-locations, estate-aaa-full, game-halls, game-homes, game-motion, game-state, saga-core, saga-waypoint |
-| `world3d.js` | 1027 | 30 | Client/3D |  | 4: QUALITY, libParts, instanceLib, createWorld |  | game-flora-hooks, game-flora, game-impact, game-interior-map-hooks, game-quanghoc, game-upgrade-gates |
+| `world3d.js` | 1031 | 30 | Client/3D |  | 4: QUALITY, libParts, instanceLib, createWorld |  | game-flora-hooks, game-flora, game-impact, game-interior-map-hooks, game-quanghoc, game-upgrade-gates |
 | `zheri-case.js` | 134 | 12 | Thiết kế game + Nội dung |  | 10: ZHERI_STEPS, ZHERI_TITLE, CHONG, OFFICERS, JOB_VI, birthZhi, … | zheri, constants | game-zheri |
 | `career/career.css` | 631 | 14 | Thiết kế game + Client/UI |  | 0 |  |  |
 | `career/chapter-content.js` | 479 | 14 | Thiết kế game + Client/UI |  | 1: chapterContent |  |  |

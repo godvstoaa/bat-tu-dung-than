@@ -85,7 +85,7 @@ Tổng **122** bộ test. **40** bộ không nằm trong lệnh npm nào. Lệnh
 | `scripts/test-game-outfit-hooks.mjs` | 125 | **không** |  |  | accessories, effects, render3d |
 | `scripts/test-game-outfits.mjs` | 558 | **không** |  |  | accessories, cosmetics, characters, render3d, npc-gear3d, wardrobe-ui |
 | `scripts/test-game-progress.mjs` | 48 | `test:game` |  |  | progress, state |
-| `scripts/test-game-quanghoc.mjs` | 492 | `test:game` |  |  | quanghoc/chunks, quanghoc/nhuom, quanghoc/moc-gen, quanghoc/nen, quanghoc/phuxa, mansions, quanghoc/nguoi-tho, quanghoc/nguoi-dau, … |
+| `scripts/test-game-quanghoc.mjs` | 497 | `test:game` |  |  | quanghoc/chunks, quanghoc/nhuom, quanghoc/moc-gen, quanghoc/nen, quanghoc/phuxa, mansions, quanghoc/nguoi-tho, quanghoc/nguoi-dau, … |
 | `scripts/test-game-recovery-account.mjs` | 207 | `test:game:recovery` |  |  | account, state, auth-core |
 | `scripts/test-game-recovery-state.mjs` | 182 | `test:game:recovery` |  |  | state, realm, luanhoi |
 | `scripts/test-game-save-health.mjs` | 120 | `test:game:recovery` |  |  | save-health |

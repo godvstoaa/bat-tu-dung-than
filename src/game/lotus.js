@@ -8,10 +8,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { waterMaterial } from './water3d.js';
+import { isInstalled as QH } from './quanghoc/chunks.js';
 
 const REG = new Set();
 const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 let SHARED = null;
+/** lá sen bản cũ (?qh=off, iPhone): chén nông, khuyết rẻo; màu chỉnh cho cách tính sáng cũ */
+function laCu() {
+  const leaf = new THREE.CircleGeometry(0.34, 20, 0.22, Math.PI * 1.88); leaf.rotateX(-Math.PI / 2);
+  const lp = leaf.attributes.position, lc = new Float32Array(lp.count * 3);
+  for (let i = 0; i < lp.count; i++) {
+    const x = lp.getX(i), z = lp.getZ(i), r = Math.hypot(x, z) / 0.34;
+    lp.setY(i, 0.055 * r * r);
+    const k = 0.75 + 0.25 * r; lc.set([0.24 * k, 0.48 * k, 0.22 * k], i * 3);
+  }
+  leaf.setAttribute('color', new THREE.BufferAttribute(lc, 3)); leaf.computeVertexNormals(); return leaf;
+}
 function shared() {
   if (SHARED) return SHARED;
   // lá: chén nông, khuyết rẻo (như lá sen thật), gân màu đậm giữa lá bằng màu đỉnh
@@ -23,7 +35,7 @@ function shared() {
     if (j && i < LS) { const q = j * (LS + 1) + i, p = q - LS - 1; if (j === 1) lidx.push(p, q + 1, q); else lidx.push(p, p + 1, q, p + 1, q + 1, q); }
   } });
   { const o = lpos.length / 3; for (let k = 0; k < 3; k++) { const a = k * 2.094; lpos.push(Math.cos(a) * 0.012, 0.02, Math.sin(a) * 0.012, Math.cos(a) * 0.014, -0.75, Math.sin(a) * 0.014); lc.push(0.075, 0.110, 0.035, 0.045, 0.060, 0.022); } for (let k = 0; k < 3; k++) { const a = o + k * 2, b = o + ((k + 1) % 3) * 2; lidx.push(a, a + 1, b, b, a + 1, b + 1); } } // cuống chìm dưới nước
-  const leaf = new THREE.BufferGeometry(); leaf.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3)); leaf.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); leaf.setIndex(lidx); leaf.computeVertexNormals();
+  let leaf = new THREE.BufferGeometry(); leaf.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3)); leaf.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); leaf.setIndex(lidx); leaf.computeVertexNormals(); if (!QH()) leaf = laCu();
   // hoa: cuống + 2 vòng cánh + đài sen vàng (màu đỉnh → một lệnh vẽ cho mọi hoa)
   const parts = [];
   const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); const col = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
@@ -86,7 +98,7 @@ export function lotusLife(group, { x0, x1, z0, z1, y = 0.12, ellipse = false, de
     if (!inside(x, z)) continue;
     pads.push({ x, z, s: 0.6 + r() * 0.75, ry: r() * Math.PI * 2, ph: r() * 6.28, tint: 0.85 + r() * 0.3 });
   }
-  for (const p of pads) p.up = p.ph > 4.1 ? 0.14 + ((p.ph * 13.7) % 1) * 0.42 : 0; // một phần ba lá đứng trên cuống
+  for (const p of pads) p.up = QH() && p.ph > 4.1 ? 0.14 + ((p.ph * 13.7) % 1) * 0.42 : 0; // một phần ba lá đứng trên cuống
   const flowers = Array.from({ length: Math.min(nFlower, pads.length) }, (_, i) => { const p = pads[(i * 7) % pads.length]; return { x: p.x + (r() - 0.5) * 0.3, z: p.z + (r() - 0.5) * 0.3, h: 0.15 + r() * 0.3, s: r() < 0.3 ? 0.55 : 0.85 + r() * 0.35, ph: r() * 6.28, bud: r() < 0.25 }; });
   const padIM = new THREE.InstancedMesh(S.leaf, S.leafMat, Math.max(1, pads.length));
   const flIM = new THREE.InstancedMesh(S.flower, S.flowerMat, Math.max(1, flowers.length));
