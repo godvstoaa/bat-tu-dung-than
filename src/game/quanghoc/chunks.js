@@ -258,6 +258,9 @@ const INDIRECT = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
 if ( qhU[${I.misc}].x > 0.5 ) {
 	vec3 qhAlb = material.diffuseColor;
+	#ifdef QH_THAN
+		gQhAO = max( gQhAO, 0.55 * gQhSkin ); // da trong cổ chữ V: khe nông, hở ra trước, da lại tán sáng, mà AO màn hình cho 0 → nâu đen như râu. Phải đặt ở đây: qhPrepare chạy trước khi biết điểm nào là da
+	#endif
 	reflectedLight.indirectDiffuse *= qhAOTint( gQhAO * mix( 1.0, gQhV, 0.9 ), qhAlb );
 	reflectedLight.indirectDiffuse += qhBounce() * mix( 1.0, gQhAO, 0.8 ) * BRDF_Lambert( qhAlb );
 	if ( qhU[${I.lamp}].x > 0.002 ) {
