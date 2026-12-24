@@ -39,6 +39,10 @@ dùng chung». Một chỗ sửa, toàn bộ cảnh đổi theo.
 | Tokuyoshi & Kaplanyan 2019, *Improved Geometric Specular Antialiasing* ([PDF](https://www.jp.square-enix.com/tech/library/pdf/ImprovedGeometricSpecularAA.pdf)) | trích đoạn | gợn sóng nhỏ hơn điểm ảnh đổi thành độ nhám: mặt hồ hết vỡ vụn |
 | Bruneton 2017 ([hằng số phổ](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/model.cc.html)), Wyman và cs. 2013 ([hàm màu CIE](https://jcgt.org/published/0002/02/01/paper.pdf)) | phần hằng số | tính trời theo 40 bước sóng rồi khớp ma trận 3 × 3 cho bản ba màu chạy trong game |
 | Unity, ánh sáng sáu hướng cho khói ([bài](https://unity.com/blog/engine-platform/realistic-smoke-with-6-way-lighting-in-vfx-graph), [tài liệu](https://docs.unity3d.com/Packages/com.unity.visualeffectgraph@17.2/manual/six-way-lighting.html)) | trích đoạn | mây cho mức thấp và điện thoại: nướng một lần, vẽ bằng hai lượt đọc ảnh |
+| **Vải áo** · Cerda & Mahadevan 2003, *Geometry and Physics of Wrinkling* ([PDF](https://softmath.seas.harvard.edu/wp-content/uploads/2019/10/2003-03.pdf)); Cerda, Mahadevan, Pasini 2004, *The elements of draping* ([PNAS](https://www.pnas.org/doi/pdf/10.1073/pnas.0307160101)) | trích đoạn | bước sóng nếp λ = π·A / √ε (A biên độ, ε phần vải dư); vải rủ cao 0,6–1 m cho λ 43–49 mm |
+| Müller & Chentanez 2010, *Wrinkle Meshes* | nhớ lại, chưa mở lại bài | lưới mịn gắn vào lưới thô, bị giữ trong vài mm quanh mặt áo, chỉ giải ràng buộc độ dài |
+| Rohmer và cs. 2010, nếp vải từ tensor kéo giãn ([PDF](http://imagine.inrialpes.fr/people/Damien.Rohmer/documents/publications/10_sigasia_wrinkle/pdf/RPCHS_SIGASIA10.pdf)); SIGGRAPH Asia 2024, nếp từ tensor mêtric ([trang bài](https://dl.acm.org/doi/10.1145/3681758.3698011)) | trích đoạn | so dáng gốc với dáng đứng để biết chỗ nào vải bị nén |
+| Zeltner và cs. 2022, lớp lông tơ của vải ([PDF](https://tizianzeltner.com/projects/Zeltner2022Practical/sheen.pdf)); tài liệu Filament, mục vải ([trang](https://google.github.io/filament/Filament.md.html)) | trích đoạn | độ nhám theo loại vải; lớp lông tơ đã có từ vòng 1 |
 
 ## 3. Phương án đã cân
 
@@ -127,13 +131,13 @@ Máy đo: RTX 4070 laptop, 32 luồng, bản dựng production, mức «high». 
 |---|---|---|---|
 | Khung hình so với `?qh=off` | không chậm quá 5 % | −23 % tới −11 %, giữa −14 % (sáu nơi, ngày và đêm, §10.3) | đạt |
 | Vào game so với `?qh=off` | (không đặt) | cao 22,3 so với 22,3 giây lúc máy rảnh, **29,9 so với 26,8 lúc máy bận** (khoảng 13 nhân đang chạy việc khác); thấp 22,9 so với 25,4 (giữa của 3 lần, trình duyệt trắng) | máy rảnh: ngang; CPU bị tranh: chậm hơn 12 %; mức thấp nhanh hơn |
-| Bộ nhớ đồ hoạ **cả game** so với `?qh=off` (ảnh + bộ đệm vẽ + lưới, đếm ở lớp WebGL) | không hơn bản cũ | cao 1.021 / 1.045 MB · vừa 920 / 910 · thấp 446 / 546 | đạt, riêng mức vừa hơn 1 % |
+| Bộ nhớ đồ hoạ **cả game** so với `?qh=off` (ảnh + bộ đệm vẽ + lưới, đếm ở lớp WebGL) | không hơn bản cũ | chỗ có một, hai người: cao 1.084 / 1.116 MB · vừa 976 / 988 · thấp 515 / 625. **Tám kiểu người đứng gần** (cao): 1.426 / 1.807 | đạt cả ba mức; càng đông người càng lợi (§11.13) |
 | Trong đó phần đường ống tự khai | 70 / 30 / 6 MB | 194,9 / 71,4 / 22 MB | vượt số đặt ban đầu, bù lại bằng chỗ khác |
 | Lưới đầu người | (không đặt) | 38,3 MB cho 23 bộ xương, 78 lưới | |
 | Sampler thêm mỗi vật liệu | 2 / 2 / 1 | 3, vật soi bóng 5 | **vượt**, chưa chạm trần 16 |
 | Tổng CPU biên dịch shader lần vào đầu | (không đặt) | 126 so với 106 giây CPU của bản cũ (+20 %) | máy ít nhân sẽ thấy |
 
-- **Bộ nhớ nằm ở đâu** (cao, 1600×900, 1.021 MB): lưới 232 · ảnh tạo từ `render3d` (mô hình, tường, đất, khung HDR) 409 · ảnh do three tạo (bóng, môi trường, xương) 102 · ảnh cây 100 · bộ đệm vẽ 4 mẫu 76 · trường thế giới, mây, núi 61 · hậu kỳ 16 · mặt đất cho cỏ 13 · còn lại 12.
+- **Bộ nhớ nằm ở đâu** (cao, 1600×900, đo ở vòng 3 tại sơn môn: 1.021 MB, bản cũ 1.045): lưới 232 · ảnh tạo từ `render3d` (mô hình, tường, đất, khung HDR) 409 · ảnh do three tạo (bóng, môi trường, xương) 102 · ảnh cây 100 · bộ đệm vẽ 4 mẫu 76 · trường thế giới, mây, núi 61 · hậu kỳ 16 · mặt đất cho cỏ 13 · còn lại 12.
   **Đính chính**: số 194,9 MB báo ở vòng trước chỉ là phần tự khai, thiếu ảnh cây và đệm độ sâu. Đếm lại cả game thì khi đó là **1.558 MB**, hơn bản cũ 513 MB. Hai lần sửa:
   1. 1.558 → 1.228: mỗi lần nướng ảnh cây xa để lại một đệm độ sâu riêng (225 MB, không bao giờ dùng lại) → 75 ảnh dùng chung một đệm; ảnh pháp tuyến cây xa hạ nửa cỡ.
   2. 1.228 → 1.021: **bộ nén khối BC3 viết bằng JS** (`nen.js`), chạy trong Worker sau khi đã vào game. 25 ảnh lá + 75 ảnh cây xa, 5,33 → 1,33 MB mỗi ảnh 1024², màu lệch trung bình 2,6–3,9 / 255, độ phủ lệch 1,3–2,0 / 255. Xong ở giây thứ 12 sau khi vào, 0 hỏng.
@@ -159,15 +163,17 @@ Tiêu chí: chất lượng cuối cùng nhìn thấy trong trình duyệt, gi�
 | Đá tự nhiên, vách núi, rễ cây | nhiễu nhìn ra «nhiễu» | photogrammetry | **Công cụ hơn** rõ |
 | Tán cây, lá | 25 loài mọc thật, 18.000 cây trong 63 lệnh vẽ, 0 MB; lá vẽ tay nên nhìn < 1 m thấy phẳng | atlas lá quét + SpeedTree: gân lá, sâu ăn, lá non lá già | **Code hơn** từ 3 m trở ra (đủ loài, đủ mùa, không tải), **công cụ hơn** khi sát mắt |
 | Mặt, tóc nhân vật | 22 đầu dựng từ số đo, mắt ướt, da có lỗ chân lông, miệng nói (§11); hơn hẳn mặt cũ, chưa bằng mặt quét | quét người thật + groom sợi: nếp cơ, tàn nhang, sẹo có chủ ý | **Công cụ hơn** nếu có mẫu quét và người dọn; so với mô hình AI sinh đang có thì **code hơn** |
-| Tay, trang phục | chỉ cải thiện được cách tô | điêu khắc / mô phỏng vải | **Công cụ hơn** rõ |
+| Nếp vải áo | vải mô phỏng bằng JS trên chính lưới áo, 78.000–836.000 đỉnh, nướng một lần; bước sóng, độ dốc đúng vải thật (§11.13) | Marvelous Designer, Blender: nếp đổi theo dáng, có đường may, vải chồng lớp | **Ngang** từ 1 m trở ra; công cụ hơn ở nếp động và mép vải |
+| Ánh sáng trên vải đang bay | tính lại pháp tuyến ngay trong phần đỉnh theo độ đổi trọng số xương; sai số trên tấm vải thử 78° → 0,7° (§11.14) | không công cụ nào sửa thay: mô hình đúng, sai ở phép da–xương lúc chạy | **chỉ mã làm được** |
+| Khối áo, bàn tay | giữ khối của mô hình gốc | điêu khắc lại | **Công cụ hơn** rõ |
 | Chuyển động người, thú | chớp, đảo mắt, thở, nói theo tiếng, vật lý phụ | mocap thân và mặt | **Công cụ hơn** cho động tác chính, **code hơn** cho lớp phụ (không lặp, phản ứng theo cảnh) |
 | Lửa, khói cận cảnh | nhiễu + hạt | ảnh lật từ mô phỏng (EmberGen, Houdini) | **Công cụ hơn** khi cận, ngang khi xa |
 | Icon, tranh UI | vector sắc, nhất quán | tranh vẽ / AI có chất hoạ hơn | Tuỳ: hệ thống icon **code**, tranh minh hoạ **công cụ** |
 
 Vì vậy vòng này làm hết nhóm «code hơn / chỉ code». Nhóm «công cụ hơn» thì làm phần **cách tô**, riêng cây và đầu người được dựng lại hẳn bằng mã vì tài sản đang có
-kém hơn thứ mã làm được. Nhà, đồ đạc, thân và áo quần nhân vật giữ nguyên mô hình.
+kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhân vật giữ nguyên mô hình; nếp vải, độ nhám, chỗ rách, màu nhuộm thì làm lại (§11.11–§11.13).
 
-**Nếu sau này cho dùng công cụ**, thứ tự đáng tiền nhất: (1) mocap nét mặt + bộ khuôn nét mặt, (2) quét vách đá và vỏ cây, (3) vải áo có mô phỏng, (4) phù điêu rồng phượng.
+**Nếu sau này cho dùng công cụ**, thứ tự đáng tiền nhất: (1) mocap nét mặt + bộ khuôn nét mặt, (2) quét vách đá và vỏ cây, (3) lưới áo may lại nhiều lớp cho `hero_f`, `master`, `npc_nu`, (4) phù điêu rồng phượng.
 
 ## 8. Checklist nghiệm thu
 
@@ -177,8 +183,11 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và áo quần nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 68/68 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 79/79 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
 - [x] Cả người, không chỉ mặt: 22 mô hình × 4 phía, đầu ngoảnh ±60°, áo nguyên bản và áo nhuộm 8 bảng màu dân thường + 10 bộ phẩm phục (`ao-truoc-sau.jpg`, §11.11–§11.12).
+- [x] Nếp vải 22 bộ áo × 4 phía, ngày và đêm, lưới gần và lưới xa đặt cạnh nhau, mức cao và mức thấp (`vai-truoc-sau.jpg`, `vai-22-nguoi-*.jpg`, §11.13).
+- [x] Vạt áo bay của `master` nhìn từ sau và chếch trước: không còn mảng xám, mặt lót có nếp (`vat-ao-truoc-sau.jpg`, §11.14).
+- [x] Người ban đêm (21 h) không còn viền cắt dán, áo sẫm không còn vạch trắng ở nếp; ban ngày không đổi (`dem-vien-truoc-sau.jpg`, §11.15).
 - [ ] `npm run docs:check` 12/14: phụ lục A1, A2 sinh tự động đang do phiên khác giữ; người gộp nhánh chạy `node scripts/docs-game-gen.mjs`.
 - [ ] iPhone: chưa thử trên máy thật.
 - [x] Bộ nhớ đồ hoạ cả game không hơn bản cũ ở cả ba mức (§6).
@@ -223,6 +232,14 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và áo quần nhâ
 | Trải ảnh pháp tuyến của áo lên miếng dệt | vân đồng tâm như kính vạn hoa, bản nhiễu thì như vân tay | miếng dệt lấy một điểm ảnh sạch, nếp gấp tính bằng công thức |
 | Dệt ngực trần nối vào da cũ còn sót | mép lởm chởm, miếng dệt nhăn dúm | bỏ hết da cũ trong vùng rồi mới dệt |
 | Nhuộm áo so ngưỡng trong sRGB mà không có nhãn vải | mặt nạ đúng áo nhưng da mặt nhạt màu cũng thành «vải trắng», áo lem lên mặt | gắn nhãn vải theo đỉnh cho cả lưới gốc |
+| **Vải áo** · Nếp tầng nhỏ trước (cạnh 7 mm ngay từ đầu) | nếp mịn ~2 cm khắp áo, như giấy vò | ba tầng 24 → 12 → 7 mm, tầng thô giải trước |
+| Không cộng vải dư | độ dốc 0,17, áo vẫn phẳng | cộng 14 % theo chiều ngang ở chỗ áo rộng |
+| Tính cả độ nén do xương đùi | váy có nếp ngang giả ở đùi | hạ độ nén của phần vải bám chân còn 10 % |
+| Ảnh nếp ba kênh màu WebP | kênh màu chỉ còn nửa phân giải, lệch 35–40 % tín hiệu | ba ô xám cạnh nhau: lệch 4 trên 255 ở mức nén 55 |
+| Độ dốc để tự do | mép gấu lấm tấm trắng | chặn ở 0,95 (43°) |
+| Chỉ thay ảnh pháp tuyến | mép tay áo nhìn xiên thành sọc trắng đen như nhựa ướt | sườn nếp quay lưng về máy quay không được hiện (§11.13) |
+| Nếp tính trong shader theo hướng nén (nhiễu phasor) | chưa dựng: phải thêm mã vào shader nặng nhất của người, dễ ra vân tay như lần thử ở §11.11 | nướng sẵn, 0 phép tính thêm lúc chạy |
+| Vẽ sợi dệt | sợi 1 mm, ở cự ly gần nhất của máy quay (2,4 m) một điểm ảnh đã rộng 2,2–2,7 mm | không làm |
 | Nghi vải gãy tam giác do three tự suy tiếp tuyến | ba mô hình gãy nặng nhất không có ảnh pháp tuyến | đo ra pháp tuyến hỏng ngay trong tệp (§11.12) |
 
 **Chưa thử**: WebGPU + TSL, ánh sáng gián tiếp dội nhiều lần (probe hoặc surfel), tóc có động lực, bộ nhớ đệm chương trình giữa hai lần vào
@@ -518,7 +535,7 @@ Cổ đổ về trước 46° (`hero_m`), người thật khoảng 28°. Động
 ### 11.8 Chỗ còn xấu khi soi rất gần
 
 `npc_be` đường nối cổ còn mờ mờ · `master` nẹp vàng bên trái đôi, lót áo thấy được khi vạt tung · `npc_phu` băng trán mép tưa, khe tối cạnh cổ chữ V (có sẵn trong mô hình) · `npc_nu` lưng lõm dưới tóc ·
-`npc_linh` góc miếng che má tưa · `npc_ba` hai đốm màu da cỡ 2–4 cm ở vai trái và đũng quần, chỉ lộ khi áo nhuộm · `hero_f` hoa văn áo rách như sơn tróc (nằm trong ảnh gốc) · bóng nướng sẵn trong ảnh vải của `npc_lao`, `npc_ba` ·
+`npc_linh` góc miếng che má tưa · `npc_ba` hai đốm màu da cỡ 2–4 cm ở vai trái và đũng quần, chỉ lộ khi áo nhuộm · `master` vai áo có vài gai vải xám khi hạ tay (mô hình dồn đỉnh, trước bị tóc dài che) · `hero_f` hoa văn áo rách như sơn tróc (nằm trong ảnh gốc) · bóng nướng sẵn trong ảnh vải của `npc_lao`, `npc_ba` ·
 viền khuất trễ một khung khi mặt lướt nhanh sát ống kính. Camera trong game không tới gần hơn 2,4 m nên phần lớn chỉ thấy khi chụp soi.
 
 ### 11.9 Mũ, trâm, râu của dân (24/12)
@@ -586,6 +603,132 @@ Bản 16 bit còn ~390 nấc; bản **8 bit của `hero_f` chỉ còn −1 / 0 /
 - **Hệ quả cần biết**: màu áo người chơi mua và áo dân đậm hơn, đúng bảng màu hơn trước (trước là phấn nhạt). Muốn lại như cũ: `?qhoff=nhuom`, hoặc đặt `I.tatNhuom = true`.
 
 Ảnh: `output/quang-hoc-2026-12-22/ao-truoc-sau.jpg` (8 người, trước | sau, hai phía).
+
+### 11.13 Nếp vải: mô phỏng bằng mã, nướng một lần (24/12)
+
+**Vì sao áo vẫn như cao su.** Màu đúng, lỗ đã vá, nhưng ảnh pháp tuyến gốc chỉ có vân sợi, không có nếp; vài bóng nếp vẽ chết trong ảnh màu. Ảnh độ nhám cho vải 0,45–0,72 (trung vị từng bộ áo) nên dưới nắng loá như nhựa.
+Áo thật may bao giờ cũng rộng hơn người mặc. Phần vải dư đó không có chỗ đi nên phồng thành nếp.
+
+**Phương án đã cân**
+
+| Phương án | Được | Mất | |
+|---|---|---|---|
+| Nếp tính ngay trong shader theo hướng vải bị nén | đổi theo dáng | thêm mã vào shader nặng nhất của người, dễ thành vân tay | không chọn |
+| Mô phỏng vải thật mỗi khung | đúng nhất | lưới áo 7.000–35.000 tam giác, 37 người một lúc, WebGL không có compute | không chọn |
+| **Mô phỏng một lần ngoài game, nướng thành ảnh** | đúng vật lý, lúc chạy không thêm phép tính nào đáng kể | nếp đứng yên theo áo | **chọn** |
+
+**Cách làm** (`scripts/quanghoc-nep.mjs`, thuần JS, không công cụ dựng hình):
+
+1. Lưới áo gốc đặt vào **dáng đứng thật** (clip `idle`, đúng bộ xương của tệp mang clip), kích thước thật theo mm. So với dáng gốc để biết chỗ nào vải bị nén (tensor mêtric, lấy trung bình quanh đỉnh).
+2. Cộng **14 % vải dư theo chiều ngang** ở chỗ áo rộng (vạt, ống tay), gần như không cộng ở vai và thắt lưng. Thắt lưng tự tìm: vòng thân nhỏ nhất.
+3. Chia lưới xuống cạnh 24 → 12 → 7 mm. Mỗi tầng: cạnh nào ngắn hơn độ dài vải thì phồng ra, bị giữ trong 0,5–8,5 mm quanh mặt áo. Mầm nếp là nhiễu kéo dọc theo chiều rủ.
+4. Độ dốc của nếp ghi vào đúng hệ tiếp tuyến mà shader dùng, cộng vân sợi của ảnh gốc.
+
+Bước sóng không đặt tay mà tự ra, và rơi đúng vào số của vải thật:
+
+| | Đo trên 22 bộ áo (nhỏ nhất · giữa · lớn nhất) | Vải thật |
+|---|---|---|
+| Bước sóng nếp | 48 · 57 · 65 mm | 43–49 mm cho vải rủ 0,6–1 m (tính từ bài *Draping*), nếp phụ lớn hơn |
+| Độ dốc trung bình | 0,22 · 0,28 · 0,38 | — |
+| Biên độ (căn trung bình bình phương) | 2,1 · 2,3 · 2,9 mm, đỉnh 8,5 mm | — |
+| Lưới lúc mô phỏng | 78.000 · 271.000 · 836.000 đỉnh | — |
+| Tệp | 90 · 133 · 319 KB; cả bộ 3,0 MB | — |
+
+**Lúc chạy** (`nguoi-nep.js`, `nguoi-nep-tho.js`):
+
+- Ảnh pháp tuyến gốc bị thay **trước lần vẽ đầu**, nên card màn hình không phải giữ nó; bản HD cũng bỏ ảnh độ nhám 2048, dùng tiếp bản 1024. Một mô hình đứng gần: 64 → 32 MB ảnh. Tám mô hình cùng lúc: cả game 1.762 → **1.426 MB** (bản cũ 1.807).
+- Chờ giải ảnh thì mang tạm ảnh phẳng 1 × 1: vẫn cùng chương trình, không biên dịch lại. Giải trong Worker, ~140 ms một tệp lúc máy bận; nếp hiện dần trong 0,7 giây.
+- Kênh thứ tư chứa bình phương độ dốc. Card lấy trung bình khi thu nhỏ, nên hiệu với bình phương của trung bình chính là **phần dốc bị gộp trong một điểm ảnh** → cộng vào độ nhám (Toksvig 2005, LEAN 2010). Ở xa vải mờ thành mặt nhám chứ không bóng trở lại.
+- Lưới xa của 14 mô hình trải ảnh y hệt lưới gần → dùng chung nếp, lại gần không nhảy hình. Tám mô hình đời đầu có lưới xa rách UV hoặc không có UV → nếp mờ dần từ 9,5 tới 14,5 m, đúng 15 m thì đổi lưới.
+- **Sườn nếp quay lưng về máy quay thì không ai thấy được** (nếp trước che). Ảnh pháp tuyến không biết điều đó: sườn khuất nhận trọn viền trời và phản chiếu, mép tay áo thành sọc trắng đen. Đẩy pháp tuyến về phía mắt tới khi góc nhìn ≥ 0,6 lần góc của mặt áo gốc.
+- Đáy nếp tối hơn (độ hở nhân vào AO, thấp nhất 0,5).
+- **Độ nhám theo loại vải**, chỉ chỗ mang nhãn vải: lụa 0,70–0,74 · bông 0,80–0,86 · đay, vải thô 0,88–0,90 · giáp 0,50.
+
+Giá mỗi khung: +4 / −8 / −6 / +11 % ở chợ, sơn môn, quảng trường, đại lộ (có nếp so với không, đo xen kẽ lúc CPU bận 85 %), tức nằm trong nhiễu. Vào game: 36,1 giây so với 36,4 của bản chưa có nếp (giữa của ba lượt xen kẽ, lúc CPU đang bận). Tắt: `?qhoff=nep`. Đếm: `qh.report().nguoi.nep`.
+Đổi mô hình `public/models/<id>.glb` thì chạy lại `node scripts/quanghoc-nep.mjs <id>` (10–110 giây một bộ).
+
+**Chưa đạt**: nếp nhỏ không đổi theo động tác (giơ tay vẫn nếp của dáng đứng; khối lớn thì đã sáng tối đúng theo dáng, §11.14); tám mô hình đời đầu ngoài 15 m không có nếp; iPhone chưa có (đi cùng đầu mới, đang tắt ở đó).
+
+Ảnh: `output/quang-hoc-2026-12-22/vai-truoc-sau.jpg`, `vai-22-nguoi-1.jpg` … `-4.jpg`, `vai-dem.jpg`, `vai-gan-xa.jpg`.
+
+### 11.14 Pháp tuyến theo dáng: vạt áo bay hết thành bìa xám (24/12)
+
+**Thấy gì**: Sư Phụ bước đi, vạt áo tung lên, mặt lót là một mảng xám nhạt như bìa, lộ từng tam giác. Ông lang cũng vậy ở vạt trái. Bắn tia vào lưới đang diễn thì ảnh màu ở đó là chàm đậm (15, 32, 51), tắt nếp vải vẫn thế → không phải màu, không phải nếp.
+
+**Vì sao**: phép da–xương dời đỉnh bằng tổng `Σ wᵢ Mᵢ p` nhưng chỉ **xoay** pháp tuyến bằng cùng tổng ma trận đó. Nó bỏ sót phần trọng số `wᵢ` đổi dần trên mặt vải. Ở vạt áo vắt giữa hai chân, phần bỏ sót lại là phần chính: chân đá lên, vải nằm ngang, ánh sáng vẫn tính như vải rủ thẳng.
+Mặt lót thì pháp tuyến quay ra sau máy quay, hệ số phản chiếu lên gần 1, vải chàm soi trọn bầu trời thành xám.
+
+**Phương án đã cân** (hai cách đầu không thử, chỉ tính)
+
+| Phương án | Được | Mất | |
+|---|---|---|---|
+| Tính lại pháp tuyến từ lưới mỗi khung ở CPU | đúng tuyệt đối | 12.000–31.000 đỉnh một người, 37 người: ~0,5 giây một khung | không chọn |
+| Lấy mặt phẳng tam giác từ đạo hàm màn hình | không cần dữ liệu | áo thành khối đa diện | chỉ giữ làm chốt cho chỗ lệch quá ~70° |
+| **Đạo hàm của phép da–xương** (Tarini, Panozzo, Sorkine-Hornung 2014) | đúng, mượt; mỗi đỉnh thêm hai phép nhân ma trận 3 × 3 | 16 byte một đỉnh, tính trước một lần | **chọn** |
+
+**Cách làm** (`nguoi-phap.js` toán, `nguoi-dang.js` gắn vào lưới, `chunks.js` › `skinnormal_vertex`):
+
+1. Với mỗi đỉnh, đo mỗi trọng số xương đổi bao nhiêu khi đi 1 đơn vị theo hai hướng nằm trên mặt vải (trung bình các mặt quanh chỗ đó, trọng số diện tích, bỏ mặt của lớp vải khác). Hai số nhân bốn xương, cất 16 bit.
+2. Đỉnh chỉ có 1–3 xương mà đỉnh bên có xương khác: ghi xương đó vào ô trống, trọng số vẫn 0. Vị trí không đổi, đạo hàm thì đủ.
+3. Phần đỉnh của shader: `∂p' = Σ wᵢ Mᵢ t + Σ ∂wᵢ (Mᵢ p − p')` theo hai hướng, tích có hướng ra pháp tuyến. Viết `Mᵢ p − p'` chứ không `Mᵢ p` để dù thiếu một xương thì kết quả vẫn không phụ thuộc người đứng ở đâu trên bản đồ.
+4. Hướng tiếp tuyến của ảnh nếp cũng đi qua đúng phép đó, nên nếp nằm đúng trên mặt vải đã biến dạng.
+5. Thú và chim của game được nhân bản bằng cách **soi gương** (tỉ lệ ngang âm): tích có hướng đổi dấu, pháp tuyến lộn vào trong, con chó vỡ thành mảng tam giác. Phải nhân dấu định thức của ma trận xương. Lỗi này chỉ lộ khi soi cả thú, dù ở đó không định đổi gì.
+6. Số được tính trong Worker của nếp vải; lưới mang số trung tính trước (ảnh như cũ), có kết quả thì đổ vào, không biên dịch lại.
+
+**Đo được**
+
+| | Trước | Sau |
+|---|---|---|
+| Tấm vải thử, hai chân lệch 92°: sai số lớn nhất · trung bình | 78° · 29° | **0,7° · 0,06°** |
+| `master` đang đi: diện tích vải bị chiếu ngược (lệch quá 90°) | 15,9 % | 8,6 %, phần còn lại do chốt kéo về |
+| `npc_thuong` · `npc_phunhan` · `npc_lang` | 2,3 · 2,2 · 0,8 % | 0,2 · 0,4 · 0,02 % |
+| Khung hình ở quảng trường · chợ · đại lộ, có so với không | — | −6 · −5 · −2 % (đo hai bản giống hệt nhau cũng lệch 3–4 %) |
+| Việc trên luồng chính mỗi lưới | — | 2,8 ms chép số; 11–45 ms tính nằm trong Worker |
+
+Tắt: `?qhoff=dang`. Đếm: `qh.report().nguoi.dang`.
+
+**Cùng lượt soi, sửa hai lỗi có từ vòng đầu của tầng Quang Học** (thấy khi chụp nhân vật đang chạy, ảnh đứng yên không lộ):
+
+| Thấy | Nguyên nhân | Sửa |
+|---|---|---|
+| Bóng sáng mờ hình ống chân kéo theo sau người chạy, 7–14 điểm ảnh | độ khuất màn hình là của khung trước; chỗ vừa lộ ra chưa có số nên bị coi như không khuất | mượn số của bốn điểm cùng hàng, cùng độ sâu (cách 7 và 16 ô nửa phân giải); chỉ chạy ở chỗ lệch độ sâu, bỏ qua lá cây |
+| Hạt trắng li ti trong bóng cẳng chân | bước dò vật che lấy 8 mẫu quanh điểm mà bỏ sót đúng tâm; vật mảnh thì cả tám mẫu trượt, điểm đó sáng trưng | mẫu đầu đặt vào tâm, không thêm lệnh |
+
+Giá: rừng −4 %, chợ +1 % (so hai bản dựng, đo xen kẽ).
+
+**Bản cuối so với `?qh=off`** (24/12, production, 1600 × 900, mức cao, xen kẽ; mili giây một khung, mới / cũ):
+
+| Nơi | 10 h | 21 h | Khung/giây ban ngày |
+|---|---|---|---|
+| Đại lộ | 19,5 / 23,6 (−18 %) | 23,4 / 26,4 (−11 %) | 46 / 40 |
+| Chợ | 16,0 / 18,5 (−13 %) | 16,0 / 17,9 (−10 %) | 61 / 53 |
+| Sơn môn | 16,2 / 19,6 (−17 %) | 16,2 / 19,2 (−16 %) | 59 / 46 |
+| Bờ sông | 9,4 / 10,6 (−11 %) | 9,4 / 12,0 (−21 %) | 92 / 74 |
+| Rừng | 7,6 / 8,1 (−6 %) | 8,0 / 7,7 (+3 %) | 136 / 114 |
+
+**Chưa đạt**: áo `master` có chỗ một đỉnh cần hơn bốn xương nên còn dựa vào chốt; thú nuôi, thú rừng chưa có hai thuộc tính này (tệp phiên khác giữ; muốn có chỉ cần gọi `ganDang(geo)` lúc nạp); iPhone chưa có (đi cùng đầu mới).
+
+Ảnh: `output/quang-hoc-2026-12-22/vat-ao-truoc-sau.jpg`.
+
+### 11.15 Người ban đêm như hình cắt dán: bỏ hai lượng sáng cố định (24/12)
+
+**Thấy gì**: ở ảnh nghiệm thu cuối, 21 giờ, quanh người có một viền sáng rộng 1–2 điểm ảnh, kể cả giữa tay áo và thân. Áo sẫm (Sư Phụ, quan viên) thì mỗi nếp gấp có một vạch trắng.
+
+**Tìm nguyên nhân**: tắt lần lượt «viền trời» của Quang Học, khuất sáng màn hình, bóng tiếp xúc; tính tay phần làm nét (chỉ cộng 2–3 %): viền vẫn nguyên. Thủ phạm là hai dòng có từ trước trong vật liệu người (`characters.js`): cộng thẳng `0,12–0,22` màu trắng ấm ở góc xiên và `0,16 × màu da`, giờ nào cũng như giờ nào.
+
+| Độ sáng HDR giữa ngực áo trắng (trung vị 21 × 21 điểm ảnh) | 10 h | 21 h |
+|---|---|---|
+| Bờ sông | 0,275 | 0,080 |
+| Đại lộ | 0,226 | 0,026 |
+| Viền cố định cộng thêm, tối đa | 0,12 | 0,12: gấp **1,5** đến **4,5** lần áo |
+
+**Sửa** (`chunks.js` › `SANG_CO_DINH`, không đụng `characters.js`): «tán xạ da» nhân với ánh sáng da thật sự nhận (`totalDiffuse`); viền trắng bỏ hẳn, vì «viền trời» của Quang Học làm đúng việc đó theo màu trời từng giờ. Chạy ở mọi mức, kể cả máy yếu và điện thoại. Đếm: `qh.report().hook.sangThat` (54 trên 27 vật liệu ở mức cao, 40 trên 20 ở mức thấp). Hai dòng gốc trong bản của phiên Sống Động giữ nguyên chữ nên sửa này ăn cả sau khi gộp; có ca kiểm canh.
+
+**Suýt sai**: lần đầu đặt lời gọi ở chỗ chạy **trước** khi vật liệu chèn mã của nó, sẽ im lặng không làm gì. Bộ đếm và ca kiểm giữ đúng thứ tự.
+
+**Đã thử, bỏ**: đo tỉ số «mép / lòng áo» từ ảnh chụp. Mặt nạ áo bị thủng ở nếp tối nên số ngày, đêm, cũ, mới đều quanh 0,55–0,61, không phân biệt được gì. Thay bằng đọc HDR ở trên.
+
+Ảnh: `vai-dem.jpg` (chụp lại), `dem-vien-truoc-sau.jpg`.
 
 ## 12. Nét mặt: hệ cơ mặt và bộ não biểu cảm (vòng 23/12)
 
@@ -713,7 +856,7 @@ Bằng mắt: bảng 22 người × 12 nét, 4 người × 6 nét trong game lú
 ## 13. Goal vòng sau
 
 Đã xong tới vòng 3: hệ cơ mặt + bộ não biểu cảm (§12), bộ nhớ (§6), mây lẻ, hoa, tường khuất nắng, núi xa, đất ngoài thành (việc 1–5 của bảng trước, §10.5),
-mức thấp và điện thoại (§10.2), mũ – râu – áo – da tay chân của dân (§11.9–§11.12).
+mức thấp và điện thoại (§10.2), mũ – râu – áo – da tay chân của dân (§11.9–§11.12), nếp vải (§11.13), ánh sáng trên vải theo dáng (§11.14).
 
 **Mục tiêu**: thứ gì động thì phải động như thật và không nhấp nháy: tóc, cỏ, tán cây; và bước lại gần người lạ không còn khựng.
 
@@ -725,6 +868,7 @@ mức thấp và điện thoại (§10.2), mũ – râu – áo – da tay chân
 | 4 | Bớt việc luồng chính | gộp `landmarks` tĩnh (5.800 vật → dưới 1.200) bằng `BatchedMesh` | khung ở đại lộ giảm thêm ≥ 20 % |
 | 5 | Biên dịch trên máy ít nhân (+20 % CPU so với bản cũ) | tách shader mặt đất thành bản trong thành và bản hoang dã, đo bằng `output/fxc.py` | tổng CPU biên dịch ≤ bản cũ |
 | 6 | iPhone | chạy thử đường nhẹ trên máy thật, theo dõi bộ nhớ, rồi mới bật đầu mới | 10 phút đi lại không tải lại trang |
-| 7 | Ảnh áo của `hero_f` rách như sơn tróc, bóng nướng sẵn trong ảnh vải | tách bóng nướng khỏi màu bằng lọc theo vùng nhãn vải (Retinex một tỉ lệ), vẽ lại hoa văn trong shader theo toạ độ mm như áo của `master` | soi 1 m không thấy mép hoa văn răng cưa |
+| 7 | Nếp nhỏ của vải đổi theo động tác (khối lớn đã đúng, §11.14) | nướng thêm hai dáng (giơ tay, bước dài) bằng cùng bộ mô phỏng, trộn ba bộ độ dốc trong shader theo góc khuỷu, vai, đùi đọc từ xương | giơ tay thấy nếp kéo về vai; thêm ≤ 0,2 ms mỗi khung |
+| 8 | Ảnh áo của `hero_f` rách như sơn tróc, bóng nướng sẵn trong ảnh vải | tách bóng nướng khỏi màu bằng lọc theo vùng nhãn vải (Retinex một tỉ lệ), vẽ lại hoa văn trong shader theo toạ độ mm như áo của `master` | soi 1 m không thấy mép hoa văn răng cưa |
 
 Bước đầu tiên: việc 1, vì tóc là khác biệt lớn nhất còn lại so với GTA 6 (§11.6).

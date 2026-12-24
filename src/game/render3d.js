@@ -2142,6 +2142,7 @@ export function create3D(canvas, { onTap, reduced = false } = {}) {
   // QUANG HỌC (23/12, đo bằng output/hangbd.mjs): trước khi mở màn thì GỬI biên dịch rồi đặt vật ngay, gom lại chờ MỘT lần ở bước «ánh sáng».
   // Trước đây mỗi công trình tự đứng chờ shader của mình 1–2 s, còn shader nặng nhất (mặt đất 3,6 s, đầu người 3,7 s) lại gửi sau cùng.
   setWarmup(async (obj) => {
+    qh?.nguoi?.truocNong(obj); // lưới gần của nhân vật: thay ảnh pháp tuyến bằng ảnh nếp vải trước khi biên dịch và đẩy ảnh
     const p = compileLike(obj, scene); if (gomCho) gomCho.push(p); else await p;
     await uploadTextures(obj);
   });

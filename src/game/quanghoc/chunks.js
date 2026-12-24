@@ -83,24 +83,31 @@ const LIGHT_FN = /* glsl */`
 #if defined( USE_NORMALMAP ) || defined( USE_BUMPMAP ) || defined( QH_OWN ) || defined( QH_WATER ) || ( defined( QH_ROCK ) && ! defined( DOUBLE_SIDED ) )
 #define QH_BE_PHAP
 #endif
-float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0, gQhSkin = 0.0, gQhRS = 0.0; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
+float gQhAO = 1.0, gQhCS = 1.0, gQhV = 1.0, gQhB = 0.0, gQhG = 0.0, gQhLeaf = 0.0, gQhSkin = 0.0, gQhRS = 0.0, gQhKe = 1.0, gQhBien = 0.0; vec3 gQhLeafT = vec3(1.10, 1.22, 0.42);
 vec2 gQhS = vec2(-1e5); vec3 gQhW = vec3(0.0), gQhN = vec3(0.0, 1.0, 0.0);
+float qhZa(vec4 s) { return exp2(dot(s.ba, vec2(65280.0, 255.0)) / 65535.0 * 16.0 - 2.0); }
 vec3 qhScreenAt(vec3 w) {
   vec4 c = mat4(qhU[${I.vp}], qhU[${I.vp + 1}], qhU[${I.vp + 2}], qhU[${I.vp + 3}]) * vec4(w, 1.0);
   if (c.w < 0.05) return vec3(1.0, 1.0, 0.0);
   vec2 uv = c.xy / c.w * 0.5 + 0.5;
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec3(1.0, 1.0, 0.0);
-  vec4 s = texelFetch(qhScreen, ivec2(uv * qhU[${I.scr}].xy), 0);
-  float z = exp2(dot(s.ba, vec2(255.0 * 256.0, 255.0)) / 65535.0 * 16.0 - 2.0);
-  float ok = 1.0 - smoothstep(0.02, 0.07, abs(z - c.w) / c.w);
-  return vec3(mix(1.0, s.r, ok), mix(1.0, s.g, ok), ok);
+  ivec2 p = ivec2(uv * qhU[${I.scr}].xy); vec4 s = texelFetch(qhScreen, p, 0);
+  float ok = 1.0 - smoothstep(0.02, 0.07, abs(qhZa(s) - c.w) / c.w); vec3 r = vec3(mix(vec2(1.0), s.rg, ok), ok);
+  #if !defined( QH_LEAF ) && !defined( USE_ALPHATEST )
+  if (ok < 0.5 && qhU[${I.scr}].x > 8.0) { // chỗ vừa lộ ra sau lưng người, thú đang động: khung trước còn bị che nên không có số → mượn của điểm cùng hàng, cùng độ sâu. Trước 24/12 coi như không khuất: bóng sáng mờ kéo theo chân người chạy
+    vec3 t = vec3(0.0); float u = qhU[${I.scr}].x / 800.0; int R = int(qhU[${I.scr}].x) - 1;
+    for (int i = 0; i < 4; i++) { vec4 q = texelFetch(qhScreen, ivec2(clamp(p.x + int((i < 2 ? 7.0 : 16.0) * u) * ((i & 1) * 2 - 1), 0, R), p.y), 0); float m = (1.0 - smoothstep(0.02, 0.07, abs(qhZa(q) - c.w) / c.w)) * (i < 2 ? 3.0 : 1.0); t += vec3(q.rg * m, m); }
+    if (t.z > 0.3) r = vec3(mix(t.xy / t.z, s.rg, ok), 1.0);
+  }
+  #endif
+  return r;
 }
 void qhPrepare(vec3 w, vec3 n) {
   gQhW = w; gQhN = n;
   if (qhU[${I.misc}].x < 0.5) return;
   float cao = smoothstep(60.0, 200.0, w.y) * 0.62 + smoothstep(290.0, 430.0, w.y) * 0.95; gQhB = cao; // trên cao: đáy đảo bay, đá treo nhận nắng hắt từ mặt đất bên dưới; trên tầng mây 345 m thì thêm mặt mây trắng
   vec3 sc = qhScreenAt(w);
-  gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x); gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
+  gQhAO = mix(1.0, sc.x, qhU[${I.amb}].x) * gQhKe; gQhCS = mix(1.0, sc.y, qhU[${I.amb}].y);
   // lệch theo pháp tuyến: tường quay về phía nắng không tự lấy bóng của chính khối nhà mình
   vec4 lv = qhU[${I.L0}]; float ly = 0.0;
   #ifdef QH_XA
@@ -318,10 +325,20 @@ const wraps = new WeakMap(), tagged = new WeakSet(), CO0 = new Float32Array(44);
 
 function attach(sh, m) {
   const u = sh.uniforms; if (!u || u.qhU) return;
-  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec4 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform float qhCo[ 44 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
+  if (sh.skinning) { hookStats.skin++; sh.fragmentShader = `#define USE_SKINNING\n${m?.defines && 'QH_NGUOI' in m.defines ? '' : 'varying vec4 vQhDa;\n#define QH_MAU\ncentroid varying vec4 vQhMau;\nuniform vec4 qhDa;\nuniform vec4 qhDaCu;\nuniform vec4 qhNv;\nuniform float qhCo[ 44 ];\n'}${sh.fragmentShader}`; if (m) for (const k of ['qhDa', 'qhDaCu', 'qhNv']) { if (!m.userData[k]?.value?.isVector4) m.userData[k] = { value: new THREE.Vector4(0, 0, 0, 0) }; u[k] = m.userData[k]; } if (m) { if (!(m.userData.qhCo?.value instanceof Float32Array)) m.userData.qhCo = { value: CO0 }; u.qhCo = m.userData.qhCo; } } // qhNv: nếp vải (nguoi-nep.js) · qhCo: đường viền cổ áo · qhDa: màu da mặt mới áp cho tay, ngực của thân cũ (nguoi.js › mauTay)
   // USE_SKINNING: three chỉ khai báo cờ này cho phần đỉnh → trước 23/12 mọi nhánh da / vải ở phần điểm ảnh im lặng không chạy
   u.qhU = U.qhU; u.qhField = U.qhField; u.qhScreen = U.qhScreen; u.qhPrev = U.qhPrev; u.qhZ = U.qhZ; u.qhNz = U.qhNz; hookStats.attached++;
 }
+/**
+ * Vật liệu người cũ (characters.js) cộng thẳng hai lượng sáng CỐ ĐỊNH vào ảnh: «tán xạ da» 0,16 × màu và viền trắng ấm 0,12–0,22, giờ nào cũng như giờ nào.
+ * Áo trắng ban ngày sáng 0,23–0,28 (đo HDR) nên viền chìm; ban đêm áo chỉ còn 0,026–0,080, viền sáng gấp 1,5–4,5 lần chính cái áo → người như hình cắt dán (24/12).
+ * Tán xạ da: nhân với ánh sáng da thật sự nhận. Viền: bỏ, vì «viền trời» ở QH_LIGHT làm đúng việc đó theo màu trời từng giờ.
+ */
+export const SANG_CO_DINH = [
+  ['outgoingLight += diffuseColor.rgb * vec3(1.0, 0.55, 0.42) * hqSkin * 0.16;', 'outgoingLight += totalDiffuse * vec3(1.0, 0.55, 0.42) * hqSkin * 0.16;'],
+  ['outgoingLight += vec3(1.0, 0.94, 0.84) * rim * (0.12 + 0.1 * hqSkin); }', '}'],
+];
+function sangThat(sh) { let F = sh.fragmentShader, n = 0; for (const [a, b] of SANG_CO_DINH) if (F.includes(a)) { F = F.replace(a, () => b); n++; } if (n) { sh.fragmentShader = F; hookStats.sangThat = (hookStats.sangThat || 0) + n; } }
 /** Thảm cỏ tiên phủ (tienphu/lawn-turf.js) lát ảnh cỏ 13 m nên nhìn từ trên thấy ô vuông lặp → giữ màu chữ ký của phủ, mặt cỏ tính theo toạ độ (surface.js › qhTham) */
 const thamCo = (sh) => { if (!sh.fragmentShader.includes('if (uOn > 0.5) {')) return; hookStats.tham = (hookStats.tham || 0) + 1; sh.fragmentShader = `#define QH_THAM\nvec3 gThamC = vec3( 0.0 );\n${sh.fragmentShader.replace('if (uOn > 0.5) {', 'gThamC = diffuseColor.rgb;\nif (uOn > 9.0) {')}`; };
 /**
@@ -371,7 +388,7 @@ function wrapOf(f) {
   if (!f) return defWrap;
   let w = wraps.get(f);
   if (!w) {
-    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader) { if (sh.shaderID && sh.skinning) nhuom(sh); if (sh.fragmentShader.includes('uTurfMean')) thamCo(sh); coCu(sh); } return q; };
+    w = function (sh, r) { if (sh?.shaderID) attach(sh, this); const q = f.call(this, sh, r); if (sh?.fragmentShader) { if (sh.shaderID && sh.skinning) { nhuom(sh); sangThat(sh); } if (sh.fragmentShader.includes('uTurfMean')) thamCo(sh); coCu(sh); } return q; };
     w[RAW] = f; w.toString = () => f.toString(); wraps.set(f, w); hookStats.custom++;
   }
   return w;
@@ -392,7 +409,27 @@ export function installHook() {
   { const t = new THREE.Data3DTexture(noiseData(64), 64, 64, 64); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; t.name = 'qh-nhieu'; U.qhNz.value = t; }
   const C = THREE.ShaderChunk, keep = { ...C };
   C.common += PARS;
-  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa; attribute vec4 aQhMau; attribute vec4 aVai; centroid varying vec4 vQhMau;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa; vQhMau = vec4( aQhMau.rgb, aVai.x );\n#endif\n';
+  C.skinning_pars_vertex += '\n#ifdef USE_SKINNING\n\tattribute vec4 aDa; varying vec4 vQhDa; attribute vec4 aQhMau; attribute vec4 aVai; attribute vec4 aNgaT; attribute vec4 aNgaB; centroid varying vec4 vQhMau;\n#endif\n'; C.skinning_vertex += '\n#ifdef USE_SKINNING\n\tvQhDa = aDa; vQhMau = vec4( aQhMau.rgb, aVai.x );\n#endif\n';
+  // --- pháp tuyến theo dáng (nguoi-phap.js): đạo hàm của mặt vải ĐÃ biến dạng, kể cả phần do trọng số xương đổi dần; lưới không có hai thuộc tính thì ra đúng pháp tuyến cũ
+  must('skinnormal_vertex', 'skinMatrix = bindMatrixInverse * skinMatrix * bindMatrix; objectNormal = vec4( skinMatrix * vec4( objectNormal, 0.0 ) ).xyz; #ifdef USE_TANGENT objectTangent = vec4( skinMatrix * vec4( objectTangent, 0.0 ) ).xyz; #endif', `{
+		vec4 gT = aNgaT - vec4( 0.0, 0.0, 0.0, 1.0 ), gB = aNgaB - vec4( 0.0, 0.0, 0.0, 1.0 ), q0 = bindMatrix * vec4( position, 1.0 );
+		vec3 p0 = ( skinMatrix * q0 ).xyz, dX = ( boneMatX * q0 ).xyz - p0, dY = ( boneMatY * q0 ).xyz - p0, dZ = ( boneMatZ * q0 ).xyz - p0, dW = ( boneMatW * q0 ).xyz - p0;
+		vec3 n0 = normalize( objectNormal ); float sg = n0.z >= 0.0 ? 1.0 : - 1.0, h = - 1.0 / ( sg + n0.z ), k = n0.x * n0.y * h; // hệ trục Duff 2017, y hệt nguoi-phap.js
+		vec3 t0 = vec3( 1.0 + sg * n0.x * n0.x * h, sg * k, - sg * n0.x ), b0 = vec3( k, sg + n0.y * n0.y * h, - n0.y );
+		mat3 qM = mat3( skinMatrix ) * mat3( bindMatrix ), qI = mat3( bindMatrixInverse );
+		vec3 t1 = qM * t0 + dX * gT.x + dY * gT.y + dZ * gT.z + dW * gT.w, b1 = qM * b0 + dX * gB.x + dY * gB.y + dZ * gB.z + dW * gB.w, n1 = determinant( mat3( boneMatX ) ) < 0.0 ? cross( b1, t1 ) : cross( t1, b1 ); // thú, người bản soi gương (tỉ lệ âm): tích có hướng đổi dấu
+		#ifdef USE_TANGENT
+			objectTangent = qI * ( t1 * dot( objectTangent, t0 ) + b1 * dot( objectTangent, b0 ) );
+		#endif
+		objectNormal = qI * ( dot( n1, n1 ) > 1e-20 * dot( t1, t1 ) * dot( b1, b1 ) ? normalize( n1 ) : qM * n0 );
+	}
+	skinMatrix = bindMatrixInverse * skinMatrix * bindMatrix;`);
+  // chốt ở điểm ảnh: pháp tuyến nội suy lệch mặt tam giác THẬT quá ~70° (mép gấp, chỗ một đỉnh chịu hơn bốn xương) thì kéo về; không có chốt này mặt lót áo phản chiếu trọn bầu trời, thành mảng bìa xám
+  must('normal_fragment_begin', '#if defined( USE_NORMALMAP_TANGENTSPACE ) || defined( USE_CLEARCOAT_NORMALMAP ) || defined( USE_ANISOTROPY ) #ifdef USE_TANGENT', `#if defined( QH_MAU ) && defined( STANDARD ) && ! defined( FLAT_SHADED )
+	{ vec3 g = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ); float l = length( g ); if ( l > 0.0 ) { g /= l; float d = dot( normal, g ); if ( d < 0.35 ) normal = normalize( normal + g * ( 0.35 - d ) ); } }
+#endif
+#if defined( USE_NORMALMAP_TANGENTSPACE ) || defined( USE_CLEARCOAT_NORMALMAP ) || defined( USE_ANISOTROPY )
+	#ifdef USE_TANGENT`);
   C.map_fragment += '\n#if defined( QH_MAU ) && defined( USE_MAP ) && defined( STANDARD )\n\tif ( vQhMau.r + vQhMau.g + vQhMau.b > 0.012 ) diffuseColor.rgb = diffuse * vQhMau.rgb * vQhMau.rgb; // lưới xa rách UV: màu đọc sẵn ở đỉnh (nguoi-xa.js)\n#endif\n';
   // --- sương: phối cảnh không khí theo hướng nhìn
   C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying highp vec3 vQhOff;\n\tvarying highp vec3 vQhLoc;\n#endif\n';
@@ -422,6 +459,17 @@ export function installHook() {
   must('lights_fragment_begin', '#if defined( RE_IndirectSpecular ) vec3 radiance = vec3( 0.0 );', `#if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( USE_ENVMAP ) && defined( USE_FOG )\n\tif ( qhU[${I.misc}].x > 0.5 ) irradiance *= qhU[${I.misc}].y;\n#endif\n\n#if defined( RE_IndirectSpecular )\n\tvec3 radiance = vec3( 0.0 );`);
   C.aomap_fragment += INDIRECT;
   C.specularmap_fragment += vong(I);
+  // --- nếp vải mô phỏng sẵn (nguoi-nep.js): R, G độ dốc · B độ hở của nếp · A độ dốc² (trung bình theo mip → phần dốc bị gộp trong một điểm ảnh, cộng vào độ nhám ở surface.js)
+  must('normal_fragment_maps', 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', `#if defined( QH_MAU ) && defined( QH_LIGHT )
+	vec4 qhNm = texture2D( normalMap, vNormalMapUv ); vec3 mapN = qhNm.xyz * 2.0 - 1.0;
+	if ( qhNv.w > 0.5 ) {
+		float qhK = qhNv.x * ( 1.0 - qhNv.z * smoothstep( 9.5, 14.5, length( vViewPosition ) ) );
+		gQhBien = max( qhNm.a - dot( mapN.xy, mapN.xy ), 0.0 ) * qhK * qhK; gQhKe = mix( 1.0, mix( 0.50, 1.0, smoothstep( 0.10, 0.55, qhNm.b ) ), qhK );
+		mapN.xy *= qhK; mapN.z = sqrt( max( 1.0 - dot( mapN.xy, mapN.xy ), 0.05 ) );
+	}
+#else
+	vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+#endif`);
   C.opaque_fragment = WATER_OUT + C.opaque_fragment;
   // soi từng thành phần: ?qhdbg=1 rồi đặt qh.dbg = 1 AO · 2 bóng tiếp xúc · 3 độ thoáng · 4 hắt sáng · 5 bóng xa · 6 đèn · 7 gián tiếp · 8 trực tiếp
   if (typeof location !== 'undefined' && /[?&]qhdbg/.test(location.search)) C.opaque_fragment += `

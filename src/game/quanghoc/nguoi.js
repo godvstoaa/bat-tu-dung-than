@@ -20,6 +20,8 @@ import { catDau, banCat, gocCua, khongDoCai, catStats, ganVai, coVai } from './n
 import { vaMauXa, xaStats } from './nguoi-xa.js';
 import { docDo, choNgoi, boBui, RAU_SAN } from './nguoi-do.js';
 import { suaPhapNguoi, phapStats } from './nguoi-min.js';
+import { taoNep, nepStats } from './nguoi-nep.js';
+import { ganDang, dangStats } from './nguoi-dang.js';
 import { isInstalled } from './chunks.js';
 
 const cho = new Set(); let H = null; // nhân vật chờ gắn · bộ điều khiển (index.js tạo)
@@ -34,7 +36,7 @@ export function ganNguoi(ch, { tint = null, player = false } = {}) {
 let luot = 0;
 /** Máy không dùng đầu mới (iPhone): mỗi khung soát một người, lưới gần của họ nạp muộn hơn lúc tạo */
 export function soatPhap() { if (!cho.size) return; let k = luot++ % cho.size; for (const ch of cho) if (k-- === 0) { suaPhapNguoi(ch.obj); return; } }
-export const nguoiStats = { phap: phapStats, dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, noi: 0, tieng: 0, loi: 0, veNghi: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, choThan: 0, choGoc: 0, do: { mu: 0, bui: 0, rau: 0, thieu: 0 }, cat: catStats, xa: xaStats, net: netStats };
+export const nguoiStats = { phap: phapStats, dangKy: 0, hien: [0, 0, 0, 0], dauCu: 0, rig: 0, bacCo: 0, tho: 0, thoMs: 0, thoMax: 0, thoLoi: 0, nhay: 0, liec: 0, noi: 0, tieng: 0, loi: 0, veNghi: 0, doiBac: 0, tris: 0, hangCho: 0, sanSang: 0, choThan: 0, choGoc: 0, do: { mu: 0, bui: 0, rau: 0, thieu: 0 }, cat: catStats, xa: xaStats, net: netStats, nep: nepStats, dang: dangStats };
 
 const { abs, min, max, exp, log, sqrt, atan2, hypot, PI, cos, sin } = Math, kep = (x, a = 0, b = 1) => min(b, max(a, x)), mem = (a, b, x) => { x = kep((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const mayNgau = (h) => { let s = (h ^ 0x9e3779b9) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -71,9 +73,9 @@ const qTheoMat = (q0, m) => {
 const heSoDa = (x) => { const t = kep(x * 5 + 0.5), k = 1 + x * 0.45, m = (a, b) => (a + (b - a) * t) / ((a + b) / 2) * k; return [m(0.92, 1.06), m(0.88, 0.98), m(0.85, 0.90)]; };
 
 /** index.js tạo một lần. tier: 1 thấp / điện thoại · 2 vừa · 3 cao; a2c: có MSAA */
-export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong = true, san = () => true, thayDuoc = () => false }) {
+export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong = true, coNep = true, coDang = true, san = () => true, thayDuoc = () => false }) {
   const NGUONG = [[190, 62, 27, 12], [260, 84, 34, 14], [1e9, 110, 40, 17]][3 - tier], TOI_DA = [3, 2, 0][3 - tier], DAY = NGUONG[3] * 0.62; let heSo = 1, toiDa = TOI_DA; // điểm ảnh chiều cao đầu để dùng từng bậc · số đầu bậc cao nhất cùng lúc
-  let vl = null, tho = null, thoHong = false, dangLam = null, dem = 0, sanSang = false, dangNong = false; const rig = new Map(), nguoi = new Set(), hang = new Map(), dauChung = new Map(), st = nguoiStats;
+  let vl = null, tho = null, thoHong = false, dangLam = null, dem = 0, sanSang = false, dangNong = false; const rig = new Map(), nguoi = new Set(), hang = new Map(), dauChung = new Map(), st = nguoiStats, nep = coNep ? taoNep({ tier }) : null, theoGoc = new WeakMap(), dang = coDang ? (g) => ganDang(g, nep?.nho) : () => {};
   chuanBiVanDa(); chuanBiSoi();
   const vatLieu = () => vl || (vl = { dau: vatLieuDau(sinhVanDa(renderer), { a2c }), toc: vatLieuToc(sinhSoi(renderer), { a2c }) });
 
@@ -119,7 +121,7 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
       mat: { gx: 0, gy: 0, tx: 0, ty: 0, den: 0.03, giu: 0, vai: 1, rung: 0, rx: 0, ry: 0, tu: 0.4, tu2: 0.4, x0: 0, y0: 0, P: new THREE.Vector3(), ai: null, theo: 0 }, nham: 0, xep: (hs.xep ?? (hs.q.be ? 0.02 : hs.q.nu > 0.5 ? 0.035 : 0.07)) + r() * 0.045, nhay: { t: -1, sau: 0.4 + r() * 3, dai: 1 }, nhip: 2.6 + r() * 2.4, net: taoNet(r, ch.mood?.(), hs), co: new Float32Array(32), ham: 0, be: 0, moNen: hs.mo || 0,
       mieng: { clip: false, ten: '', cau: 0, ho: 0, khep: 0, con: 0, xem: r() * 0.3, nghi: 0, tieng: 0, daNoi: false, t: 9, dai: 0.2, dong: 0, a: 0, be: 0, nhip: 0.185 + r() * 0.05 + (hs.q.tuoi || 0) * 0.04, to: 0.75 + r() * 0.5 },
     };
-    nguoi.add(N); st.dangKy = nguoi.size; const d0 = ch.dispose; ch.dispose = () => { thao(N); ch.dispose = d0; d0?.call(ch); };
+    nguoi.add(N); st.dangKy = nguoi.size; theoGoc.set(ch.obj, N); if (nep || coDang) { timLuoi(N); for (const m of N.luoi) { nep?.vao(id, m, true); dang(m.geometry); } } /* lúc này chỉ mới có lưới xa */ const d0 = ch.dispose; ch.dispose = () => { thao(N); ch.dispose = d0; d0?.call(ch); };
     const sf = ch.setFace; if (sf && N.player) ch.setFace = (p) => { const v = sf(p); if (p?.morphs) { N.R = layRig(id, p.morphs); N.so = null; N.bac = -1; } return v; };
   }
   function thao(N) { if (!nguoi.delete(N)) return; veDauCu(N); if (N.me) { for (const m of N.me) N.ch.obj.remove(m); N.sk?.dispose(); } st.dangKy = nguoi.size; }
@@ -148,7 +150,7 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
   const thanCua = (N, m) => { const S = m.skeleton, v = new THREE.Matrix4().copy(N.khung).invert(), truc = [], xuong = new Set(); let co = -1, nguc = -1, cao = -1e9; S.bones.forEach((b, i) => { if (!/^(hips|spine|neck)/i.test(b.name)) return; xuong.add(i); const E = _l.copy(S.boneInverses[i]).invert().premultiply(v).elements; truc.push([E[13] * 1000, E[14] * 1000]); if (/^neck/i.test(b.name)) co = i; else if (E[13] > cao) { cao = E[13]; nguc = i; } }); truc.sort((a, b) => b[0] - a[0]); return { truc, xuong, co: [[nguc, co < 0 ? 1 : 0.72], [co, 0.28]].filter(([i]) => i >= 0) }; }; // co: cổ áo bám xương ngực, theo cổ một phần
   const daNhuom = new WeakMap(); // lưới → vật liệu đã nhuộm
   const mauTay = (N, m) => { // tay, ngực cũ theo màu da mặt mới (surface.js đọc qhDa)
-    daNhuom.set(m, m.material); st.nhuom = (st.nhuom || 0) + 1;
+    daNhuom.set(m, m.material); st.nhuom = (st.nhuom || 0) + 1; nep?.vao(N.R.id, m);
     for (const v of [].concat(m.material)) { let u = v.userData.qhDa; if (!u?.value?.isVector4) u = v.userData.qhDa = { value: new THREE.Vector4(0, 0, 0, 0) }; const c = N.R.B.m, l = max(0.02, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) ** 0.72, s = c[0] + c[1] + c[2]; u.value.set(N.da[0] / l, N.da[1] / l, N.da[2] / l, N.R.B.nguc ? (N.R.B.loc ? 2.2 : 2) : N.R.B.giu ? 3 : 1); if (N.R.B.co) { const f = N.R.co || (N.R.co = Float32Array.from([...N.R.B.co, ...(N.R.B.va || N.R.B.det?.mau || N.R.B.vet?.mau || N.R.B.lot || [0, 0, 0]), N.R.B.va || N.R.B.det ? 1 : N.R.B.lot ? 0.4 : 0, N.R.B.va ? 42 : 999, N.R.B.det ? -95 : -999, N.R.B.det?.k || (N.R.B.vet ? 4 : 0), N.R.B.det?.toi || 0, ...(N.R.B.det?.mep || [0, 0, 0, 0])]) /* 32 độ cao viền cổ · màu vải · kiểu vá · vùng soát sắc vải: |x| từ, z tới · hoạ tiết áo may · ngưỡng vết tối */), o = v.userData.qhCo; if (o) o.value = f; else v.userData.qhCo = { value: f }; } /* chương trình đã biên dịch giữ đúng đối tượng này: chỉ đổi value */ let k = v.userData.qhDaCu; if (!k?.value?.isVector4) k = v.userData.qhDaCu = { value: new THREE.Vector4(0, 0, 0, 0) }; const h = N.R.hs.toc; k.value.set(c[0] / s, c[2] / s, N.R.hs.mep ?? (N.R.B.cu || N.R.hs.bang || N.R.B.giu ? (h[0] > 0.3 ? 1 : -1) : 0), s); } }; // qhDaCu: sắc da cũ + tóc cũ bạc (1) hay đen (−1), để cắt mép áo theo điểm ảnh
   /** Mỗi khung: lưới thân đang hiện phải là bản đã cắt (characters.js có thể vừa đổi lưới). 2 đã cắt nhưng vật liệu vừa thay, thân chưa vẽ được · 1 xong · 0 bản cắt đang biên dịch · −1 không cắt được.
    *  Hỏi ĐÚNG chương trình sẽ vẽ (vật liệu của người này, lưới không còn khuôn hình): lưới cắt dùng chung cho nhiều người mà vật liệu thì mỗi người một bản,
@@ -157,7 +159,7 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
   function matCat(N, doi) {
     let kq = 1; doiCat.length = 0; for (const m of N.luoi) {
       if (gocCua(m.geometry)) { const c = banCat(gocCua(m.geometry)), k = N.do?.doi && !N.do.doi.bui ? khongDoCai(c) : c; if (m.geometry !== k) m.geometry = k; /* vừa đội hay bỏ mũ: cùng chương trình, đổi thẳng */ if (daNhuom.get(m) !== m.material) mauTay(N, m); /* vật liệu có thể bị thay sau khi đã nhuộm (nạp xong bản gần): nhuộm lại ngay, không thì cổ đen */ if (!san(m) && m.visible && kq === 1 && !thayDuoc(m)) kq = 2; continue; }
-      let g = banCat(m.geometry); if (g === undefined) { if (nganCat < 1) { if (m.visible) kq = 0; continue; } nganCat--; g = catDau(m.geometry, N.R.id, N.R.B, _a.copy(m.bindMatrix).invert().multiply(N.khung), N.R.vo, N.R.B.lot || N.R.B.det ? thanCua(N, m) : null, new Set(m.skeleton.bones.flatMap((b, i) => (/arm|leg|foot|toe/i.test(b.name) ? [i] : []))), m.skeleton.bones); } if (!g) return -1; if (N.do?.doi && !N.do.doi.bui) g = khongDoCai(g);
+      let g = banCat(m.geometry); if (g === undefined) { if (nganCat < 1) { if (m.visible) kq = 0; continue; } nganCat--; g = catDau(m.geometry, N.R.id, N.R.B, _a.copy(m.bindMatrix).invert().multiply(N.khung), N.R.vo, N.R.B.lot || N.R.B.det ? thanCua(N, m) : null, new Set(m.skeleton.bones.flatMap((b, i) => (/arm|leg|foot|toe/i.test(b.name) ? [i] : []))), m.skeleton.bones); if (g) { if (g.attributes.position !== m.geometry.attributes.position) { g.deleteAttribute('aNgaT'); g.deleteAttribute('aNgaB'); } dang(g); } } if (!g) return -1; if (N.do?.doi && !N.do.doi.bui) g = khongDoCai(g);
       if (daNhuom.get(m) !== m.material) mauTay(N, m); if (san(m, g)) doiCat.push(m, g); else if (m.visible) kq = 0; // bản cắt bỏ morph mặt nên cần chương trình khác: có rồi mới đổi
     }
     if (doiCat.length && kq > 0) { if (!doi) return 0; for (let i = 0; i < doiCat.length; i += 2) doiCat[i].geometry = doiCat[i + 1]; } return kq;
@@ -241,14 +243,18 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     if (nang.k > 0 && N.dau) { const F = _l.multiplyMatrices(N.ch.obj.matrixWorld, N.dau).elements, l = hypot(F[8], F[9], F[10]) || 1; bc.choi = nang.k * kep(((F[8] * nang.d.x + F[9] * nang.d.y + F[10] * nang.d.z) / l - 0.35) * 1.7); } songNet(S, dt, bc);
   }
 
+  /** render3d.js › hâm nóng: lưới gần vừa gắn vào nhân vật, chưa biên dịch, chưa đẩy ảnh lên card → mặc ảnh nếp vải luôn (nguoi-nep.js) */
+  function truocNong(obj) { const N = nep && theoGoc.get(obj); if (!N) return; timLuoi(N); for (const m of N.luoi) if (nep.cu(m)) nep.vao(N.R.id, m); }
+
   const xep = []; let tick = 0;
   const trongCanh = (N) => { let p = N.ch.obj; if (N.cha === p.parent && N.trong != null) return N.trong; N.cha = p.parent; while (p.parent) p = p.parent; return (N.trong = p === scene); };
   /** Mỗi khung, sau khi nhân vật đã cập nhật động tác, trước khi vẽ. */
   function khung(dt) {
     tick++; troi(min(dt, 0.1)); giao(); const f = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); xep.length = 0; st.hien.fill(0); st.dauCu = 0; st.noi = 0; st.tris = 0; st.hangCho = hang.size + (dangLam ? 1 : 0);
-    let nganVai = 1; for (const N of nguoi) {
+    nep?.khung(dt); let nganVai = 1; for (const N of nguoi) {
+      if (nep) for (const m of N.luoi) if (nep.cu(m)) nep.vao(N.R.id, m); // ảnh 2048 vừa về, áo vừa nhuộm màu khác: vật liệu mới, thay ảnh trước khi vẽ
       if (!trongCanh(N) || !N.ch.obj.visible) { N.px = 0; if (!N.cu) veDauCu(N); continue; }
-      if (N.nhuom && N.cu && nganVai && tick >= N.vaiAt) { N.vaiAt = tick + 45 + Math.floor(N.r() * 30); timLuoi(N); for (const m of N.luoi) if (!gocCua(m.geometry) && !coVai(m.geometry)) { if (!nganVai) { N.vaiAt = tick + 1; break; } nganVai = 0; ganVai(m.geometry, N.R.id, N.R.B, undefined, m.skeleton.bones); } } // áo nhuộm của người còn đầu cũ: chỉ nhuộm chỗ là vải
+      if ((N.nhuom || nep) && N.cu && nganVai && tick >= N.vaiAt) { N.vaiAt = tick + 45 + Math.floor(N.r() * 30); timLuoi(N); for (const m of N.luoi) if (!gocCua(m.geometry) && !coVai(m.geometry)) { if (!nganVai) { N.vaiAt = tick + 1; break; } nganVai = 0; ganVai(m.geometry, N.R.id, N.R.B, undefined, m.skeleton.bones); } } // người còn đầu cũ: chỉ nhuộm áo, tăng độ nhám ở chỗ là vải
       const e = N.hd.matrixWorld.elements; _w.set(e[12], e[13], e[14]); N.d = _w.distanceTo(camera.position); N.px = CAO_DAU * f / max(N.d, 0.15); if (N.px > DAY || !N.cu) xep.push(N); else st.dauCu++;
     }
     xep.sort((a, b) => b.px - a.px); let to = 0, catK = 0; nganCat = 2;
@@ -267,5 +273,5 @@ export function taoNguoi({ renderer, scene, camera, tier = 3, a2c = true, bong =
     }
   }
   H = { gan }; for (const ch of cho) gan(ch); cho.clear();
-  return { gan, khung, noiO, hamNong, nguoi, rig, stats: st, vatLieu, /** nắng chói: hướng tới mặt trời, 0…1 (index.js › applyTime) */ datNang(d, k) { nang.d.copy(d); nang.k = k; }, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); H = null; } };
+  return { gan, khung, noiO, hamNong, truocNong, nep, nguoi, rig, stats: st, vatLieu, /** nắng chói: hướng tới mặt trời, 0…1 (index.js › applyTime) */ datNang(d, k) { nang.d.copy(d); nang.k = k; }, /** máy yếu: đầu người lùi bậc sớm hơn */ haBac(n) { heSo = n ? 1.7 : 1; toiDa = n ? Math.min(1, TOI_DA) : TOI_DA; }, dispose() { tho?.terminate(); nep?.dispose(); H = null; } };
 }

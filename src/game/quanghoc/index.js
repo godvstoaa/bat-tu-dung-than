@@ -101,7 +101,7 @@ export function createQuangHoc({ renderer, scene, camera, sun, hemi, fill, fog, 
   const buoc = () => { for (const p of [far, dao, da, mayNhe]) if (p && !p.done) { p.step(); stats.buocRanh++; return true; } return false; };
   if (typeof requestIdleCallback === 'function') { const ranh = (h) => { if (h.timeRemaining() < 6 || buoc()) requestIdleCallback(ranh); }; requestIdleCallback(ranh); }
   const phong = off.has('phong') ? null : createPhong({ scene, sun });
-  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0, san: (o, g) => !coHoan || so.san(o, g), thayDuoc: (o) => !!so.lui(o) });
+  const nguoi = off.has('nguoi') || (ios && !Q.has('nguoi')) || caps.tier < 1 ? null : taoNguoi({ renderer, scene, camera, tier: caps.tier, a2c: caps.msaa > 0, coNep: !off.has('nep'), coDang: !off.has('dang'), san: (o, g) => !coHoan || so.san(o, g), thayDuoc: (o) => !!so.lui(o) });
   const env = createEnvScene(), roomEnv = createRoomEnv(), pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, envKey = '';
 
