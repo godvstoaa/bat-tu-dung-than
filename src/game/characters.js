@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { loadModel, warmObject, getModelQuality, modelAvailable } from './assets.js';
+import { ganNguoi } from './quanghoc/nguoi.js';
 import { attachNpcGear } from './npc-gear3d.js';
 import { applyFace, faceVersion, setPlayerCharacter, playerCharacter } from './facegen/apply-face.js';
 const NOFACE = typeof location !== 'undefined' && /[?&]noface=1(&|$)/.test(location.search); // [facegen] ảnh so sánh A/B: tắt khuôn mặt theo lá số
@@ -1341,5 +1342,6 @@ export async function createCharacter(id, { height = HEIGHT[id] || 1.72, tint = 
     },
   };
   if (player) setPlayerCharacter(ch, seenVer); // [facegen] nhân vật người chơi: applyIncarnation (đầu thai) tìm lại được để sinh lại mặt
+  ganNguoi(ch, { tint, player }); // [quang học] đầu, mặt, tóc dựng bằng mã (quanghoc/nguoi.js)
   return ch;
 }

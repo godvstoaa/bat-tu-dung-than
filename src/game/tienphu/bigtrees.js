@@ -15,6 +15,8 @@ import { plantOldTrees, SPECIES as PROC } from './oldtree.js';
 
 import { BIG, bigHeight, bigProxy } from './flora-spec.js';
 import { IMP_S } from './imp.gen.js';
+import { mocReady, mocKind, mocTemplate, mocPlant } from '../quanghoc/moc.js'; // Quang Học: cây dựng bằng code; ?qh=off hoặc loài chưa có → model cũ bên dưới
+const mocOf = (kind) => (mocReady() && BIG[kind] ? mocKind(BIG[kind].proc || BIG[kind].m) : null); // thuỷ tùng, thông ba lá, ashoka trước vẫn dùng oldtree.js (0,3 s luồng chính lúc vào game)
 export { BIG, bigHeight, bigProxy };
 export const isBig = (kind) => !!BIG[kind];
 
@@ -114,7 +116,8 @@ const TPL = new Map();
 /** khuôn 3 cấp của loài: { near, mid, far: { geo, mat } } — null nếu chưa có model */
 export function bigTemplate(kind) {
   if (TPL.has(kind)) return TPL.get(kind);
-  const b = BIG[kind];
+  const b = BIG[kind], mk = mocOf(kind);
+  if (mk) { const p = mocTemplate(mk).then((t) => t && { near: t[0].near, mid: t[0].mid, far: t[0].far, ww: t[0].ww }); TPL.set(kind, p); return p; }
   const pr = (async () => {
     if (b.proc) return null;
     const id = `lib_tp_${b.m}`, imp = IMP_S[b.m], [gn, gv, gv2] = await Promise.all([loadRaw(`${id}.near`), loadRaw(`${id}.vc`), imp ? null : loadRaw(`${id}.vc2`)]);
@@ -157,6 +160,12 @@ const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.54
  * Cây hàng (t.row) lệch cỡ ±5 %, nghiêng 0; cây tự do lệch ±15 %, nghiêng 0–6°.
  */
 export function plantBigTrees(parent, list, season = 0) {
+  const mocL = list.filter((t) => mocOf(t.kind));
+  if (mocL.length) { // Mộc: gom chung cả thành; loài còn lại đi đường cũ
+    const m = mocPlant(parent, mocL.map((it) => { const r = hash(it.x, it.z), r2 = hash(it.z + 3.1, it.x - 7.7), row = !!it.row, k = 0.92 + r2 * 0.16; return { kind: mocOf(it.kind), x: it.x, z: it.z, r, h: bigHeight(it), w: BIG[it.kind].w, kw: 1 + (r2 - 0.5) * (row ? 0.06 : 0.22), lean: row ? 0 : (r2 - 0.5) * 0.14, yaw: row && it.ry ? it.ry + Math.floor(r * 4) * 1.5708 : r * 6.283, tint: [k * (0.96 + r * 0.08), k, k * (0.96 + (1 - r) * 0.06)] }; }));
+    const rest = list.filter((t) => !mocOf(t.kind)); if (!rest.length) return m; const o = plantBigTrees(parent, rest, season);
+    return { group: o.group, ready: Promise.all([m.ready, o.ready]), update(x, z) { m.update(); o.update(x, z); }, stats: () => { const s = o.stats(); s.n += mocL.length; return s; } };
+  }
   const group = new THREE.Group(); group.name = 'bigtrees'; group.userData.noCollide = true; parent.add(group);
   const proc = list.filter((t) => BIG[t.kind]?.proc).map((t) => ({ ...t, kind: BIG[t.kind].proc, s: bigHeight(t) / ((PROC[BIG[t.kind].proc].H[0] + PROC[BIG[t.kind].proc].H[1]) / 2) }));
   const procSet = proc.length ? plantOldTrees(group, proc, season) : null;

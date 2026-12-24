@@ -25,6 +25,9 @@ import { pailou } from './archcity/gates.js';
 import { landmarkGroup } from './archcity/landmarks.js';
 import { seasonOf } from './season.js';
 import { hotCount } from './crashlog.js';
+import { isInstalled as qhOn } from './quanghoc/chunks.js';
+import { TAM } from './quanghoc/tam.js';
+import { thanhXa } from './quanghoc/thanhxa.js';
 import {
   dressHash as hash, dressRand as rnd01, insideDressQuad as insideQuad,
   KIOSK, marketDressSlots, nearDressCross as nearCross, perimeterSlots,
@@ -432,6 +435,8 @@ function getMats() {
   plazaStone.vertexColors = true;
   const courtGround = tiled('brick', '#ffffff', { rough: 0.96, bump: 0.78 });
   courtGround.vertexColors = true;
+  if (qhOn()) { Object.assign(plazaStone.defines, { QH_LAT: '', QH_LAT_PHO: '0.300, 0.296, 0.284' }); Object.assign(courtGround.defines, { QH_LAT: '', QH_LAT_GACH: '', QH_LAT_PHO: '0.232, 0.236, 0.236' }); Object.assign(pave.defines, { QH_LAT: '', QH_LAT_PHO: '0.286, 0.284, 0.276' });
+    const obc = courtGround.onBeforeCompile; courtGround.onBeforeCompile = (sh, r) => { obc(sh, r); sh.vertexShader = 'attribute vec4 aMep; varying highp vec4 vMep;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMep = aMep;'); sh.fragmentShader = 'varying highp vec4 vMep;\n' + sh.fragmentShader; }; courtGround.customProgramCacheKey = () => 'archTiled-mep'; } // đá phiến, gạch đan chiếu tính theo mét (quanghoc/lat.js)
   const curbMarble = tiled('marble', '#e8e2d4', { rough: 0.80, bump: 0.65 });
 
   const wallPlinth = triplanar('stone', '#c4c2b8', { rough: 0.94, span: SPAN.stone });
@@ -451,7 +456,7 @@ function getMats() {
   const signBoard = new THREE.MeshStandardMaterial({
     map: signTex, color: '#ffffff', roughness: 0.55,
   });
-  const gardenBed = new THREE.MeshStandardMaterial({
+  const gardenBed = new THREE.MeshStandardMaterial({ defines: { STANDARD: '', QH_LUONG: '' },
     map: gardenTex, color: '#ffffff', roughness: 0.96,
   });
   const lacquerTrim = tiled('lacquer', '#92261e', { rough: 0.52, bump: 0.6 });
@@ -572,6 +577,7 @@ export const TREE_SP = {
   lieu: { id: 'lib_lib_tree_willow3d', re: null, h: [6, 8.5], w: 1, thin: 1, lift: 0 },
   tung: { id: 'lib_bonsai', re: null, h: [6, 9], w: 1.05, thin: 0.6, lift: 0.34 },
 };
+if (qhOn()) TREE_SP.tre = { id: null, re: null, h: [6, 9.5], w: 0.55, thin: 1, lift: 0 }; // bụi tre của Mộc
 const TREE_TIERS = [['hi', 'vch', 16], ['near', 'vc', 45], ['far', 'vc2', 150]];
 const TREE_LOW = 0.65;
 const GARDEN_SP = [['dao', 0.2], ['anhdao', 0.16], ['phong', 0.14], ['tung', 0.14], ['tre', 0.14], ['hoe', 0.12], ['lieu', 0.1]];
@@ -732,7 +738,7 @@ const CARD_SP = new Set(['hoe', 'du', 'dao', 'anhdao', 'phong']);
 
 function tree(B, x, z, seed, big = 1, kind = null, guard = null) {
   const sp = kind || speciesOf(seed), y = H(x, z), r = rnd01(seed), r2 = rnd01(seed + 'b');
-  if (sp === 'tre') { bamboo(B, x, y, z, seed, big); solidC(x, z, 0.8 * big); guard?.mark(x, z, 1.4 * big); return; }
+  if (sp === 'tre' && !qhOn()) { bamboo(B, x, y, z, seed, big); solidC(x, z, 0.8 * big); guard?.mark(x, z, 1.4 * big); return; }
   const T = TREE_SP[sp], grow = big > 1 ? 1 + (big - 1) * 0.45 : big;
   const ht = (T.h[0] + (T.h[1] - T.h[0]) * r) * grow * (0.92 + 0.16 * r2), wd = ht * T.w * (0.9 + 0.2 * rnd01(seed + 'w'));
   B.trees.push({ sp, x, y: y - 0.05, z, ry: r * 6.283, ht, wd, tone: 0.92 + 0.16 * rnd01(seed + 't') });
@@ -961,6 +967,7 @@ function pushWorldQuad(buf, P, yLift, toneHex, span, seedTag = '') {
     buf.uv.push(q.x / span, q.z / span);
     cc.set(toneHex).multiplyScalar(0.95 + 0.08 * rnd01(`${seedTag}|${q.x}|${q.z}`));
     buf.col.push(cc.r, cc.g, cc.b);
+    if (buf.mep) for (let k = 0; k < 4; k++) { const a = P[k], b = P[(k + 1) % 4], ex = b.x - a.x, ez = b.z - a.z; buf.mep.push(Math.abs((q.x - a.x) * ez - (q.z - a.z) * ex) / (Math.hypot(ex, ez) || 1)); } // khoảng cách tới bốn cạnh (viền gạch, mép lấn cỏ — quanghoc/lat.js)
   }
   const cr = (P[1].x - P[0].x) * (P[2].z - P[0].z) - (P[1].z - P[0].z) * (P[2].x - P[0].x);
   if (cr < 0) buf.idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
@@ -1123,6 +1130,7 @@ function placeCraftedStall(B, M, x, z, ry, sd, { width, depth = 2.0, attached = 
   const [lx, lz] = toW(lanSide * (width * 0.5 - 0.36), depth - 0.18);
   B.add(G.hangLanternFrame, M.lacquerTrim, lx, y + 1.98, lz, ry, 0.78, 0.78, 0.78);
   B.add(G.hangLanternGlow, M.glowSilk, lx, y + 1.98, lz, ry, 0.78, 0.78, 0.78);
+  if (qhOn()) lightAt(lx, y + 1.9, lz, { color: '#ffa04a', power: attached ? 0.45 : 0.75 }); // Quang Học: đèn quầy hắt xuống nền chợ (bản cũ chỉ có 6–16 đèn điểm nên không đăng ký)
 
   if (attached) {
     const scx = x + s * 0.95, scz = z + c * 0.95;
@@ -1259,7 +1267,7 @@ function buildCell(id, low, kiosks) {
 
   // Bộ đệm lưới bề mặt lát đá / gạch theo mét thế giới + bó vỉa đá vát cạnh (1 draw call / loại / ô)
   const plazaBuf = { pos: [], uv: [], col: [], idx: [] };
-  const courtBuf = { pos: [], uv: [], col: [], idx: [] };
+  const courtBuf = { pos: [], uv: [], col: [], idx: [], mep: qhOn() ? [] : null };
   const curbBuf = { pos: [], uv: [], idx: [] };
 
   // 1) nền lô lát đá lặp theo mét (triplanar 426 px/m) · biển hiệu tay đỡ gỗ · mái hiên + sạp đa cấu kiện
@@ -1588,11 +1596,11 @@ function buildCell(id, low, kiosks) {
   for (const p of L.plazas()) for (const P of p.polys) {
     const cx = P.reduce((a, q) => a + q.x, 0) / P.length, cz = P.reduce((a, q) => a + q.z, 0) / P.length;
     if (!(cx >= C.x0 && cx < C.x1 && cz >= C.z0 && cz < C.z1)) continue;
-    pushWorldQuad(plazaBuf, P, 0.032, '#d8d2c4', SPAN.stone, `pl:${p.id}:${Math.round(cx)}`);
+    pushWorldQuad(plazaBuf, P, 0.032, qhOn() ? '#c2bbab' : '#d8d2c4', SPAN.stone, `pl:${p.id}:${Math.round(cx)}`);
     addCurbLoop(curbBuf, P, 0.032);
     if (!low) ring(B, P, cx, cz, 13, `pl${p.id}${cx}`, 1, hash(p.id) & 1 ? 'lieu' : 'hoe', guard);
     const avoid = plazaMarketAvoid(p, cx, cz);
-    market(B, M, P, `mk${p.id}${Math.round(cx)}`, avoid, low, guard);
+    grp.userData.market = true; market(B, M, P, `mk${p.id}${Math.round(cx)}`, avoid, low, guard);
 
     // Đèn đá lớn & chậu hoa ở các góc quảng trường
     for (let i = 0; i < P.length; i++) {
@@ -1633,6 +1641,7 @@ function buildCell(id, low, kiosks) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
     if (buf.col) geo.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
+    if (buf.mep) geo.setAttribute('aMep', new THREE.Float32BufferAttribute(buf.mep, 4));
     geo.setIndex(buf.idx);
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, mat);
@@ -1696,6 +1705,28 @@ function buildCell(id, low, kiosks) {
   return grp;
 }
 
+/** Quang Học: cây và sân lát của ô CHƯA dựng, sinh bằng đúng hạt giống của buildCell (bỏ qua bộ giữ chỗ nên dư vài cây, không lệch cây nào) */
+const farCourts = (C) => C.courts.filter((ct) => !(ct.poly.some((p) => inPhuPlot(p.x, p.z) || isWater(p.x, p.z)) || isWater((ct.poly[0].x + ct.poly[2].x) / 2, (ct.poly[0].z + ct.poly[2].z) / 2)));
+const farPlazas = (C) => L.plazas().flatMap((p) => p.polys.map((P) => ({ p, P, cx: P.reduce((a, q) => a + q.x, 0) / P.length, cz: P.reduce((a, q) => a + q.z, 0) / P.length }))).filter(({ cx, cz }) => cx >= C.x0 && cx < C.x1 && cz >= C.z0 && cz < C.z1);
+function farFloors(id) {
+  const C = L.cell(id), lin = (hex, k) => new THREE.Color(hex).toArray().map((v) => v * k); if (!C) return [];
+  return [...farCourts(C).map((ct) => [ct.poly, lin(ct.villa ? '#8ea672' : '#aba88e', 0.40)]), ...farPlazas(C).map(({ P }) => [P, lin('#d8d2c4', 0.40)])]; // 0,40: trung bình ảnh gạch / đá lát của bản gần
+}
+function farTrees(id) {
+  const C = L.cell(id), trees = []; if (!C) return trees;
+  const put = (x, z, seed, big = 1, kind = null) => { const sp = kind || speciesOf(seed), T = TREE_SP[sp]; if (!T || isWater(x, z)) return; trees.push({ sp, x, z, ht: (T.h[0] + (T.h[1] - T.h[0]) * rnd01(seed)) * (big > 1 ? 1 + (big - 1) * 0.45 : big) * (0.92 + 0.16 * rnd01(seed + 'b')) }); };
+  for (const g of C.gaps) if (hash(`${g.x},${g.z}`) % 3 === 0 && !inPhuPlot(g.x, g.z)) put(g.x - g.nx * 2.2, g.z - g.nz * 2.2, `gap${g.x},${g.z}`, 0.8, speciesOf(`gap${g.x},${g.z}`, [['tre', 0.55], ['dao', 0.25], ['anhdao', 0.2]]));
+  for (const s of C.gardens) if (!inPhuPlot(s.x, s.z)) put(s.x, s.z, `gd${s.x},${s.z}`, 1, speciesOf(`gd${s.x},${s.z}`, [['anhdao', 0.3], ['phong', 0.25], ['tung', 0.25], ['dao', 0.2]]));
+  for (const ct of farCourts(C)) {
+    const P = ct.poly, xs = P.map((p) => p.x), zs = P.map((p) => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cx = xs.reduce((a, b) => a + b, 0) / 4, cz = zs.reduce((a, b) => a + b, 0) / 4; let k = 0;
+    for (let gx = x0 + 5.5; gx < x1; gx += 11) for (let gz = z0 + 5.5; gz < z1; gz += 11) { const sd = `${ct.block}|${k++}`, jx = gx + (rnd01(sd + 'x') - 0.5) * 6.6, jz = gz + (rnd01(sd + 'z') - 0.5) * 6.6; if (insideQuad(P, jx, jz) && Math.hypot(jx - cx, jz - cz) >= (ct.square ? 22 : 4.5) && rnd01(sd) < 0.42) put(jx, jz, sd, ct.villa ? 1.15 : 0.95); }
+    if (ct.square) { const f = ct.passes[0] ? Math.atan2(ct.passes[0].nx, ct.passes[0].nz) : 0, c1 = Math.cos(f), s1 = Math.sin(f), sq = [[-15, -15], [15, -15], [15, 15], [-15, 15]].map(([a, b]) => ({ x: cx + a * c1 + b * s1, z: cz - a * s1 + b * c1 })); perimeterSlots(sq, cx, cz, 9, 3, 0.5, (x, z, i, n) => put(x, z, `sq${ct.block}|${i}|${n}`, 1, 'hoe')); }
+  }
+  for (const { p, P, cx, cz } of farPlazas(C)) perimeterSlots(P, cx, cz, 13, 3, 0.5, (x, z, i, n) => put(x, z, `pl${p.id}${cx}|${i}|${n}`, 1, hash(p.id) & 1 ? 'lieu' : 'hoe'));
+  roadDressSlots(C, (x, z, seed, species) => put(x, z, seed, 1, species), () => {}, () => {});
+  return trees;
+}
+
 /**
  * Lớp đồ phố: { update(px, pz), root, settle(px, pz, n) } — dựng dần các ô trong R_BUILD,
  * ẩn 2 tầng near (<=220m, 215/230) & mid (<=360m, 350/370), giữ far trong R_SHOW, dỡ sạch ngoài R_DROP.
@@ -1705,6 +1736,7 @@ export function cityDress(parent) {
   const root = new THREE.Group(); root.name = 'citydress'; parent.add(root);
   const built = new Map(); let lx = Infinity, lz = Infinity, vx = Infinity, vz = Infinity, queue = [];
   const low = () => getModelQuality() === 'low';
+  const xa = qhOn() && !low() ? thanhXa(root, L.cityCells(), { sanOf: farFloors, cayOf: farTrees, plant: streetTrees }) : null;
 
   let kitHooked = false;
   const flushPendingStreet = (kit) => {
@@ -1754,7 +1786,7 @@ export function cityDress(parent) {
     if (!g) return;
     const [i, j] = id.split('_').map(Number), cx = -4096 + (i + 0.5) * 256, cz = -4096 + (j + 0.5) * 256;
     const dEdge = Math.max(Math.abs(cx - px), Math.abs(cz - pz)) - 128;
-    const dCenter = Math.hypot(cx - px, cz - pz);
+    const dCenter = g.userData.market ? Math.hypot(cx - px, cz - pz) / TAM.k : Math.hypot(cx - px, cz - pz, TAM.alt * 1.3); // ngự kiếm: sạp chợ hiện xa hơn, ghế chậu dưới phố thì thôi vẽ khi đã bay cao
     g.visible = dEdge < R_SHOW;
     if (g.userData.mid) {
       const wasMid = g.userData.midVis;
@@ -1811,6 +1843,7 @@ export function cityDress(parent) {
       vx = px; vz = pz;
       for (const [id, g] of built) vis(id, g, px, pz);
     }
+    xa?.update(px, pz, (id) => built.get(id)?.visible && built.get(id).parent);
     for (const g of built.values()) if (g?.userData.trees && g.visible) g.userData.trees.assign(px, pz, low() ? TREE_LOW : 1);
     const t0 = performance.now();
     while (queue.length && performance.now() - t0 < 18) make(queue.shift(), px, pz, true);

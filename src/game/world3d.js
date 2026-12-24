@@ -5,6 +5,9 @@
 //  có gợn; rừng 2 tầng (cây 3D gần, billboard xa); biển mây quanh rìa.
 // ============================================================================
 import * as THREE from 'three';
+import { QH_ON, hamSom } from './quanghoc/index.js';
+import { mocForest, hamRung, FOREST_LOD } from './quanghoc/moc.js';
+import { DUONG } from './quanghoc/lat.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { span } from './perf.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -27,7 +30,7 @@ export const QUALITY = {
   // chunk 256 m (terrain-mesh.CHUNK): near 1 = 3×3 chunk quanh người chơi
   low: { near: 1, mid: 2, segNear: 48, segMid: 16, segFar: 6, treesNear: 160, bloom: false, shadow: 1024 },
   mid: { near: 1, mid: 2, segNear: 72, segMid: 24, segFar: 8, treesNear: 240, bloom: true, shadow: 1536 }, // bloom nhẹ 0.22/0.98 (chỉ trời/trăng) — máy chậm thì kill-switch tắt (render3d degrade 1)
-  high: { near: 1, mid: 2, segNear: 96, segMid: 32, segFar: 8, treesNear: 280, bloom: true, shadow: 2048 },
+  high: { near: 1, mid: QH_ON ? 4 : 2, segNear: 96, segMid: 32, segFar: 8, treesNear: 280, bloom: true, shadow: 2048 }, // Quang Học: vành ô 8 m rộng 1,2 km — ô 32 m ở 500 m làm đỉnh đồi thành kim tự tháp
 };
 
 const PATCH = 400, PATCH_SEG = 128; // ô sóng bám camera (m, số ô)
@@ -217,7 +220,7 @@ const fHash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0
  * @param roadAt (x, z) → khoảng cách chuẩn hoá tới đường (điều kiện bỏ cây như lưới 41 m)
  */
 async function createForestLib(group, renderer, lists, quality = 'mid', roadAt = null) {
-  const Q = LIB_FOREST_Q[quality] || LIB_FOREST_Q.mid;
+  let Q = LIB_FOREST_Q[quality] || LIB_FOREST_Q.mid;
   // phân lại loài từ toạ độ (treeKindAt — §4.1 vùng loài); biến thể a/b chia chẵn lẻ
   const buckets = new Map();
   let flip = 0;
@@ -233,13 +236,13 @@ async function createForestLib(group, renderer, lists, quality = 'mid', roadAt =
   const kinds = [], byKey = new Map();
   for (const [key, trees] of buckets) {
     if (!trees.length) continue;
-    const S = LIB_SPECIES[key];
-    const near = (await libParts(S.id, '', S.filter)) || (await libParts(S.id, S.mid, S.filter));
+    const S = LIB_SPECIES[key], MF = QH_ON ? await mocForest(key) : null; if (MF) Q = FOREST_LOD; // Quang Học › Mộc: cây sinh bằng code
+    const near = MF?.near || (await libParts(S.id, '', S.filter)) || (await libParts(S.id, S.mid, S.filter));
     if (!near) {
       for (const m of owned) { group.remove(m); m.geometry?.dispose?.(); } // hết cây đôi + hết mesh rò trong group
       return null; // thiếu model gốc → cả hệ về rừng thủ tục cũ (không bán cắt hình)
     }
-    const mid = (await libParts(S.id, S.mid, S.filter)) || near;
+    const mid = MF?.mid || (await libParts(S.id, S.mid, S.filter)) || near;
     for (const src of [near, mid]) for (const { mat } of src.parts) windifyLibMat(mat, S.H);
     const k0 = S.H / near.refH;
     trees.forEach((t, i) => {
@@ -256,7 +259,7 @@ async function createForestLib(group, renderer, lists, quality = 'mid', roadAt =
     });
     const nearIms = mk(near, Q.nNear, true);  // gần: đổ bóng (§5.2 — bóng chỉ lấy từ tầng gần)
     const midIms = mk(mid, Q.nMid, false);    // vừa: TẮT bóng (§4.1)
-    const imp = bakeLibImpostor(renderer, near, S.H, Q.imp);
+    const imp = MF?.far || bakeLibImpostor(renderer, near, S.H, Q.imp);
     const far = new THREE.InstancedMesh(imp.geo, imp.mat, trees.length + FINE.MAX); // dư chỗ cho cây tầng mịn
     far.frustumCulled = false; far.count = trees.length; // (2026-11-19) chỗ dư FINE.MAX chưa ghi = ma trận đơn vị → 700 tấm cây 11×13 m chồng ở (0,0) trên bệ thầy
     far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((trees.length + FINE.MAX) * 3).fill(1), 3);
@@ -370,6 +373,7 @@ async function createForestLib(group, renderer, lists, quality = 'mid', roadAt =
   // cây gần chắn giữa camera và người chơi → thu nhỏ về 0 (giữ lối nhìn như forest.js)
   const segDist = (x, z, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az; const tt = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - ax - vx * tt, z - az - vz * tt); };
   function occlusion(px, pz, cx, cz) {
+    if (Q === FOREST_LOD) return; // Mộc: chỉ lá che tầm nhìn tan ra (moc.js uHero), không giấu cả cây
     for (const K of kinds) {
       let changed = false;
       K.nearList.forEach((e) => {
@@ -489,7 +493,7 @@ export function createWorld(scene, renderer, { quality = 'mid' } = {}) {
     su.sunPosition.value.copy(dir);
     // giữ góc mặt trời ≥ 0,08 cho envSky Preetham để PMREM lúc hoàng hôn/đêm không bị ngả vàng rêu dưới chân trời
     envSun.set(dir.x, Math.max(0.08, dir.y), dir.z).normalize();
-    if (envSun.distanceTo(lastEnvSun) > 0.08) {
+    if (!QH_ON && envSun.distanceTo(lastEnvSun) > 0.08) { // Quang Học tự nướng môi trường từ LUT khí quyển
       const eu = envSky.material.uniforms;
       eu.sunPosition.value.copy(envSun);
       eu.turbidity.value = Math.min(su.turbidity.value, 5.2);
@@ -517,6 +521,7 @@ export function createWorld(scene, renderer, { quality = 'mid' } = {}) {
   const roadAt = makeRoadSampler(RF);
   const GRASS_R = quality === 'high' ? 34 : quality === 'mid' ? 30 : 8; // bán kính vòng cỏ (low: 8 → «cỏ xa» phủ gần hết, đền bù cỏ thật tắt)
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  terrainMat.defines = { ...terrainMat.defines, QH_OWN: '', QH_SSR: '' }; // Quang Học: đất tự có kết cấu; đá ướt thì soi bóng
   terrainMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, TU, { uRoad: { value: roadTex }, uWorld: { value: T.WORLD }, uGrassR: { value: GRASS_R } });
     sh.vertexShader = sh.vertexShader
@@ -527,7 +532,8 @@ export function createWorld(scene, renderer, { quality = 'mid' } = {}) {
 uniform highp sampler2DArray uAlb; uniform highp sampler2DArray uNrm; uniform sampler2D uRoad; uniform float uWorld; uniform float uGrassR;
 varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN;
 vec3 gTN = vec3(0.0, 0.0, 1.0);
-float gRough = 1.0;`)
+float gRough = 1.0; float gDaLo = 0.0; // gDaLo: phần đá lộ thật của điểm này (quanghoc/surface.js đọc)
+${QH_ON ? DUONG : ''}`)
       .replace('#include <map_fragment>', `
 {
   vec2 wp = vWP.xz;
@@ -553,12 +559,24 @@ float gRough = 1.0;`)
   w[0] = vSplat.x * (1.0 - wRoad) * (1.0 - wVerge * 0.8) * (1.0 - wWalk) * (1.0 - wBank);
   w[1] = (vSplat.y + wVerge * 1.3 + wBank * 1.6) * (1.0 - wRoad * 0.95) * (1.0 - wWalk * 0.9);
   w[2] = vSplat.z * (1.0 - wBank * 0.7) * (1.0 - wWalk);
+#ifdef QH
+  w[1] *= 1.0 - 0.62 * inCity * (1.0 - wBank); // Quang Học: sân cỏ trong thành chỉ sờn nhẹ, không loang bùn
+#endif
   w[3] = (wRoad + wWalk * 0.95) * 2.4;
+#ifdef QH
+  { // Quang Học: sườn tới ~42° phủ cỏ như đồi thật; đá chỉ lộ ở chỗ dốc hơn, nơi đã có khối đá dựng hình (quanghoc/dada.js)
+    float bot = max(vSplat.z - (1.0 - smoothstep(0.58, 0.76, abs(normalize(vWN).y) + (macro - 0.5) * 0.12)), 0.0) * (1.0 - wBank * 0.7) * (1.0 - wWalk) * (1.0 - wRoad);
+    w[2] -= bot; w[0] += bot * 0.74; w[1] += bot * 0.26;
+  }
+#endif
   // DỐC ĐỨNG & VÁCH ĐÁ HỮU CƠ: pha pháp tuyến đỉnh mượt (65%) với pháp tuyến hình học từng tam giác (35%) + nhiễu địa hình
   // macro/macro2 để xoá răng cưa tam giác 3,5 m trên sườn núi, đồng thời giữ 100% đá triplanar cho vách dựng đứng & viền chống nứt
   // (abs(gGN.y) < 0,52 → wShear = 1,0). Không tốn thêm texture lookup; mọi hằng số GLSL đều là số thực. [flora C v2]
   vec3 gGN = normalize(cross(dFdx(vWP), dFdy(vWP)));
   float gNy = mix(abs(normalize(vWN).y), abs(gGN.y), 0.35) + (macro - 0.5) * 0.14 + (macro2 - 0.5) * 0.08;
+#ifdef QH
+  gNy += 0.09;
+#endif
   float wSlope = max(1.0 - smoothstep(0.58, 0.84, gNy), 1.0 - smoothstep(0.32, 0.52, abs(gGN.y))) * (1.0 - wRoad) * (1.0 - wWalk);
   w[2] += wSlope * (w[0] * 1.2 + w[1] * 0.6); w[0] *= 1.0 - wSlope; w[1] *= 1.0 - wSlope * 0.7;
   vec4 c[4]; vec3 n[4]; float hmax = -9.0;
@@ -567,6 +585,9 @@ float gRough = 1.0;`)
   vec2 dWx = dFdx(uWalk), dWy = dFdy(uWalk);
   vec2 dIx = dFdx(uImp), dIy = dFdy(uImp);
   vec4 cImp = vec4(0.0); vec3 nImp = vec3(0.0, 0.0, 1.0);
+#ifdef QH
+  vec2 dPx = dFdx(wp), dPy = dFdy(wp);
+#endif
   for (int i = 0; i < 4; i++) {
     c[i] = vec4(0.0); n[i] = vec3(0.0, 0.0, 1.0);
     if (w[i] > 0.003 && i == 2) {
@@ -581,6 +602,9 @@ float gRough = 1.0;`)
       n[i] = vec3(0.0, 0.0, 1.0);
       hmax = max(hmax, c[i].a + w[i]);
     } else if (w[i] > 0.003 && i == 3 && inCity > 0.01) {
+#ifdef QH
+      vec4 sCity = duong(wp, dPx, dPy, dIn, wWalk > wRoad, camDist); vec3 nCity = normalize(vec3(-gDoc, 1.0)); // Quang Học: đá tính theo mét (quanghoc/lat.js)
+#else
       vec4 sCity = wWalk > wRoad
         ? textureGrad(uAlb, vec3(uWalk, 3.0), dWx, dWy)
         : textureGrad(uAlb, vec3(uStone, 3.0), dSx, dSy);
@@ -591,6 +615,7 @@ float gRough = 1.0;`)
         cImp = textureGrad(uAlb, vec3(uImp, 3.0), dIx, dIy);
         nImp = textureGrad(uNrm, vec3(uImp, 3.0), dIx, dIy).xyz * 2.0 - 1.0;
       }
+#endif
       if (inCity < 0.99) {
         vec4 a = textureGrad(uAlb, vec3(uA, 3.0), dAx, dAy), b = textureGrad(uAlb, vec3(uB, 3.0), dBx, dBy);
         vec4 sOut = vec4(mix(mix(a.rgb, b.rgb, 0.35), b.rgb, far), mix(max(a.a, b.a * 0.9), b.a, far));
@@ -615,6 +640,11 @@ float gRough = 1.0;`)
     alb += c[i].rgb * b; tn += n[i] * b; bs += b;
   }
   alb /= max(bs, 1e-4); tn = normalize(tn / max(bs, 1e-4));
+#ifdef QH
+  gDaLo = smoothstep(0.15, 0.75, w[2] > 0.003 ? max(c[2].a + w[2] - (hmax - 0.28), 0.0) / max(bs, 1e-4) : 0.0);
+  tn = normalize(tn - vec3(duongMin(dPx, dPy) * inCity * max(wRoad, wWalk), 0.0));
+  alb = mix(alb, vec3(0.185, 0.165, 0.092), 0.45 * inCity * (1.0 - wRoad) * (1.0 - wWalk) * (w[1] > 0.003 ? clamp(max(c[1].a + w[1] - (hmax - 0.28), 0.0) / max(bs, 1e-4), 0.0, 1.0) : 0.0)); // đất lộ ra là cỏ úa, không phải bùn đen
+#endif
   gRough = 1.0;
   // Phân cấp mặt phố trong thành (0 draw call thêm): vỉa hè gạch đá -> bó vỉa granit -> rãnh thoát nước ẩm -> lòng đường phiến đá -> dải ngự đạo trung tâm đại lộ/vành
   float cityRoad = inCity * wRoad;
@@ -622,9 +652,13 @@ float gRough = 1.0;`)
   float stoneH = c[3].a;
   if (cityWalk > 0.005) {
     float stepAO = 1.0 - 0.22 * smoothstep(-0.18, -0.02, dIn) * (1.0 - smoothstep(-0.02, 0.04, dIn));
+#ifdef QH
+    alb *= mix(1.0, stepAO, cityWalk); gRough = mix(gRough, gNhD, cityWalk);
+#else
     vec3 walkTint = alb * vec3(1.14, 1.08, 0.98) * (0.94 + 0.12 * macro2) * stepAO;
     alb = mix(alb, walkTint, cityWalk);
     gRough = mix(gRough, mix(0.96, 0.78, stoneH), cityWalk);
+#endif
   }
   if (cityRoad > 0.005) {
     // biến thiên phong hoá nhẹ trên lòng đường dài (tránh cảm giác lặp tile khi nhìn xa)
@@ -632,12 +666,18 @@ float gRough = 1.0;`)
     float wheelWear = smoothstep(2.0, 3.2, dIn) * (1.0 - smoothstep(4.6, 5.8, dIn));
     vec3 roadCol = alb * weath * (1.0 + 0.05 * wheelWear);
     float roadRough = mix(0.98, 0.66 - 0.06 * wheelWear, stoneH);
+#ifdef QH
+    roadCol = alb; roadRough = gNhD;
+#endif
     // 1) Bó vỉa granit sáng đục cạnh (d ∈ [0.0, 0.55 m]) có khe mạch ngang từng khối 1,35 m
     float bCurb = smoothstep(-0.04, 0.05, dIn) * (1.0 - smoothstep(0.49, 0.57, dIn));
     if (bCurb > 0.005) {
       float cJoint = smoothstep(0.012, 0.045, min(abs(fract(wp.x / 1.35) - 0.5), abs(fract(wp.y / 1.35) - 0.5)));
       float cBevel = smoothstep(0.0, 0.09, dIn) * (1.0 - smoothstep(0.46, 0.56, dIn));
       vec3 curbCol = vec3(0.615, 0.552, 0.452) * (0.88 + 0.18 * stoneH) * mix(0.54, 1.0, cJoint) * (0.86 + 0.16 * cBevel);
+#ifdef QH
+      curbCol *= vec3(0.70, 0.755, 0.86); // đá xanh cùng họ với lòng đường, không phải khối vàng kem
+#endif
       roadCol = mix(roadCol, curbCol, bCurb);
       roadRough = mix(roadRough, 0.64, bCurb);
     }
@@ -656,9 +696,15 @@ float gRough = 1.0;`)
     if (bTrim > 0.005) {
       float tJoint = smoothstep(0.01, 0.04, min(abs(fract(wp.x / 1.5) - 0.5), abs(fract(wp.y / 1.5) - 0.5)));
       vec3 trimCol = vec3(0.685, 0.612, 0.488) * (0.90 + 0.14 * stoneH) * mix(0.62, 1.0, tJoint);
+#ifdef QH
+      trimCol *= vec3(0.74, 0.79, 0.90);
+#endif
       roadCol = mix(roadCol, trimCol, bTrim);
       roadRough = mix(roadRough, 0.60, bTrim);
     }
+#ifdef QH
+    roadCol = mix(roadCol, roadCol * vec3(1.22, 1.20, 1.16), smoothstep(14.7, 14.95, dIn) * (1.0 - smoothstep(15.35, 15.6, dIn))); // sống giữa đại lộ 32 m
+#else
     if (bRunner > 0.005) {
       float impH = cImp.a;
       vec3 impCol = cImp.rgb * vec3(1.12, 1.11, 1.09) * (0.94 + 0.11 * (macro * 0.5 + macro2 * 0.5));
@@ -669,6 +715,7 @@ float gRough = 1.0;`)
       tn = normalize(mix(tn, nImp, bRunner * cityRoad));
       roadRough = mix(roadRough, mix(0.94, 0.60, impH), bRunner);
     }
+#endif
     roadCol *= 1.0 - 0.34 * bTrimGroove;
     alb = mix(alb, roadCol, cityRoad);
     gRough = mix(gRough, roadRough, cityRoad);
@@ -677,14 +724,20 @@ float gRough = 1.0;`)
   float gDry = clamp((vWP.y - 110.0) / 150.0, 0.0, 1.0);
   float cityNoGrass = inCity * smoothstep(155.0, 175.0, oct);
   float gFar = smoothstep(uGrassR * 0.9, uGrassR * 1.6, camDist) * smoothstep(0.35, 0.65, w[0]) * (1.0 - max(wRoad, max(wWalk, wVerge))) * (1.0 - cityNoGrass);
-  alb = mix(alb, mix(vec3(0.085, 0.135, 0.040), vec3(0.200, 0.235, 0.080), gDry) * (0.80 + 0.40 * macro2), gFar);
+  alb = mix(alb, mix(vec3(0.085, 0.135, 0.040), vec3(0.106, 0.122, 0.060), gDry) * (0.80 + 0.40 * macro2), gFar);
   float snow = vSplat.w;
+#ifdef QH
+  snow *= smoothstep(430.0, 620.0, vWP.y); // đường tuyết của dãy núi xa ở 780 m trở lên: đồi 300–400 m sát thành mà đội tuyết rồi nhân màu cỏ khô thì thành viền kem
+#endif
   alb = mix(alb, vec3(0.92, 0.94, 0.97) * (0.86 + 0.14 * c[2].a), snow);
   tn.xy *= mix(1.0, 0.35, snow) * (1.0 - far * 0.55);
   gTN = normalize(tn);
   // khử lớp nhuộm xanh cỏ (TINT.lush) của màu đỉnh trên mặt đường lát đá trong thành để đá giữ đúng sắc granit ấm
   float cityPave = clamp(cityRoad + cityWalk, 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96 + 0.05 * macro), cityPave);
+#if defined(QH) && defined(USE_COLOR)
+  diffuseColor.rgb /= mix(vec3(1.0), max(vColor.rgb, vec3(0.25)), cityPave); // màu đỉnh nhân vào SAU đoạn này (color_fragment) → chia trước, không thì đá vẫn ngả xanh cỏ
+#endif
   diffuseColor.rgb *= alb;
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -699,6 +752,9 @@ float gRough = 1.0;`)
 }`);
   };
   terrainMat.customProgramCacheKey = () => 'terrain-splat-v7'; // v7: khử ánh vàng rêu trên dải ngự đạo & chặn đất tràn mép đường thành
+  // Quang Học: shader mặt đất nặng nhất game (4 giây biên dịch). Ô địa hình đầu tiên về muộn 7 giây nên nó từng xong sau cùng, cả màn nạp đứng chờ.
+  // Một tam giác ẩn mang vật liệu này có mặt từ đầu → render3d gửi biên dịch ngay lượt đầu, song song với đầu người.
+  if (QH_ON) { const g = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['normal', 3], ['color', 3], ['aSplat', 4]]) g.setAttribute(n, new THREE.Float32BufferAttribute(new Float32Array(k * 3), k)); const m = new THREE.Mesh(g, terrainMat); m.name = 'dat-mam'; m.receiveShadow = true; m.visible = false; m.userData.noCollide = true; group.add(m); }
 
   // Cỏ thật: mật độ suy từ cùng trọng số lớp như shader (cỏ chỉ mọc nơi lớp cỏ thắng thế)
   const GB = new Float32Array(7);
@@ -707,7 +763,7 @@ float gRough = 1.0;`)
     if (inCourt(x, z) || h < T.WATER + 0.6 || Math.hypot(x, z) > T.EDGE) return [h, 0, 0];
     { const oo = T.cityOctDist(x, z); if (oo < -6 && oo > -(T.CITY_OCT - 166)) return [h, 0, 0]; } // phố Ngoại Thành lát đá / đất nện: không cỏ
     const e = 1.2, sl = Math.hypot(T.heightAt(x + e, z) - T.heightAt(x - e, z), T.heightAt(x, z + e) - T.heightAt(x, z - e)) / (2 * e);
-    groundAt(x, z, h, sl, GB);
+    groundAt(x, z, h, QH_ON ? Math.max(0, sl - 0.17) : sl, GB); // Quang Học: cỏ leo tới sườn ~42°, khớp với shader
     let d = Math.max(0, Math.min(1, GB[0] * 1.15 - GB[1] * 0.9 - GB[2] * 1.6 - GB[3] * 3));
     if (d > 0) d *= sst(0.6, 2.8, roadAt(x, z));
     if (d > 0 && (platformTop(x, z) != null || blockedByBuilding(x, z))) d = 0;
@@ -814,8 +870,8 @@ float gRough = 1.0;`)
       group.add(m); chunks.set(k, { mesh: m, seg: d.seg });
     }
   }
-  function buildSome() {
-    while (queue.length && inFlight < 3) {
+  function buildSome(toi = 99) { // toi: chỉ dựng tới vành thứ mấy (màn nạp)
+    while (queue.length && inFlight < 3 && queue[0].d <= toi) {
       const { i, j, seg } = queue.shift();
       inFlight++;
       gen('chunk', i, j, seg).then((d) => { inFlight--; place(d); }); // Worker trả theo thứ tự gửi → bản mới luôn tới sau
@@ -841,6 +897,7 @@ float gRough = 1.0;`)
   // vật liệu nước thế giới; patch = lưới bám camera có sóng dời đỉnh (cùng công thức water.js › waveHeight × worldAmp)
   const makeWaterMat = (patch) => {
     const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0.75 });
+    m.defines = { ...m.defines, QH_WATER: '', QH_SSR: '' };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, WU, SHARED_UNIFORMS);
       sh.vertexShader = sh.vertexShader
@@ -920,7 +977,10 @@ vec3 gWN = vec3(0.0, 0.0, 1.0);`)
 
   // --- rừng: vị trí tính trong Worker; cây dựng khi có kết quả
   let forest = null, cover = null, sweepAt = 0; // cover: bụi/hoa/sỏi lib_ theo cụm; sweepAt: nhịp quét gió cây phố (2 s)
+  let treeLists = null;
+  if (QH_ON) hamRung();
   const treesP = gen('trees').then(async (lists) => {
+    treeLists = lists;
     try {
       forest = await createForestLib(group, renderer, lists, quality, roadAt); // lib_tree_*: tầng thô 41 m + tầng mịn 14 m (§4.1)
     } catch (e) { console.warn('[world3d] rừng lib_ lỗi — dùng rừng thủ tục:', e?.message || e); forest = null; }
@@ -937,14 +997,18 @@ vec3 gWN = vec3(0.0, 0.0, 1.0);`)
     sky, water, waterPatch: patch, group, clouds, groundY, setSun, grass,
     occlusion: (...a) => forest?.occlusion(...a),
     get treeCount() { return forest?.count || 0; },
+    get depthTex() { return WU.uDepth.value; }, get treeLists() { return treeLists; }, // Quang Học: trường cao độ dùng lại dữ liệu sẵn có
     /** Màn nạp chờ: kết cấu, toàn bộ địa hình mức xa, rừng, bản đồ độ sâu, rồi các chunk chi tiết quanh (px, pz). */
     async prepare(px, pz, onStep = () => {}) {
+      const som = QH_ON ? hamSom() : null; // mức thấp, điện thoại: gửi biên dịch ngay từ đầu, song song với thợ dựng địa hình
       onStep('Đang đắp núi sông…'); await Promise.all([groundP, farP, waterP]);
       onStep('Đang trồng rừng…'); await Promise.all([treesP, depthP, coverP]); // bản đồ dòng chảy (flowP) tới sau cũng được: chưa có thì nước lặng
       onStep('Đang dựng địa hình quanh bạn…');
       updateChunks(px, pz);
-      while (queue.length || inFlight) { buildSome(); await new Promise((r) => setTimeout(r, 16)); }
+      const toi = QH_ON ? 2 : 99; // Quang Học: vành đồi 500–1.200 m dựng tiếp sau khi vào, không bắt màn nạp chờ (đo: bớt 0,6 giây)
+      while ((queue.length && queue[0].d <= toi) || inFlight) { buildSome(toi); await new Promise((r) => setTimeout(r, 16)); }
       forest?.update(px, pz, 0); forest?.drainFine?.(250); forest?.update(px, pz, 0); // màn nạp: sinh đủ tầng mịn 14 m quanh điểm spawn rồi chia lại bậc ngay
+      if (som) await Promise.race([Promise.all([som, hamSom()]).catch(() => {}), new Promise((r) => setTimeout(r, 9000))]);
     },
     terrainMeshes: () => [...chunks.values()].map((c) => c.mesh),
     update(px, pz, dt, t, vx = 0, vz = 0) {

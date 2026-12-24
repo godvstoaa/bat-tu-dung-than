@@ -8,6 +8,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { rng } from './textures.js';
+import { isInstalled as QH } from './quanghoc/chunks.js';
 import { TURF, heightTargets, tileToLayer, validGroundTile } from './ground-tile.js';
 
 // ---------- noise tuần hoàn (tile được) ----------
@@ -409,6 +410,8 @@ export function stoneMaterial({ seed = 7, rows = 8, base = '#8f877a', repeat = [
     map: dataTex(flat(rgb), 4, true, repeat), normalMap: dataTex(flat([128, 128, 255]), 4, false, repeat),
     normalScale: new THREE.Vector2(normalScale, normalScale), roughness,
   });
+  if (QH() && rows >= 3 && Math.max(...rgb) < Math.min(...rgb) * 1.6) mat.defines.QH_LAT = ''; // đá phiến tính theo mét (quanghoc/lat.js), ảnh dưới đây chỉ còn cho màu trung bình
+  mat.defines.QH_SSR = ''; // đá ướt soi đèn (quanghoc/surface.js); khô thì nhám > 0,5 nên không tốn
   const p = paveAsync({ seed, rows, base, S: S || (rows > 6 ? 512 : 256), grout }).then((d) => {
     if (!d) return;
     const old = [mat.map, mat.normalMap];

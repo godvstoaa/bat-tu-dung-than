@@ -4,6 +4,28 @@ AI ghi vào đây MỖI KHI người dùng không hài lòng, và đọc lại �
 
 ## Nhật ký
 
+### 2026-12-23 — Mặt nhân vật (người chơi + 21 NPC)
+- **Nguyên văn**: «mặt của nhân vật hiện tại rất xấu như đồ họa gta san ấy quá kém tôi muón như gta6 ấy»
+- **Lần thứ**: 1 về mặt nhân vật
+- **Chẩn đoán** (soi cận cảnh 22 nhân vật ở 0,62 m): mắt chỉ là hình vẽ trong texture, không có nhãn cầu nên không ướt, không phản chiếu; mi và môi không có khối riêng; da, vải, tóc chung một vật liệu nhám 1,0 không lỗ chân lông, không tán xạ; tóc là một khối đặc; 13 bộ xương không có morph nên không chớp mắt.
+- **Đã đổi**: đổi hẳn phương pháp — không vá texture cũ mà bỏ phần đầu cũ, dựng đầu mới hoàn toàn bằng mã (`src/game/quanghoc/nguoi*.js`): hộp sọ theo số đo người Kinh, 22 hồ sơ mặt khác nhau lấy khối từ chính mặt cũ, nhãn cầu có giác mạc khúc xạ, mi/môi có khối, da tán xạ dưới bề mặt + vân lỗ chân lông + nếp nhăn theo tuổi, tóc từng lọn có bóng dọc sợi, chớp mắt/đảo mắt/thở riêng từng người, 4 bậc chi tiết dựng ở luồng phụ.
+- **Chỉnh tiếp trong ngày**: ba lượt sửa nét (bản đầu như ma-nơ-canh → lấy khối riêng từ mặt cũ; hạ chân tóc; mở mắt), thêm răng, lưỡi, khoang miệng và miệng nói theo từng tiếng, râu tóc trắng hết cháy, áo hết «rằn ri» ở xa.
+- **Vòng vải 24/12** (tự soi thấy, chưa phải lời chê mới): mặt đã khá mà áo vẫn như cao su: không một nếp, loá dưới nắng. Đổi phương pháp: mô phỏng vải dư 14 % trên đúng lưới áo ở dáng đứng thật, nướng thành ảnh nếp cho đủ 22 bộ; độ nhám đặt lại theo loại vải. Ảnh: `vai-truoc-sau.jpg`, `vai-22-nguoi-1…4.jpg`. Bộ nhớ đồ hoạ lúc đông người giảm 21 % so với bản cũ. Còn thiếu: nếp đứng yên theo áo, không đổi khi giơ tay. Soi ảnh đêm cuối cùng còn lộ một lỗi có từ bản gốc: quanh người có viền trắng và mỗi nếp áo sẫm có vạch trắng, vì vật liệu cộng thẳng một lượng sáng không đổi theo giờ (đêm sáng gấp 1,5–4,5 lần chính cái áo). Đã đổi thành theo ánh sáng thật; ảnh `dem-vien-truoc-sau.jpg`. Bài học: nghiệm thu nhân vật phải soi cả lúc 21 giờ.
+- **Vòng da tay, cổ 24/12** (tự soi thấy, chưa phải lời chê mới): mặt mới sáng đúng nhưng bàn tay nam chính sẫm chỉ bằng nửa mặt, da trong cổ áo chữ V nâu đen như râu, hai bàn tay cô bán hoa còn bị nhuộm theo màu áo. Tắt mặt trời rồi so tay với mặt trên cùng một ảnh mới ra số đúng; bóng khe màn hình trả về 0 trong khe cổ áo nên da thân nay có sàn 0,55. Ảnh: `tay-co-truoc-sau.jpg`. Bài học: soi nhân vật là soi cả tay, cổ, không chỉ mặt; so màu da phải tắt nắng (manifest §11.12).
+- **Bằng chứng**: `output/quang-hoc-2026-12-22/mat-truoc-sau.jpg`, `mat-can-canh.jpg`, `mieng-noi.jpg`, số đo ở `docs/QUANG-HOC-MANIFEST.md` §11
+- **Còn thua GTA 6**: tóc là lọn bẹt chứ chưa phải sợi động; da thiếu tàn nhang, sẹo có chủ ý như mặt quét. Vòng 23/12 đã thêm 15 cơ mặt kiểu FACS và bộ não biểu cảm riêng từng người (manifest §12)
+- **Kết quả**: chưa phản hồi
+- **Rút thành luật?**: có → `ART_BIBLE.md` §9 luật 23
+
+### 2026-12-22 — Toàn bộ đồ hoạ game
+- **Nguyên văn**: «hãy tư duy khác biệt hẳn về đồ họa đang có của game … cho tham vọng gấp 1000 lần hãy tìm cách nâng cấp toàn bộ đồ họa có sẵn trong game lên hàng 3A … các j làm được bằng code thì làm toàn bộ luôn không sử dụng bất kỳ công cụ nào khác»
+- **Lần thứ**: 1 về cách tạo ảnh (các lần trước chê từng món: cây, cỏ, nhà, nội thất)
+- **Chẩn đoán**: 756 MB tài sản nhưng ảnh vẫn phẳng vì khâu tạo ảnh là đường ống mặc định: sương be một màu, không độ khuất, ra khỏi 45 m hết bóng, đêm chỉ 6 đèn
+- **Đã đổi**: đổi tầng giải pháp, từ thêm mô hình sang viết lại ánh sáng dùng chung cho mọi vật liệu (`src/game/quanghoc/`), rồi dựng lại bằng mã trời, mây, núi, cây, cỏ, đá lát, nhà xa, trong nhà
+- **Bằng chứng**: `output/quang-hoc-2026-12-22/canh-*.jpg`; bảng số ở manifest §6, §10
+- **Kết quả**: chưa phản hồi
+- **Rút thành luật?**: có → `ART_BIBLE.md` §4, §9 luật 22, 24, 25
+
 ### 2026-11-27 — Nội thất cửa hàng, NPC độc bản & sản vật riêng (Đợt 1 + Đợt 2 nâng cấp chi tiết bảo tàng AAA)
 - **Nguyên văn**: Đợt 1 «Nội thất trong các cửa hàng đều đang rất sơ sài quét lại toàn bộ cửa hàng có thể vào được...» → Đợt 2 «Tôi thấy nâng cấp của bạn còn rất sơ sài chưa thể gọi là chi tiết được hãy làm thêm đi /goal»
 - **Chẩn đoán**: Đợt 1 sửa 219 tiệm Nội Thành sập ngầm (`guaById('noi')`), 1.304 tiệm trống hàng & crash `SHOP_TYPES.find`, Cụm Nghề cắt sạch đồ và lỗi ghi đè tên chủ tiệm. Đợt 2 soi ảnh RTX 4070 của Đợt 1 thấy còn ~70% vách trơn, phòng `14–20 m` còn sàn trống, thiếu kiến trúc ốp vách/cổng Nguyệt Môn/xà trần/giàn nghề cỡ lớn 2,3 m, sản phẩm dùng chung khay & icon, thiếu VFX sống và NPC đứng tĩnh.
@@ -261,6 +283,7 @@ Những cách nói của người dùng chưa có trong từ điển của skill
 
 | Người dùng nói | Hoá ra nghĩa là | Cách sửa đã hiệu quả |
 |---|---|---|
+| «mặt như gta san», «như đồ hoạ cũ» (mặt) | Mắt vẽ phẳng trong texture, mi/môi không khối, da nhựa một độ nhám, tóc khối đặc | Dựng đầu riêng có nhãn cầu + mi + môi thật, da tán xạ có lỗ chân lông, tóc từng lọn; không vá texture cũ |
 | | | |
 
 ## Sở thích đã biết

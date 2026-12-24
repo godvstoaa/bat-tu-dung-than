@@ -78,7 +78,7 @@ export function createGrass(scene, { quality = 'mid', sample, version = () => 0 
 uniform highp sampler2D uField; uniform vec2 uFieldOrigin; uniform float uFieldSize; uniform float uRes;
 uniform vec3 uCenter; uniform vec3 uPlayer; uniform float uTime; uniform float uRadius; uniform float uArea; uniform float uReady;
 attribute vec4 aInst; attribute vec4 aBlade;
-varying vec3 vGCol; varying float vGY;
+centroid varying vec3 vGCol; varying float vGY;
 vec3 gPos;
 vec4 gField(vec2 w) {
   vec2 f = (w - uFieldOrigin) / uFieldSize * uRes - 0.5;
@@ -121,7 +121,7 @@ vGCol = mix(tip * 0.45, tip, smoothstep(0.0, 0.9, y));
 vGY = y;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGCol; varying float vGY;')
+      .replace('#include <common>', '#include <common>\ncentroid varying vec3 vGCol; varying float vGY;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vGCol;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };

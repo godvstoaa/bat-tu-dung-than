@@ -29,6 +29,7 @@ import { HALLS, PLACES } from './world.js';
 import { COURT } from './court.js';
 import { addLight, glowAll } from './lights.js';
 import { addFootprint } from './collide.js';
+import { bigLod } from './quanghoc/lodlon.js';
 import { mergeStatic } from './models.js';
 import * as AK from './archkit.js';
 import { riverBridges, bridgePlatforms, bridgeSolids3, deckTop, isWideBridge } from './bridges.js';
@@ -47,7 +48,7 @@ const faceTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 async function firstAvailable(ids) { for (const id of ids) if (await modelAvailable(id)) return id; return null; }
 async function place(g, ids, opts) {
   const id = await firstAvailable([].concat(ids));
-  const r = id ? await placeModel(g, id, opts) : null;
+  const r = id ? await placeModel(g, id, opts) : null; if (r) bigLod(r.obj, id, Object.values(opts.fit || {})[0] || 0); // công trình ≥ 60 m: bậc chi tiết riêng (Quang Học)
   if (r && opts.solid !== false) addFootprint(r.obj, { keep: opts.keep || null });
   return r;
 }
@@ -182,7 +183,7 @@ function terrace(g, { x, z, ry = 0, w, d, levels = 3, rise = 3, stepD = 1.6 }) {
   g.add(grp);
   return top;
 }
-const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex({ seed: 77, tiles: 2, repeat: [3, 6], base: '#6f665a' }), roughness: 0.95, flatShading: true });
+const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex({ seed: 77, tiles: 2, repeat: [3, 6], base: '#6f665a' }), roughness: 0.95, flatShading: true }); rockMat.defines.QH_ROCK = ''; // thớ đá, khe nứt: quanghoc/surface.js
 
 // Xoay toạ độ cục bộ (dx, dz) quanh tâm theo ry
 const local = (cx, cz, ry, dx, dz) => ({ x: cx + Math.cos(ry) * dx + Math.sin(ry) * dz, z: cz - Math.sin(ry) * dx + Math.cos(ry) * dz });
@@ -583,14 +584,16 @@ SPOTS.push({ at: [0, 60], place: async (g) => {
 // Tắt bằng ?loadstage=off (cả vùng dựng trước màn như bản 25/11). Va chạm nhà xa: đủ trước khi người chơi chạm tới —
 // cityblocks3d.cityHouses tự dựng nối ngay khi người chơi tới gần vùng chưa dựng, render3d.prefetchAt chốt trước khi dịch chuyển.
 const CITY_NEAR = 480, DRESS_NEAR = 3;
-SPOTS.push({ at: [0, 0], noMerge: true, place: async (g, ctx = {}) => {
+// r: vùng thành rộng tới tường (2.125 m) nên tầm nạp tính từ MÉP thành. Trước tính từ tâm: vào game ở phủ cách tâm hơn 1.500 m là phố trống trơn, không nhà không tường.
+SPOTS.push({ at: [0, 0], r: LAYOUT.CITY.A, xa: IOS ? 150 : 1200, noMerge: true, place: async (g, ctx = {}) => {
+  const [px, pz] = ctx.spawn || [3, 42];
   const stage = STAGED.on && !!ctx.spawn;
   if (!stage) { await outerWall(g, LAYOUT.CITY.A, 34); await outerGates(g, LAYOUT.CITY.A, 34); }
   let tL = performance.now(); // đo từng phần (__perf.top(): load:hs-near · load:hs-rest · load:wall · load:dress)
   const hs = await cityHouses(g, { spawn: ctx.spawn || null, near: stage ? CITY_NEAR : Infinity });
   record('load:hs-near', performance.now() - tL);
   LOD_UPDATERS.push(hs.update); VIEW_UPDATERS.push(hs.view);
-  await hs.settle(3, 42);
+  await hs.settle(px, pz);
   if (hs.rest) {
     afterReveal('vùng thành còn lại: nhà + đồ phố', async () => {
       const t0 = performance.now(); await hs.rest(); record('load:hs-rest', performance.now() - t0); // nhà còn lại (gần → xa) + đồ phố ven đại lộ / vành
@@ -603,7 +606,7 @@ SPOTS.push({ at: [0, 0], noMerge: true, place: async (g, ctx = {}) => {
     });
   }
   tL = performance.now();
-  const dress = cityDress(g); LOD_UPDATERS.push(dress.update); dress.settle(3, 42, stage ? DRESS_NEAR : 12); // v5: đồ phố, sân trong, phường (THANH-MANIFEST) — ô còn lại cityDress.update dựng tiếp theo nhịp sẵn có
+  const dress = cityDress(g); LOD_UPDATERS.push(dress.update); dress.settle(px, pz, stage ? DRESS_NEAR : 12); // v5: đồ phố, sân trong, phường (THANH-MANIFEST) — ô còn lại cityDress.update dựng tiếp theo nhịp sẵn có
   record('load:dress', performance.now() - tL);
   estateSigns(g); // biển BÁN / tên chủ trước 27 nhà phố rao bán (biệt phủ: biển trên cổng phủ)
 } });
@@ -717,7 +720,7 @@ export function createLandmarks(scene) {
   let busy = 0;
   const start = (px, pz, R, limit = Infinity) => {
     const ps = [];
-    const cand = SPOTS.map((s, i) => [s, i, Math.hypot(px - s.at[0], pz - s.at[1])]).filter(([, i, d]) => !done.has(i) && d <= R).sort((a, b) => a[2] - b[2]);
+    const cand = SPOTS.map((s, i) => [s, i, Math.max(0, Math.hypot(px - s.at[0], pz - s.at[1]) - (s.r || 0))]).filter(([s, i, d]) => !done.has(i) && d <= Math.min(R, s.xa || R)).sort((a, b) => a[2] - b[2]);
     for (const [s, i] of cand) {
       if (busy >= limit) break;
       busy++;

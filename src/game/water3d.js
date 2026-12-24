@@ -87,6 +87,7 @@ export function waterMaterial({ kind = 'canal', flow = [0, 0], color = '#173c42'
   if (CACHE.has(key)) return CACHE.get(key);
   // (phản chiếu vừa phải: clearcoat 1 + nhám 0,05 làm mặt kênh loang lổ trắng như giấy bạc dưới trời sáng)
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.12, normalMap: waterNormal(), normalScale: new THREE.Vector2(0.16, 0.16), envMapIntensity: 0.65, transparent: true, opacity: 0.92 });
+  m.defines = { ...m.defines, QH_WATER: '', QH_SSR: '' }; // Quang Học: soi bóng cảnh thật (quanghoc/surface.js)
   const U = { uAmp: { value: AMP[kind] ?? 0.1 }, uFlow: { value: new THREE.Vector2(flow[0], flow[1]) }, uTile: { value: tile } };
   const pond = kind === 'pond';
   const shoreGLSL = pond ? `

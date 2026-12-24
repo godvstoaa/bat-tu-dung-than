@@ -4,6 +4,8 @@
 //  giếng), đèn lồng, nhà vườn, cây. landmarks.js gọi: octWall, cityGates, buildDistrict.
 // ============================================================================
 import * as THREE from 'three';
+import { QH_ON } from './quanghoc/index.js';
+import { bed } from './quanghoc/vuon.js';
 import { tx, registerCanvasRedraw } from './i18n.js';
 import { buildCityWall, cornerTower, cityGateTower } from './archcity/citywall.js';
 import { landmarkGroup, LANDMARK_SPECS } from './archcity/landmarks.js';
@@ -288,6 +290,8 @@ export function pond(grp, g, p) {
 }
 export function field(grp, g, f) {
   const lg = localGroup(g, f.u, f.v), M = mats();
+  if (QH_ON) lg.add(bed({ w: f.w, d: f.d, herb: !!f.herb, seed: Math.round(Math.abs(f.u * 7 + f.v * 13 + f.w * 3)) })); // Quang Học › Vườn: luống đất + cây dựng từng lá
+  else {
   const tex = canvasTex(256, 256, (c) => {
     c.fillStyle = f.herb ? '#5b4a33' : '#6b5536'; c.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 12; i++) {
@@ -304,6 +308,7 @@ export function field(grp, g, f) {
   const m4 = new THREE.Matrix4(); let k = 0;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { m4.makeTranslation(-f.w / 2 + 0.8 + c * 0.6, 0, -f.d / 2 + 0.8 + r * 0.85); im.setMatrixAt(k++, m4); }
   lg.add(im);
+  }
   // hàng rào tre thấp
   const fence = new THREE.Group();
   for (const [w, d, x, z] of [[f.w, 0.12, 0, f.d / 2], [f.w, 0.12, 0, -f.d / 2], [0.12, f.d, f.w / 2, 0], [0.12, f.d, -f.w / 2, 0]]) {

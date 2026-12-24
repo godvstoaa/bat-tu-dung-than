@@ -22,7 +22,9 @@ import { footprints, addFootprint } from './collide.js'; // outerGates: footprin
 import * as CN from './canals.js';
 import * as AK from './archkit.js';
 import { innerHouses } from './innerfill.js';
-import { procHouse, isProcHouse, procFar } from './archcity/houses.js';
+import { procHouse, isProcHouse, procFar, VARIANTS } from './archcity/houses.js';
+import { nhaXa } from './quanghoc/nhaxa.js';
+import { TAM } from './quanghoc/tam.js';
 import { outerGateTower, watchHouse, cornerLou, instancedLod } from './archcity/citywall.js';
 import { archMats, boxUV, SPAN } from './archcity/mats.js';
 import { waterGateBody } from './archcity/watergate.js';
@@ -648,7 +650,13 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
   // ô không gian
   // v4: khối xa NHÂN BẢN THEO TỪNG NHÀ (tường + mái 4 dốc, khối đơn vị co giãn theo nhà, màu theo mẫu) — 2 lệnh vẽ cho cả
   // thành, và mỗi nhà đổi bậc theo khoảng cách CỦA NÓ (trước: gộp theo ô → cả ô 96 m lên .lod1 khi người chơi tới gần mép ô)
-  const far = farInstances(houses); far.wall.name = 'house:box:wall'; far.roof.name = 'house:box:roof'; grp.add(far.wall, far.roof);
+  const hop = new Map(), hopOf = (id) => { let b = hop.get(id); if (!b) { const p = procHouse(id); p.mid.scene.updateMatrixWorld(true); const x = new THREE.Box3().setFromObject(p.mid.scene); hop.set(id, (b = { size: x.getSize(new THREE.Vector3()), c: x.getCenter(new THREE.Vector3()) })); } return b; };
+  const YW = [0, 3.85, 6.75, 9.55]; // đỉnh tường theo số tầng (archcity/houses.js: nền 0,45 + 3,4 + 2,9 + 2,8)
+  const far = nhaXa(houses, (h) => { // Quang Học: đúng thông số mẫu nhà gần, thay cả bậc 68–220 m
+    if (!isProcHouse(h.id)) { const sp = CB.HOUSE_SPECS[h.id] || CB.HOUSE_SPECS.bq_house_tiled, H1 = houseHeight(h, sp), fl = H1 < 5.6 ? 1 : H1 < 8.8 ? 2 : 3; return { W: h.lotF || h.f, H: H1, D: h.d || 8, wallK: 0.6, dz: 0, v: { floors: fl, bays: 3, kind: 'res', wall: 'plasterWhite', roof: 'gable' } }; }
+    const v = VARIANTS[h.id], p = procHouse(h.id), { size, c } = hopOf(h.id), { kx, ky, kz } = houseScale(h, size), sh = h.d ? Math.max(0, (h.d - size.z * kz) / 2) : 0;
+    return { W: p.W * kx, H: size.y * ky, D: p.D * kz, wallK: (YW[v.floors || 1] + 0.1) / size.y, dz: sh - c.z * kz, v };
+  }) || farInstances(houses); far.wall.name = 'house:box:wall'; far.roof.name = 'house:box:roof'; grp.add(far.wall, far.roof);
   // mỗi model 3 bộ nhân bản: vừa (.lod2, ~3k, texture 256 — NẠP SẴN, nhẹ), gần (.lod1, ~10k) và sát (.mid, ~20k)
   // NẠP LƯỜI: chỉ khi có nhà của mẫu đó lọt vào tầm (2026-11-10: trước đây nạp sẵn cả 3 bậc × 26 mẫu ≈ 32 MB
   // trên màn nạp). Chưa nạp xong thì nhà gần tạm dùng bậc thấp hơn đã có.
@@ -698,9 +706,10 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
   const buildRange = async (from, to) => {
     const need = new Set();
     for (let k = from; k < to; k++) need.add(houses[order[k]].id);
-    await Promise.all([...need].map((id) => ensureModel(id, post)));
-    // nhà thủ tục AAA: dựng mẫu trước, MỖI mẫu một khối riêng (buildHouse nặng — không nằm giữa vòng lặp dưới)
+    // nhà thủ tục AAA: dựng mẫu trước, MỖI mẫu một khối riêng (buildHouse nặng — không nằm giữa vòng lặp dưới). Phải đứng TRƯỚC ensureModel:
+    // ensureModel gọi procHouse của mọi mẫu trong cùng một việc nên tới 24/12 điểm nhường ở đây vô hiệu (đo: một cú 0,3–0,9 s ngay sau khi mở màn).
     for (const id of need) if (!procDone.has(id) && isProcHouse(id)) { procDone.add(id); await yieldSlice(); procHouse(id); }
+    await Promise.all([...need].map((id) => ensureModel(id, post)));
     const js = new Map(); // mẫu → slot nhà vừa dựng trong bộ nhân bản của mẫu đó
     for (let k = from; k < to; k++) {
       await yieldSlice(); // hết ngân sách khối → chờ tới khung sau (trước khi mở màn: đi tiếp ngay)
@@ -722,7 +731,7 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
       }
       addSolidOBB(cx, cz, hw, hd, h.ry);
       const sp = CB.HOUSE_SPECS[h.id];
-      if (sp) addTall(cx, cz, hw, thd, h.ry, h.y + houseHeight(h, sp) * 0.62);
+      if (sp) { const hh = houseHeight(h, sp); addTall(cx, cz, hw, thd, h.ry, h.y + hh * 0.62, h.y + hh); } // tham số cuối: cao độ nóc (bóng xa)
       built[i] = 1;
       const s = slotOf[i]; if (s) { let l = js.get(s.M); if (!l) js.set(s.M, (l = [])); l.push(s.j); }
     }
@@ -761,7 +770,7 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
     })().catch((e) => console.warn('[city]', m.id, tier, e)).finally(() => { m.busy.delete(tier); pend.delete(p); });
     pend.add(p);
   };
-  let lastX = Infinity, lastZ = Infinity, lastTier = null;
+  let lastX = Infinity, lastZ = Infinity, lastAlt = 0, lastTier = null;
   // CẮT THEO HƯỚNG NHÌN (docs/DOHOA-MANIFEST.md §3.2): nhà ngoài hình nón nhìn (nửa góc ngang + 18° dư) và xa hơn 45 m không
   // ghi vào bộ nhân bản — đo sân Sơn Môn: 1,74 triệu tam giác nhân bản nằm SAU LƯNG / hai bên camera vẫn được vẽ.
   // Trong 45 m luôn giữ (bóng đổ, nhà sát người). view() gọi mỗi khung từ render3d; chỉ tính lại khi camera xoay > 8° / đi > 6 m.
@@ -780,6 +789,7 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
   const view = (cx, cz, fx, fz, halfH, cy = 0) => {
     const ins = houseAt(cx, cy, cz); if (ins !== V.inside) { V.inside = ins; dirty = true; update(lastPx, lastPz); }
     const l = Math.hypot(fx, fz); if (l < 1e-3) { if (V.on) { V.on = false; dirty = true; update(lastPx, lastPz); } return; } // nhìn thẳng xuống: không cắt
+    if (TAM.on && Math.hypot(TAM.x - lastPx, TAM.z - lastPz, TAM.alt - lastAlt) > 14) update(TAM.x, TAM.z); // Quang Học: bậc nhà theo kịp người chơi (vòng cũ 1,5 s một lần → ngự kiếm 40 m/s lệch 60 m)
     fx /= l; fz /= l;
     V.cx = cx; V.cz = cz; V.fx = fx; V.fz = fz; V.cosLim = Math.cos(Math.min(Math.PI * 0.95, halfH + 0.314));
     if (!V.on || fx * V.ax + fz * V.az < 0.99) { V.on = true; V.ax = fx; V.az = fz; dirty = true; update(lastPx, lastPz); } // 0,99 ≈ 8°
@@ -810,13 +820,13 @@ export async function cityHouses(grp, { spawn = null, near = Infinity } = {}) {
           .catch((e) => console.warn('[city] tự lành', e)).finally(() => { healing = false; dirty = true; });
       }
     }
-    if (!dirty && Math.hypot(px - lastX, pz - lastZ) < 6) return;
-    lastX = px; lastZ = pz;
+    if (!dirty && Math.hypot(px - lastX, pz - lastZ, TAM.alt - lastAlt) < 6) return;
+    lastX = px; lastZ = pz; lastAlt = TAM.alt;
     let changed = dirty; dirty = false;
     // bậc từng nhà: 0 gần (.lod1, bóng) · 1 vừa (.lod1) · 2 khối xa · 3 ẩn (ngoài FAR_MAX — sương che · hoặc nhà chưa dựng)
-    const low = getModelQuality() === 'low', nr = low ? 24 : NEAR, md = low ? 45 : MID, vd = low ? 140 : FAR_VC, fm = low ? 800 : FAR_MAX; // máy yếu: vòng bản gốc hẹp hơn (24 m) nhưng VẪN có — trước đây 0 m nên đứng sát nhà vẫn thấy bản rút gọn vỡ mảnh
+    const low = getModelQuality() === 'low', nr = low ? 24 : NEAR, md = low ? 45 : MID, vd = low ? 140 : FAR_VC, fm = low ? (far.toan ? 2400 : 800) : far.toan ? 1e9 : FAR_MAX; // máy yếu: vòng bản gốc hẹp hơn (24 m) nhưng VẪN có — trước đây 0 m nên đứng sát nhà vẫn thấy bản rút gọn vỡ mảnh
     const tierNow = new Int8Array(houses.length);
-    for (let i = 0; i < houses.length; i++) { if (!built[i]) { tierNow[i] = 3; continue; } const d = Math.hypot(houses[i].x - px, houses[i].z - pz); tierNow[i] = !inView(houses[i], i) ? 3 : d < nr ? 0 : d < md ? 1 : d < vd ? 4 : d < fm ? 2 : 3; }
+    for (let i = 0; i < houses.length; i++) { if (!built[i]) { tierNow[i] = 3; continue; } const d = Math.hypot(houses[i].x - px, houses[i].z - pz, TAM.alt); tierNow[i] = !inView(houses[i], i) ? 3 : d < nr ? 0 : d < md ? 1 : d < vd ? (far.toan && isProcHouse(houses[i].id) ? 2 : 4) : d < fm ? 2 : 3; }
     if (!lastTier || tierNow.some((t, i) => t !== lastTier[i])) changed = true;
     lastTier = tierNow;
     if (!changed) return;
