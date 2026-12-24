@@ -827,6 +827,16 @@ Giá: rừng −4 %, chợ +1 % (so hai bản dựng, đo xen kẽ).
 | Bờ sông | 9,4 / 10,6 (−11 %) | 9,4 / 12,0 (−21 %) | 92 / 74 |
 | Rừng | 7,6 / 8,1 (−6 %) | 8,0 / 7,7 (+3 %) | 136 / 114 |
 
+Bảng trên đo buổi sáng, trước ba bản sửa cuối. Đo lại trên bản đóng gói `2fde7af9` (24/12, 19 giờ, cùng cách) khi máy đang có việc khác, CPU 42–69 %, nên mili giây cao hơn; tỉ lệ thì vẫn vậy, bản mới nhanh hơn ở cả mười phép đo:
+
+| Nơi | 10 h | 21 h |
+|---|---|---|
+| Đại lộ | 35,4 / 42,1 (−16 %) | 29,5 / 36,7 (−20 %) |
+| Chợ | 28,0 / 31,3 (−11 %) | 51,5 / 55,1 (−7 %) |
+| Sơn môn | 25,0 / 38,7 (−35 %) | 36,7 / 44,2 (−17 %) |
+| Bờ sông | 16,0 / 21,5 (−25 %) | 20,0 / 23,9 (−16 %) |
+| Rừng | 9,9 / 10,4 (−5 %) | 9,0 / 9,7 (−7 %) |
+
 **Chưa đạt**: áo `master` có chỗ một đỉnh cần hơn bốn xương nên còn dựa vào chốt; thú nuôi, thú rừng chưa có hai thuộc tính này (tệp phiên khác giữ; muốn có chỉ cần gọi `ganDang(geo)` lúc nạp); iPhone chưa có (đi cùng đầu mới).
 
 Ảnh: `output/quang-hoc-2026-12-22/vat-ao-truoc-sau.jpg`.
