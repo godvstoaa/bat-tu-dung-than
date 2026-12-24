@@ -184,7 +184,7 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 89/89 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 90/90 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
 - [x] Cả người, không chỉ mặt: 22 mô hình × 4 phía, đầu ngoảnh ±60°, áo nguyên bản và áo nhuộm 8 bảng màu dân thường + 10 bộ phẩm phục (`ao-truoc-sau.jpg`, §11.11–§11.12).
 - [x] Nếp vải 22 bộ áo × 4 phía, ngày và đêm, lưới gần và lưới xa đặt cạnh nhau, mức cao và mức thấp (`vai-truoc-sau.jpg`, `vai-22-nguoi-*.jpg`, §11.13).
 - [x] Vạt áo bay của `master` nhìn từ sau và chếch trước: không còn mảng xám, mặt lót có nếp (`vat-ao-truoc-sau.jpg`, §11.14).
@@ -193,7 +193,7 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [ ] iPhone: chưa thử trên máy thật.
 - [x] Bộ nhớ đồ hoạ cả game không hơn bản cũ ở cả ba mức (§6).
 - [x] Đợt giảm CPU biên dịch (24/12) không đổi hình: tám cảnh cùng góc trước / sau nhìn như nhau, độ sáng trung bình lệch dưới 1 mức trên 255; 22 bộ áo hai phía, nguyên bản và 8 bảng màu nhuộm, lưới gần và lưới xa.
-- [x] Nghiệm thu bản production: cao, `?qh=off`, thấp, màn cảm ứng 844×390 đều vào được, không lỗi ngoài cảnh báo `[facegen]` có sẵn.
+- [x] Nghiệm thu bản production (`2fde7af9`): cao, thấp, màn cảm ứng 844×390, `?qhoff=nhuom`, `?qhoff=nguoi` vào được, 0 lỗi; `?qh=off` còn một cảnh báo X3577 vô hại của mã làm loá cũ.
 
 ## 9. Đã thử / chưa thử
 
@@ -246,6 +246,8 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 | Hạ trần số luồng biên dịch 45 % xuống 30 %, 18 % (máy bận, giữa của 3 lần) | vào game 44,9 và 46,0 giây, so với 37,1 ở 45 % | giữ 45 % |
 | Viết lại hàm shader cho ít lệnh hơn: gộp vòng dò bốn hướng, lưới ô, cửa sổ, nhiễu bằng `fract` | 101 · 106 · 108 · 97 % thời gian cũ, gộp hết 98 % | bỏ; chỉ bỏ `asin` và bỏ mã không dùng là có lợi |
 | Mỗi bộ áo một bản biên dịch riêng (`#define` theo mô hình) | thêm hai chương trình cho mỗi bộ áo đặc biệt, ăn hết phần lợi | bỏ |
+| **Phản chiếu mặt hồ** · Bước đều nhưng thêm bước dò: 63 · 84 · 105 | điểm lẻ 0,55 · 0,61 · 0,67 %, nhiều hơn 42 bước (0,40 %), nhìn không thêm chi tiết; chưa tìm hiểu vì sao | giữ 42 bước |
+| Hạ độ tin của chỗ chạm theo khoảng hở phía sau vật | điểm lẻ tăng lên 1,08–1,42 % | bỏ |
 | Nghi vải gãy tam giác do three tự suy tiếp tuyến | ba mô hình gãy nặng nhất không có ảnh pháp tuyến | đo ra pháp tuyến hỏng ngay trong tệp (§11.12) |
 
 **Chưa thử**: WebGPU + TSL, ánh sáng gián tiếp dội nhiều lần (probe hoặc surfel), tóc có động lực, bộ nhớ đệm chương trình giữa hai lần vào
@@ -308,6 +310,7 @@ Mọi thứ dưới đây sinh bằng mã lúc chạy, **0 byte tải thêm**. �
 | Áo NPC nhuộm loang lổ; vải của 8 mô hình gãy từng tam giác | §11.12 | §11.12 |
 | Dân đứng xa mặc áo nhuộm có mảng màu da, tam giác đen trên áo (lỗi do chính đợt 24/12 gây ra) | dấu «lưới xa rách ảnh dán» ghi trong `WeakMap` theo lưới; bản lưới bỏ khuôn mặt cũ là lưới **mới** nên mất dấu, nhãn vải tra nhầm chỗ | đọc dấu từ chính thuộc tính của lưới (`aQhMau`). Đỉnh vải mang nhãn da: `npc_lao` 9,8 → 0,8 %, `npc_merchant` 6,4 → 0,2 %. Bài học: thứ gì ghi theo lưới mà cần sống qua một lần nhân bản thì phải nằm **trong** lưới |
 | Hai bàn tay của `npc_nu`, bàn tay nam chính lệch màu với mặt | §11.12 | §11.12 |
+| Rìa mọi bóng soi trên mặt hồ là vân ô bàn cờ, kèm chấm trắng lẻ (rõ nhất ở hồ sen chỗ người chơi xuất hiện) | tia dò phản chiếu khởi đầu lệch ngẫu nhiên theo điểm ảnh; cách đó cần khử răng cưa theo thời gian để làm mịn, game không có | dò theo bước đều (`surface.js › qhSSR`). Đo trên **cùng một khung hình**, đổi núm rồi chụp lại: điểm lệch mạnh khỏi trung vị 3 × 3 giảm 0,62 → 0,40 %; sân ướt đêm, sàn chính điện, sông, cầu không sinh vệt bậc thang. Ảnh `nuoc-truoc-sau.jpg` |
 
 ### 10.2 Vào game
 
@@ -488,6 +491,7 @@ Tốc độ so với cách vẽ cũ (`?qh=off`, chưa có phần Sống Động)
 
 **Gộp thử với bản cuối** (24/12): `cef487b8` + `feat/song-dong-2026-12-22` 75f878a9 (đã chứa `main` 2f27857a), không xung đột. Trên cây gộp: quanghoc 89/89 · songdong 25/25 · songdong-vfx 102/102 · songdong-dongtac 19/19 · upgrade-gates 9/9; bản production mở được, bốn cảnh không lỗi trang.
 Vào game, năm lượt xen kẽ lúc máy bận sẵn 47–71 %: cây gộp giữa 32,3 giây, `main` 33,5.
+Mã cuối của nhánh là `2fde7af9`: sau bản đã gộp thử chỉ đổi `surface.js` (phản chiếu mặt hồ, §10.1) và ca kiểm của nó; thử gộp lại bằng `git merge-tree` với cùng 75f878a9 vẫn không xung đột, chưa dựng lại bản production của cây gộp.
 
 **Còn vướng trên cây gộp: 5–6 giây đầu sau khi mở màn giật hơn `main`.** Tổng các khung trên 90 ms trong 9 giây đầu 7,9 giây so với 2,6 (cùng năm lượt đó). Tách từng phần trên cùng một bản dựng, hai vòng, máy bận sẵn 33–54 %:
 
