@@ -398,9 +398,9 @@ vec4 qhSSR( vec3 w, vec3 r, float rough ) {
   float L = qhU[${I.ssr}].y; if ( d.w < 0.0 ) L = min( L, ( a.w - 0.25 ) / - d.w );
   vec4 b = a + d * L; float ka = 1.0 / a.w, kb = 1.0 / b.w; vec2 pa = a.xy * ka, dp = b.xy * kb - pa;
   vec2 q = abs( dp ) + 1e-6, t2 = ( 1.0 - sign( dp ) * pa ) / q; float tm = min( 1.0, min( t2.x, t2.y ) ); if ( tm <= 0.0 ) return vec4( 0.0 );
-  float j = qhIgn( gl_FragCoord.xy ), s0 = 0.0, z0 = a.w; const int N = 42; vec2 hit = vec2( -2.0 ), pm = hit; float zh = 0.0, em = 1e9, zm = 0.0;
+  float s0 = 0.0, z0 = a.w; const int N = 42; vec2 hit = vec2( -2.0 ), pm = hit; float zh = 0.0, em = 1e9, zm = 0.0;
   for ( int i = 0; i < N; i ++ ) {
-    float s = ( float( i ) + 0.45 + j * 0.55 ) / float( N ); s = tm * s * mix( s, 1.0, 0.45 );
+    float s = float( i + 1 ) / float( N ); s = tm * s * mix( s, 1.0, 0.45 ); // bước ĐỀU, không lệch ngẫu nhiên từng điểm ảnh: game không khử răng cưa theo thời gian nên độ lệch hiện nguyên thành vân ô bàn cờ quanh mọi bóng soi trên mặt hồ (đo 24/12: chấm lẻ 0,62 → 0,40 %)
     vec2 p = pa + dp * s; float z = 1.0 / ( ka + ( kb - ka ) * s ), e = z - textureLod( qhZ, p * 0.5 + 0.5, 0.0 ).r;
     if ( e > 0.0 && e < max( 0.45 + z * 0.012, abs( z - z0 ) * 1.35 ) ) {
       float lo = s0, hi = s; for ( int k = 0; k < 5; k ++ ) { float m = ( lo + hi ) * 0.5; if ( 1.0 / ( ka + ( kb - ka ) * m ) > textureLod( qhZ, ( pa + dp * m ) * 0.5 + 0.5, 0.0 ).r ) hi = m; else lo = m; }
