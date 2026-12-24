@@ -44,6 +44,20 @@ dùng chung». Một chỗ sửa, toàn bộ cảnh đổi theo.
 | Rohmer và cs. 2010, nếp vải từ tensor kéo giãn ([PDF](http://imagine.inrialpes.fr/people/Damien.Rohmer/documents/publications/10_sigasia_wrinkle/pdf/RPCHS_SIGASIA10.pdf)); SIGGRAPH Asia 2024, nếp từ tensor mêtric ([trang bài](https://dl.acm.org/doi/10.1145/3681758.3698011)) | trích đoạn | so dáng gốc với dáng đứng để biết chỗ nào vải bị nén |
 | Zeltner và cs. 2022, lớp lông tơ của vải ([PDF](https://tizianzeltner.com/projects/Zeltner2022Practical/sheen.pdf)); tài liệu Filament, mục vải ([trang](https://google.github.io/filament/Filament.md.html)) | trích đoạn | độ nhám theo loại vải; lớp lông tơ đã có từ vòng 1 |
 
+### 2.1 Mức đọc, và nguồn xem thêm
+
+Đối chiếu lại nhật ký phiên lúc kết thúc (24/12). **Mở và đọc được cả trang chỉ có sáu**: bài của Maxime Heckel, shader dò tia của Hillaire, bài về da trán (§12.1), hai bài về mặt trẻ em (§11.10), trang giới thiệu của tác giả bài SIGGRAPH Asia 2024.
+Mọi nguồn khác, kể cả các bảng §11.2 và §12.1, đọc qua **trích đoạn do công cụ tìm kiếm trả về**. ACM và CORE từ chối (403), HAL chặn máy; bốn tệp PDF (tóc của Karis, Schmidt 2009, Rohmer 2010, một bản trên Semantic Scholar) tải được nhưng công cụ không đọc ra chữ.
+
+Đã xem trích đoạn nhưng chưa ghi ở bảng nào:
+
+- **Trời**: [Brunetons-Improved-Atmospheric-Scattering](https://github.com/Scrawk/Brunetons-Improved-Atmospheric-Scattering) · [Towards Physically-Based Sky-Modeling](https://arxiv.org/pdf/2412.11883).
+- **Nụ cười, nhịp nét mặt**: [Gummy Smile Etiology and Treatment Options](https://dergipark.org.tr/en/download/article-file/3870410) · [Dynamics of facial expression](https://sites.pitt.edu/~jeffcohn/biblio/SchmidtCohn2001.pdf) (Schmidt, Cohn 2001) · [Movement Differences between Deliberate and Spontaneous Facial Expressions](https://link.springer.com/article/10.1007/s10919-005-0003-x) · [The timing of facial motion in posed and spontaneous smiles](https://www.ri.cmu.edu/pub_files/pub4/cohn_jeffrey_2004_1/cohn_jeffrey_2004_1.pdf) · [Signal characteristics of spontaneous facial expressions](https://sites.pitt.edu/~kschmidt/schmidtetal03.pdf).
+- **Da mặt dời bao nhiêu**: [Three-Dimensional Quantification of «Still» Points during Normal Facial Movement](https://www.researchgate.net/publication/13203715_Three-Dimensional_Quantification_of_Still_Points_during_Normal_Facial_Movement) · [Quantification of the Three-Dimensional Displacement of Normal Facial Movement](https://journals.sagepub.com/doi/10.1177/000348940010900507) · [thang nếp nhăn cho người Trung Quốc](https://pubmed.ncbi.nlm.nih.gov/40965876/).
+- **Nét mặt khi trò chuyện, dựng khuôn mặt**: [Specific facial signals associate with categories of social actions conveyed through questions](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0288104) · [bằng sáng chế US 10079029](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/10079029) · [Dynamic Facial Expression of Emotion Made Easy](https://arxiv.org/pdf/1211.4500) · [MMME, bộ dữ liệu vi biểu cảm](https://arxiv.org/pdf/2506.09834) · [RigAnyFace](https://openreview.net/pdf/552ddc29b6d7d60878ca8ccd0091c113edba3b8c.pdf) · [High-Quality Mesh Blendshape Generation, ECCV 2024](https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/08847.pdf).
+- **Mặt trẻ em**: [Head and Face Anthropometric Study for Chinese Children](https://ira.lib.polyu.edu.hk/bitstream/10397/105439/1/Fu_Head_Face_Anthropometric.pdf) · [A guided manual method for juvenile age progression](https://researchonline.ljmu.ac.uk/id/eprint/12298/1/Manuscript%20(Sympletic).pdf) · [Frontal facial proportions of 12-year-old southern Chinese](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4536598/).
+- **Vải**: [Physics-inspired Estimation of Optimal Cloth Mesh Resolution](https://dl.acm.org/doi/full/10.1145/3721238.3730619) · [Procedural phasor noise](https://dl.acm.org/doi/10.1145/3306346.3322990) (cân nhắc rồi không dùng) · [Multi-Dimensional Procedural Wave Noise](https://dl.acm.org/doi/10.1145/3730928) · [A Realistic Multi-scale Surface-based Cloth Appearance Model](https://sites.cs.ucsb.edu/~lingqi/publications/paper_sig24cloth.pdf) · [Fabric Normal Map Guide](https://normalmap.ai/learn/fabric-normal-map-textile-guide/).
+
 ## 3. Phương án đã cân
 
 | Phương án | Được | Mất | Chọn |
@@ -656,7 +670,7 @@ viền khuất trễ một khung khi mặt lướt nhanh sát ống kính. Camer
 | Rộng miệng | 36,8 | 39,9 | 39,9 | 36,5 · 34,7 |
 | Mắt ngang × cao | | 32,7 × 12,9 | 32,9 × 13,6 | 34,2 × 12,2 |
 
-  Đầu trong game to hơn đời thật vì mô hình gốc có đầu to; tỉ lệ các nét với nhau mới là thứ giữ theo số đo. Nguồn: [trẻ Romania 5–14 tuổi](https://www.mdpi.com/1660-4601/18/10/5288),
+  Đầu trong game to hơn đời thật vì mô hình gốc có đầu to; tỉ lệ các nét với nhau mới là thứ giữ theo số đo. Nguồn: [trẻ Romania 3,5–14,5 tuổi](https://www.mdpi.com/1660-4601/18/10/5288),
   [3D Facial Norms, phần trăm so với người lớn](https://pmc.ncbi.nlm.nih.gov/articles/PMC4841054/) (sọ 88–91 %, mặt 80–84 %, mắt 86–88 %, mũi 74–78 %, miệng 79–82 % lúc 3–6 tuổi).
 
 ### 11.11 May lại áo, ngực và tay chân
