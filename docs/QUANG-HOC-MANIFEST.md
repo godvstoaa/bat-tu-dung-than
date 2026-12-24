@@ -55,7 +55,7 @@ dùng chung». Một chỗ sửa, toàn bộ cảnh đổi theo.
 
 ## 4. Kiến trúc «Quang Học» (`src/game/quanghoc/`)
 
-55 tệp, 7.480 dòng, 0 byte tài sản tải thêm. Ngoài thư mục này chỉ sửa 26 tệp game (+332 / −120 dòng), phần lớn là móc 1–10 dòng.
+61 tệp, 7.874 dòng, không dùng tài sản làm từ công cụ khác; tải thêm 22 ảnh nếp vải tự nướng bằng mã (3,0 MB cả bộ, ai đứng gần mới tải, §11.13). Ngoài thư mục này chỉ sửa 26 tệp game (+345 / −127 dòng), phần lớn là móc 1–10 dòng.
 
 ```
 KHUNG TẠO ẢNH
@@ -63,6 +63,7 @@ index.js                bậc chất lượng, đồng bộ theo giờ, vẽ kh�
 chunks.js · surface.js  GLSL vá vào ShaderChunk + móc vật liệu · bề mặt: nổi khối, hạt, bùn, rêu, ướt, bóng mềm, phản chiếu
 tia.js · nhe.js         tỉa mã shader trước khi giao cho trình duyệt · việc thừa mỗi khung trên luồng chính
 gpu.js                  vẽ toàn màn hình, hâm nóng chương trình
+xuong.js                chỉ số xương số thực: hết cảnh dịch lại shader đỉnh ở lần vẽ đầu (§10.2)
 TRỜI
 atmos.js · sky.js       khí quyển bản CPU · 3 LUT trên GPU, vòm trời, môi trường phản chiếu
 clouds.js · mayle.js    mây thể tích rải khung · mây ôm đảo, biển mây tầng trời
@@ -83,7 +84,7 @@ nhaxa · phuxa · thanhxa · lodlon · tam   nhà xa · phủ xa · cây và sâ
 dentroi.js              đèn trời giấy dó
 ovuong · nhieu · nen    trung bình ô 2 × 2 · nhiễu dùng chung · nén ảnh BC3 trong Worker
 NGƯỜI
-nguoi*.js               17 tệp, xem §11.3
+nguoi*.js               21 tệp, xem §11.3 · nhuom.js: nhuộm áo tính bằng JS (§10.2)
 ```
 
 Ý chính: thêm 3 sampler cho mỗi vật liệu (mảng «thế giới», ảnh «màn hình», nhiễu 3D), vật soi bóng thêm 2 (khung trước + độ sâu). Còn lại là số học.
@@ -130,12 +131,12 @@ Máy đo: RTX 4070 laptop, 32 luồng, bản dựng production, mức «high». 
 | Khoản | Đặt ra (high / mid / thấp) | Đo được | |
 |---|---|---|---|
 | Khung hình so với `?qh=off` | không chậm quá 5 % | −23 % tới −11 %, giữa −14 % (sáu nơi, ngày và đêm, §10.3) | đạt |
-| Vào game so với `?qh=off` | (không đặt) | cao 22,3 so với 22,3 giây lúc máy rảnh, **29,9 so với 26,8 lúc máy bận** (khoảng 13 nhân đang chạy việc khác); thấp 22,9 so với 25,4 (giữa của 3 lần, trình duyệt trắng) | máy rảnh: ngang; CPU bị tranh: chậm hơn 12 %; mức thấp nhanh hơn |
+| Vào game so với bản `main` đang có | (không đặt) | cao 18,4 so với 19,5 giây (giữa của 10 lượt xen kẽ, tải máy 12–92 %); **lúc máy thật rảnh 15,6–16,3 so với 14,5–14,6**. Máy yếu giả lập 8 nhân nhỏ: 37,0 so với 37,1. Thấp 22,9 so với 25,4 (so với `?qh=off`) | máy rảnh: chậm hơn 1–1,5 giây; mức thấp nhanh hơn. Khung dài nhất sau khi mở màn 0,13–0,22 giây, `main` 0,42–0,43 |
 | Bộ nhớ đồ hoạ **cả game** so với `?qh=off` (ảnh + bộ đệm vẽ + lưới, đếm ở lớp WebGL) | không hơn bản cũ | chỗ có một, hai người: cao 1.084 / 1.116 MB · vừa 976 / 988 · thấp 515 / 625. **Tám kiểu người đứng gần** (cao): 1.426 / 1.807 | đạt cả ba mức; càng đông người càng lợi (§11.13) |
 | Trong đó phần đường ống tự khai | 70 / 30 / 6 MB | 194,9 / 71,4 / 22 MB | vượt số đặt ban đầu, bù lại bằng chỗ khác |
 | Lưới đầu người | (không đặt) | 38,3 MB cho 23 bộ xương, 78 lưới | |
 | Sampler thêm mỗi vật liệu | 2 / 2 / 1 | 3, vật soi bóng 5 | **vượt**, chưa chạm trần 16 |
-| Tổng CPU biên dịch shader lần vào đầu | (không đặt) | 126 so với 106 giây CPU của bản cũ (+20 %) | máy ít nhân sẽ thấy |
+| Tổng CPU biên dịch shader lần vào đầu | (không đặt) | 111,5 so với 78,3 giây CPU của bản cũ (**+42 %**; trước đợt 24/12 là 136,6, tức +74 %; con số +20 % từng ghi ở đây là sai) | vượt: máy ít nhân sẽ thấy ở lần vào đầu |
 
 - **Bộ nhớ nằm ở đâu** (cao, 1600×900, đo ở vòng 3 tại sơn môn: 1.021 MB, bản cũ 1.045): lưới 232 · ảnh tạo từ `render3d` (mô hình, tường, đất, khung HDR) 409 · ảnh do three tạo (bóng, môi trường, xương) 102 · ảnh cây 100 · bộ đệm vẽ 4 mẫu 76 · trường thế giới, mây, núi 61 · hậu kỳ 16 · mặt đất cho cỏ 13 · còn lại 12.
   **Đính chính**: số 194,9 MB báo ở vòng trước chỉ là phần tự khai, thiếu ảnh cây và đệm độ sâu. Đếm lại cả game thì khi đó là **1.558 MB**, hơn bản cũ 513 MB. Hai lần sửa:
@@ -183,7 +184,7 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [x] Độ sáng 10 h: trung vị 115–175 / 255, điểm cháy ≤ 0,4 % (đích §5 đã nới, lý do ghi ở đó).
 - [x] Đợt tăng tốc cuối không đổi hình: 17 cặp ảnh cùng góc trước / sau lệch trung bình 0,1–1,4 mức trên 255, chỉ hai cảnh có người đứng sát ống kính lệch 4–5 mức vì khác tư thế.
 - [x] Bộ đếm kích hoạt: `__hq.renderer.qh.report()` — `lut`, `env`, `field`, `screen`, `clouds`, `hoan`, `boVe`, `tia`, `nhe`, `moc`, `nguoi` (`noi`, `tieng`, `loi`) …
-- [x] `node scripts/test-game-quanghoc.mjs` 79/79 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
+- [x] `node scripts/test-game-quanghoc.mjs` 89/89 · đủ các phần của `npm run test:game` 0 hỏng · máy chủ: `test-game-transfer-server` 8/8, `test-quan-auth` 10/10, `test-quan-mmo` 23/23 (phải chạy riêng một mình) · bản dựng production.
 - [x] Cả người, không chỉ mặt: 22 mô hình × 4 phía, đầu ngoảnh ±60°, áo nguyên bản và áo nhuộm 8 bảng màu dân thường + 10 bộ phẩm phục (`ao-truoc-sau.jpg`, §11.11–§11.12).
 - [x] Nếp vải 22 bộ áo × 4 phía, ngày và đêm, lưới gần và lưới xa đặt cạnh nhau, mức cao và mức thấp (`vai-truoc-sau.jpg`, `vai-22-nguoi-*.jpg`, §11.13).
 - [x] Vạt áo bay của `master` nhìn từ sau và chếch trước: không còn mảng xám, mặt lót có nếp (`vat-ao-truoc-sau.jpg`, §11.14).
@@ -191,6 +192,7 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 - [ ] `npm run docs:check` 12/14: phụ lục A1, A2 sinh tự động đang do phiên khác giữ; người gộp nhánh chạy `node scripts/docs-game-gen.mjs`.
 - [ ] iPhone: chưa thử trên máy thật.
 - [x] Bộ nhớ đồ hoạ cả game không hơn bản cũ ở cả ba mức (§6).
+- [x] Đợt giảm CPU biên dịch (24/12) không đổi hình: tám cảnh cùng góc trước / sau nhìn như nhau, độ sáng trung bình lệch dưới 1 mức trên 255; 22 bộ áo hai phía, nguyên bản và 8 bảng màu nhuộm, lưới gần và lưới xa.
 - [x] Nghiệm thu bản production: cao, `?qh=off`, thấp, màn cảm ứng 844×390 đều vào được, không lỗi ngoài cảnh báo `[facegen]` có sẵn.
 
 ## 9. Đã thử / chưa thử
@@ -200,10 +202,10 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 | Thử | Đo được | Kết luận |
 |---|---|---|
 | Chờ biên dịch bằng cách tắt `checkShaderErrors` | không khác; chỗ chờ dời sang lệnh khác | bỏ |
-| Chỉ bỏ chú thích trong shader | biên dịch −12…−13 % | thay bằng tỉa cả nhánh `#if` |
+| Chỉ bỏ chú thích trong shader | biên dịch −12…−13 % ở lần đo đầu; đo lại 24/12: bỏ trước ≤ 0,4 ms mỗi shader | thay bằng tỉa cả nhánh `#if` |
 | Viết lại hàm shader chung cho hết rẽ nhánh | −3 % lệnh, thời gian biên dịch không đổi rõ | bỏ |
 | Biên dịch lười chương trình chưa cần | 77/106 chương trình chuẩn cần ngay trong 0,7 giây đầu, 94 sau một vòng nhìn | bỏ |
-| Gộp chương trình gần giống nhau | khác nhau ở phần đỉnh; ANGLE vẫn biên dịch lại phần điểm ảnh cho từng chương trình | bỏ |
+| Gộp chương trình gần giống nhau | khác nhau ở phần đỉnh; ANGLE vẫn biên dịch lại phần điểm ảnh cho từng chương trình (221 chương trình, 177 mã điểm ảnh khác nhau) | bỏ; riêng thân người gộp được vì bỏ hẳn khuôn mặt cũ (§10.2) |
 | Gửi biên dịch hết một lượt | tổng CPU 92 → 165 giây, thợ dựng địa hình đói luồng | giữ trần 45 % số nhân |
 | Hoãn vẽ theo vật liệu, không tính số khuôn hình | vẫn khựng 0,5 giây | khoá theo (vật liệu, loại vật, số khuôn hình) |
 | Tăng sáng gian giữa thái dương và tai × 5 | nhìn không khác | bỏ |
@@ -240,10 +242,15 @@ kém hơn thứ mã làm được. Nhà, đồ đạc, thân và khối áo nhâ
 | Chỉ thay ảnh pháp tuyến | mép tay áo nhìn xiên thành sọc trắng đen như nhựa ướt | sườn nếp quay lưng về máy quay không được hiện (§11.13) |
 | Nếp tính trong shader theo hướng nén (nhiễu phasor) | chưa dựng: phải thêm mã vào shader nặng nhất của người, dễ ra vân tay như lần thử ở §11.11 | nướng sẵn, 0 phép tính thêm lúc chạy |
 | Vẽ sợi dệt | sợi 1 mm, ở cự ly gần nhất của máy quay (2,4 m) một điểm ảnh đã rộng 2,2–2,7 mm | không làm |
+| **Vào game, 24/12** · Chỉ rút hạn chờ còn 0,5 giây rồi mở màn | vào sớm hơn 2 giây nhưng đứng 0,7 giây ngay sau đó | gửi sớm từ khung thứ hai, mở khi không còn thiếu vật đáng kể |
+| Hạ trần số luồng biên dịch 45 % xuống 30 %, 18 % (máy bận, giữa của 3 lần) | vào game 44,9 và 46,0 giây, so với 37,1 ở 45 % | giữ 45 % |
+| Viết lại hàm shader cho ít lệnh hơn: gộp vòng dò bốn hướng, lưới ô, cửa sổ, nhiễu bằng `fract` | 101 · 106 · 108 · 97 % thời gian cũ, gộp hết 98 % | bỏ; chỉ bỏ `asin` và bỏ mã không dùng là có lợi |
+| Mỗi bộ áo một bản biên dịch riêng (`#define` theo mô hình) | thêm hai chương trình cho mỗi bộ áo đặc biệt, ăn hết phần lợi | bỏ |
 | Nghi vải gãy tam giác do three tự suy tiếp tuyến | ba mô hình gãy nặng nhất không có ảnh pháp tuyến | đo ra pháp tuyến hỏng ngay trong tệp (§11.12) |
 
 **Chưa thử**: WebGPU + TSL, ánh sáng gián tiếp dội nhiều lần (probe hoặc surfel), tóc có động lực, bộ nhớ đệm chương trình giữa hai lần vào
-(trình duyệt tự giữ, chưa điều khiển), gộp lưới tĩnh của `landmarks` (5.800 vật), chia nhỏ khung bằng `OffscreenCanvas`, tách shader mặt đất thành bản trong thành và bản hoang dã.
+(trình duyệt tự giữ, chưa điều khiển), gộp lưới tĩnh của `landmarks` (5.800 vật), chia nhỏ khung bằng `OffscreenCanvas`, tách shader mặt đất thành bản trong thành và bản hoang dã, vẽ lưới lẻ bằng chương trình của bản nhân bản (§13 việc 5),
+dời rễ đảo, cột đá, cây trên sườn (0,84 giây luồng chính, đã rải theo khung rảnh) sang Worker.
 
 ## 10. Cảnh vật: cách làm và số đo
 
@@ -299,6 +306,8 @@ Mọi thứ dưới đây sinh bằng mã lúc chạy, **0 byte tải thêm**. �
 | Lá rơi đổi mùa làm khựng 382–445 ms | đổi vật liệu sang chương trình chưa biên dịch | vẽ tạm bằng vật liệu cũ tới khi có bản mới |
 | Điện thoại: đồng cỏ lấm chấm que đen | cỏ Blender cũ tô mặt sau lá bằng pháp tuyến lật | `coCu` (`chunks.js`): 308 → 0 điểm đen trong ảnh mẫu |
 | Áo NPC nhuộm loang lổ; vải của 8 mô hình gãy từng tam giác | §11.12 | §11.12 |
+| Dân đứng xa mặc áo nhuộm có mảng màu da, tam giác đen trên áo (lỗi do chính đợt 24/12 gây ra) | dấu «lưới xa rách ảnh dán» ghi trong `WeakMap` theo lưới; bản lưới bỏ khuôn mặt cũ là lưới **mới** nên mất dấu, nhãn vải tra nhầm chỗ | đọc dấu từ chính thuộc tính của lưới (`aQhMau`). Đỉnh vải mang nhãn da: `npc_lao` 9,8 → 0,8 %, `npc_merchant` 6,4 → 0,2 %. Bài học: thứ gì ghi theo lưới mà cần sống qua một lần nhân bản thì phải nằm **trong** lưới |
+| Hai bàn tay của `npc_nu`, bàn tay nam chính lệch màu với mặt | §11.12 | §11.12 |
 
 ### 10.2 Vào game
 
@@ -311,7 +320,7 @@ Bản đầu của vòng này vào game **chậm hơn bản cũ 6 giây**. Ghi v
 | Trường cao độ đọc hai lần trong mọi shader | 1.323 → 1.228 lệnh | đọc một lần, dùng lại |
 | Cây dựng ở luồng chính | 2,2 giây | dựng trong Worker, còn 0,2 |
 
-Sau khi sửa: mới 20,2 · 22,3 · 23,1 giây, cũ 21,4 · 22,3 · 23,0 giây (chạy xen kẽ, hồ sơ trình duyệt mới tinh, máy đang có phiên khác). Tổng CPU biên dịch 165 → 126 giây (bản cũ 106): máy nhiều nhân không thấy, máy 4 nhân lần vào đầu sẽ lâu hơn; từ lần hai trình duyệt đã nhớ.
+Sau khi sửa: mới 20,2 · 22,3 · 23,1 giây, cũ 21,4 · 22,3 · 23,0 giây (chạy xen kẽ, hồ sơ trình duyệt mới tinh, máy đang có phiên khác). Tổng CPU biên dịch 165 → 126 giây, tính bằng đồng hồ treo tường của từng chương trình; con số «bản cũ 106» đi kèm khi đó là sai, đo lại ở cuối mục này. Từ lần vào thứ hai trình duyệt đã nhớ shader.
 
 **Vòng 3** thêm nhiều thứ phải dựng lúc nạp nên có lúc vào game chậm hơn vòng 2 tới 3 giây. Năm nguyên nhân, đã sửa cả năm:
 
@@ -333,10 +342,63 @@ Sau khi sửa: mới 20,2 · 22,3 · 23,1 giây, cũ 21,4 · 22,3 · 23,0 giây 
 
 Màn cảm ứng 844×390 (một lượt mỗi bản): 33,1 giây so với 39,1 của vòng 2, đứng lâu nhất 4,6 so với 6,5 giây.
 
-Mức cao, đo xen kẽ bốn vòng, hồ sơ trình duyệt mới tinh: vòng 3 19,1 · 20,8 · 19,7 · 21,0 giây, vòng 2 20,3 · 20,0 · 19,9 · 19,9 giây. Giữa 20,3 so với 20,0: ngang nhau.
+Mức cao, đo xen kẽ bốn vòng, hồ sơ trình duyệt mới tinh: vòng 3 19,1 · 20,8 · 19,7 · 21,0 giây, vòng 2 20,3 · 20,0 · 19,9 · 19,9 giây. Giữa 20,3 so với 20,0: vòng 3 ngang vòng 2 (so với cách vẽ cũ thì xem cuối mục này).
 
 Sau đợt vải và nhuộm (24/12), đo lại khi máy đang có việc khác chiếm khoảng 13 nhân, CPU 75–80 %: vòng 3 31,3 · 32,8 · 31,3 giây, vòng 2 30 · 30 · 29,7. Một loạt khác: mới 28,6 · 29,9 · 32,4 giây, `?qh=off` 27,4 · 26,7 · 26,8.
-Khi CPU bị tranh, 20 % CPU biên dịch nhiều hơn (§6) lộ ra thành khoảng 3 giây chờ. Máy ít nhân sẽ gặp đúng cảnh này ở lần vào đầu; từ lần hai trình duyệt đã nhớ shader.
+Khi CPU bị tranh, phần CPU biên dịch nhiều hơn (§6) lộ ra thành khoảng 3 giây chờ. Máy ít nhân sẽ gặp đúng cảnh này ở lần vào đầu; từ lần hai trình duyệt đã nhớ shader.
+
+**Khựng ngay sau khi mở màn, bước chờ cuối và CPU biên dịch (24/12).** Đo lại bản đã ghi «xong» thì thấy hai câu của chính tài liệu này sai: vào game **không** ngang cách vẽ cũ, và CPU biên dịch **không** chỉ hơn 20 % mà hơn **74 %** (đo từng chương trình một, ghim vào 8 nhân, xen kẽ hai bản).
+Ghi vết luồng chính, tiến trình đồ hoạ và lệnh D3D của từng khung ra mười nguyên nhân. Dấu ★ là lỗi có sẵn từ bản `main`: sửa xong thì cả `?qh=off` cũng vào nhanh hơn bản `main` thật.
+
+| Nguyên nhân | Đo | Sửa |
+|---|---|---|
+| ★ Chỉ số xương là số nguyên: ANGLE dịch lại shader đỉnh cho kiểu thuộc tính đó **ở lần vẽ đầu**, cổng «vẽ không chờ» không biết | 14 lần dịch lại, luồng chính đứng 1,64 giây ngay sau khi mở màn | đổi sang số thực lúc nạp (`xuong.js`): 0 lần, khung dài nhất 983 → 233 ms; tốn thêm 1,7 MB cho 141 nghìn đỉnh |
+| ★ Hâm nóng shader bóng đổ bằng cảnh có sương, còn three vẽ bóng với cảnh rỗng: khoá lệch, gửi trước bao nhiêu bỏ phí bấy nhiêu | 230 chương trình, 15 cái không ai dùng | hâm nóng bằng bản cảnh không sương, tính cả người và thú: 215 |
+| ★ Đợi hết mọi chương trình rồi mới mở màn, mà gửi ở khung cuối cùng | 8–14 chương trình, ngồi chờ 1,9–3,8 giây | gửi từ khung thứ hai dưới màn che; mở màn khi hai khung liền không thiếu vật đáng kể nào, chậm nhất 1,2 giây; vật tới muộn hiện sau |
+| ★ Dựng nốt khối phố còn lại (`rest`) trong **một** tác vụ ngay sau khi mở màn | 0,3–0,9 giây | mỗi mẫu nhà một lát |
+| ★ three duyệt lại cả cảnh để tìm đèn ở **mỗi** lần gửi biên dịch | hơn 5.800 vật × số lượt gửi | tìm một lần, dùng lại (`chiDen`) |
+| Đầu của người chơi dựng muộn | 10 giây sau khi có thân | xin ngay lúc đăng ký |
+| Mọi con thú chung một chương trình nhưng nạp cuối cùng | tới muộn 0,3–1,4 giây | một tam giác ẩn mang đúng vật liệu đó gửi từ đầu |
+| Sư Phụ ngồi xuống thì áo đổi sang lưới 18 khuôn, chương trình mới chưa xong | biến mất vài khung | vẽ tạm bằng lưới cũ |
+| Nướng ảnh môi trường lần đầu khi shader của nó còn đang biên dịch | ảnh rỗng, cỡ khác nên vật liệu biên dịch lại | để dành chỗ đúng cỡ ngay lúc tạo, nướng khi chương trình đã sẵn |
+| Shader của lớp này nặng hơn và có bản trùng | 136,6 giây CPU, bản cũ 78,3 | năm việc dưới đây |
+
+**Năm việc giảm CPU biên dịch**, chọn bằng cách tắt từng khối trong shader thật rồi đo lại (`output/khoi-ct.mjs`):
+
+1. **Bỏ một phép `asin`** trong phép đổi hướng nhìn sang toạ độ ảnh trời. Mọi vật liệu đều có nó; trình biên dịch D3D trải nó ra rất dài, riêng nó chiếm 10–12 % của shader chuẩn. Thay bằng `v = 0,5 + 0,5·sign(y)·√(1 − √(1 − |y|))`, phép ngược chỉ có nhân và cộng, đường chân trời vẫn được chia dày. Ảnh trời vẽ theo đúng phép mới nên không lệch.
+2. **Một thân người một chương trình.** Lưới gốc mang 12 khuôn mặt cũ dù đầu cũ đã cắt, nên ba loại vải biên dịch hai lần (có khuôn, không khuôn), và loại `-e3` thêm một lần nữa. Nay bỏ khuôn mặt cũ khỏi lưới, dùng chung khoá, và chỉ biên dịch **sau** khi nhân vật đã đăng ký với hệ đầu mới: 11 → 6 chương trình thân người.
+3. **Nhuộm áo tính bằng JS** (`nhuom.js`). Màu vải đã nhuộm chỉ phụ thuộc màu nhuộm chứ không phụ thuộc điểm ảnh; trước đây mỗi điểm ảnh đổi RGB → HSV → RGB hai lần. So với bản GLSL trên GPU ở 24 bộ màu × 256 màu vải: lệch lớn nhất 2,7 × 10⁻⁶.
+4. **Chỉ người mới mang mã của người**: nối cổ, dệt áo, nhuộm tay nằm trong `#ifdef QH_THAN`, thú không phải biên dịch.
+5. **Bỏ mã mí mắt của đầu cũ** khi đầu mới đã thay.
+
+Đo trên tiến trình đồ hoạ ghim vào 8 nhân nhỏ, ba bộ shader thật của game xen kẽ trong cùng một lượt (`output/gia-nguoi.mjs`, `gia-nhieu.mjs`). «Lần đầu» = trộn muối vào mã để driver coi như chưa từng thấy.
+
+| | Cách vẽ cũ | Trước 24/12 | Nay |
+|---|---|---|---|
+| Số chương trình lúc vào | 231 | 221 | 210 |
+| **CPU giây, người vào lần đầu** | 78,3 | 136,6 (+74 %) | **111,5 (+42 %)** |
+| CPU giây, driver đã nhớ phần điểm ảnh | 66,6 | 140,7 | 116,3 |
+| Trong đó thân người | 7 × 0,78 = 5,4 | 11 × 2,35 = 25,9 | 6 × 1,84 = 11,0 |
+| Vật liệu chuẩn | 129 × 0,48 = 61,6 | 96 × 0,86 = 82,7 | 96 × 0,78 = 74,8 |
+| Đất · đầu mới · tóc | 0,9 · – · – | 4,9 · 5,7 · 2,0 | 5,3 · 4,9 · 2,0 |
+
+Phần còn vượt nằm ở vật liệu chuẩn: mỗi cái nặng hơn 1,6 lần vì mang bóng xa, nắng hắt, đèn đêm, bề mặt. Trong 210 chương trình còn 33 cái trùng nguyên mã điểm ảnh với cái khác (16,0 giây CPU), chỉ khác phần đỉnh → việc 5 ở §13.
+
+Vào game, máy 32 luồng, 1600 × 900, mức cao, mười lượt xen kẽ hai bản dựng production, trình duyệt trắng: bản này giữa **18,4** giây, `main` 19,5, cùng bản dựng với `?qh=off` 17,7; tải máy lúc đo dao động 12–92 %.
+Tách theo tải thì khác: lúc máy thật rảnh (12–18 %) bản này **chậm hơn `main` 1,0–1,5 giây** (15,6 và 16,3 so với 14,5 và 14,6). Có hai lượt lệch hẳn, 27,0 và 52,9 giây; xem bảng cuối mục.
+Khung dài nhất sau khi mở màn 133 và 217 ms, `main` 417 và 433; tổng các khung trên 90 ms 0,38 và 1,35 giây so với 1,10 và 1,42. Máy yếu giả lập (8 nhân nhỏ, ba lượt): 37,0 giây so với 37,1, `?qh=off` 42,0; khung dài nhất 317 ms so với 717.
+Trên máy yếu, mở màn xong còn đúng hai người dân đứng cách 25–28 m hiện muộn 0,04 giây.
+
+**Lượt lệch hẳn là do máy hay do mã?** Lượt nào lâu bất thường cũng rơi vào bản này nên phải kiểm, không được đổ cho máy bận. `output/vaodai.mjs` ghi mỗi nửa giây CPU của chính trình duyệt đo và CPU của mọi việc khác trên máy (24 lượt, xen kẽ với `?qh=off` cùng bản dựng):
+
+| Việc khác đang chiếm (trên 32 luồng) | Ưu tiên của trình duyệt đo | Vào game, bản này | Vào game, `?qh=off` | Tổng khung > 90 ms trong 9 giây đầu, này / cũ |
+|---|---|---|---|---|
+| 9–14 | thấp | **21,4** (19,8–23,2) | 23,0 (21,7–23,9) | 0,9 / 1,9 giây |
+| 25–26 | thấp | 40,3 (39,4–43,0) | **31,8** (31,0–33,2) | 3,9 / 3,2 giây |
+| 21–26 | bình thường, như người chơi mở | **31,6** (28,9–32,9) | 34,4 (34,3–35,0) | 4,7 / 3,5 giây |
+
+Lượt lệch là do máy hết nhân. Nhưng chỉ khi trình duyệt chạy ở ưu tiên thấp (tôi đặt vậy suốt các đợt đo để nhường máy cho việc khác) thì bản này mới thua: tiến trình đồ hoạ của Chromium luôn ở ưu tiên cao hơn, hàng biên dịch dài hơn của bản này lấy hết nhân còn lại, luồng chính bị bỏ đói ở hai bước nạp đầu. Ở ưu tiên bình thường thì bản này mở màn sớm hơn khoảng 3 giây, đổi lại 9 giây đầu giật nhiều hơn 1,2 giây vì vài shader còn dịch nốt.
+Giá thật vẫn là CPU: tới lúc vào game, lần đầu, cả trình duyệt tốn 227 giây CPU so với 115 (riêng tiến trình đồ hoạ 172 so với 87).
 
 ### 10.3 Khung hình
 
@@ -424,7 +486,22 @@ Tốc độ so với cách vẽ cũ (`?qh=off`, chưa có phần Sống Động)
 | Bờ sông | −36 · −20 % | −26 · −26 % | 535 / 514 |
 | Rừng (một lần) | −24 % | −12 % | 248 / 172 |
 
-Lần đầu mở một bản dựng mới trên một máy, driver phải biên dịch shader từ đầu nên vào game lâu hơn hẳn những lần sau. Trên cây gộp còn một cảnh báo X4008 ở `sdPert` (`songdong/vatlieu.js:73`), vô hại vì phép chia nằm trong `if ( l > m )`.
+**Gộp thử với bản cuối** (24/12): `cef487b8` + `feat/song-dong-2026-12-22` 75f878a9 (đã chứa `main` 2f27857a), không xung đột. Trên cây gộp: quanghoc 89/89 · songdong 25/25 · songdong-vfx 102/102 · songdong-dongtac 19/19 · upgrade-gates 9/9; bản production mở được, bốn cảnh không lỗi trang.
+Vào game, năm lượt xen kẽ lúc máy bận sẵn 47–71 %: cây gộp giữa 32,3 giây, `main` 33,5.
+
+**Còn vướng trên cây gộp: 5–6 giây đầu sau khi mở màn giật hơn `main`.** Tổng các khung trên 90 ms trong 9 giây đầu 7,9 giây so với 2,6 (cùng năm lượt đó). Tách từng phần trên cùng một bản dựng, hai vòng, máy bận sẵn 33–54 %:
+
+| Bật | Tổng khung > 90 ms trong 9 giây đầu | Khung dài nhất |
+|---|---|---|
+| chỉ Quang Học (`?sd=off`) | 2,4 giây | 317 ms |
+| chỉ Sống Động (`?qh=off`) | 3,8 · 4,9 giây | 800 · 867 ms |
+| cả hai | 4,7 · 5,2 giây | 767 · 900 ms |
+| `main` | 2,0 · 2,5 giây | 317 · 450 ms |
+
+Phần chênh là hàng đợi dựng cảnh trời của Sống Động chạy ngay sau khi mở màn (`thay.js › dungTreo`, mỗi 260 ms một công trình). Nặng nhất là Thiên Cung: `daotroi.js › thienCung` gọi `khoiTuTruong` tám lượt trong **một** tác vụ để suy khối va chạm từ trường khoảng cách, 0,82 giây luồng chính.
+Khối đó không đổi giữa các lần chơi nên có thể tính sẵn thành bảng, hoặc cắt lát như phần dựng lưới. Đã báo cho phiên giữ tệp. (Bỏ khỏi bảng một lượt `?sd=off` vào mất 41,3 giây rồi đứng gần 8 giây sau khi mở màn: lượt đó không ghi tải máy, nhưng cùng kiểu với các lượt quá tải ở §10.2.)
+
+Lần đầu mở một bản dựng mới trên một máy, driver phải biên dịch shader từ đầu nên vào game lâu hơn hẳn những lần sau. Cảnh báo X4008 ở `sdPert` (`songdong/vatlieu.js`) phía Sống Động đã sửa (`d131acf3`): cây gộp cuối không còn cảnh báo nào.
 
 ### 10.5 Vòng 3 (23/12): bỏ nốt những chỗ lộ «đồ hoạ web»
 
@@ -616,6 +693,19 @@ Bản 16 bit còn ~390 nấc; bản **8 bit của `hero_f` chỉ còn −1 / 0 /
 - **Hệ quả cần biết**: màu áo người chơi mua và áo dân đậm hơn, đúng bảng màu hơn trước (trước là phấn nhạt). Muốn lại như cũ: `?qhoff=nhuom`, hoặc đặt `I.tatNhuom = true`.
 
 Ảnh: `output/quang-hoc-2026-12-22/ao-truoc-sau.jpg` (8 người, trước | sau, hai phía).
+
+**Bàn tay và cổ áo (24/12).** Soi lại từng người mặc áo nhuộm thì còn ba chỗ da sai:
+
+- **Tay `npc_nu` nhuộm theo màu áo** (tím, lục). Bảng nhãn xếp 63 ô ảnh của hai bàn tay vào «vải». Sửa nhãn, nướng lại nếp của bộ áo đó (183 KB, độ dốc 0,24, bước sóng 61 mm).
+- **Tay tối hay sáng hơn hẳn mặt.** Phép tô da lấy độ sáng da **mặt** cũ làm mốc, mà ảnh gốc vẽ tay khác mặt: đo cả 22 mô hình (`output/da-tay.mjs`) thì tay nam chính chỉ bằng 0,51 mặt, `npc_nu` 1,39.
+  Bù theo số đo cho chín người, rồi **tắt mặt trời** trong phiên đo để ánh sáng đều và so thẳng trên ảnh: ba người da sạm (`npc_lao`, `npc_ngu`, `npc_phu`) bù xong tay lại sáng hơn mặt 1,2–1,5 lần, vì mặt mới của họ có nếp nhăn, đốm nắng nên tối hơn mốc.
+  Giữ lại bốn người: `hero_m` × 1,75 · `npc_phunhan` × 0,81 · `npc_villager` × 0,74 · `npc_nu` × 0,55 (`NHAN.tl`). Tay so với mặt sau khi bù: 0,87–1,09 ở ba người đầu.
+- **Da trong cổ áo chữ V nâu đen như râu** ở `hero_m`, `npc_lang`, `npc_thusinh`, `npc_merchant`. Màu da ở đó đã đúng (soi riêng màu gốc: cổ, ngực, mặt liền một mảng), nhưng **bóng khe màn hình trả về 0** trong khe cổ áo, tức coi như không tia sáng nào lọt vào.
+  Khe thật thì nông và hở ra trước, da lại tán sáng, nên da của thân nay có sàn bóng khe 0,55. Kèm theo: dải da sát cổ áo kéo 72 % về độ sáng của mặt, vì ảnh gốc của nam chính nướng sẵn bóng cằm (còn 0,44 mặt).
+  Hai lần đoán đầu đều bị số đo bác: «phép thử sắc da loại mất điểm tối» (thật ra nhận 88–100 % diện tích), «bảng nhãn ghi nhầm là vải» (dựng hình nhãn cả 22 mô hình bằng `output/nguc-nhan.mjs`: đúng hết). Phải tách từng thành phần ánh sáng (`?qhdbg=1`, `qh.dbg = 1…8`) mới thấy.
+  Lần đặt sàn đầu tiên nằm trong `qhPrepare`, chạy **trước** khi biết điểm nào là da nên im lặng không có tác dụng; ca kiểm nay giữ đúng vị trí.
+
+Ảnh: `output/quang-hoc-2026-12-22/tay-co-truoc-sau.jpg`.
 
 ### 11.13 Nếp vải: mô phỏng bằng mã, nướng một lần (24/12)
 
@@ -879,7 +969,7 @@ mức thấp và điện thoại (§10.2), mũ – râu – áo – da tay chân
 | 2 | Cỏ, tán cây còn nhấp nháy khi đi (rừng 5,5 %, tán 16 % điểm ảnh đổi mạnh giữa hai khung) | khử răng cưa theo thời gian có véc-tơ chuyển động cho cảnh tĩnh, kẹp màu theo lân cận 3 × 3 (YCoCg) | dưới 3 %, không bóng ma sau người đi |
 | 3 | Lần đầu lại gần mỗi loại người khựng 20–100 ms | chuyển `catDau` và `suaPhap` vào Worker đang dựng đầu (`nguoi-tho.js`), trả về chỉ số và thuộc tính | khung dài nhất khi lại gần người mới ≤ 25 ms |
 | 4 | Bớt việc luồng chính | gộp `landmarks` tĩnh (5.800 vật → dưới 1.200) bằng `BatchedMesh` | khung ở đại lộ giảm thêm ≥ 20 % |
-| 5 | Biên dịch trên máy ít nhân (+20 % CPU so với bản cũ) | tách shader mặt đất thành bản trong thành và bản hoang dã, đo bằng `output/fxc.py` | tổng CPU biên dịch ≤ bản cũ |
+| 5 | Biên dịch trên máy ít nhân (còn +42 % CPU so với bản cũ) | cho lưới lẻ dùng chung chương trình với lưới nhân bản bằng `instanceMatrix` đơn vị (22 chương trình trùng nguyên mã điểm ảnh, 10,3 giây CPU); tách shader mặt đất thành bản trong thành và bản hoang dã | tổng CPU biên dịch ≤ bản cũ |
 | 6 | iPhone | chạy thử đường nhẹ trên máy thật, theo dõi bộ nhớ, rồi mới bật đầu mới | 10 phút đi lại không tải lại trang |
 | 7 | Nếp nhỏ của vải đổi theo động tác (khối lớn đã đúng, §11.14) | nướng thêm hai dáng (giơ tay, bước dài) bằng cùng bộ mô phỏng, trộn ba bộ độ dốc trong shader theo góc khuỷu, vai, đùi đọc từ xương | giơ tay thấy nếp kéo về vai; thêm ≤ 0,2 ms mỗi khung |
 | 8 | Ảnh áo của `hero_f` rách như sơn tróc, bóng nướng sẵn trong ảnh vải | tách bóng nướng khỏi màu bằng lọc theo vùng nhãn vải (Retinex một tỉ lệ), vẽ lại hoa văn trong shader theo toạ độ mm như áo của `master` | soi 1 m không thấy mép hoa văn răng cưa |
