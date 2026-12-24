@@ -413,6 +413,19 @@ Gộp không xung đột, không lỗi trang, `test-game-quanghoc` 40/40 trên c
 
 **Đã xong phía Sống Động** (`157383e5`, 24/12, số do phiên đó báo): vào game trên cây gộp 18,5–19,1 giây so với 17,5–19,1 khi tắt cả hai phần; không cần bản vá 3 tệp nữa.
 
+**Gộp thử lần cuối** (24/12): `main` 2f27857a, `feat/song-dong-2026-12-22` 157383e5 và nhánh này 7c9b341b, không xung đột. Trên cây gộp: quanghoc 79/79 · songdong 25/25 · songdong-vfx 102/102 · songdong-dongtac 19/19 · upgrade-gates 9/9; bản production mở được, bốn cảnh không lỗi trang.
+Tốc độ so với cách vẽ cũ (`?qh=off`, chưa có phần Sống Động), 1600 × 900, mức cao, xen kẽ, **hai lần đo lúc máy bận** nên ghi tỉ lệ chứ không ghi mili giây:
+
+| Nơi | 10 h | 21 h | Lượt vẽ gộp / cũ |
+|---|---|---|---|
+| Đại lộ | −44 · −38 % | −40 · −33 % | 1.116 / 1.899 |
+| Chợ | −36 · −37 % | −42 · −22 % | 661 / 948 |
+| Sơn môn | −27 · −23 % | −24 · −23 % | 1.008 / 1.260 |
+| Bờ sông | −36 · −20 % | −26 · −26 % | 535 / 514 |
+| Rừng (một lần) | −24 % | −12 % | 248 / 172 |
+
+Lần đầu mở một bản dựng mới trên một máy, driver phải biên dịch shader từ đầu nên vào game lâu hơn hẳn những lần sau. Trên cây gộp còn một cảnh báo X4008 ở `sdPert` (`songdong/vatlieu.js:73`), vô hại vì phép chia nằm trong `if ( l > m )`.
+
 ### 10.5 Vòng 3 (23/12): bỏ nốt những chỗ lộ «đồ hoạ web»
 
 Ảnh cùng góc, cùng giờ, vòng 2 | vòng 3: `output/quang-hoc-2026-12-22/v3-*.jpg`.
