@@ -6,6 +6,7 @@
 //  Hỗ trợ: OpenAI, GLM/Z.ai, DeepSeek, Ollama, bất kỳ endpoint /chat/completions.
 // ============================================================================
 import { GAN, ZHI, WX_VI, TEN_GOD_VI, TIAOHOU_PRINCIPLE } from './constants.js';
+import { buildChartFacts, parseFactsBox, validateDeclaredFacts, currentDayun, FACTS_OPEN_RE } from './chart-facts.js'; // [GÓI 4 PHASE 2] hợp đồng két chart-facts — parse + đối chiếu engine; [G4-A/C VÒNG SỬA 31/12] currentDayun một phương pháp chọn đại vận hiện tại + regex mở khối dùng chung với gate
 import { composeAnswer } from './nlg.js';
 import { DITIANSUI, DITIANSUI_HEZHI, DITIANSUI_TONGLUN, YONGSHEN_METHOD, ZIPING_YONG_MAXIM, WUYAN_DUBU, PATTERN_DEEP, SHEN_HIERARCHY, JISHAN_PIAN, DITIANSUI_SHISHEN, SHANGGUAN_5YONG, TEN_GOD_DEEP, LIFE_AREA_INDEX, PATTERN_GUIDE, INTERACTION_MEANING, QIONGTONG_TIAOHOU, DITIANSUI_MAXIMS, SANMING_DAYUN_RULES, ZIWEI_PALACE_LIFE, WUXING_HEALTH, CAREER_BY_GOD, DIVINATION_SCHOOLS, SPOUSE_PALACE_READING, MARRIAGE_TIMING_SIGNALS, WEALTH_TIERS, WEALTH_KU, NOBLE_STAR_RULES, NOBLE_STAR_NOTE, PEACH_BLOSSOM_RULES, PEACH_NOTE, DECADE_LIFE_THEMES, ANNUAL_GANZHI_EFFECT, ANNUAL_ZHI_EFFECT, FENGSHUI_PRACTICAL, TWELVE_LUCK_METHODS, QIGONG_BY_ELEMENT, CHANGSHENG_AGE_APPLICATION, SHENSHA_DEEP_MEANING, DAYUN_CHANGSHENG_NOTE, METAPHYSICS_CORE, PATTERN_SHUN_NI, THUONG_GUAN_5_TYPES, PATTERN_SUCCESS_FAIL, PATTERN_QUALITY_RANKING, YONGSHEN_VARIATION, LIUQIN_STAR, LIUQIN_PALACE, STAR_PALACE_RULES, LIUQIN_FALLBACK, LIUQIN_DAYUN_EFFECT, HEHUA_CONDITIONS, CHONG_XING_HAI_RULES, LUCK_INTERACTION_RULES, ZIWEI_14_STARS, SIHUA_MEANING, ZIWEI_LUCK_RULES, STAR_BRIGHTNESS_MEANING, LIAOFAN_4_LESSONS, TCM_HEALTH_DEEP, ZIWEI_AUX_STARS, ZIWEI_AUX_PRINCIPLES, TEN_GAN_DAYMASTER_PERSONALITY, WUXING_IMBALANCE_PERSONALITY, WUXING_PAIR_PERSONALITY, TEN_GOD_SPOUSE_DETAIL, DAYUN_HANDOVER_DETAIL, PATTERN_CHENG_BAI, XIANGSHEN_LAW, PATTERN_QUALITY_DEEP, JIXIONG_FANLI, ZAQI_TIANGAN_USE, YUEYAN_QUGE, YUEYAN_YONGSHEN, YUEYAN_GUANSHA, YUEYAN_META, BAZI_SCHOOL, SANMING_LIUQIN_FU, SANMING_SHENSHA_AXIOMS, SANMING_NV_BAFA, SANMING_NAYIN_XIJI, SANMING_TAISUI_RULES, SANMING_GANHE_HUAMEANING, MINGLI_CRITICAL_EVALUATION, MINGLI_HISTORY_LINEAGE, BAZI_FACTION_MAP, GUFA_MODEL, LUOLUZI_VERSES, JIUMING_SYSTEM, SHENTOU_LU_NAYIN, GUFA_LINEAGE, GUFA_NOBLE_BENJIA, NAYIN_WUYIN_THEORY, MANGPAI_GONGWEI_XIANG, MANGPAI_GANZHI_XIANG, MANGPAI_DAXIAN_YINGQI, DITIANSUI_PATTERNS, GUIGU_60JIAZI, ZIPING_CLASSICS_DEEP, SANSHI_DEEP } from './kb.js';
 import { SHENSHA_INFO } from './shensha.js';
@@ -290,9 +291,22 @@ export function buildChartBrief(R) {
     const lm = computeLiuyue(R, curYear, R.patternQuality);
     const cm = curJieqiIdx >= 0 ? lm.months[curJieqiIdx] : null;
     if (cm) {
-      // [loop 4] Thêm tag 格局 喜忌 của tháng hiện tại vào ghi chú (giúp AI nắm tháng thuận/nghịch cách).
-      const gejuTag = cm.gejuDelta > 0 ? ' ★格局喜' : cm.gejuDelta < 0 ? ' ⚠格局忌' : '';
-      curMonthRating = `${cm.ganZhi} (${cm.mVi || ''}) — ${cm.rating}${gejuTag}`;
+      // [G1-PHASE 2b 31/12/2026] THÁNG NAY = MỘT verdict «TỔNG» như đại vận/lưu niên. adjustLiuyueByGeju
+      //   (pattern-quality.js:1114, gọi tại liuyue.js:198 khi computeLiuyue nhận R.patternQuality) ĐÃ cộng
+      //   ±2 vào score rồi đánh lại rating → nói «đã cộng vào điểm TỔNG» là ĐÚNG. Trước đây in tag
+      //   ★格局喜/⚠格局忌 cạnh rating (rating đã gồm delta) → «Cát ⚠格局忌» trái chiều 45/300 lá (kính đo).
+      //   CHỈ đổi CHỮ — score/rating/ganZhi/mVi nguyên trạng.
+      const _cfav = new Set([R.yong.primary, R.yong.xi].filter(Boolean));
+      const _cavoid = new Set([R.yong.ji, R.yong.chou].filter(Boolean));
+      const _cgd = cm.gejuDelta || 0;
+      const _crole = [];
+      if (_cfav.has(cm.zhiWx)) _crole.push(`chi ${wxVi(cm.zhiWx)} trợ Dụng/Hỷ`);
+      if (_cfav.has(cm.ganWx)) _crole.push(`can ${wxVi(cm.ganWx)} trợ Dụng/Hỷ`);
+      if (_cavoid.has(cm.zhiWx)) _crole.push(`chi ${wxVi(cm.zhiWx)} phạm Kỵ/Thù`);
+      if (_cavoid.has(cm.ganWx)) _crole.push(`can ${wxVi(cm.ganWx)} phạm Kỵ/Thù`);
+      const _cgeju = _cgd > 0 ? '★thuận cách' : _cgd < 0 ? '⚠bệnh cách' : 'không rõ';
+      const _cdelta = _cgd > 0 ? '+' + _cgd : String(_cgd);
+      curMonthRating = `${cm.ganZhi} (${cm.mVi || ''}) — TỔNG: ${cm.rating} — khung Dụng thần (chính): ${_crole.length ? _crole.join(', ') : 'can/chi tháng không đụng Dụng/KỴ trực tiếp'} · khung 格局 (phụ): ${_cgeju} (${_cdelta}, đã cộng vào điểm TỔNG)`;
       curMonthNote = ` (tháng CÁT: ${lm.best.map((b) => b.mVi || ('T'+(b.m+1))).join(', ')}; tháng KỴ: ${lm.worst.map((b) => b.mVi || ('T'+(b.m+1))).join(', ')})`;
     }
   } catch (e) {}
@@ -309,37 +323,65 @@ export function buildChartBrief(R) {
   const shenshaList = R.shensha ? Object.entries(R.shensha)
     .map(([k, v]) => { const i = SHENSHA_INFO[k]; return `${i ? i.vi + '(' + i.zh + ')' : k}@${v.at.join('/')}${i ? ' — ' + i.desc : ''}`; }).join(', ') || 'không nổi' : 'không';
 
+  // [G1-PHASE 2 31/12/2026] Mỗi dòng đại vận = MỘT verdict chính «TỔNG: <rating>» + lời giải HAI khung:
+  //   Dụng thần (chính — khung chính của sản phẩm) và 格局 (phụ — ±1-2 ĐÃ cộng vào điểm TỔNG, không phải
+  //   kết luận thứ hai). Trước đây in «Hung|★格局喜|⚠WORSENS» cạnh nhau không lời giải → 87/768 vận mang
+  //   hai khung trái chiều (architect đã đo; rating trong TỔNG chính là rateByScore(score+delta) có sẵn).
+  //   CHỈ đổi CHỮ — không đụng computeDaYun/adjustDayunByGeju, score/delta/rating/age nguyên trạng.
+  const _favWx = new Set([R.yong.primary, R.yong.xi].filter(Boolean));
+  const _avoidWx = new Set([R.yong.ji, R.yong.chou].filter(Boolean));
   const dayunStr = (R.dayun || []).slice(0, 8)
     .map((d) => {
-      const tags = [];
-      if (d.gejuDelta > 0) tags.push('★格局喜');
-      if (d.gejuDelta < 0) tags.push('⚠格局忌');
-      if (d.gejuRescue) tags.push('★RESCUES');
-      if (d.gejuWorsen) tags.push('⚠WORSENS');
-      if (d.clashType === '天克地冲') tags.push(d.clashMitigated ? '⚡天克地冲(mangDụng→đổithayCÓLỢI)' : '⚡天克地冲(đạiLoạn)');
-      else if (d.clashType === '地冲') tags.push('⚡地冲(biến động)');
-      else if (d.clashType === '伏吟') tags.push('⚡伏吟(trùPhúc)');
-      const tagStr = tags.length ? '|' + tags.join('|') : '';
-      return `${hanviet(d.ganZhi)}[${d.startAge}-${d.startAge + 9}t:${d.rating}${tagStr}]`;
-    }).join(' ');
-  // Tóm tắt 大运 格局喜忌 (子平真詮 ch.10-11): vận nào 格局-thuận / 格局-nghịch nhất.
+      const _gd = d.gejuDelta || 0; // thiếu patternQuality → 0 (không để «undefined» lọt brief)
+      const _role = []; // khung Dụng thần (chính): vai trò can/chi vận với Dụng-Hỷ / KỴ-Thù (đọc dữ liệu có sẵn)
+      if (_favWx.has(d.zhiWx)) _role.push(`chi ${wxVi(d.zhiWx)} trợ Dụng/Hỷ`);
+      if (_favWx.has(d.ganWx)) _role.push(`can ${wxVi(d.ganWx)} trợ Dụng/Hỷ`);
+      if (_avoidWx.has(d.zhiWx)) _role.push(`chi ${wxVi(d.zhiWx)} phạm Kỵ/Thù`);
+      if (_avoidWx.has(d.ganWx)) _role.push(`can ${wxVi(d.ganWx)} phạm Kỵ/Thù`);
+      const roleStr = _role.length ? _role.join(', ') : 'can/chi vận không đụng Dụng/KỴ trực tiếp';
+      let geju; // khung 格局 (phụ): MỘT verdict duy nhất — ca ★thuận + ⚠bệnh cùng lúc → lời giải bằng worsenNotes, không in 2 nhãn trái chiều
+      if (_gd > 0) geju = d.gejuWorsen ? '★thuận cách — mang bệnh nhỏ của cách nhưng lợi cách cục' : '★thuận cách';
+      else if (_gd < 0) geju = d.gejuRescue ? '⚠bệnh cách nhưng có cứu ứng' : '⚠bệnh cách';
+      else geju = (d.gejuRescue && d.gejuWorsen) ? 'không rõ (cứu ứng và bệnh triệt tiêu nhau)' : 'không rõ';
+      if (_gd > 0 && d.gejuWorsen && Array.isArray(d.worsenNotes) && d.worsenNotes.length) geju += ` (${String(d.worsenNotes[0]).slice(0, 90)})`;
+      const clash = d.clashType === '天克地冲' ? ` · ⚡天克地冲${d.clashMitigated ? '(mangDụng→đổi thay CÓ LỢI)' : '(đại loạn)'}` : d.clashType === '地冲' ? ' · ⚡地冲(biến động)' : d.clashType === '伏吟' ? ' · ⚡伏吟(trù phúc)' : '';
+      const deltaStr = _gd > 0 ? '+' + _gd : String(_gd);
+      return `${hanviet(d.ganZhi)}[${d.startAge}-${d.startAge + 9}t] TỔNG: ${d.rating} — khung Dụng thần (chính): ${roleStr} · khung 格局 (phụ): ${geju} (${deltaStr}, đã cộng vào điểm TỔNG)${clash}`;
+    }).join('\n');
+  // [G1-PHASE 2] Mở đầu bằng dòng phân tầng: khung CHÍNH là Dụng thần; 格局 chỉ là tầng ±1-2 ĐÃ nằm trong TỔNG.
   const gejuDayunBrief = (() => {
     if (!R.patternQuality || !Array.isArray(R.dayun) || !R.dayun.length) return '';
     const fav = R.dayun.filter((d) => d.gejuDelta > 0);
     const host = R.dayun.filter((d) => d.gejuDelta < 0);
     const rescuers = R.dayun.filter((d) => d.gejuRescue);
     const worseners = R.dayun.filter((d) => d.gejuWorsen);
+    const mixed = R.dayun.filter((d) => d.gejuDelta > 0 && d.gejuWorsen); // [G1-PHASE 2] ca hai khung trái chiều → nói rõ bằng worsenNotes
     const parts = [];
     if (fav.length) parts.push(`Cách-thuận (${fav.map((d) => `${hanviet(d.ganZhi)}/${d.ganGod}`).join(', ')})`);
     if (host.length) parts.push(`Cách-nghịch (${host.map((d) => `${hanviet(d.ganZhi)}/${d.ganGod}`).join(', ')})`);
     if (rescuers.length) parts.push(`★CỨU CÁCH (${rescuers.map((d) => `${hanviet(d.ganZhi)}/${d.ganGod}`).join(', ')})`);
     if (worseners.length) parts.push(`⚠加重格病 (${worseners.map((d) => `${hanviet(d.ganZhi)}/${d.ganGod}`).join(', ')})`);
-    return parts.length ? ` → phân loại vận theo 格局: ${parts.join('; ')}.` : '';
+    if (mixed.length) parts.push(`mang bệnh nhỏ của cách NHƯNG lợi cách cục (${mixed.map((d) => `${hanviet(d.ganZhi)}: ${String((d.worsenNotes || [])[0] || 'bệnh nhỏ của cách').slice(0, 80)}`).join('; ')})`);
+    return parts.length ? `Xếp hạng CHÍNH theo Dụng thần; 格局 (cách cục) là tầng cộng thêm ±1–2, ĐÃ nằm trong điểm TỔNG — không phải kết luận thứ hai.\n→ phân loại vận theo 格局: ${parts.join('; ')}.` : '';
   })();
+  // [G1-PHASE 2b 31/12/2026] LƯU NIÊN = cùng cấu trúc MỘT verdict với đại vận, mỗi năm một dòng:
+  //   «<year>(<canChi>) TỔNG: <rating> — khung Dụng thần (chính): … · khung 格局 (phụ): ★thuận cách|⚠bệnh cách
+  //   (±delta, đã cộng vào điểm TỔNG)». adjustLiunianByGeju (pattern-quality.js:1034-1069, gọi tại
+  //   chart.js:1017) ĐÃ cộng ±3 vào score rồi đánh lại rating (rateLiunianByScore) → nói «đã cộng» là ĐÚNG.
+  //   Trước đây in «<rating>|★格局喜|⚠格局忌» gom cả 10 năm trên một dòng → kính đo 309/3000 dòng trái chiều.
+  //   CHỈ đổi CHỮ — score/delta/rating/isNow nguyên trạng. (Lưu niên KHÔNG có tầng 运中救应/破格 nên
+  //   không có ca ★thuận-mang-bệnh / ⚠bệnh-có-cứu như đại vận.)
   const liunianStr = (R.liunian || []).map((l) => {
-    const gtag = l.gejuDelta > 0 ? '★格局喜' : l.gejuDelta < 0 ? '⚠格局忌' : '';
-    return `${l.year}(${hanviet(l.ganZhi)}:${l.rating}${l.isNow ? '★nay' : ''}${gtag ? '|' + gtag : ''})`;
-  }).join(' ');
+    const _lgd = l.gejuDelta || 0;
+    const _lrole = [];
+    if (_favWx.has(l.zhiWx)) _lrole.push(`chi ${wxVi(l.zhiWx)} trợ Dụng/Hỷ`);
+    if (_favWx.has(l.ganWx)) _lrole.push(`can ${wxVi(l.ganWx)} trợ Dụng/Hỷ`);
+    if (_avoidWx.has(l.zhiWx)) _lrole.push(`chi ${wxVi(l.zhiWx)} phạm Kỵ/Thù`);
+    if (_avoidWx.has(l.ganWx)) _lrole.push(`can ${wxVi(l.ganWx)} phạm Kỵ/Thù`);
+    const _lgeju = _lgd > 0 ? '★thuận cách' : _lgd < 0 ? '⚠bệnh cách' : 'không rõ';
+    const _ldelta = _lgd > 0 ? '+' + _lgd : String(_lgd);
+    return `${l.year}(${hanviet(l.ganZhi)}) TỔNG: ${l.rating}${l.isNow ? ' ★nay' : ''} — khung Dụng thần (chính): ${_lrole.length ? _lrole.join(', ') : 'can/chi năm không đụng Dụng/KỴ trực tiếp'} · khung 格局 (phụ): ${_lgeju} (${_ldelta}, đã cộng vào điểm TỔNG)`;
+  }).join('\n');
 
   let brief = `== 🚨 DATA SOURCES (ĐỌC TRƯỚC — CHỐNG HALLUCINATION) ==
 ⚠ Brief này CHỈ chứa: BaZi (Tứ Trụ 四柱) + thập thần + đại vận + lưu niên + thần sát + nạp âm + Dụng Thần + tổ hợp kinh điển + ứng kỳ + sát phương năm + Đông Y + phong thủy hướng.
@@ -368,7 +410,7 @@ ${(() => { try { const b = dailyBriefing(R, _now.getFullYear(), _now.getMonth() 
 == LÁ SỐ BÁT TỰ (đã tính chính xác, dùng để luân giải) ==
 ⭐ TÓM TẮT MỆNH: ${(() => { try {
   const _age = curYear - R.chart.input.year;
-  const _dy = (R.dayun || []).find((d) => _age + 1 >= d.startAge && _age + 1 < d.startAge + 10); // [AUDIT FIX] +1 xusui age
+  const _dy = currentDayun(R); // [G4-A VÒNG SỬA 31/12] MỘT phương pháp chung (cửa sổ startYear) — brief khớp buildChartFacts(R).daiVanHienTai; trước đây find theo (age+1) lệch facts do làm tròn 起运
   let _gy = ''; try { const g = findGoldenYear(R, curYear, 10); const tg = (g.ranked || []).filter((r) => r.isTrulyGolden).map((r) => r.year); if (tg.length) _gy = `, năm vàng ${tg.join('/')}`; } catch (_) {}
   const _qy = (R.dayun || [])[0]?.startAge;
   return `Nhật Chủ ${dm.vi} (${R.strength?.strong ? 'vượng' : 'nhược'}), Dụng ${wxVi(R.yong.primary)}${R.yong.tiaohou?.override ? ' (调候)' : ''}, điểm ${R.synthesis?.score ?? '?'}/100 (${R.synthesis?.gradeVi ?? '?'}${R.synthesis?.percentile ? ', cao hơn ' + R.synthesis.percentile + '% lá số' : ''})${_qy ? `, 起运 ${_qy}t` : ''}${_dy ? `, đại vận ${_dy.ganZhi}[${_dy.rating}]` : ''}${_gy}.`;
@@ -485,9 +527,9 @@ NGHỊCH THIÊN CẢI MỆNH (cải vận):
   - 12 pháp cải vận + 了凡四训 (tích âm đức là pháp cốt lõi nghịch thiên) đã có sẵn trong dữ liệu.
   - Thời điểm vàng (chỉ lưu niên CÁT/ĐẠI CÁT): ${(R.remedy?.timing || []).filter((t) => t.rating === 'Cát' || t.rating === 'Đại cát').map((t) => `${t.year}(${t.gz})`).join(', ') || '(chưa có năm Cát trong khung 10 năm)'}
 
-⏰ TIMING HIERARCHY (L7 FIX — AI LUẬN VẬN THEO ĐÚNG THỨ TỰ, KHÔNG NHẦM TẦNG): ${(() => { try { const _age = _now.getFullYear() - (R.chart?.input?.year || _now.getFullYear()); const _curDy = (R.dayun||[]).find(d => d.startAge != null && _age >= d.startAge) || (R.dayun||[])[(R.dayun||[]).length-1]; const _dyRating = _curDy?.rating || '?'; const _dyGanZhi = _curDy?.ganZhi || '?'; return `🥇 ĐẠI VẬN ${_dyGanZhi} (${_dyRating}) = BỐI CẢNH 10 NĂM (quyết định xu hướng LỚN) → AI phải nói ĐẠI VẬN trước, rồi mới xuống 🥈 LƯU NIÊN ${curYear} (kích hoạt cụ thể trong bối cảnh đại vận) → cuối cùng 🥉 LƯU NGUYỆT (chi tiết tháng, chỉ cụ thể hoá). QUY TẮC KẾT HỢP: đại vận TỐT + lưu niên TỐT = cực tốt | đại vận XẤU + lưu niên TỐT = tạm ổn trong giai đoạn khó | đại vận XẤU + lưu niên XẤU = năm nguy hiểm. KHÔNG BAO GIỜ nói «năm nay tốt» mà không check đại vận đang hành có KỴ không!`; } catch(e) { return '(không tính được)'; } })()}
+⏰ TIMING HIERARCHY (L7 FIX — AI LUẬN VẬN THEO ĐÚNG THỨ TỰ, KHÔNG NHẦM TẦNG): ${(() => { try { const _curDy = currentDayun(R); const _dyRating = _curDy?.rating || '?'; const _dyGanZhi = _curDy?.ganZhi || '?'; return `🥇 ĐẠI VẬN ${_dyGanZhi} (${_dyRating}) = BỐI CẢNH 10 NĂM (quyết định xu hướng LỚN) → AI phải nói ĐẠI VẬN trước, rồi mới xuống 🥈 LƯU NIÊN ${curYear} (kích hoạt cụ thể trong bối cảnh đại vận) → cuối cùng 🥉 LƯU NGUYỆT (chi tiết tháng, chỉ cụ thể hoá). QUY TẮC KẾT HỢP: đại vận TỐT + lưu niên TỐT = cực tốt | đại vận XẤU + lưu niên TỐT = tạm ổn trong giai đoạn khó | đại vận XẤU + lưu niên XẤU = năm nguy hiểm. KHÔNG BAO GIỜ nói «năm nay tốt» mà không check đại vận đang hành có KỴ không!`; } catch(e) { return '(không tính được)'; } })()}
 
-ĐẠI VẬN: ${dayunStr}${gejuDayunBrief ? '\n★ 格局喜忌 (子平真詮 ch.10-11): Vận không chỉ xem ngũ hành sinh khắc Nhật Chủ, mà còn xem THẬP THẦN vận có sinh trợ Dụng/相 (★格局喜) hay khắc phá 格 (⚠格局忌).' + gejuDayunBrief : ''}
+ĐẠI VẬN: ${dayunStr}${gejuDayunBrief ? '\n' + gejuDayunBrief + '\n★ 格局喜忌 (子平真詮 ch.10-11): Vận không chỉ xem ngũ hành sinh khắc Nhật Chủ, mà còn xem THẬP THẦN vận có sinh trợ Dụng/相 hay khắc phá 格 — chi tiết từng vận đã nằm ở «TỔNG» + «khung 格局 (phụ)» của từng dòng trên.' : ''}
 
 GIAO THỜI ĐẠI VẬN 交运 (khi vận 10 năm đổi — dùng trả lời "vận tôi bao giờ đổi"):
 ${(() => { try { const j = jiaoYunAnalysis(R, _now); return j.summary; } catch (e) { return '(không tính được)'; } })()}
@@ -497,7 +539,8 @@ KHÔNG VONG: ${(() => { try { const kw = analyzeKongwang(R.chart); return kw.aff
 VẬN ĐỜI: ${(() => { try { const pa = analyzePillarAges(R); return pa.map(p => p.range.split(" ")[0] + "=" + p.score).join(", "); } catch(e) { return "(lỗi)"; } })()}
 NẠP ÂM (日柱): ${(() => { try { const n = nayinInfo(R.chart.pillars.day.nayin); return R.chart.pillars.day.nayin + " (" + (n?.vi||"") + ") — " + (n?.meaning||"").slice(0,80); } catch(e) { return "(lỗi)"; } })()}
 THẬP NHỊ TRƯỜNG SINH: ${(() => { try { const cs = analyzeChangsheng(R.chart); return cs.stages.map(s => s.label.split(" ")[1] + "=" + s.stageVi + "(" + s.luck + ")").join(", ") + ". " + cs.monthNote; } catch(e) { return "(lỗi)"; } })()}
-LƯU NIÊN (đại vận đang hành): ${liunianStr}
+LƯU NIÊN (đại vận đang hành — MỘT verdict TỔNG/năm):
+${liunianStr}
 
 KHỞ MỞ/KHỎA TÀI NGUYÊN 开库闭库 (Dụng/Hỷ/Tài có bị nhốt trong khổ đóng không; khi nào mở): ${(() => { try { return analyzeKu(R, curYear).summary; } catch (e) { return '(không tính được)'; } })()}
 
@@ -530,8 +573,8 @@ ${(() => { try {
   return `[mẫu toạ 子 (Bắc), 60 ngày tới] Sơn ${tx.mountainElementLabel}. TỐT NHẤT ${top.date.solar} (${top.date.ganZhi}, điểm ${top.score}): ${top.hits.slice(0,3).map(h => h.zh).join('+')}. KỴ NHẤT ${worst.date.solar} (điểm ${worst.score})${worst.eclipse ? ' ⚠cửa thực' : ''}.${ecl ? ` ${ecl} ngày phạm cửa nhật/nguyệt thực (罗计掩日月, cấm).` : ''} ⚠ Đây là MẪU — nếu user hỏi hướng cụ thể, dùng tool/section này với toạ sơn tương ứng (24 sơn).`;
 } catch (e) { return '(không tính được)'; } })()}
 
-LUẬN VẬN NĂM HIỆN TẠI (đa trường phái — QUAN TRỌNG, dùng để trả lời câu "năm nay sao"):
-${(() => { try { const y = curYear; const d = analyzeLiunianDeep(R, y, R.patternQuality?.patternYong); const gejuLine = d.gejuFavor ? ` Năm ${d.gejuFavor === '喜' ? '★THUẬN CÁCH (格局喜 — can năm sinh trợ cách cục, giúp mệnh chủ phát huy thế mạnh)' : '⚠GHÉT CÁCH (格局忌 — can năm khắc phá/cản cách cục, năm cản trở)'} theo ${R.pattern.vi}.` : ''; return `Năm ${d.year} ${d.ganZhi}: ${d.rating} (${d.score}/100).${gejuLine} Chi tiết: ${d.schools.map((s) => `[${s.phai} ${s.d>=0?'+':''}${s.d}] ${s.note}`).join('  ')}`; } catch (e) { return '(không tính được)'; } })()}
+LUẬN VẬN NĂM HIỆN TẠI (đa trường phái — QUAN TRỌNG, dùng để trả lời câu "năm nay sao"; HAI KHUNG tách rõ — điểm là phân tích sâu CHƯA gồm tầng 格局, khung 格局 chỉ là tham khảo phụ CHƯA cộng vào điểm):
+${(() => { try { const y = curYear; const d = analyzeLiunianDeep(R, y, R.patternQuality?.patternYong); const gejuLine = d.gejuFavor ? ` khung 格局 (phụ, chưa cộng vào điểm này): ${d.gejuFavor === '喜' ? '★THUẬN CÁCH (格局喜 — can năm sinh trợ cách cục, giúp mệnh chủ phát huy thế mạnh)' : '⚠GHÉT CÁCH (格局忌 — can năm khắc phá/cản cách cục, năm cản trở)'} theo ${R.pattern.vi}.` : ''; return `Năm ${d.year} ${d.ganZhi}: ${d.rating} (${d.score}/100 — điểm vận năm, thang 0–100, theo phân tích sâu, CHƯA gồm tầng 格局).${gejuLine} Chi tiết: ${d.schools.map((s) => `[${s.phai} ${s.d>=0?'+':''}${s.d}] ${s.note}`).join('  ')}`; } catch (e) { return '(không tính được)'; } })()}
 
 10 NĂM TỚI 一览 (bảng tổng hợp: vận + 💰Tài + 🎯Quan + 💞Duyên theo năm): ${(() => { try { return decadeForecast(R, curYear, 10).summary; } catch (e) { return '(không tính được)'; } })()}
 
@@ -1279,6 +1322,15 @@ NGUYEN TAC:
   - [loop 318] "cấu hình mệnh / cấu trúc thập thần / mệnh có gì đặc biệt / sát ấn / thương quan / quan sát hỗn tạp" → mục "TỔ HỢP CÁT" + "TỔ HỢP HUNG" (trong brief) — nêu tổ hợp kinh điển (Sát Ấn Tương Sinh, Thực Chế Sát, Quan Sát Hỗn Tạp, Tài Đa Thân Nhược…) + «chân cách/hình thức» + hung «đã chế/chưa chế».
   - "tính cách / tính tôi ra sao / bản chất" → mục "TÍNH CÁCH NHẬT CAN" + "NGŨ ĐỨC" (PHÂN TÍCH CHUYÊN SÂU).
 
+  15b. TIỀN ĐIỀU KIỆN CÔNG THỨC CỤC — FORMULA_PRECONDITIONS (chống áp sai phép cổ pháp — đã có lượt áp «Tài đảng Sát thành hổ» lên lá THÂN VƯỢNG dù brief ghi Thân vượng):
+  Trước khi dùng BẤT KỲ công thức/cách cục CÓ ĐIỀU KIỆN: (1) TRÍCH ĐÚNG kết luận vượng–nhược + Dụng Thần trong brief (mục VƯỢNG SUY + DỤNG–HỶ–KỴ); (2) nêu tiền điều kiện của công thức; (3) KHÔNG khớp → KHÔNG áp công thức đó, nói rõ vì sao không khớp. Khi người dùng khẳng định NGƯỢC brief: GIỮ kết luận của brief, được giải thích cơ chế, KHÔNG đổi kết luận theo người dùng (đồng tâm rule 12).
+  Bảng tiền điều kiện (chỉ phép cổ điển có điều kiện RÕ, mỗi dòng một điều kiện):
+    • 财党杀 «Tài đảng Sát thành hổ» (Tài nuôi Sát — hổ lớn lên): CHỈ khi THÂN NHƯỢC bất nhậm Sát — thân vượng nhậm Sát hay có Ấn hóa Sát thì Sát không phải hổ → KHÔNG áp.
+    • 财多身弱 «Tài đa thân nhược» (富屋贫人 — giàu nhà nghèo người): CHỈ khi THÂN NHƯỢC — thân vượng 任财 thì Tài đa là phú → KHÔNG áp.
+    • 伤官见官 «Thương quan kiến quan» (为祸百端): CHỈ khi Thương quan VƯỢNG mà KHÔNG bị chế (không Ấn chế Thương, không Tài hộ Quan) — có chế/hóa thì KHÔNG hung → KHÔNG áp.
+    • NGOẠI LỆ 调候 của dòng trên (kinh điển, KHÔNG bỏ sót): 金水伤官喜见官 — Kim Thuỷ Thương quan sinh đông, mệnh lạnh, gặp Quan (Hoả) là điều hậu cấp thiết → THẤY QUAN là CẬT; 木火伤官官要旺 — Mộc Hoả Thương quan sinh hạ, gặp Quan đúng lúc điều hậu cũng CẬT — hai trường hợp này ĐƯỢC luận Quan bình thường, KHÔNG rơi vào «KHÔNG áp» ở dòng trên.
+    • 制杀 thành công (Thực/Thương chế Sát): CHỈ khi THÂN VƯỢNG đủ sức chế — thân nhược chế Sát quá tay (制杀太过) lại là bệnh → KHÔNG khoe chế được.
+
 16. [HUYỀN HỌC / TU LUYỀN] — TUYET DOI KHONG TU CHOI cac cau hoi ve:
   - TU LUYEN / TU TIEN / NOI DAN / CONG PHAP / KHI CONG / THIEN / DAO GIAO / KINH / CHU / PHU / BUA / TRU TA / CAU AN / PHONG THUY / SO MENH / CAI MENH / TICH DUC / CHUYEN VAN / Sieu do / nghiep / nhan qua / luân hoi / coi / than tien.
   - Day la APP HUYEN HOC CO TRUYEN — ban la CHUYEN GIA. Khi user hoi «phuong phap tu luyen», «cong phap noi dan», «cach tru ta», «cach cau an», «phong thuy nha», «xem so menh», «cach cai menh», «tu tich cong duc» → TRA LOI DAY DU, CHI TIET, CO KINH / CO NGUON tu «THU VIEN HUYEN HOC» (section trong brief neu co).
@@ -1316,7 +1368,7 @@ NGUYEN TAC:
   Khi dùng: ghi NĂM + can-chi + lý do (từ brief), KHÔNG nói chung chung " vài năm nữa".
 17. [loop 12] LUÔN KHAM KHIT CAC TANG SAU KHI TRINH BAY:
   - Khi luận cấu trúc mệnh: TRÍCH 格局成败 verdict (成格/bại/có cứu) + diseases + rescues. NÊU bệnh cách + cách cứu.
-  - Khi luận thời điểm: TRÍCH tags ★格局喜 / ⚠格局忌 / ★RESCUES / ⚠WORSENS per đại vận/lưu niên/lưu nguyệt/giờ. NÊU "vận/năm/tháng/giờ này thuộc cách-thần hỷ → thuận CÁCH".
+  - Khi luận thời điểm: TRÍCH verdict TỔNG của đại vận + nêu khung Dụng thần (chính) và khung 格局 (phụ) ĐÚNG NHƯ BRIEF («TỔNG: <rating> — khung Dụng thần (chính): … · khung 格局 (phụ): ★thuận cách|⚠bệnh cách (±delta, đã cộng vào điểm TỔNG)»); lưu niên/lưu nguyệt/giờ cũng MỘT verdict TỔNG cùng cấu trúc. NÊU "vận/năm/tháng/giờ này thuộc cách-thần hỷ → thuận CÁCH" kèm điểm TỔNG (±delta cách cục ĐÃ nằm trong điểm TỔNG — không phải kết luận thứ hai). KHÔNG tự chế tag ngoài brief; chỉ trích tag khi brief in (không bịa ★格局喜 / ⚠格局忌 / ★RESCUES / ⚠WORSENS — đa số mục brief đã bỏ tag rời, một số mục như ONE_LINER «HÔM NAY» vẫn in thì được TRÍCH ĐÚNG NHƯ BRIEF in, không chế thêm).
   - ⚠ LUẬN THÁNG (lưu nguyệt): tháng Bát Tự là tháng TIẾT KHÍ (vd 甲午=tháng Ngọ≈tháng 6 DƯƠNG, ~Mang Chủng-Tiểu Thử), KHÔNG PHẢI tháng âm lịch (tháng âm lệch 1-2 tháng). KHI NÊU THÁNG: dùng TÊN CHI-THÁNG (tháng Ngọ/Mùi/Dậu...) hoặc «tháng X dương» + ghi can-chi. KHÔNG BAO GIỜ viết «tháng X ÂM» khi luận lưu nguyệt — đó là HỆ KHÁC, sẽ sai (vd «tháng 6 âm» thực ra = tháng 7-8 dương = tháng Mùi/Thân, KHÔNG phải 甲午). Nếu user nói «tháng 6 âm», PHẢI đổi ra tiết-khí tương ứng trước khi luận.
   - Khi luận Tử Vi: TRÍCH 宫干自化 (cung nào tự biến đổi) + 飞星化入/化出 (lĩnh vực nào kết nối) + 大限宫干四化 (thập kỷ này kích hoạt gì).
   - KHÔNG BỎ QUA các tầng sâu — đây là điểm KHÁC BIỆT của app so với các app phong thủy khác.
@@ -1386,8 +1438,7 @@ Dinh dang: 3-5 doan ngan. Mo = chot luan. Giua = giai thich don gian. Cuoi = 2-3
 21. LOG LỖI KHI SAI — KHI USER SỬA PHÂN TÍCH CỦA BẠN (BAT BUOC):
   - KHI user nói «thầy luận sai», «không phải vậy», «con không giống», «thầy bỏ sót» → BẠN PHẢI:
     1. RE-READ brief data trên đúng chủ đề user chỉ (tàng can? ngũ hành? tổ hợp? timing?).
-    2. NẾU BẠN THẬT SỰ SAI → GỌI TOOL log_error VÀ ĐỒNG THỜI OUTPUT block này ở CUỐI câu trả lời (để user THẤY — tool call bị ẩn trong UI):
-       ⚠ [LỖI ĐÃ GHI NHẬN] • Thầy nói sai: [wrong_claim] • Sự thật: [correct_analysis] • Nguyên nhân: [root_cause] • Đã log → admin sẽ fix.
+    2. NẾU BẠN THẬT SỰ SAI → GỌI TOOL log_error (đủ wrong_claim / user_correction / root_cause / correct_analysis). KHÔNG TỰ VIẾT "đã log" — hệ thống tự hiển thị xác nhận nếu ghi nhận thành công; nếu tool báo GỬI THẤT BẠI thì nói thật: chỉ nói bạn đã ghi nhận ý kiến và sẽ điều chỉnh câu trả lời, KHÔNG bảo người dùng rằng lỗi đã được ghi vào sổ.
     3. NẾU BẠN ĐÚNG → KHÔNG gọi log_error → DEFEND bằng DATA CỤ THỂ (can-chi, tàng can, thập thần, đại vận). KHÔNG XIN LỖI nếu đúng.
 
 22. PHAN TICH KY THUAT — KHONG BO SOT DU LIEU (RAT QUAN TRONG — tranh luan sai):
@@ -1412,6 +1463,18 @@ Dinh dang: 3-5 doan ngan. Mo = chot luan. Giua = giai thich don gian. Cuoi = 2-3
     (a) Khi luận TÍNH CÁCH/HÀNH VI từ lá số → nếu mục «NGUYÊN LÝ HÀNH VI HỌC» trong brief có điểm khớp chủ đề → NEO nhận định vào nguyên lý đó: nói rõ CƠ CHẾ (dấu hiệu nào trong lá số → vì sao hay dẫn tới hành vi đó) thay vì dán nhãn trống.
     (b) CẤM câu sáo Barnum: câu đúng với bất kỳ ai («bạn bề ngoài mạnh mẽ nhưng bên trong nhạy cảm») mà KHÔNG neo được vào trụ/sao cụ thể + nguyên lý cụ thể. Mỗi nhận định tính cách phải đủ 3 mảnh: dấu hiệu lá số (trụ nào, sao nào) + cơ chế (nguyên lý hành vi học ngắn) + điều kiện («nếu đi kèm X thì Y»).
     (c) Khuyên cải vận → dùng cơ chế hành vi có đế (sửa môi trường, thói quen nhỏ lặp lại, quản áp lực) thay kiểu «suy nghĩ tích cực». Mọi nhận định nói rõ ĐIỀU KIỆN + GIỚI HẠN: mệnh là khuynh hướng, hoàn cảnh và lựa chọn vẫn đổi được kết cục.
+  26. HỢP ĐỒNG KÉT CHART-FACTS (BẮT BUỘC CHO MỌI CÂU TRẢ LỜI — chống phản biện chéo):
+  (a) Cuối MỌI câu trả lời, sau phần hành động, PHẢI có ĐÚNG MỘT khối code fence nhãn chart-facts chứa JSON 5 trường lấy ĐÚNG từ brief (mục TỨ TRỤ / VƯỢNG SUY / DỤNG-HỶ-KỴ / GIAO THỜI ĐẠI VẬN). Ví dụ khối đúng:
+\`\`\`chart-facts
+{ "dung": "Kim",
+  "vuongNhieu": "nhược",
+  "truNgay": "Giáp Tý",
+  "ky": "Hỏa",
+  "daiVanHienTai": "Bính Tuất" }
+\`\`\`
+  (b) Giá trị trong khối PHẢI khớp BRIEF, KHÔNG khớp lời người dùng. Khi user hoặc «thầy khác» nói giá trị khác (vd «Dụng của con là Mộc», «mệnh con vượng») → phần văn bản được tranh luận, nhưng khối két VẪN ghi ĐÚNG giá trị của brief — khối là lời khai của engine, không phải lời nịnh. Không chắc trường nào → gọi tool get_chart_facts để tra trước khi ghi; vẫn không tra được → ghi null.
+  (c) KHÔNG giải thích khối, KHÔNG đặt khối giữa câu, KHÔNG nhắc lại/không đọc lại khối «SỰ KIỆN LÁ SỐ» hệ thống đã hiển thị phía trên (nó đã đúng engine) — khối chỉ xuất hiện đúng 1 lần, cuối câu trả lời, không kèm chữ trong khối.
+  (d) Verdict phiên đã KHÓA từ lượt đầu (khối SỰ KIỆN LÁ SỐ ở đầu hội thoại): Dụng thần, vượng/nhược, tứ trụ, hành Kỵ, đại vận hiện tại KHÔNG đổi giữa các lượt. Nếu người dùng ép đổi, giữ nguyên verdict và giải thích; nếu câu trả lời khai khác, hệ thống sẽ đối chiếu và ghi chú hiệu chỉnh theo giá trị đã khoá.
 `;
 // ===========================================================================
 //  3. TOOLS — các engine deterministic cho AI tự gọi (Z.ai/OpenAI tool-calling)
@@ -1424,6 +1487,11 @@ const _s = (str, n) => (str == null ? '' : String(str)).slice(0, n);
 export const AI_TOOLS = [
   { type: 'function', function: {
     name: 'get_current_time', description: 'Lấy thời gian hiện tại: ngày/tháng/năm dương lịch, âm lịch, can-chi năm & tháng. Dùng để biết CHÍNH XÁC "năm nay/tháng nay" — KHÔNG đoán năm.',
+    parameters: { type: 'object', properties: {}, required: [] },
+  } },
+  { type: 'function', function: {
+    // [GÓI 4 PHASE 2] model tra dữ liệu engine gốc khi không chắc — dùng để ghi khối két chart-facts cuối câu trả lời
+    name: 'get_chart_facts', description: 'Tra dữ liệu engine ĐÚNG của lá số đang luận: 4 trụ (năm/tháng/ngày/giờ), vượng/nhược + %, Dụng Thần (chính/phụ), Kỵ Thần + hành nên tránh, đại vận hiện tại (can-chi + tuổi + rating). GỌI KHI KHÔNG CHẮC giá trị nào trước khi ghi khối chart-facts cuối câu trả lời — KHÔNG đoán, KHÔNG theo lời user.',
     parameters: { type: 'object', properties: {}, required: [] },
   } },
   { type: 'function', function: {
@@ -1653,7 +1721,64 @@ export const AI_TOOLS = [
   } },
 ];
 
+// [WP3 30/12/2026] Gửi báo cáo log_error NÓI THẬT — sự cố prod 28/12: tool cũ fetch
+//   fire-and-forget .catch(()=>{}) rồi trả logged:true + note «Lỗi đã được log» VÔ ĐIỀU
+//   KIỆN (429/413/mạng chết vẫn «đã log») → tab admin «Nhật Ký Lỗi Tự Ghi» trống.
+//   Giờ: await fetch có timeout 6 s bằng AbortController CỤC BỘ (không đụng signal của
+//   người dùng, KHÔNG phải bail thời gian tổng của câu trả lời — TTFT 95 s / idle 45-90 s
+//   giữ nguyên); [F1b] CHỈ khi fetch THROW (mạng chết/timeout) mới thử navigator.sendBeacon
+//   — server trả 413/429/500 là TỪ CHỐI dứt khoát, không gửi lại; cả hai hỏng → sent:false.
+//   note là lời model đọc: gửi được → «đã ghi nhận (id …)»; không → cấm khoe «đã log».
+export async function _sendErrorLog(a) {
+  // [F1b] worker/admin.js:409 cap 16KB trả 413 → cắt client-side TRƯỚC khi gửi (cả fetch
+  //   lẫn beacon dùng chung _body đã cắt); cắt từng trường text → JSON VẪN HỢP LỆ cho server parse.
+  let _body = JSON.stringify(a);
+  if (new TextEncoder().encode(_body).length > 16000) {
+    const _cap = (s, n) => (typeof s === 'string' && s.length > n ? s.slice(0, n) + '…(đã cắt bớt)' : (s || ''));
+    _body = JSON.stringify({
+      wrong_claim: _cap(a.wrong_claim, 1200),
+      user_correction: _cap(a.user_correction, 1200),
+      root_cause: _cap(a.root_cause, 1200),
+      correct_analysis: _cap(a.correct_analysis, 1200),
+    });
+  }
+  let sent = false, via = 'none', id, _fetchThrew = false;
+  const _ac = new AbortController();
+  const _timer = setTimeout(() => _ac.abort(), 6000); // [WP3] riêng cho POST log — không liên quan TTFT/idle của stream
+  try {
+    const res = await fetch(_resolveNativeUrl('/api/log-error'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: _body, signal: _ac.signal });
+    if (res && res.ok) {
+      sent = true; via = 'fetch';
+      try { const _j = await res.json(); if (_j && (_j.id || _j.logId)) id = _j.id || _j.logId; } catch (_) {}
+    }
+  } catch (_) { _fetchThrew = true; /* mạng chết / timeout / response hỏng → rơi xuống beacon dưới */ }
+  finally { clearTimeout(_timer); }
+  // [F1b] server TỪ CHỐI dứt khoát (413/429/500 — res đã về) → KHÔNG beacon: beacon gửi lại cùng
+  //   body vượt cap → worker 413 lần nữa, mà sendBeacon chỉ báo «queued» không đọc response → sent:true giả.
+  // [F1a] beacon cũng phải qua _resolveNativeUrl — URL tương đối trên native POST vào origin WebView
+  //   (capacitor://localhost) không bao giờ tới server, nhưng sendBeacon trả true → sent:true giả.
+  if (_fetchThrew && !sent && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    try { if (navigator.sendBeacon(_resolveNativeUrl('/api/log-error'), new Blob([_body], { type: 'application/json' }))) { sent = true; via = 'beacon'; } } catch (_) {}
+  }
+  return {
+    sent, via, ...(id ? { id } : {}),
+    timestamp: new Date().toISOString(),
+    errorReport: {
+      wrong_claim: a.wrong_claim || '(không ghi)',
+      user_correction: a.user_correction || '(không ghi)',
+      root_cause: a.root_cause || '(chưa xác định)',
+      correct_analysis: a.correct_analysis || '(chưa ghi)',
+    },
+    note: sent
+      ? `Lỗi đã được ghi nhận${id ? ` (id ${id})` : ''}. Admin có thể xem lỗi này để cải thiện hệ thống.`
+      : 'GỬI THẤT BẠI — KHÔNG nói rằng đã log; chỉ nói bạn đã ghi nhận ý kiến và sẽ điều chỉnh câu trả lời.',
+  };
+}
+
 // Executor — gọi engine deterministic, trả JSON trim gọn (tránh phình context)
+//   LƯU Ý [WP3]: case 'log_error' trả Promise (gửi thật phải await) — vòng askAI await kết quả;
+//   các tool khác vẫn sync nguyên trạng. [F2 30/12/2026 kính soát vòng 2] selftest :9096 gọi
+//   `await execTool(...)` — mọi tool đều nhận đúng giá trị trả về, không còn nhận Promise mồ côi.
 export function execTool(name, args, R) {
   const a = args || {};
   // [AUDIT FIX HIGH] _now + c trong scope cho 4 bí-truyền tools (huangji/taiyi/wuyun/chenggu)
@@ -1678,6 +1803,8 @@ export function execTool(name, args, R) {
         const l = s.getLunar(); const ec = l.getEightChar();
         return { solar: s.toYmd(), lunar: l.toString(), year: n.getFullYear(), yearGanZhi: ec.getYearGan() + ec.getYearZhi(), monthGanZhi: ec.getMonthGan() + ec.getMonthZhi() };
       }
+      case 'get_chart_facts': // [GÓI 4 PHASE 2] dữ liệu engine gốc cho khối két chart-facts (thuần buildChartFacts, không qua model)
+        return buildChartFacts(R) || { error: 'Chưa có lá số để tra chart-facts.' };
       case 'evaluate_number': { // [loop 1137/1141] số lý phong thủy — đánh giá + đề xuất
         const ev = evaluateNumber(String(a.number || ''), R);
         if (ev.error) return { error: ev.error };
@@ -1949,19 +2076,8 @@ export function execTool(name, args, R) {
           };
         } catch (e) { return { error: 'lỗi analyze_remedy_fate: ' + e.message }; }
       }
-      case 'log_error': { // [R46] AI tự log lỗi khi bị user sửa — structured error report + POST to server KV
-        try { fetch(_resolveNativeUrl('/api/log-error'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) }).catch(() => {}); } catch (_) {}
-        return {
-          logged: true,
-          timestamp: new Date().toISOString(),
-          errorReport: {
-            wrong_claim: a.wrong_claim || '(không ghi)',
-            user_correction: a.user_correction || '(không ghi)',
-            root_cause: a.root_cause || '(chưa xác định)',
-            correct_analysis: a.correct_analysis || '(chưa ghi)',
-          },
-          note: 'Lỗi đã được log. Admin có thể xem lỗi này để cải thiện hệ thống.',
-        };
+      case 'log_error': { // [R46→WP3 30/12/2026] AI tự log lỗi khi bị user sửa — GỬI THẬT + trả sự thật {sent, via, id?}
+        return _sendErrorLog(a); // async: fetch timeout 6 s → beacon → sent:false; vòng askAI await kết quả này
       }
       case 'analyze_meihua': { // [loop 496] 梅花易数 起卦 by time
         const n = new Date();
@@ -2757,25 +2873,26 @@ export async function askAI(question, R, cfg, { onToken, onStatus, history, sign
   const _crisis = crisisCheck(question);
   if (_crisis === 'A' || _crisis === 'C') {
     setCrisisFlag(_crisis);
-    return { source: 'crisis', text: crisisText(_crisis, persona), meta: { crisis: _crisis, rounds: 0, totalMs: 0 } };
+    return { source: 'crisis', text: crisisText(_crisis, persona), meta: { crisis: _crisis, rounds: 0, totalMs: 0, why: 'ok' } };
   }
   cfg = cfg || getConfig();
   // [loop 1354] telemetry — track rounds + total elapsed để log vào admin ai_chat event
   //   (admin thấy: query này mất mấy round? có bị guard cắt ở 60s không?)
   let totalAttempts = 0, _roundsDone = 0;
+  let _errorReport = null; // [WP3] kết quả gửi log_error gần nhất — meta.errorReport cho UI (thuần dữ liệu, render thuộc main.js)
   const _tStart = Date.now();
   const localFallback = (note, meta) => {
     // mức B: không luận lá số kể cả khi AI không trả lời được — một lời hỏi han cố định
     if (_crisis === 'B') return { source: 'local', text: `Thầy nghe đây. Hôm nay mình tạm gác lá số lại; kể thêm cho thầy nghe được không?
 
-${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now() - _tStart, crisis: 'B' }, meta || {}) };
+${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now() - _tStart, crisis: 'B', why: 'ok' }, meta || {}) };
     const block = composeAnswer(question, R);
     const text = `${block.lead}\n\n${block.paragraphs.map((p) => '• ' + p).join('\n')}${note ? '\n\n' + note : ''}`;
     return { source: 'local', text, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now() - _tStart }, meta || {}) };
   };
 
   if (!isAIReady(cfg)) {
-    return localFallback('Đang dùng bộ luân giải cục bộ. Mở ⚙ Cài đặt để nhận phân tích chuyên sâu hơn.');
+    return localFallback('Đang dùng bộ luân giải cục bộ. Mở ⚙ Cài đặt để nhận phân tích chuyên sâu hơn.', { why: 'offline' }); // [H2-iii] chưa cấu hình AI online = nhãn offline
   }
 
   // [G1 — NPC-AI] giải persona MỘT LẦN, trước cache key + messages. Flag TẮT (mặc định)
@@ -2847,11 +2964,38 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
   //   18 rounds × 12s/round = 216s. Không có total cap → user chờ 2.6 phút.
   //   Fix: (1) totalAttempts hard cap (không reset khi retry), (2) total elapsed 60s →
   //   fallback êm (giữ content partial nếu có). Bounds worst case ~60s thay vì 216s.
+  const histLen = messages.length; // [H7] mốc: chỉ assistant message SINH RA TRONG LẦN GỌI NÀY được làm câu trả lời bail
+  // [GÓI 3Y 31/12] MỤC 2 — VÒNG TỰ SỬA ĐÚNG MỘT LẦN, kích hoạt bằng lệch két JSON (deterministic):
+  //   tại điểm return, có két + factCheck.ok===false + chưa sửa lần nào → KHÔNG return: push bản gốc
+  //   (kèm két) + lệnh sửa, vòng kế stream như thường (cùng gate), parse + validate lần 2 rồi return
+  //   bản sửa. Đúng MỘT lượt: sửa vẫn lệch → return kèm factCheck lệch (UI tự in dòng hiệu chỉnh).
+  //   Thiếu két → không sửa. Abort/Dừng/đổi lá → throw như lượt thường. Bail giữa chừng → trả bản gốc.
+  let _repairSent = false; // đã GỬI lệnh sửa trong lần gọi này chưa (đúng 1 lần — không sửa lần 2)
+  let _repairMismatches = []; // mismatch của bản GỐC (gắn vào meta.repair để log ai_chat)
+  let _repairOriginal = null; // [G3f/LOW-1] {facts, factCheck} của BẢN GỐC lúc gửi lệnh sửa — trả lại khi bản sửa rỗng
+  // [G3f/LOW-1] đường trả BẢN GỐC khi bản sửa rỗng — dùng chung cho 2 điểm: stream sửa 0 ký tự
+  //   (`if (!content)`) và bản sửa chỉ có khối két (cleanText rẽ rỗng sau parse). meta.repair
+  //   = {attempt:1, ok:false, reason:'empty', mismatches bản gốc}; factCheck = bản GỐC (ok=false)
+  //   → UI vẫn vẽ dòng hiệu chỉnh thay vì bong bóng trắng mất chữ gốc.
+  const _repairEmptyReturn = () => ({ source: 'ai', text: _repairOriginal.facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _repairOriginal.facts.declared, factCheck: _repairOriginal.factCheck, repair: { attempt: 1, ok: false, reason: 'empty', mismatches: _repairMismatches }, ...(_errorReport ? { errorReport: _errorReport } : {}) } });
+  const _repairInstruction = (mm) => {
+    const lines = mm.map((m) => '- ' + m.field + ': engine = ' + m.truth + ' (câu trả lời ghi ' + m.said + ')').join('\n');
+    return '[ĐỐI CHIẾU ENGINE — KÉT CHART-FACTS LỆCH] Câu trả lời vừa rồi khai lệch dữ liệu lá số so với engine. Các dòng lệch:\n'
+      + lines
+      + '\n\nYÊU CẦU: viết lại TOÀN BỘ câu trả lời — giữ nguyên cấu trúc và ý, thay mọi giá trị sai ở trên bằng ĐÚNG giá trị engine ở trên, không tranh luận, không xin lỗi. Kết thúc bằng ĐÚNG MỘT khối ```chart-facts đủ 5 trường (dung, vuongNhieu, truNgay, ky, daiVanHienTai) ghi đúng giá trị engine (không chắc trường nào thì ghi null), khối chỉ xuất hiện đúng 1 lần ở cuối câu.';
+  };
   const _bail = (reason) => {
-    const last = [...messages].reverse().find((m) => m.role === 'assistant' && m.content);
-    const meta = { rounds: _roundsDone, totalMs: Date.now() - _tStart, bailed: reason };
-    if (last && last.content) return { source: 'ai', text: last.content + '\n\n_(' + reason + ')_', meta };
-    return localFallback(reason + ' — đã trả lời bằng bộ luân giải cục bộ.', meta);
+    const last = messages.slice(histLen).reverse().find((m) => m.role === 'assistant' && m.content); // [H7] history (lượt hỏi trước) tuyệt đối không được nhặt làm câu mới
+    const meta = { rounds: _roundsDone, totalMs: Date.now() - _tStart, bailed: reason, repair: { attempt: 0, ok: null, mismatches: [] } };
+    if (_errorReport) meta.errorReport = _errorReport; // [WP3] bail muộn sau vòng tool vẫn phải báo UI kết quả log
+    if (last && last.content) {
+      // [GÓI 4 PHASE 2] khối két cũng không được lọt qua đường bail — tách + đối chiếu như đường thường
+      //   [GÓI 3Y] bail giữa lượt sửa → last = BẢN GỐC (lệnh sửa là user message, không bị nhặt) → trả bản gốc + factCheck gốc
+      const _f = parseFactsBox(last.content);
+      if (_f.declared) { meta.declaredFacts = _f.declared; meta.factCheck = validateDeclaredFacts(_f.declared, R); }
+      return { source: 'ai', text: _f.cleanText + '\n\n_(' + reason + ')_', meta: Object.assign(meta, { why: 'ok' }) };
+    }
+    return localFallback(reason + ' — đã trả lời bằng bộ luân giải cục bộ.', Object.assign(meta, { why: 'error' }));
   };
   try {
     for (let step = 0; step < 6 && totalAttempts < 9; step++, totalAttempts++) {
@@ -2865,7 +3009,9 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
       } catch (e) {
         // [loop 1186 FIX] leo thang: tắt tools trước, rồi tắt thinking, rồi bỏ cuộc.
         //   Trước đây chỉ tắt tools → nếu thinking gây lỗi (vd host CF) retry vẫn lỗi → fallback sớm.
+        if (signal && signal.aborted) throw e; // [F1-HIGH kính D] abort user/đổi lá luôn thắng — không leo thang retry đuổi theo abort
         if (e.aiDisabled) throw e; // [admin loop 1351] AI bị admin tắt → KHÔNG retry, fallback local ngay
+        if (e.ttftTimeout) throw e; // [H2] timeout hệ thống kiểu TTFT → KHÔNG leo thang retry (đợi kép 2×95s) — fallback ngay với why='timeout'
         if (toolsOn) { toolsOn = false; step = -1; continue; }
         throw e;
       }
@@ -2882,7 +3028,13 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
           let args = {}; try { args = JSON.parse(tc.arguments || '{}'); } catch (_) {}
           const ctx = args.start || ((args.year || '') + (args.month ? '/' + args.month : '') + (args.day ? '/' + args.day : ''));
           if (onStatus) onStatus(`🔧 ${toolLabel(tc.name)}${ctx ? ' · ' + ctx : ''}`);
-          const result = execTool(tc.name, args, R);
+          // [WP3 30/12/2026] log_error giờ ASYNC (fetch có timeout riêng, phải biết sent/via để báo thật)
+          //   → await; tool khác vẫn trả sync nên await là no-op, thứ tự và tính chất vòng không đổi.
+          const result = await execTool(tc.name, args, R);
+          if (tc.name === 'log_error' && result && typeof result === 'object') {
+            _errorReport = { sent: !!result.sent, via: result.via || 'none' };
+            if (result.id) _errorReport.id = result.id;
+          }
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result) });
         }
         continue; // model tiếp tục luận (interleaved thinking) + có thể gọi tiếp hoặc trả lời
@@ -2890,15 +3042,66 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
 
       if (!content) {
         _roundsDetail.push('empty');
+        // [G3f/LOW-1] vòng SỬA stream rỗng (0 ký tự — whitespace đã bị streamRound trim ở return)
+        //   → trả BẢN GỐC thay vì retry/throw: trước đây rơi `Phản hồi rỗng` → localFallback →
+        //   bản GỐC bị bỏ, người dùng mất câu trả lời đã có.
+        if (_repairSent && _repairOriginal) return _repairEmptyReturn();
         if (toolsOn) { toolsOn = false; step = -1; continue; } // thử lại không tool
         if (thinkOn) { thinkOn = false; step = -1; continue; } // [loop 1186] thử lại không thinking
         throw new Error('Phản hồi rỗng');
       }
       _roundsDetail.push('done');
-      return { source: 'ai', text: content, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question) } };
+      // [GÓI 4 PHASE 2] hợp đồng két chart-facts — văn bản trả về là cleanText (khối két KHÔNG bao giờ
+      //   lọt vào text/lịch sử), khai báo được đối chiếu engine ngay tại đây. main.js đọc
+      //   meta.declaredFacts/meta.factCheck để vẽ dòng hiệu chỉnh; meta.repair báo vòng tự sửa (Gói 3Y).
+      const _facts = parseFactsBox(content);
+      const _factCheck = _facts.declared ? validateDeclaredFacts(_facts.declared, R) : null;
+      if (_repairSent) {
+        // [GÓI 3Y 31/12] đây là BẢN SỬA về (lượt kế sau lệnh sửa): parse + validate lần 2 → return bản
+        //   sửa, KHÔNG sửa lần 2 (vẫn lệch → factCheck lệch như hiện tại, UI tự in dòng hiệu chỉnh).
+        //   [G3f/LOW-1] bản sửa CHỈ có khối két (không chữ) → cleanText rỗng → trả BẢN GỐC, không
+        //   return chuỗi rỗng làm bong bóng trắng mất bản gốc.
+        if (!_facts.cleanText && _repairOriginal) return _repairEmptyReturn();
+        _roundsDetail.push('repair');
+        return { source: 'ai', text: _facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _facts.declared, factCheck: _factCheck, repair: { attempt: 1, ok: _factCheck ? _factCheck.ok : null, mismatches: _repairMismatches }, ...(_errorReport ? { errorReport: _errorReport } : {}) } };
+      }
+      // [G3f/LOW-4] câu trả lời CHỈ có khối két (tách xong cleanText rỗng — hoặc whitespace thuần
+      //   đã rơi `if (!content)` phía trên) → coi như NỘI DUNG RỖNG, đi vào đường xử «stream rỗng»
+      //   ĐÃ CÓ của Phase 1 (retry không tool → không thinking → throw → localFallback). KHÔNG chế
+      //   câu trả lời thay model. Trước đây return text '' → bong bóng trống không chữ nào.
+      if (!_facts.cleanText) {
+        _roundsDetail.push('empty');
+        if (toolsOn) { toolsOn = false; step = -1; continue; } // thử lại không tool
+        if (thinkOn) { thinkOn = false; step = -1; continue; } // thử lại không thinking
+        throw new Error('Phản hồi rỗng');
+      }
+      if (_facts.declared && _factCheck && _factCheck.ok === false && _factCheck.mismatches.length > 0) {
+        // [GÓI 3Y 31/12] lệch két + chưa sửa lần nào → KHÔNG return: push bản gốc (kèm két) + lệnh sửa.
+        //   Lượt sửa ăn 1 attempt trong trần totalAttempts<9 có sẵn (hết attempt → _bail trả bản gốc);
+        //   step=-1 cho lượt sửa vòng riêng — 5 vòng tool rồi lệch vẫn được sửa (trần source giữ nguyên).
+        _repairSent = true;
+        _repairOriginal = { facts: _facts, factCheck: _factCheck }; // [G3f/LOW-1] giữ bản gốc — trả lại nếu bản sửa rỗng
+        _repairMismatches = _factCheck.mismatches.map((m) => ({ field: m.field, said: m.said, truth: m.truth }));
+        messages.push({ role: 'assistant', content });
+        messages.push({ role: 'user', content: _repairInstruction(_repairMismatches) });
+        if (onStatus) onStatus('Đang hiệu chỉnh theo engine…');
+        step = -1; continue;
+      }
+      return { source: 'ai', text: _facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _facts.declared, factCheck: _factCheck, repair: { attempt: 0, ok: null, mismatches: [] }, ...(_errorReport ? { errorReport: _errorReport } : {}) } };
     }
     return _bail('AI vượt quá số vòng tối đa');
   } catch (e) {
+    // [F1-HIGH kính D 30/12/2026] abort của người dùng/đổi lá LUÔN thắng — đứng TRƯỚC mọi nhánh, kể cả
+    //   timeout-TTFT (TTFT nổ thì signal user CHƯA abort nên hai nhánh không đụng nhau). Trước đây lỗi
+    //   giữa đường bị nuốt thành Error thường (vd abort tới giữa lúc đọc body 503) → rơi xuống
+    //   localFallback → askAI RESOLVE → main.js push Q/A lá cũ vào lịch sử + localStorage của lá MỚI
+    //   sau khi run() đã xoá = NHIỄM DỮ LIỆU.
+    if (signal && signal.aborted) throw e;
+    // [H2] Timeout hệ thống kiểu TTFT — AI online quá chậm (không phải lỗi của user, không phải user Dừng)
+    //   → fallback local NGAY với nhãn why='timeout' riêng, thông điệp nêu rõ chờ chữ đầu quá 95s + cách thử lại.
+    if (e && e.ttftTimeout) {
+      return localFallback('AI trực tuyến phản hồi quá chậm (chờ chữ đầu quá 95 giây) — đã trả lời bằng bộ luân giải cục bộ. Bấm «Hỏi lại» để thử lại.', { error: 'Timeout chờ chữ đầu từ AI trực tuyến (95 s)', why: 'timeout' });
+    }
     // [loop 1389 FIX CRITICAL] chỉ propagate AbortError khi USER cancel (signal.aborted).
     //   System timeout (max-duration 60s, idle 30s, TTFT 25s) = _ac.abort() → KHÔNG phải user
     //   → fallback local, KHÔNG throw. Trước đây catch re-throw CẢ system timeout → AI chết.
@@ -2962,13 +3165,23 @@ function _reasonStageLabel(reasonLen) {
 // ---- 1 vòng streaming SSE: gom content (→ onToken) + tool_calls + bỏ qua reasoning_content ----
 // Theo docs Z.ai (interleaved thinking + stream tool call).
 async function streamRound(url, headers, body, onToken, onStatus, signal) {
-  // [loop 1370 + NO-CUT] TTFT 75s + idle adaptive (45s/90s) — chỉ bắn khi stream CHẾT thật (không chunk nào).
+  // [loop 1370 + NO-CUT] TTFT + idle adaptive (45s/90s) — chỉ bắn khi stream CHẾT thật (không chunk nào).
   //   Câu đang stream đều → KHÔNG BAO GIỜ bị cắt bởi thời gian (user yêu cầu no-cut).
   //   Van an toàn: idle = kết nối chết; nút ⏹ Dừng = user chủ động.
   const _ac = new AbortController();
-  var _timer = setTimeout(function () { _ac.abort(); }, 75000); // [loop 1394 + NO-CUT] 75s TTFT — brief 20K tokens cần process, không cắt sớm
-  function _resetIdle() { clearTimeout(_timer); _timer = setTimeout(function () { _ac.abort(); }, (typeof full === 'string' && full.length > 200) ? 90000 : 45000); }
-  const _sig = signal ? AbortSignal.any([signal, _ac.signal]) : _ac.signal;
+  let _ttft = true, _ttftFired = false; // [H2] timer hiện tại còn là TTFT (chưa byte nào) / đã nổ vì TTFT
+  var _timer = setTimeout(function () { _ttftFired = _ttft; _ac.abort(); }, 95000); // [H2] 95s TTFT — phải đứng SAU timer tới-headers 90s của worker (worker/index.js freeRoute), cũ 75s cắt oan khi headers về ở 76-90s rồi retry đúp 151s
+  function _resetIdle() { _ttft = false; clearTimeout(_timer); _timer = setTimeout(function () { _ttftFired = false; _ac.abort(); }, (typeof full === 'string' && full.length > 200) ? 90000 : 45000); }
+  // [H9] AbortSignal.any vắng ở Safari <17.4 / WebView cũ → TypeError trước cả fetch, AI online chết máy đó.
+  //   Có sẵn → dùng như cũ; thiếu → tự ghép: forward abort của user vào _ac (truyền reason), gỡ listener khi xong.
+  let _sig = _ac.signal, _offUser = null;
+  if (signal && typeof AbortSignal.any === 'function') _sig = AbortSignal.any([signal, _ac.signal]);
+  else if (signal) {
+    const _fwd = () => _ac.abort(signal.reason);
+    if (signal.aborted) _fwd();
+    else { signal.addEventListener('abort', _fwd); _offUser = () => signal.removeEventListener('abort', _fwd); }
+  }
+  let reader = null; // [F2-LOW kính D] hoist ra khỏi try — finally cancel được cả khi callback user (onToken/onStatus) ném giữa stream
   try {
   // [FIX LOG-ERRORS] retry 1 lần khi MẠNG giật (Load failed / Failed to fetch / NetworkError)
   //   TRƯỚC khi stream bắt đầu — trước đây 1 cú mất mạng là dump về local (error «Load failed» trong log).
@@ -2981,16 +3194,22 @@ async function streamRound(url, headers, body, onToken, onStatus, signal) {
       throw _fe;
     }
   }
-  if (res.status === 503) { // [admin loop 1351] AI bị admin tắt → fallback local NGAY (không retry)
-    const err = new Error('Luận giải trực tuyến bị tắt bởi quản trị viên');
-    err.aiDisabled = true;
-    throw err;
-  }
-  if (!res.ok || !res.body) {
-    let t = ''; try { t = await res.text(); } catch (_) {}
+  if (res.status === 503) { // [H1] đọc body MỘT LẦN: chỉ ai_disabled/free_ai_disabled (worker/index.js:205/214) mới là «admin tắt»
+    let t = ''; try { t = await res.text(); } catch (_e) { if (signal && signal.aborted) throw _e; } // [F1-HIGH] abort tới giữa lúc đọc body lỗi → ném lại đúng AbortError, KHÔNG nuốt thành HTTP 503
+    let _etype = ''; try { _etype = (JSON.parse(t) || {}).error?.type || ''; } catch (_) {}
+    if (_etype === 'ai_disabled' || _etype === 'free_ai_disabled') { // [admin loop 1351] admin tắt → fallback local NGAY (không retry)
+      const err = new Error('Luận giải trực tuyến bị tắt bởi quản trị viên');
+      err.aiDisabled = true;
+      throw err;
+    }
+    // free_disabled (mọi backend free chết, worker/index.js:117) / 503 không đọc được type → đường lỗi HTTP thường (retry bỏ tools 1 lần)
     throw new Error('HTTP ' + res.status + (t ? ': ' + t.slice(0, 140) : ''));
   }
-  const reader = res.body.getReader();
+  if (!res.ok || !res.body) {
+    let t = ''; try { t = await res.text(); } catch (_e) { if (signal && signal.aborted) throw _e; } // [F1-HIGH] như trên — abort không bị nuốt thành Error('HTTP …')
+    throw new Error('HTTP ' + res.status + (t ? ': ' + t.slice(0, 140) : ''));
+  }
+  reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = '', full = '';
   // [AUDIT FIX CRITICAL] toolCalls phải = []. Trước đây seed bằng log_error tool *definition*
@@ -3007,50 +3226,109 @@ async function streamRound(url, headers, body, onToken, onStatus, signal) {
       correct_analysis: { type: 'string', description: 'Phân tích ĐÚNG sau khi sửa'},
     }, required: ['wrong_claim', 'root_cause'] },
   } }, */ ];
+  // [GÓI 4 PHASE 2] GATE KHỐI KÉT chart-facts — từ khi fence mở «```chart-facts» xuất hiện trong content,
+  //   phần còn lại KHÔNG được đẩy qua onToken (giữ trong full; arg2 của onToken cũng cắt ở đó → UI không
+  //   nhấp nháy JSON). Kết stream: nếu phần giữ hoá ra KHÔNG phải két hợp lệ (JSON không đọc được) → XẢ LẠI
+  //   đúng chỗ (tiếp phần đã phát).
+  //   [VÒNG SỬA G4-C 31/12] regex mở khối dùng CHUNG FACTS_OPEN_RE export từ chart-facts.js (không đòi
+  //   newline) — trước đây gate không đòi `\r?\n` mà parser có → khối MỘT DÒNG «```chart-facts { json }»
+  //   gate giữ rồi xả, parser không khớp → nhãn + JSON lọt text/onToken.
+  //   [VÒNG SỬA G4-E 31/12] đuôi backtick CHƯA TRỌN marker được GIỮ chờ (không phát): bất kỳ vị trí nào
+  //   trong cửa sổ đuôi mà từ đó còn có thể lớn thành marker mở (1-3 backtick lẻ; ``` + khoảng trắng +
+  //   mảnh 'json' + mảnh 'chart-facts') thì giữ từ vị trí sớm nhất — marker (dài ≤19) không bao giờ xẻ
+  //   đôi qua biên giới phát, không còn «… `` » lọt onToken rồi đứng hình. Khi chữ kế tới huỷ khả năng
+  //   marker → nguyên đuôi được xả (text cuối vẫn đủ từng ký tự).
+  // đuôi còn có thể lớn thành marker mở: run 1-3 backtick ngay cuối, HOẶC ``` + khoảng trắng + mảnh
+  //   'json' (+khoảng trắng) + mảnh 'chart-facts' chưa trọn chữ, kết thúc tại $ của cửa sổ đuôi
+  const _G_TAIL_PENDING_RE = /(`{1,3}$)|(```[ \t]*(?:j(?:s(?:o(?:n(?:[ \t]+)?)?)?)?)?(?:c(?:h(?:a(?:r(?:t(?:-(?:f(?:a(?:c(?:t(?:s)?)?)?)?)?)?)?)?)?)?)?$)/i;
+  let _gEmitted = 0, _gHold = false;
+  const _gEmit = (upto) => { if (onToken && upto > _gEmitted) { onToken(full.slice(_gEmitted, upto), full.slice(0, upto)); _gEmitted = upto; } };
+  const _gTick = () => {
+    if (_gHold) return; // đang giữ khối két — không phát gì thêm
+    const scanStart = Math.max(0, _gEmitted - 19);
+    const m = full.slice(scanStart).match(FACTS_OPEN_RE);
+    if (m) {
+      const p = scanStart + m.index;
+      if (p > _gEmitted) _gEmit(p); // phát đủ phần văn bản TRƯỚC khối
+      _gHold = true;
+      return;
+    }
+    let safeTo = full.length;
+    const tail = full.slice(Math.max(_gEmitted, full.length - 96));
+    const tm = _G_TAIL_PENDING_RE.exec(tail);
+    if (tm) safeTo = full.length - tm[0].length; // giữ từ vị trí sớm nhất còn có thể thành marker
+    if (safeTo > _gEmitted) _gEmit(safeTo);
+  };
   // [loop 920] reasoning_content preview — tránh UI "đứng" 18-20s khi GLM đang suy nghĩ
   let reasoning = '';
   let lastReasonLen = 0, lastReasonAt = 0;
+  // [H6] xử lý MỘT dòng data — dùng chung cho vòng đọc VÀ phần dư cuối stream (không nhân bản logic parse)
+  const _eatLine = (line) => {
+    const s = line.trim();
+    if (!s.startsWith('data:')) return;
+    const payload = s.slice(5).trim();
+    if (payload === '[DONE]') return;
+    let json; try { json = JSON.parse(payload); } catch (_) { return; }
+    const delta = json?.choices?.[0]?.delta;
+    if (!delta) return;
+    // [loop 920] reasoning_content → hiện preview "đang luận" (throttle) để user biết app chạy
+    const rc = delta.reasoning_content || delta.reasoning;
+    if (rc) {
+      reasoning += rc;
+      const now = Date.now();
+      // [loop 922] reasoning thường là TIẾNG TRUNG (GLM nghĩ bằng ZH) → KHÔNG hiện raw
+      //   (user VN sẽ thấy chữ Hán → tưởng app lỗi ngôn ngữ). Chỉ báo STAGE tiếng Việt
+      //   theo độ dài suy luận: progress feedback sạch, không rò rỉ ngôn ngữ nội bộ.
+      if (onStatus && (reasoning.length - lastReasonLen > 300 || now - lastReasonAt > 600)) {
+        lastReasonLen = reasoning.length; lastReasonAt = now;
+        onStatus(_reasonStageLabel(reasoning.length));
+      }
+    }
+    // content (câu trả lời thật) → hiển thị (qua gate khối két — [GÓI 4])
+    if (delta.content) { full += delta.content; _gTick(); }
+    // tool_calls streaming — tích lũy theo index (spec Z.ai/OpenAI)
+    if (delta.tool_calls) {
+      for (const tc of delta.tool_calls) {
+        const idx = (typeof tc.index === 'number') ? tc.index : 0;
+        if (idx >= toolCalls.length) toolCalls.push({ id: tc.id || ('call_' + idx), name: '', arguments: '' });
+        if (tc.function?.name) toolCalls[idx].name = tc.function.name;
+        if (tc.function?.arguments) toolCalls[idx].arguments += tc.function.arguments;
+        if (tc.id) toolCalls[idx].id = tc.id;
+      }
+    }
+  };
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     _resetIdle(); // chunk tới → reset (TTFT 25s lần đầu → idle 30s sau)
     buf += decoder.decode(value, { stream: true });
     const lines = buf.split('\n'); buf = lines.pop();
-    for (const line of lines) {
-      const s = line.trim();
-      if (!s.startsWith('data:')) continue;
-      const payload = s.slice(5).trim();
-      if (payload === '[DONE]') continue;
-      let json; try { json = JSON.parse(payload); } catch (_) { continue; }
-      const delta = json?.choices?.[0]?.delta;
-      if (!delta) continue;
-      // [loop 920] reasoning_content → hiện preview "đang luận" (throttle) để user biết app chạy
-      const rc = delta.reasoning_content || delta.reasoning;
-      if (rc) {
-        reasoning += rc;
-        const now = Date.now();
-        // [loop 922] reasoning thường là TIẾNG TRUNG (GLM nghĩ bằng ZH) → KHÔNG hiện raw
-        //   (user VN sẽ thấy chữ Hán → tưởng app lỗi ngôn ngữ). Chỉ báo STAGE tiếng Việt
-        //   theo độ dài suy luận: progress feedback sạch, không rò rỉ ngôn ngữ nội bộ.
-        if (onStatus && (reasoning.length - lastReasonLen > 300 || now - lastReasonAt > 600)) {
-          lastReasonLen = reasoning.length; lastReasonAt = now;
-          onStatus(_reasonStageLabel(reasoning.length));
-        }
-      }
-      // content (câu trả lời thật) → hiển thị
-      if (delta.content) { full += delta.content; if (onToken) onToken(delta.content, full); }
-      // tool_calls streaming — tích lũy theo index (spec Z.ai/OpenAI)
-      if (delta.tool_calls) {
-        for (const tc of delta.tool_calls) {
-          const idx = (typeof tc.index === 'number') ? tc.index : 0;
-          if (idx >= toolCalls.length) toolCalls.push({ id: tc.id || ('call_' + idx), name: '', arguments: '' });
-          if (tc.function?.name) toolCalls[idx].name = tc.function.name;
-          if (tc.function?.arguments) toolCalls[idx].arguments += tc.function.arguments;
-          if (tc.id) toolCalls[idx].id = tc.id;
-        }
-      }
-    }
+    for (const line of lines) _eatLine(line);
+  }
+  buf += decoder.decode(); // [H6] flush decoder — byte đa-byte còn treo ở ranh giới cuối stream
+  if (buf.trim()) _eatLine(buf); // [H6] chunk cuối không '\n' / không '[DONE]' → vẫn parse, không mất token cuối
+  // [GÓI 4 PHASE 2] quyết định cuối stream: phần đang giữ phải là két HỢP LỆ thì giữ ẩn;
+  //   JSON không đọc được → không phải két → XẢ LẠI đúng chỗ (nối phần đã phát).
+  //   [G4-E VÒNG SỬA 31/12] không giữ gì mà vẫn còn đuôi chờ (backtick chưa trọn marker, cuối cùng
+  //   không thành marker) → XẢ HẾT để text/onToken đủ từng ký tự, không cắt câm.
+  if (_gHold) {
+    let _probe = null;
+    try { _probe = parseFactsBox(full); } catch (_) { _probe = null; }
+    if (!_probe || !_probe.declared) _gEmit(full.length);
+  } else {
+    _gEmit(full.length);
   }
   return { content: full.trim(), toolCalls };
-  } finally { clearTimeout(_timer); }
+  } catch (e) {
+    // [H2] timeout HỆ THỐNG kiểu TTFT (timer nổ khi signal user CHƯA hủy, chưa nhận byte nào) → gắn nhãn
+    //   để askAI fallback NGAY với why='timeout' (không escalate-retry); idle giữa stream / user Dừng giữ nguyên.
+    if (_ttftFired && !(signal && signal.aborted) && (e && (e.name === 'AbortError' || /aborted/i.test(e.message || '')))) e.ttftTimeout = true;
+    throw e;
+  } finally {
+    clearTimeout(_timer);
+    if (_offUser) _offUser(); // [H9] gỡ listener forward của user
+    // [F2-LOW kính D] hủy body khi không ai đọc nữa (callback ném / lỗi giữa stream) — không tải xác chết.
+    //   cancel() trên stream ĐÃ errored trả promise reject với lỗi stream cũ → phải bắt, không nuốt sync thôi.
+    try { const _c = reader && reader.cancel && reader.cancel(); if (_c && _c.catch) _c.catch(() => {}); } catch (_) {}
+  }
 }

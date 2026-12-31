@@ -255,14 +255,14 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | tệp | dòng | chương | bộ phận | vai trò (đầu tệp) | test |
 |---|---|---|---|---|---|
 | `worker/accounts.js` | 192 | 31 | Backend |  | accounts-corrupt |
-| `worker/admin-ui.js` | 1652 | 32 | Vận hành |  | studio-overhaul |
-| `worker/admin.js` | 1016 | 32 | Vận hành |  | admin-events-recent, admin-kv-uncatch, kv-safe, logevent-throttle, studio-overhaul, worker-frontdoor-kv, worker-log |
+| `worker/admin-ui.js` | 1653 | 32 | Vận hành |  | ai-admin-log, studio-overhaul |
+| `worker/admin.js` | 1075 | 32 | Vận hành |  | admin-events-recent, admin-kv-uncatch, ai-log-error, kv-safe, logevent-throttle, studio-overhaul, worker-frontdoor-kv, worker-log |
 | `worker/auth.js` | 210 | 31 | Backend |  | auth-rpc-retry, auth-timeout, timeout-retry |
 | `worker/crashlog.js` | 39 | 32 | Vận hành |  |  |
 | `worker/economy.js` | 35 | 31 | Backend |  | game-transfer-server |
 | `worker/estate.js` | 77 | 31 | Backend |  | estate-aaa-full |
 | `worker/guild.js` | 25 | 31 | Backend |  |  |
-| `worker/index.js` | 284 | 31 | Backend |  | auth-rpc-retry, kv-safe, npc-chat-kv-guard, timeout-retry, worker-fetch-catch, worker-frontdoor-kv, worker-log |
+| `worker/index.js` | 284 | 31 | Backend |  | ai-admin-log, ai-stream-guard, auth-rpc-retry, kv-safe, npc-chat-kv-guard, timeout-retry, worker-fetch-catch, worker-frontdoor-kv, worker-log |
 | `worker/kv-safe.js` | 30 | 31 | Backend |  | kv-safe, worker-fetch-catch |
 | `worker/llm.js` | 97 | 21 | AI/NPC + Backend |  | game-ai-model, game-chat-contract, game-chat-history, logevent-throttle, timeout-retry, worker-log |
 | `worker/log.js` | 62 | 32 | Vận hành |  | worker-log |

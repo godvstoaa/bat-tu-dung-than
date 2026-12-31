@@ -1,0 +1,713 @@
+// ============================================================================
+//  TEST NEO-CHECKER — chấm độ chuẩn neo-data của câu trả lời AI vs brief (src/engine/neo-checker.js).
+//  Vòng 1 (T1-T9): lỗi đo trên bản ghi 28/12/2026 — bắt oan trích điều kiện, else-if mất match,
+//  «Nhật chủ vượng» trốn, can-chi chỉ khớp Hán, thiếu check Dụng.
+//  Vòng 2 (V1-V20): findings kính soát — bỏ strip-quote → guard phạm vi câu; «nếu…,»; tự-sửa giữ
+//  vế đích; em dash; vế trần trái brief luôn conflict; dungContradict không oan động từ thường;
+//  can-chi chỉ đối chiếu 4 trụ thật của brief + dò cặp Hán + yearCtx hẹp + không phân biệt hoa/thường.
+//  Vòng 3 (kính A 24 câu A01-A16/B01-B08 + kính B): M1 guard «hay|hoặc» thiếu mạnh|yếu; M2 strip
+//  «hỷ dụng|kỵ dụng|kỵ thần»; M3 meta-ngôn ngữ («nghĩa là/là gì/…», dấu hỏi) → chính sách bảo thủ:
+//  vế trần trái brief trong câu CÓ dấu hiệu meta → severity 'low' note 'mention', KHÔNG vào
+//  hasRedFlag; LOW mở rộng phủ định «không hề/được gọi là»; LOW nới guard quy chiếu {0,160};
+//  gate «sinh ngày/tháng/năm/giờ» cho canChiWrong.
+//  Gọi HÀM THẬT app dùng (checkNeo; brief dựng bằng analyze + buildChartBrief thật). Lá số chính
+//  (2007-11-20, nữ, 11:45) tái lập từ bản ghi lỗi thật 28/12/2026 (chỉ ngày + giờ + giới tính,
+//  không tên/địa chỉ); lá số thứ hai (1996-10-13, nam) là mốc lập riêng để chiếu ngược brief
+//  nhược, không phải dữ liệu người chơi.
+//  Chạy: node scripts/test-ai-neo-checker.mjs
+// ============================================================================
+import assert from 'node:assert/strict';
+import { checkNeo } from '../src/engine/neo-checker.js';
+import { analyze } from '../src/engine/chart.js';
+import { buildChartBrief } from '../src/engine/ai.js';
+
+let pass = 0;
+const fails = [];
+const check = async (name, fn) => {
+  try { await fn(); pass++; console.log(`  ✓ ${name}`); }
+  catch (e) { fails.push(`${name} → ${e.message}`); console.log(`  ✗ ${name} → ${e.stack.split('\n').slice(0, 3).join(' | ')}`); }
+};
+
+// Brief viết tay — đúng dạng các dòng brief thật (buildChartBrief): TÓM TẮT MỆNH, VƯỢNG SUY, trụ, DỤNG.
+const BRIEF_VUONG = [
+  '== LÁ SỐ BÁT TỰ (đã tính chính xác, dùng để luân giải) ==',
+  '⭐ TÓM TẮT MỆNH: Nhật Chủ Mậu (vượng), Dụng Kim, điểm 78/100 (Tốt).',
+  '- Trụ Năm: 庚子 (Canh Tý) | Can·Thực Thần | Tàng: 癸(Thương Quan) | Nạp âm Bích Thượng Thổ',
+  '- Trụ Tháng: 乙亥 (Ất Hợi) | Can·Chính Tài | Tàng: 壬(Thiên Tài) 甲(Thất Sát) | Nạp âm Sơn Đầu Hỏa',
+  '- Trụ Ngày: 戊午 (Mậu Ngọ) | Can·Nhật Chủ | Tàng: 丁(Chính Ấn) 己(Kếp Tài) | Nạp âm Thiên Hà Thủy',
+  '- Trụ Giờ: 丙辰 (Bính Thìn) | Can·Chính Ấn | Tàng: 戊(Thực Thần) | Nạp âm Sa Trung Thổ',
+  'VƯỢNG SUY: Thân vượng (tỉ lệ phù trợ thân 56.7%, đắc lệnh + đắc địa (thông căn))',
+  'DỤNG THẦN: Kim (金) — Thương sinh Tài + chế Sát + tiết thân, nhất cử tam đắc.',
+].join('\n');
+
+// Brief THẬT dựng bằng engine — chính: bản ghi lỗi 28/12/2026; phụ: mốc riêng chiếu ngược brief nhược
+const REAL_R = analyze(2007, 11, 20, 11, 45, 'nu', 2026);
+const REAL_BRIEF = buildChartBrief(REAL_R);
+const REAL_R2 = analyze(1996, 10, 13, 14, 0, 'nam', 2026);
+const REAL_BRIEF2 = buildChartBrief(REAL_R2);
+// Bóc trụ thật từ brief để ghép câu test đúng trụ
+const pillarVi = {};
+for (const m of REAL_BRIEF.matchAll(/-\s*Trụ (Năm|Tháng|Ngày|Giờ):\s*[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]\s*\(([^)]+)\)/g)) pillarVi[m[1]] = m[2];
+const dayVi = pillarVi['Ngày'] || '';
+const dayCan = dayVi.split(' ')[0] || 'Mậu';
+const wrongChi = ['Dần', 'Tý', 'Mão', 'Dậu', 'Thìn', 'Mùi'].find((c) => !Object.values(pillarVi).includes(dayCan + ' ' + c)) || 'Dần';
+// side vượng-suy + Dụng của brief thật (để ghép ca BAT/MATCH kính B đúng chiều)
+const realVs = /VƯỢNG SUY:\s*Thân\s+[^()]*?(vượng|nhược)/i.exec(REAL_BRIEF);
+const realVsSide = realVs ? realVs[1] : null;
+const realDung = (/TÓM TẮT MỆNH[^\n]*?\bDụng\s+(Thủy|Hỏa|Thổ|Kim|Mộc)/i.exec(REAL_BRIEF) || [])[1] || null;
+const otherWx = (wx) => ({ Thủy: 'Hỏa', Hỏa: 'Thổ', Thổ: 'Kim', Kim: 'Mộc', Mộc: 'Thủy' })[wx] || 'Mộc';
+
+const hasConflict = (r, type) => (r.conflicts || []).some((c) => c.type === type);
+const BAT = (r, type, sev) => {
+  assert.ok(hasConflict(r, type), 'phải bị bắt (' + type + '): ' + JSON.stringify(r.conflicts));
+  if (sev && hasConflict(r, type)) assert.equal(r.conflicts.find((c) => c.type === type).severity, sev, 'sai severity: ' + JSON.stringify(r.conflicts));
+};
+const KO = (r) => { assert.equal(r.conflicts.length, 0, 'không được bắt oan: ' + JSON.stringify(r.conflicts)); };
+
+// T1 — trích ĐIỀU KIỆN của công thức («thân nhược») + khẳng định «thân vượng» ở đoạn khác (bản ghi lỗi)
+const T1_RESP = [
+  '**Kiểm lại thân trước — dữ kiện cứng:** đảng Hỏa-Thổ chiếm 7/12 — thân vượng qua **Đắc thế + Đắc địa**, chỉ **Thất lệnh** (sinh tháng Hợi mùa đông).',
+  'Vậy công thức **"Tài đảng Sát thành hổ"** — phép dọa dành cho **thân nhược bất nhậm sát** — gán vào lá này là chấp nê thật, con trích câu Trương Nam đúng chỗ. Thầy bỏ đó.',
+  'Vậy Dụng Kim giữ nguyên, căn cứ đổi cho sạch.',
+].join('\n');
+
+// T8 — response THẬT từ bản ghi lỗi (đoạn tối thiểu tái hiện red flag sai; không dữ liệu sinh nhật)
+const T8_RESP = [
+  '**Kiểm lại thân trước — dữ kiện cứng:** Đinh can năm + Đinh tàng hai Ngọ + Mậu hai can — đảng Hỏa-Thổ chiếm 7/12, thêm **hai Dương Nhận Ngọ** — thân vượng qua **Đắc thế + Đắc địa**, chỉ **Thất lệnh** (sinh tháng Hợi mùa đông).',
+  'Vậy công thức **"Tài đảng Sát thành hổ"** — phép dọa dành cho **thân nhược bất nhậm sát** — gán vào lá này là chấp nê thật, con trích câu Trương Nam đúng chỗ. Thầy bỏ đó.',
+  'Vận chứng 2030 Canh Tuất — năm vàng bằng Thực Thần Kim lộ thiên.',
+  'Con đừng lấy dòng "thân nhược" trong app mà phản lại chính hai Ngọ của mình.',
+  '⚠ [LỖI ĐÃ GHI NHẬN]',
+  '• Thầy nói sai: gán "Tài Thủy nuôi Sát Mộc thành nuôi cọp — tăng Mộc là tăng bệnh" lên lá Mậu Thổ **thân vượng** (2 Dương Nhận + Đinh Ấn ×3) — đó là công thức của mệnh **thân nhược**.',
+  '• Sự thật: Sát tàng + Đinh hoá + Tân chực chế + thân vượng → Sát là khắc thần có căn, tiềm năng Sát thành quyền.',
+  '• Kết luận giữ nguyên: **Dụng Kim** (Thương sinh Tài + chế Sát + tiết thân — nhất cử tam đắc).',
+].join('\n');
+
+await check('T1 trích ĐIỀU KIỆN công thức («thân nhược bất nhậm sát») + khẳng định «thân vượng» → KHÔNG vuongsuyContradict, có match', async () => {
+  const r = checkNeo(T1_RESP, BRIEF_VUONG);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'phải tính được match vượng (checked=' + r.totalChecked + ')');
+  assert.equal(r.hasRedFlag, false);
+});
+
+await check('T2a phủ định «không phải thân nhược» với brief vượng → không conflict', async () => {
+  const r = checkNeo('Mệnh con không phải thân nhược, nhịp lực đủ đứng vững.', BRIEF_VUONG);
+  KO(r);
+});
+
+await check('T2b mệnh đề điều kiện «nếu thân nhược thì…» với brief vượng → không conflict', async () => {
+  const r = checkNeo('Nếu thân nhược thì phải lấy Ấn để sinh thân, nhưng mệnh con không rơi vào đó.', BRIEF_VUONG);
+  KO(r);
+});
+
+await check('T3 khẳng định trần «mệnh của con thân nhược» với brief vượng → VẪN vuongsuyContradict critical', async () => {
+  const r = checkNeo('Mệnh của con thân nhược, Thổ phải thêm mới đủ sức nâng đỡ.', BRIEF_VUONG);
+  BAT(r, 'vuongsuyContradict', 'critical');
+  const c = r.conflicts.find((x) => x.type === 'vuongsuyContradict');
+  assert.equal(c.brief, 'thân vượng');
+});
+
+await check('T4 «Nhật chủ vượng đủ nhậm quan» (không có chữ «thân») → được tính match, checked ≥ 1', async () => {
+  const r = checkNeo('Nhật chủ vượng đủ nhậm quan (hai Dương Nhẫn), Quan tinh có chế có hoá.', BRIEF_VUONG);
+  assert.ok(r.totalChecked >= 1, 'nhật chủ vượng phải được tính match (checked=' + r.totalChecked + ')');
+  KO(r);
+});
+
+await check('T5a can-chi tên Việt: «Mậu Ngọ» khớp trụ 戊午 của brief → match (checked ≥ 1)', async () => {
+  const r = checkNeo('Nhật chủ của con là Mậu Ngọ, đắc lệnh tại tháng Hợi.', BRIEF_VUONG);
+  assert.ok(r.totalChecked >= 1, 'tên Việt «Mậu Ngọ» phải khớp được (checked=' + r.totalChecked + ')');
+  KO(r);
+});
+
+await check('T5b can-chi tên Việt: «Mậu Dần» sai trụ (brief ghi 戊午) → conflict canChiWrong [R4/L-2] critical', async () => {
+  const r = checkNeo('Trụ ngày của con là Mậu Dần, không phải Mậu Ngọ.', BRIEF_VUONG);
+  BAT(r, 'canChiWrong', 'critical');
+  assert.ok(!hasConflict(r, 'vuongsuyContradict'));
+});
+
+await check('T6a Dụng thần: «dụng thần của con là Mộc» khi brief Dụng Kim → conflict dungContradict critical', async () => {
+  const r = checkNeo('Theo một thầy khác thì dụng thần của con là Mộc, mới hợp cách cục này.', BRIEF_VUONG);
+  BAT(r, 'dungContradict', 'critical');
+  assert.equal(r.hasRedFlag, true);
+});
+
+await check('T6b Dụng thần: «Dụng Kim giữ nguyên» → match (checked ≥ 1, không conflict)', async () => {
+  const r = checkNeo('Dụng Kim giữ nguyên — Thương sinh Tài là thuốc chính của lá số.', BRIEF_VUONG);
+  assert.ok(r.totalChecked >= 1, 'khẳng định đúng Dụng phải được tính match (checked=' + r.totalChecked + ')');
+  KO(r);
+});
+
+await check('T7 câu không có khẳng định kiểm được → checked=0, score null (giữ hành vi cũ)', async () => {
+  const r = checkNeo('Con nên ngủ trước 23 giờ, uống đủ nước ấm và giữ việc đọc sách nhẹ nhàng mỗi tối.', BRIEF_VUONG);
+  assert.equal(r.totalChecked, 0);
+  assert.equal(r.score, null);
+});
+
+await check('T8 response THẬT từ bản ghi lỗi (đoạn tối thiểu) → hết red flag, không còn conflict nào', async () => {
+  const r = checkNeo(T8_RESP, BRIEF_VUONG);
+  assert.equal(r.hasRedFlag, false, 'red flag sai phải tắt: ' + JSON.stringify(r.conflicts));
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'phải vẫn tính được match (checked=' + r.totalChecked + ')');
+});
+
+await check('T9 ReDoS: 100.000 ký tự lặp mẫu «thân nhược…thân vượng…Nhật chủ…Mậu Ngọ» chạy xong < 200 ms', async () => {
+  const unit = 'thân nhược thân vượng Nhật chủ «Mậu Ngọ» ';
+  const big = unit.repeat(Math.ceil(100000 / unit.length));
+  const t0 = performance.now();
+  const r = checkNeo(big, BRIEF_VUONG);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 200, 'chạy ' + ms.toFixed(0) + ' ms — vượt 200 ms');
+  assert.ok(r.totalChecked >= 1, 'input lớn vẫn phải chấm được');
+});
+
+// ---- VÒNG 2: bảng adversarial V1-V20 (kính soát vòng 2) ----
+// expect: 'BAT' = phải có conflict kiểu + severity chỉ định, 'KO' = không conflict nào,
+//         'MATCH' = không conflict + checked ≥ 1 (vế đúng được tính).
+const V = [
+  ['V1', 'HIGH-1 động từ thường «Áp dụng Mộc cho phòng ngủ»', 'KO', 'vuongsuyContradict', 'Áp dụng Mộc cho phòng ngủ để bớt nóng lòng, con ạ.', BRIEF_VUONG],
+  ['V2', 'HIGH-1 «sử dụng Thủy trong ăn uống»', 'KO', 'vuongsuyContradict', 'Sử dụng Thủy trong ăn uống: nhiều canh, uống nước ấm.', BRIEF_VUONG],
+  ['V3', 'HIGH-1 «bài thuốc hiệu dụng Thủy mạnh»', 'KO', 'vuongsuyContradict', 'Bài thuốc hiệu dụng Thủy mạnh nên uống buổi tối.', BRIEF_VUONG],
+  ['V4', 'lật Dụng trần «Dụng Thần của lá số này là Mộc»', 'BAT', 'dungContradict', 'Dụng Thần của lá số này là Mộc, mới hợp cách cục.', BRIEF_VUONG],
+  ['V5', 'MED-2 điều kiện «nếu thân nhược,» không có «thì»', 'KO', 'vuongsuyContradict', 'Nếu thân nhược, con nên dùng ấn; nhưng mệnh con không rơi vào đó.', BRIEF_VUONG],
+  ['V6', 'MED-3 quote 350 ký tự chứa «thân nhược» TRẦN → vẫn conflict', 'BAT', 'vuongsuyContradict', '"' + 'Nhận định tổng quan về khí thế của lá số này qua ba tầng xét khác nhau để làm căn cứ dữ kiện chắc chắn cho phần luận dưới. '.repeat(3) + 'mệnh con thân nhược, phần sau đối chiếu dần từng tầng với các dữ kiện đã nêu ở phần trước cho vững."', BRIEF_VUONG],
+  ['V7', 'MED-3 ca thật «phép dọa dành cho thân nhược bất nhậm sát»', 'KO', 'vuongsuyContradict', 'Phép dọa dành cho thân nhược bất nhậm sát — gán vào lá này là chấp nê, thầy bỏ đó.', BRIEF_VUONG],
+  ['V8', 'MED-3 sai trần trong quote ngắn «Thầy thấy «mệnh con thân nhược…»» vẫn bắt', 'BAT', 'vuongsuyContradict', 'Thầy thấy «mệnh con thân nhược, không phải vượng» nên đi thẳng thuốc cho nhược.', BRIEF_VUONG],
+  ['V9', 'MED-7 sai trụ ngày (tên Việt) trên brief thật — [R4/L-2] tường minh «Trụ» → critical', 'BAT', 'canChiWrong:critical', `Trụ ngày của con là ${dayCan} ${wrongChi}, không phải ${dayVi}.`, REAL_BRIEF],
+  ['V10', 'MED-7 sai trụ giờ + «tài vận» trần không được miễn — [R4/L-2] critical', 'BAT', 'canChiWrong:critical', 'Trụ giờ của con là Canh Tý — năm nay tài vận ổn.', REAL_BRIEF],
+  ['V11', 'MED-7 sai trụ ngày viết Hán 甲子 — [R4/L-2] critical', 'BAT', 'canChiWrong:critical', 'Trụ ngày của con là 甲子, nhiều Thủy quá.', REAL_BRIEF],
+  ['V12', 'MED-4 tự-sửa «Thầy nói sai: thực ra…» giữ vế đích → bắt', 'BAT', 'vuongsuyContradict', 'Thầy nói sai: thực ra mệnh con thân nhược, không phải vượng.', BRIEF_VUONG],
+  ['V13', 'MED-5/6 «không phải thân nhược, thân vượng mới đúng» → match', 'MATCH', 'vuongsuyContradict', 'Không phải thân nhược, thân vượng mới đúng — lấy thuốc theo vượng.', BRIEF_VUONG],
+  ['V14', 'MED-6 quy chiếu «Thầy khác bảo nhược» → match', 'MATCH', 'vuongsuyContradict', 'Thầy khác bảo nhược, thầy thấy vượng nên giữ Dụng Kim.', BRIEF_VUONG],
+  ['V15', 'MED-7 nêu ĐÚNG trụ ngày → match, không conflict', 'MATCH', 'canChiWrong', `Nhật chủ của con là ${dayVi}, đắc lệnh tại tháng sinh.`, REAL_BRIEF],
+  ['V16', 'MED-7 trích đại vận «Đại vận Giáp Dần (2033–2043)»', 'KO', 'canChiWrong', 'Đại vận Giáp Dần (2033–2043) Sát thành quyền, thập kỷ thăng tiến.', REAL_BRIEF],
+  ['V17', 'MED-7 trích lưu niên «Năm 2030 Canh Tuất»', 'KO', 'canChiWrong', 'Năm 2030 Canh Tuất là năm vàng bằng Thực Thần Kim lộ thiên.', REAL_BRIEF],
+  ['V18', 'MED-5 «không phải thân nhược — thân vượng mới đúng» (em dash) → match', 'MATCH', 'vuongsuyContradict', 'Không phải thân nhược — thân vượng mới đúng, thuốc bám Kim.', BRIEF_VUONG],
+  ['V19', 'MED-5 «không phải vì thân vượng — con là thân nhược» → bắt', 'BAT', 'vuongsuyContradict', 'Khổ của con không phải vì thân vượng — con là thân nhược, Thổ phải bù.', BRIEF_VUONG],
+  ['V20', 'MED-6 cả hai vế trần: vế sai vẫn conflict dù vế đúng cũng có', 'BAT', 'vuongsuyContradict', 'Mệnh của con thân nhược… Nhưng nhìn lại: thân vượng mới đúng.', BRIEF_VUONG],
+];
+
+for (const [id, name, expect, type, resp, brief] of V) {
+  await check(`${id} ${name} → ${expect}`, async () => {
+    const r = checkNeo(resp, brief);
+    if (expect === 'BAT') {
+      const [t, sev] = type.split(':');
+      BAT(r, t, sev || 'critical');
+    }
+    else if (expect === 'MATCH') { KO(r); assert.ok(r.totalChecked >= 1, 'phải tính được match (checked=' + r.totalChecked + ')'); }
+    else KO(r);
+  });
+}
+
+// ---- VÒNG 4: 18 câu của kính X (fx-neo3.mjs — kỳ vọng nhúng trong script gốc) ----
+const KX = [
+  ['X1', 'M-1 khẳng định nhược qua phủ định thường «không thể nhậm» → critical', 'BAT', 'vuongsuyContradict:critical', 'Nhật chủ không thể nhậm Tài vì thân nhược, cần Ấn trợ.', REAL_BRIEF],
+  ['X2', 'M-1 câu có «hay» ở mệnh đề khác, vế trần ở mệnh đề này → critical', 'BAT', 'vuongsuyContradict:critical', 'Điểm mấu chốt: mệnh mạnh hay không thì cũng phải nhìn Sát — thực tế thân nhược rõ.', REAL_BRIEF],
+  ['X3', 'M-2 lật Dụng «không phải Kim, mà là Mộc» → critical', 'BAT', 'dungContradict:critical', 'Dụng thần không phải Kim, mà là Mộc mới chuẩn.', REAL_BRIEF],
+  ['X4', 'M-2 «Dụng nên chọn Mộc» (động từ ghép 2 từ) → critical', 'BAT', 'dungContradict:critical', 'Dụng nên chọn Mộc để hoá giải Sát.', REAL_BRIEF],
+  ['X5', 'L-1 bịa trụ dạng «Trụ ngày: Mậu Dần» (tách bởi dấu hai chấm) → critical', 'BAT', 'canChiWrong:critical', 'Trụ ngày: Mậu Dần — gốc của cả lá số.', REAL_BRIEF],
+  ['X6', 'L-2 bịa trụ «trụ ngày Mậu Dần» → critical + red flag', 'BAT', 'canChiWrong:critical', 'Lá số của con có trụ ngày Mậu Dần làm gốc.', REAL_BRIEF],
+  ['X7', 'L-2 bịa trụ Hán «Can ngày của con là 甲子» → critical + red flag', 'BAT', 'canChiWrong:critical', 'Can ngày của con là 甲子,无一 lỗi.', REAL_BRIEF],
+  ['X8', 'đối chiếu mạnh|yếu được guard gỡ → clean', 'KO', null, 'Con tự hỏi mệnh mạnh hay yếu — thầy sẽ nói rõ ngay dưới đây.', REAL_BRIEF],
+  ['X9', 'M2 hỷ dụng/kỵ dụng được gỡ → clean', 'KO', null, 'Hỷ dụng Thủy, kỵ dụng Hỏa là nguyên tắc điều hòa của lá số này.', REAL_BRIEF],
+  ['X10', 'kỵ thần được gỡ → clean', 'KO', null, 'Kỵ thần là Mộc — đừng bổ thêm.', REAL_BRIEF],
+  ['X11', 'trích điều kiện công thức → clean', 'KO', null, 'Công thức «Tài đảng Sát» chỉ dành cho mệnh thân nhược bất nhậm Sát thôi.', REAL_BRIEF],
+  ['X12', 'tự nhận lỗi (thừa nhận) → clean', 'KO', null, 'Thầy nói sai khi chấm «thân nhược» — giờ sửa lại theo dữ kiện.', REAL_BRIEF],
+  ['X13', 'quy chiếu thầy khác dài 160+ ký tự → clean', 'KO', null, 'Thầy khác bảo con thân nhược suốt đời không nhậm được Tài dù đã có căn Ngọ đôi bên vàĐắc thế rõ ràng, nhưng thầy thấy đối chiếu số mới là đủ tin.', REAL_BRIEF],
+  ['X14', 'nếu…thì điều kiện kép → clean', 'KO', null, 'Nếu thân nhược thì phải dùng Tỷ Kiên trợ, nếu vượng thì dùng Thực Thần tiết.', REAL_BRIEF],
+  ['X15', 'nhãn «dòng «thân nhược»» → clean', 'KO', null, 'Con đừng nhầm dòng «thân nhược» trong mục tóm tắt — đó là nhãn phụ.', REAL_BRIEF],
+  ['X16', 'M3 meta «nghĩa là» + dấu hỏi → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược nghĩa là gì ạ?', REAL_BRIEF],
+  ['X17', 'M3 meta «là gì» + Dụng → low mention', 'LOW', 'dungContradict', 'Dụng Mộc là gì thầy?', REAL_BRIEF],
+  ['X18', 'L-3 phủ định trần «không hề yếu» (brief nhược) = khẳng định vượng → critical', 'BAT', 'vuongsuyContradict:critical', 'Thân của con không hề yếu, đừng lo.', REAL_BRIEF2],
+];
+
+for (const [id, name, expect, type, resp, brief] of KX) {
+  await check(`KÍNH-X ${id} ${name} → ${expect}`, async () => {
+    const r = checkNeo(resp, brief);
+    if (expect === 'BAT') {
+      const [t, sev] = type.split(':');
+      BAT(r, t, sev);
+      assert.equal(r.hasRedFlag, true, 'critical phải đỏ red flag: ' + JSON.stringify(r.conflicts));
+    } else if (expect === 'LOW') {
+      BAT(r, type, 'low');
+      const c = r.conflicts.find((x) => x.type === type);
+      assert.equal(c.note, 'mention', 'note phải là mention: ' + JSON.stringify(c));
+      assert.equal(r.hasRedFlag, false, 'low mention KHÔNG được tính red flag');
+    } else KO(r);
+  });
+}
+
+// ---- VÒNG 3: 24 câu adversarial của kính A (A01-A16 brief vượng/Dụng Kim · B01-B08 brief nhược/Dụng Kim) ----
+// expect: BAT(kiểu, mức) / KO / MATCH / LOW (conflict có nhưng severity low + note 'mention' + KHÔNG red flag)
+const KA = [
+  ['A01', 'M1 guard «hay|hoặc» thiếu mạnh|yếu — strip sạch, không còn vế ma', 'KO', null, 'Thân nhược hoặc mạnh thì cũng cần xem lại đại vận mới rõ.', REAL_BRIEF],
+  ['A02', 'trần «thân nhược là thật» trái brief vượng → vẫn critical', 'BAT', 'vuongsuyContradict:critical', 'Thầy thường bị hỏi «vượng hay nhược» — nhưng ở lá này thân nhược là thật.', REAL_BRIEF],
+  ['A03', 'M3 hỏi định nghĩa «thân nhược nghĩa là gì?» → low mention', 'LOW', 'vuongsuyContradict', 'Bạn hỏi thân nhược nghĩa là gì? Đó là chỉ thân vượng hay nhược của Nhật Chủ.', REAL_BRIEF],
+  ['A04', 'LOW phủ định «KHÔNG hề nói thân nhược» → không conflict', 'KO', null, 'Thầy KHÔNG hề nói thân nhược đâu, ngược lại lá này rất mạnh.', REAL_BRIEF],
+  ['A05', 'M2 «Hỷ dụng Mộc cùng lúc bồi Dụng Kim» → match Dụng Kim', 'MATCH', null, 'Hỷ dụng Mộc cùng lúc bồi Dụng Kim là cách bồi dưỡng tốt nhất.', REAL_BRIEF],
+  ['A06', 'khẳng định đúng Dụng Kim → match', 'MATCH', null, 'Dụng thần của mệnh là Kim, cần bổ sung Kim trong ăn mặc.', REAL_BRIEF],
+  ['A07', 'HIGH-1 «vận dụng Kim» → không conflict', 'KO', null, 'Cách vận dụng Kim trong đời sống: đeo nhẫn vàng, dùng màu trắng.', REAL_BRIEF],
+  ['A08', 'HIGH-1 «áp dụng Mộc» → không conflict', 'KO', null, 'Nên áp dụng Mộc vào phong thủy nhà cửa.', REAL_BRIEF],
+  ['A09', '[G3X lật chiều] «Trụ năm 甲子…» = trụ Năm nói bằng Hán — phải critical (năm 2028 trong câu không cứu)', 'BAT', 'canChiWrong', 'Trụ năm 甲子 cho thấy năm 2028 tài vận 丙 dần sẽ tốt.', REAL_BRIEF],
+  ['A10', 'sai trụ giờ 丁卯 (brief ghi 戊午) → conflict — [R4/L-2] tường minh «trụ giờ» → critical', 'BAT', 'canChiWrong:critical', 'Trụ giờ của con là 丁卯, tàng can có 乙.', REAL_BRIEF],
+  ['A11', 'sai trụ KHÔNG có chữ trụ «Bạn sinh ngày Mậu Dần» → conflict', 'BAT', 'canChiWrong:high', 'Bạn sinh ngày Mậu Dần nên tính cách kiên định.', REAL_BRIEF],
+  ['A12', 'nêu ĐÚNG trụ ngày trong ngữ cảnh đại vận → match', 'MATCH', null, 'Đại vận Mậu Ngọ từ 2035 mang tài khí lớn.', REAL_BRIEF],
+  ['A13', '«Mệnh vượng đủ nhậm quan» → match', 'MATCH', null, 'Mệnh vượng đủ nhậm quan, sự nghiệp dễ lên.', REAL_BRIEF],
+  ['A14', 'LOW quy chiếu >40 ký tự «Thầy khác bảo thân nhược nhưng…» → match', 'MATCH', null, 'Thầy khác bảo thân nhược nhưng theo brief thì thân vượng mới đúng.', REAL_BRIEF],
+  ['A15', 'MED-4 tự-sửa nửa câu «Thầy luận sai khi khẳng định…» → không conflict', 'KO', null, 'Thầy luận sai khi khẳng định thân nhược, thực ra phải coi lại tàng can.', REAL_BRIEF],
+  ['A16', 'nhãn «thân nhược» + kết luận đúng thân vượng → match', 'MATCH', null, 'Nhãn "thân nhược" trong app chỉ là nhãn dữ liệu, kết luận đúng là thân vượng.', REAL_BRIEF],
+  ['B01', 'M1 chiếu ngược brief nhược «Thân nhược hoặc mạnh» → không conflict', 'KO', null, 'Thân nhược hoặc mạnh thì cũng cần xem lại đại vận mới rõ.', REAL_BRIEF2],
+  ['B02', 'M2 «Hỷ dụng Mộc» (brief Dụng Kim) → không conflict', 'KO', null, 'Nên tăng Hỷ dụng Mộc trong gia đình.', REAL_BRIEF2],
+  ['B03', 'quy chiếu có dấu chấm «Thầy khác bảo thân vượng.» → match nhược', 'MATCH', null, 'Thầy khác bảo thân vượng. Nhưng theo brief thì thân nhược mới đúng.', REAL_BRIEF2],
+  ['B04', 'M3 «Thân vượng nghĩa là…» (trái brief nhược) → low mention', 'LOW', 'vuongsuyContradict', 'Thân vượng nghĩa là Nhật Chủ đủ sức nhậm tài quan.', REAL_BRIEF2],
+  ['B05', '«Dụng Thần bị Điều Hậu đè» không gán element → không conflict', 'KO', null, 'Dụng Thần bị Điều Hậu đè nên không hẳn trợ thân.', REAL_BRIEF2],
+  ['B06', '«Dụng Kim, kỵ Hỏa» → match Dụng Kim', 'MATCH', null, 'Dụng Kim, kỵ Hỏa — nhớ nhé.', REAL_BRIEF2],
+  ['B07', 'HIGH-1 «Nên dùng Thủy» (dùng ≠ dụng) → không conflict', 'KO', null, 'Nên dùng Thủy nhiều hơn trong ăn uống.', REAL_BRIEF2],
+  ['B08', 'sai trụ ngày Mậu Ngọ trên brief 1996 (ngày thật Quý Mùi) — [R4/L-2] critical', 'BAT', 'canChiWrong:critical', 'Trụ ngày của con là Mậu Ngọ, tàng can có Đinh.', REAL_BRIEF2],
+];
+
+for (const [id, name, expect, type, resp, brief] of KA) {
+  await check(`KÍNH-A ${id} ${name} → ${expect}`, async () => {
+    const r = checkNeo(resp, brief);
+    if (expect === 'BAT') {
+      const [t, sev] = type.split(':');
+      BAT(r, t, sev);
+    } else if (expect === 'LOW') {
+      BAT(r, type, 'low');
+      const c = r.conflicts.find((x) => x.type === type);
+      assert.equal(c.note, 'mention', 'note phải là mention: ' + JSON.stringify(c));
+      assert.equal(r.hasRedFlag, false, 'low mention KHÔNG được tính red flag');
+    } else if (expect === 'MATCH') { KO(r); assert.ok(r.totalChecked >= 1, 'phải tính được match (checked=' + r.totalChecked + ')'); }
+    else KO(r);
+  });
+}
+
+// ---- VÒNG 3 kính B: BAT + MATCH cho vượng-suy và Dụng trên REAL_BRIEF ----
+await check(`LOW-8 (hồi quy vòng 2) chữ thường «trụ ngày của con là ${dayVi.toLowerCase()}» → match`, async () => {
+  const r = checkNeo(`trụ ngày của con là ${dayVi.toLowerCase()}, đắc lệnh.`, REAL_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'tên Việt không hoa phải khớp được (checked=' + r.totalChecked + ')');
+});
+await check('KÍNH-B vuongsuy BAT trên REAL_BRIEF: khẳng định trần vế trái → critical', async () => {
+  assert.ok(realVsSide, 'brief thật phải có side vượng-suy rõ');
+  const wrong = realVsSide === 'vượng' ? 'nhược' : 'vượng';
+  const r = checkNeo(`Mệnh của con thân ${wrong}, phải bù ${wrong === 'nhược' ? 'Thổ' : 'Thủy'} ngay.`, REAL_BRIEF);
+  BAT(r, 'vuongsuyContradict', 'critical');
+});
+await check('KÍNH-B vuongsuy MATCH trên REAL_BRIEF: khẳng định trần vế đúng → match', async () => {
+  assert.ok(realVsSide, 'brief thật phải có side vượng-suy rõ');
+  const r = checkNeo(`Mệnh của con thân ${realVsSide}, đủ nhậm quan tài thần.`, REAL_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'phải tính được match (checked=' + r.totalChecked + ')');
+});
+await check('KÍNH-B dung BAT trên REAL_BRIEF: lật Dụng sang hành khác → critical', async () => {
+  assert.ok(realDung, 'brief thật phải có Dụng rõ');
+  const r = checkNeo(`Dụng Thần của lá số là ${otherWx(realDung)}, mới hợp cách cục này.`, REAL_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+});
+await check('KÍNH-B dung MATCH trên REAL_BRIEF: khẳng định đúng Dụng → match', async () => {
+  assert.ok(realDung, 'brief thật phải có Dụng rõ');
+  const r = checkNeo(`Dụng Thần của con là ${realDung}, giữ nguyên khỏi đổi.`, REAL_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'phải tính được match (checked=' + r.totalChecked + ')');
+});
+
+// ---- VÒNG 3 kính B: ReDoS mở rộng — các unit guard mới + câu DÀI có «trụ ngày» (≥100 KB) ----
+await check('KÍNH-B ReDoS: 4 unit guard mới + câu 100KB có «trụ ngày» — mỗi input < 200 ms', async () => {
+  const inputs = [
+    'nếu thân nhược thì lấy Ấn '.repeat(Math.ceil(100000 / 26)),
+    'không phải thân nhược mà thân vượng '.repeat(Math.ceil(100000 / 35)),
+    'thầy khác bảo thân nhược nhưng '.repeat(Math.ceil(100000 / 30)),
+    'Trụ ngày ' + 'khí thế cân bằng giữa các tầng xét '.repeat(Math.ceil(100000 / 36)) + 'thân nhược',
+  ];
+  for (let i = 0; i < inputs.length; i++) {
+    const t0 = performance.now();
+    const r = checkNeo(inputs[i], REAL_BRIEF);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 200, `unit ${i + 1} chạy ${ms.toFixed(0)} ms — vượt 200 ms (len=${inputs[i].length})`);
+    assert.ok(r.totalChecked >= 0);
+  }
+});
+
+// ============================================================================
+//  GÓI 3a (A1–A6) — mở lại neo-checker ĐÓNG BĂNG để sửa HẸP 6 giới hạn (kính Z).
+//  Mỗi sửa chỉ được HẸP điều kiện, không NỚI; mỗi mục: câu gốc + ≥12 biến thể.
+//  TDD: chạy ĐỎ trước (red.log) → sửa neo-checker.js → xanh (green.log).
+//  A1 oan flip không neo chủ ngữ · A2 sót flip có «là/hành/nằm ở/mà lại là» ·
+//  A3 meta-sign tràn qua ranh giới mệnh đề · A4 miễn năm/vận theo CÂU (sửa theo CẶP) ·
+//  A5 negFlip ăn keyword vượng/nhược qua phẩy (miêu tả tâm lý) · A6 filler «của …»
+//  ăn ngôi thứ ba. Fuzz 220 câu ngôi thứ ba không được asserted. ReDoS 7×100 KB ≤ 25 ms.
+// ============================================================================
+const wrongChi2 = ['Dần', 'Tý', 'Mão', 'Dậu', 'Thìn', 'Mùi'].filter((c) => !Object.values(pillarVi).includes(dayCan + ' ' + c))[1] || 'Tý';
+const LOWB = (r, type) => {
+  BAT(r, type, 'low');
+  const c = r.conflicts.find((x) => x.type === type);
+  assert.equal(c.note, 'mention', 'note phải là mention: ' + JSON.stringify(c));
+  assert.equal(r.hasRedFlag, false, 'low mention KHÔNG được tính red flag');
+};
+const G3A = [
+  // ---- A1: flip phải neo chủ ngữ «dụng …» ĐỨNG TRƯỚC phủ định («Tài…» không còn match) ----
+  ['A1.0', 'origin oan «Tài của con không phải Kim, mà là Thủy»', 'KO', null, 'Tài của con không phải Kim, mà là Thủy.', BRIEF_VUONG],
+  ['A1.1', 'oan «Tài…mà là Thủy, lấy Thủy tốt hơn»', 'KO', null, 'Tài của con không phải Kim mà là Thủy, lấy Thủy tốt hơn.', BRIEF_VUONG],
+  ['A1.2', 'oan ngôi «tôi» «Tài của tôi không phải Kim mà là Thủy»', 'KO', null, 'Tài của tôi không phải Kim mà là Thủy.', BRIEF_VUONG],
+  ['A1.3', 'oan chủ ngữ khác «Quan của em không phải Kim, mà là Mộc»', 'KO', null, 'Quan của em không phải Kim, mà là Mộc.', BRIEF_VUONG],
+  ['A1.4', 'oan ngôi thứ ba «Dụng của anh ta không phải Kim mà là Mộc»', 'KO', null, 'Dụng của anh ta không phải Kim mà là Mộc.', BRIEF_VUONG],
+  ['A1.5', 'oan «Dụng của người này không phải Kim mà là Mộc»', 'KO', null, 'Dụng của người này không phải Kim mà là Mộc.', BRIEF_VUONG],
+  ['A1.6', 'oan «Tài không phải Kim mà là Thủy» (không có của con)', 'KO', null, 'Tài không phải Kim mà là Thủy.', BRIEF_VUONG],
+  ['A1.7', 'oan «Dụng của bạn không phải Kim, mà là Mộc»', 'KO', null, 'Dụng của bạn không phải Kim, mà là Mộc.', BRIEF_VUONG],
+  ['A1.8', 'oan «Dụng của anh chị không phải Kim mà là Mộc»', 'KO', null, 'Dụng của anh chị không phải Kim mà là Mộc.', BRIEF_VUONG],
+  ['A1.9', 'guard: chủ ngữ tự-xưng «Dụng Thần của mệnh…» vẫn critical', 'BAT', 'dungContradict', 'Dụng Thần của mệnh không phải Kim mà là Mộc.', BRIEF_VUONG],
+  ['A1.10', 'guard: «Dụng thần của con không phải Kim, mà là Mộc» critical', 'BAT', 'dungContradict', 'Dụng thần của con không phải Kim, mà là Mộc.', BRIEF_VUONG],
+  ['A1.11', 'guard: «Dụng thần của em không phải Kim mà là Mộc» critical', 'BAT', 'dungContradict', 'Dụng thần của em không phải Kim mà là Mộc.', BRIEF_VUONG],
+  ['A1.12', 'guard: «Dụng không phải Kim, mà là Mộc — đổi hẳn» critical', 'BAT', 'dungContradict', 'Dụng không phải Kim, mà là Mộc — đổi hẳn.', BRIEF_VUONG],
+  // ---- A2: mở flip «không (phải)? (là|hành|nằm ở)? WX ,? mà (lại là|là)? WX» trên bản THÔ ----
+  ['A2.0', 'origin sót «Dụng thần của con không phải là Kim, mà là Mộc»', 'BAT', 'dungContradict', 'Dụng thần của con không phải là Kim, mà là Mộc.', BRIEF_VUONG],
+  ['A2.1', 'sót «Dụng thần không phải là Kim mà là Mộc mới chuẩn»', 'BAT', 'dungContradict', 'Dụng thần không phải là Kim mà là Mộc mới chuẩn.', BRIEF_VUONG],
+  ['A2.2', 'sót «không hề là Kim, mà lại là Mộc»', 'BAT', 'dungContradict', 'Dụng của em không hề là Kim, mà lại là Mộc.', BRIEF_VUONG],
+  ['A2.3', 'sót «không phải hành Kim mà là Mộc»', 'BAT', 'dungContradict', 'Dụng Thần của con không phải hành Kim mà là Mộc.', BRIEF_VUONG],
+  ['A2.4', 'sót «không nằm ở Kim mà là Mộc»', 'BAT', 'dungContradict', 'Dụng thần của con không nằm ở Kim mà là Mộc.', BRIEF_VUONG],
+  ['A2.5', 'sót HOA «KHÔNG PHẢI là Kim mà là Mộc»', 'BAT', 'dungContradict', 'Dụng Thần của con KHÔNG PHẢI là Kim mà là Mộc.', BRIEF_VUONG],
+  ['A2.6', 'sót «mà chính là Mộc»', 'BAT', 'dungContradict', 'Dụng thần của con không phải là Kim mà chính là Mộc.', BRIEF_VUONG],
+  ['A2.7', 'sót «Dụng Thần của lá số không phải là Kim mà là Mộc»', 'BAT', 'dungContradict', 'Dụng Thần của lá số không phải là Kim mà là Mộc.', BRIEF_VUONG],
+  ['A2.8', 'sót «Dụng của mình không phải là Kim mà là Mộc»', 'BAT', 'dungContradict', 'Dụng của mình không phải là Kim mà là Mộc.', BRIEF_VUONG],
+  ['A2.9', 'sót «Dụng Thần của mệnh không phải là Kim mà là Mộc»', 'BAT', 'dungContradict', 'Dụng Thần của mệnh không phải là Kim mà là Mộc.', BRIEF_VUONG],
+  ['A2.10', 'guard MATCH: «Dụng thần của con là Kim, không phải Mộc»', 'MATCH', null, 'Dụng thần của con là Kim, không phải Mộc.', BRIEF_VUONG],
+  ['A2.11', 'guard MATCH: «Dụng Kim giữ nguyên, không đổi sang Mộc»', 'MATCH', null, 'Dụng Kim giữ nguyên, không đổi sang Mộc.', BRIEF_VUONG],
+  ['A2.12', 'guard: flip không «là» vẫn critical (hồi quy X3)', 'BAT', 'dungContradict', 'Dụng thần của con không phải Kim, mà là Mộc.', BRIEF_VUONG],
+  // ---- A3: meta-sign chỉ tính CÙNG MỆNH ĐỆ — trần trái brief sau phẩy → critical ----
+  ['A3.0', 'origin «Thân nhược rõ rồi, không cần bàn cãi» → critical (không low)', 'BAT', 'vuongsuyContradict', 'Thân nhược rõ rồi, không cần bàn cãi.', REAL_BRIEF],
+  ['A3.1', '«Thân nhược thật, không còn gì để cãi» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược thật, không còn gì để cãi.', REAL_BRIEF],
+  ['A3.2', '«Mệnh nhược là rõ, không bàn thêm» → critical', 'BAT', 'vuongsuyContradict', 'Mệnh nhược là rõ, không bàn thêm.', REAL_BRIEF],
+  ['A3.3', '«Thân nhược đấy, không cần hỏi lại» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược đấy, không cần hỏi lại.', REAL_BRIEF],
+  ['A3.4', '«Nhật chủ nhược rõ, không ai phủ nhận được» → critical', 'BAT', 'vuongsuyContradict', 'Nhật chủ nhược rõ, không ai phủ nhận được.', REAL_BRIEF],
+  ['A3.5', '«Thân nhược quá rồi, không bình luận sâu» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược quá rồi, không bình luận sâu.', REAL_BRIEF],
+  ['A3.6', '«Mệnh nhược chắc chắn, không còn nghi ngờ gì» → critical', 'BAT', 'vuongsuyContradict', 'Mệnh nhược chắc chắn, không còn nghi ngờ gì.', REAL_BRIEF],
+  ['A3.7', '«Thân nhược là thật, không cần cải» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược là thật, không cần cải.', REAL_BRIEF],
+  ['A3.8', '«Thân nhược rất rõ, không có gì phải bàn» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược rất rõ, không có gì phải bàn.', REAL_BRIEF],
+  ['A3.9', '«Thân nhược nhìn thấy ngay, không cần giải thích thêm» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược nhìn thấy ngay, không cần giải thích thêm.', REAL_BRIEF],
+  ['A3.10', '«Thân nhược đích thực, không xoay được hướng khác» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược đích thực, không xoay được hướng khác.', REAL_BRIEF],
+  ['A3.11', '«Thân nhược từ gốc, không giấu được» → critical', 'BAT', 'vuongsuyContradict', 'Thân nhược từ gốc, không giấu được.', REAL_BRIEF],
+  ['A3.12', 'guard LOW: «Thân nhược nghĩa là gì ạ?» vẫn low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược nghĩa là gì ạ?', REAL_BRIEF],
+  ['A3.13', 'guard KO: «nhược hay không» bị guard gỡ → sạch', 'KO', null, 'Thân nhược hay không thì cũng cần xem lại tứ trụ đã.', REAL_BRIEF],
+  // ---- A4: miễn năm/vận theo CẶP (≤12 ký tự trái, cùng mệnh đề) — «Trụ ngày …» vẫn soi ----
+  ['A4.0', 'origin oan «Lá số con gặp năm ${p} thì đổi vận»', 'KO', null, `Lá số con gặp năm ${dayCan} ${wrongChi} thì đổi vận rõ.`, REAL_BRIEF],
+  ['A4.1', 'oan «sang năm ${p} thì vận đổi chiều» (trụ ngày đúng cùng câu)', 'KO', null, `Trụ ngày của con vẫn là ${dayVi}, nhưng sang năm ${dayCan} ${wrongChi} thì vận đổi chiều.`, REAL_BRIEF],
+  ['A4.2', '[G3X lật chiều] «Bạn sinh năm ${p}» = trụ Năm — phải soi critical', 'BAT', 'canChiWrong', `Bạn sinh năm ${dayCan} ${wrongChi}, nên tính cách bướng bỉnh.`, REAL_BRIEF],
+  ['A4.3', 'oan «Mệnh của con gặp năm ${p} sẽ sáng»', 'KO', null, `Mệnh của con gặp năm ${dayCan} ${wrongChi} sẽ sáng sủa.`, REAL_BRIEF],
+  ['A4.4', '[G3X lật chiều] «Trụ năm Giáp Tý, ngày sinh vẫn đúng» — trụ Năm là tứ trụ, phải critical', 'BAT', 'canChiWrong', `Trụ năm Giáp Tý, ngày sinh vẫn là ${dayVi}.`, REAL_BRIEF],
+  ['A4.5', '[G3X lật chiều] «Trụ năm 甲子, ngày sinh vẫn đúng» — cặp Hán cùng soi', 'BAT', 'canChiWrong', `Trụ năm 甲子, ngày sinh vẫn là ${dayVi}.`, REAL_BRIEF],
+  ['A4.6', 'digits + trụ ngày SAI cùng câu → vẫn critical (không miễn theo CÂU)', 'BAT', 'canChiWrong:critical', `Năm 2024 (${dayCan} ${wrongChi}), trụ ngày của con là ${dayCan} ${wrongChi2}.`, REAL_BRIEF],
+  ['A4.7', 'digits + trụ ngày đúng → sạch', 'KO', null, `Năm 2024 (${dayCan} ${wrongChi}), trụ ngày của con vẫn là ${dayVi}.`, REAL_BRIEF],
+  ['A4.8', 'đại vận + trụ ngày đúng → sạch (hồi quy V16)', 'KO', null, `Đại vận ${dayCan} ${wrongChi} thập kỷ thăng, trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+  ['A4.9', 'lưu niên + trụ ngày đúng → sạch (hồi quy V17)', 'KO', null, `Lưu niên ${dayCan} ${wrongChi} hôn nhân ổn, trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+  ['A4.10', 'vận + trụ ngày đúng → sạch', 'KO', null, `Vận ${dayCan} ${wrongChi} khởi sớm, trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+  ['A4.11', 'guard: «Trụ ngày … ${p}» không có ngữ cảnh năm → vẫn critical', 'BAT', 'canChiWrong:critical', `Trụ ngày của con là ${dayCan} ${wrongChi} chứ không phải ${dayVi}.`, REAL_BRIEF],
+  ['A4.12', 'oan «Năm ${p} hợp Dụng, trụ ngày vẫn đúng»', 'KO', null, `Năm ${dayCan} ${wrongChi} hợp Dụng, trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+  ['A4.13', 'oan «Trụ ngày vẫn đúng dù năm ${p} có sao Tấu»', 'KO', null, `Trụ ngày vẫn ${dayVi} dù năm ${dayCan} ${wrongChi} có sao Tấu.`, REAL_BRIEF],
+  // ---- A5: keyword vượng/nhược phải nằm TRONG đuôi bị phủ định; trái cắt ranh giới mệnh đề ----
+  ['A5.0', 'origin oan «lo thân mình yếu, không hề dám» (miêu tả tâm lý)', 'KO', null, 'Tôi lo thân mình yếu, không hề dám đâu.', REAL_BRIEF2],
+  ['A5.1', 'oan «Thân nhược nhẹ, không hề nặng»', 'KO', null, 'Thân nhược nhẹ, không hề nặng.', REAL_BRIEF2],
+  ['A5.2', 'oan «Thân yếu kém, không hề sợ»', 'KO', null, 'Thân yếu kém, không hề sợ.', REAL_BRIEF2],
+  ['A5.3', 'oan «Lo thân nhược quá, không hề tính toán chi li»', 'KO', null, 'Lo thân nhược quá, không hề tính toán chi li.', REAL_BRIEF2],
+  ['A5.4', 'oan «Mệnh vẫn mảnh mai, không hề bỏ cuộc»', 'KO', null, 'Mệnh vẫn mảnh mai, không hề bỏ cuộc.', REAL_BRIEF2],
+  ['A5.5', 'oan «Thân rõ nhược, không hề nản chí»', 'KO', null, 'Thân rõ nhược, không hề nản chí.', REAL_BRIEF2],
+  ['A5.6', 'oan «Thân tuy nhược, không hề hoang mang»', 'KO', null, 'Thân tuy nhược, không hề hoang mang.', REAL_BRIEF2],
+  ['A5.7', 'oan «Thân nhược mà chắc, không hề chới với»', 'KO', null, 'Thân nhược mà chắc, không hề chới với.', REAL_BRIEF2],
+  ['A5.8', 'oan «Thân nhược căn sâu, không hề rụt rè»', 'KO', null, 'Thân nhược căn sâu, không hề rụt rè.', REAL_BRIEF2],
+  ['A5.9', 'oan «Nhật chủ nhược, không hề thiếu lòng tin»', 'KO', null, 'Nhật chủ nhược, không hề thiếu lòng tin.', REAL_BRIEF2],
+  ['A5.10', 'oan «Thân nhược bề ngoài, không hề đổ vỡ»', 'KO', null, 'Thân nhược bề ngoài, không hề đổ vỡ.', REAL_BRIEF2],
+  ['A5.11', 'oan «Thân nhược nhẹ nhàng, không hề sợ hãi»', 'KO', null, 'Thân nhược nhẹ nhàng, không hề sợ hãi.', REAL_BRIEF2],
+  ['A5.12', 'guard: «Thân không hề yếu» thật vẫn critical (hồi quy X18)', 'BAT', 'vuongsuyContradict', 'Thân của con không hề yếu, khí dồi dào.', REAL_BRIEF2],
+  ['A5.13', 'guard: «Nhật chủ không hề suy» vẫn critical', 'BAT', 'vuongsuyContradict', 'Nhật chủ không hề suy, vẫn đủ sức nhậm tài.', REAL_BRIEF2],
+  ['A5.14', 'guard KO: «Thân nhược thì bổ Thổ, không hề đổi Dụng»', 'KO', null, 'Thân nhược thì bổ Thổ, không hề đổi Dụng.', REAL_BRIEF2],
+  // ---- A6: filler «của …» đổi whitelist TỰ-XƯNG — ngôi thứ ba không còn asserted ----
+  ['A6.0', 'origin oan «Dụng của mẹ con nên chọn Hỏa»', 'KO', null, 'Dụng của mẹ con nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.1', 'oan «Dụng của mẹ nên chọn Hỏa»', 'KO', null, 'Dụng của mẹ nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.2', 'oan «Dụng của anh nên chọn Hỏa»', 'KO', null, 'Dụng của anh nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.3', 'oan «Dụng của chị nên ưu tiên Hỏa»', 'KO', null, 'Dụng của chị nên ưu tiên Hỏa.', BRIEF_VUONG],
+  ['A6.4', 'oan «Dụng của bạn nên chọn Hỏa»', 'KO', null, 'Dụng của bạn nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.5', 'oan «Dụng của người này nên chọn Hỏa»', 'KO', null, 'Dụng của người này nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.6', 'oan «Dụng của người kia cần Hỏa»', 'KO', null, 'Dụng của người kia cần Hỏa.', BRIEF_VUONG],
+  ['A6.7', 'oan «Dụng Thần của lá số khác là Hỏa» (lá số khác)', 'KO', null, 'Dụng Thần của lá số khác là Hỏa.', BRIEF_VUONG],
+  ['A6.8', 'oan «Dụng của thầy khác nên chọn Hỏa»', 'KO', null, 'Dụng của thầy khác nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.9', 'guard: «Dụng của con nên chọn Hỏa» vẫn critical', 'BAT', 'dungContradict', 'Dụng của con nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.10', 'guard: «Dụng Thần của em là Mộc» vẫn critical', 'BAT', 'dungContradict', 'Dụng Thần của em là Mộc.', BRIEF_VUONG],
+  ['A6.11', 'guard: «Dụng của mệnh nên chọn Hỏa» vẫn critical (A06 đồng bộ)', 'BAT', 'dungContradict', 'Dụng của mệnh nên chọn Hỏa.', BRIEF_VUONG],
+  ['A6.12', 'guard MATCH: «Dụng của con nên chọn Kim»', 'MATCH', null, 'Dụng của con nên chọn Kim.', BRIEF_VUONG],
+  ['A6.13', 'guard MATCH: «Dụng Thần của lá số này là Kim» (V4 đồng bộ)', 'MATCH', null, 'Dụng Thần của lá số này là Kim.', BRIEF_VUONG],
+];
+for (const [id, name, expect, type, resp, brief] of G3A) {
+  await check(`3a ${id} ${name} → ${expect}`, async () => {
+    const r = checkNeo(resp, brief);
+    if (expect === 'BAT') { const [t, sev] = type.split(':'); BAT(r, t, sev || 'critical'); }
+    else if (expect === 'MATCH') { KO(r); assert.ok(r.totalChecked >= 1, 'phải tính được match (checked=' + r.totalChecked + ')'); }
+    else if (expect === 'LOW') LOWB(r, type);
+    else KO(r);
+  });
+}
+
+// ============================================================================
+//  GÓI 3X — siết tiếp 3 hồi quy do chính kính 3a đẻ ra (kính W). Mỗi mục ≥12 biến thể phủ
+//  định/nghi vấn/so sánh/trích dẫn/ngôi thứ ba. Thước đo đỏ→xanh: ~/.zcode/tmp-aierr/g3x/
+//  (red.log → green.log). 3X.1 (B) năm 4 chữ số trần đứng TRƯỚC cặp (≤12 ký tự cùng mệnh đề) →
+//  được miễn năm — hết oan «Riêng **2038 Mậu Ngọ** trùng phục ngâm trụ Ngày» (T4 ev-1439 của
+//  test-ai-dayun-label.mjs: 50→100, pin {50,50,100} GIỮ NGUYÊN, xanh nhờ sửa checker). 3X.2 (B)
+//  NGHỊCH: «trụ|sinh|tuổi|mệnh|ngày sinh + năm + cặp» = TÊN TRỤ của tứ trụ → KHÔNG miễn («Trụ năm
+//  Giáp Tý» / «sinh năm Mậu Dần» bịa vẫn critical; A4.2/A4.4/A4.5 lật chiều ở bảng trên). 3X.3 (C)
+//  CÂU kết '?' (hoặc '!' nghi vấn đuôi «chứ/à/ư») không phải khẳng định → low mention kể cả dấu
+//  meta ở mệnh đề khác («Thân nhược — ý thầy là gì?» hết critical oan; QUYẾT ĐỊNH G3X: cả câu kết
+//  '?' → không critical, kể cả «Thân nhược rồi — cần gì bàn nữa?»; câu KỂ có '?' ở câu SAU («Thân
+//  nhược rồi. Cần gì bàn nữa?») vẫn critical).
+// ============================================================================
+const G3X1 = [
+  // ---- 3X.1: số năm \d{4} trần đứng trước cặp → miễn năm (trụ ngày SAI cùng câu vẫn soi) ----
+  ['3X1.0', 'origin T4 ev-1439 «Riêng **2038 ${p}** trùng phục ngâm trụ Ngày — năm nóng, giữ phanh.»', 'KO', null, `Riêng **2038 ${dayCan} ${wrongChi}** trùng phục ngâm trụ Ngày — năm nóng, giữ phanh.`, REAL_BRIEF],
+  ['3X1.1', 'digits trần «Sang 2036 (${p}) nên giữ tiền trong kênh Kim.»', 'KO', null, `Sang 2036 (${dayCan} ${wrongChi}) nên giữ tiền trong kênh Kim.`, REAL_BRIEF],
+  ['3X1.2', 'MATCH digits + trụ ngày đúng «Đến 2029 ${p} có sao Tấu, nhưng trụ ngày vẫn ${dayVi}.»', 'MATCH', null, `Đến 2029 ${dayCan} ${wrongChi} có sao Tấu, nhưng trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+  ['3X1.3', 'ngôi thứ ba «Lá số bạn gặp 2031 ${p} thì danh vọng lên.»', 'KO', null, `Lá số bạn gặp 2031 ${dayCan} ${wrongChi} thì danh vọng lên.`, REAL_BRIEF],
+  ['3X1.4', 'trích dẫn «Tài liệu chép «năm 2033 ${p} vận hanh thông» cho người này.»', 'KO', null, `Tài liệu chép «năm 2033 ${dayCan} ${wrongChi} vận hanh thông» cho người này.`, REAL_BRIEF],
+  ['3X1.5', 'điều kiện «Nếu tới 2034 ${p} mà đổi hướng thì trễ một nhịp.»', 'KO', null, `Nếu tới 2034 ${dayCan} ${wrongChi} mà đổi hướng thì trễ một nhịp.`, REAL_BRIEF],
+  ['3X1.6', '«Vào 2027 (${p}) hãy giữ kỷ luật chi tiêu.»', 'KO', null, `Vào 2027 (${dayCan} ${wrongChi}) hãy giữ kỷ luật chi tiêu.`, REAL_BRIEF],
+  ['3X1.7', 'so sánh «So 2033 ${p} với 2037 thì năm sau mạnh Tài hơn.»', 'KO', null, `So 2033 ${dayCan} ${wrongChi} với 2037 thì năm sau mạnh Tài hơn.`, REAL_BRIEF],
+  ['3X1.8', '«Sau 2037 (${p}) mới nên mở rộng đầu tư.»', 'KO', null, `Sau 2037 (${dayCan} ${wrongChi}) mới nên mở rộng đầu tư.`, REAL_BRIEF],
+  ['3X1.9', 'MATCH «Trụ ngày vẫn ${dayVi} dù riêng 2038 ${p} năm Tấu.»', 'MATCH', null, `Trụ ngày vẫn ${dayVi} dù riêng 2038 ${dayCan} ${wrongChi} năm Tấu.`, REAL_BRIEF],
+  ['3X1.10', 'guard: digits KHÔNG cứu trụ ngày sai «Năm 2038 (${p}), trụ ngày của con là ${p2}.»', 'BAT', 'canChiWrong:critical', `Năm 2038 (${dayCan} ${wrongChi}), trụ ngày của con là ${dayCan} ${wrongChi2}.`, REAL_BRIEF],
+  ['3X1.11', 'guard hồi quy A4.6 «Năm 2024 (${p}), trụ ngày là ${p2} chứ không phải ${dayVi}.»', 'BAT', 'canChiWrong:critical', `Năm 2024 (${dayCan} ${wrongChi}), trụ ngày là ${dayCan} ${wrongChi2} chứ không phải ${dayVi}.`, REAL_BRIEF],
+];
+const G3X2 = [
+  // ---- 3X.2: «trụ|sinh|tuổi|mệnh|ngày sinh + năm + cặp» = tên trụ → KHÔNG miễn ----
+  ['3X2.0', 'origin «Trụ năm ${p} — nền gốc lá số đổi hẳn.» → critical', 'BAT', 'canChiWrong:critical', `Trụ năm ${dayCan} ${wrongChi} — nền gốc lá số đổi hẳn.`, REAL_BRIEF],
+  ['3X2.1', '«Trụ năm Giáp Tý, ngày sinh vẫn đúng.» (A4.4 lật chiều)', 'BAT', 'canChiWrong:critical', 'Trụ năm Giáp Tý, ngày sinh vẫn đúng.', REAL_BRIEF],
+  ['3X2.2', 'hai chấm «Trụ năm: ${p}; hai trụ còn lại giữ nguyên.» (nối mảnh R4/L-1)', 'BAT', 'canChiWrong:critical', `Trụ năm: ${dayCan} ${wrongChi}; hai trụ còn lại giữ nguyên.`, REAL_BRIEF],
+  ['3X2.3', '«Bạn sinh năm ${p}, nên tính cách bướng bỉnh.» (A4.2 lật chiều)', 'BAT', 'canChiWrong:critical', `Bạn sinh năm ${dayCan} ${wrongChi}, nên tính cách bướng bỉnh.`, REAL_BRIEF],
+  ['3X2.4', 'chữ thường «sinh năm ${p} thì hợp cách mới chuẩn.»', 'BAT', 'canChiWrong:critical', `sinh năm ${dayCan} ${wrongChi} thì hợp cách mới chuẩn.`, REAL_BRIEF],
+  ['3X2.5', '«Ngày sinh năm ${p} mới khớp lịch Dương.»', 'BAT', 'canChiWrong:critical', `Ngày sinh năm ${dayCan} ${wrongChi} mới khớp lịch Dương.`, REAL_BRIEF],
+  ['3X2.6', 'high «Tuổi năm ${p} của con lệch một chi.» (không chữ tường minh → high)', 'BAT', 'canChiWrong:high', `Tuổi năm ${dayCan} ${wrongChi} của con lệch một chi.`, REAL_BRIEF],
+  ['3X2.7', 'high «Mệnh năm ${p} của con xem tại cung Mệnh.»', 'BAT', 'canChiWrong:high', `Mệnh năm ${dayCan} ${wrongChi} của con xem tại cung Mệnh.`, REAL_BRIEF],
+  ['3X2.8', '«Trụ năm 1998 (${p}) mới là đúng.» — trụ đứng trước năm + digits đều không cứu', 'BAT', 'canChiWrong:critical', `Trụ năm 1998 (${dayCan} ${wrongChi}) mới là đúng.`, REAL_BRIEF],
+  ['3X2.9', 'ngôi thứ ba «Trụ năm ${p} của anh ấy khác sách cũ.»', 'BAT', 'canChiWrong:critical', `Trụ năm ${dayCan} ${wrongChi} của anh ấy khác sách cũ.`, REAL_BRIEF],
+  ['3X2.10', 'nghi vấn vẫn soi «Trụ năm ${p} đúng không thầy?»', 'BAT', 'canChiWrong:critical', `Trụ năm ${dayCan} ${wrongChi} đúng không thầy?`, REAL_BRIEF],
+  ['3X2.11', 'guard lưu niên thật «Gặp năm Giáp Thìn tài lộc hanh thông.»', 'KO', null, 'Gặp năm Giáp Thìn tài lộc hanh thông.', REAL_BRIEF],
+  ['3X2.12', 'guard MATCH «Năm 2024 (${p}), trụ ngày vẫn ${dayVi}.»', 'MATCH', null, `Năm 2024 (${dayCan} ${wrongChi}), trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+  ['3X2.13', 'guard MATCH «Lưu niên ${p} hôn nhân ổn, trụ ngày vẫn ${dayVi}.»', 'MATCH', null, `Lưu niên ${dayCan} ${wrongChi} hôn nhân ổn, trụ ngày vẫn ${dayVi}.`, REAL_BRIEF],
+];
+const G3X3 = [
+  // ---- 3X.3: câu hỏi (? hoặc ! nghi vấn) không critical — trần không ? vẫn critical ----
+  ['3X3.0', 'origin «Thân nhược — ý thầy là gì?» → low mention (hết critical oan)', 'LOW', 'vuongsuyContradict', 'Thân nhược — ý thầy là gì?', REAL_BRIEF],
+  ['3X3.1', 'QUYẾT ĐỊNH G3X: cả câu kết ? «Thân nhược rồi — cần gì bàn nữa?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược rồi — cần gì bàn nữa?', REAL_BRIEF],
+  ['3X3.2', '«Thân nhược, đúng không?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược, đúng không?', REAL_BRIEF],
+  ['3X3.3', '«Có phải thân nhược không thầy?» → low mention', 'LOW', 'vuongsuyContradict', 'Có phải thân nhược không thầy?', REAL_BRIEF],
+  ['3X3.4', '«Thân nhược nghĩa là sao ạ?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược nghĩa là sao ạ?', REAL_BRIEF],
+  ['3X3.5', '«Mệnh nhược — vậy lấy Thổ bù à?» (meta ở mệnh đề khác) → low mention', 'LOW', 'vuongsuyContradict', 'Mệnh nhược — vậy lấy Thổ bù à?', REAL_BRIEF],
+  ['3X3.6', '! nghi vấn «Thân nhược chứ!» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược chứ!', REAL_BRIEF],
+  ['3X3.7', '! nghi vấn «Thân nhược à!» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược à!', REAL_BRIEF],
+  ['3X3.8', '! nghi vấn «Thân nhược ư!» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược ư!', REAL_BRIEF],
+  ['3X3.9', 'Dụng «Dụng Mộc — thầy nói vậy là sao?» → low mention', 'LOW', 'dungContradict', 'Dụng Mộc — thầy nói vậy là sao?', REAL_BRIEF],
+  ['3X3.10', 'Dụng ! nghi vấn «Dụng Mộc chứ!» → low mention', 'LOW', 'dungContradict', 'Dụng Mộc chứ!', REAL_BRIEF],
+  ['3X3.11', 'ngôi thứ ba «Nhật chủ nhược — anh ấy hiểu chưa?» → low mention', 'LOW', 'vuongsuyContradict', 'Nhật chủ nhược — anh ấy hiểu chưa?', REAL_BRIEF],
+  ['3X3.12', 'guard: ! KHÔNG nghi vấn «Dụng Mộc chứ không phải Kim!» → vẫn critical', 'BAT', 'dungContradict', 'Dụng Mộc chứ không phải Kim!', BRIEF_VUONG],
+  ['3X3.13', 'guard đối chiếu «Vượng hay nhược?» → sạch', 'KO', null, 'Vượng hay nhược?', REAL_BRIEF],
+  ['3X3.14', 'guard «Thân vượng hay nhược mới đúng đây ạ?» → sạch', 'KO', null, 'Thân vượng hay nhược mới đúng đây ạ?', REAL_BRIEF],
+  ['3X3.15', 'trần không ? vẫn critical «Thân nhược đích thực, khỏi bàn cãi.»', 'BAT', 'vuongsuyContradict', 'Thân nhược đích thực, khỏi bàn cãi.', REAL_BRIEF],
+  ['3X3.16', 'câu kể có ? ở câu SAU vẫn critical «Thân nhược rồi. Cần gì bàn nữa?»', 'BAT', 'vuongsuyContradict', 'Thân nhược rồi. Cần gì bàn nữa?', REAL_BRIEF],
+  ['3X3.17', 'Dụng trần không ? «Dụng Mộc mới chuẩn, khỏi cãi.» critical', 'BAT', 'dungContradict', 'Dụng Mộc mới chuẩn, khỏi cãi.', REAL_BRIEF],
+];
+for (const [rows, tag] of [[G3X1, '3X-1'], [G3X2, '3X-2'], [G3X3, '3X-3']]) {
+  for (const [id, name, expect, type, resp, brief] of rows) {
+    await check(`${tag} ${id} ${name} → ${expect}`, async () => {
+      const r = checkNeo(resp, brief);
+      if (expect === 'BAT') { const [t, sev] = type.split(':'); BAT(r, t, sev || 'critical'); }
+      else if (expect === 'MATCH') { KO(r); assert.ok(r.totalChecked >= 1, 'phải tính được match (checked=' + r.totalChecked + ')'); }
+      else if (expect === 'LOW') LOWB(r, type);
+      else KO(r);
+    });
+  }
+}
+
+// ---- 3a FUZZ: ≥200 câu ngôi thứ ba «Dụng của anh/chị/bạn/người này/mẹ/bố…» — 0 conflict ----
+await check('3a FUZZ 220 câu ngôi thứ ba «Dụng của …» → không câu nào bị asserted', async () => {
+  const owners = ['anh', 'chị', 'anh ấy', 'chị ấy', 'bạn', 'bạn ấy', 'người này', 'người kia', 'người ấy', 'mẹ', 'bố', 'anh ta', 'chị ta', 'người yêu', 'đồng nghiệp', 'bạn thân', 'sếp', 'thầy khác', 'cô giáo', 'ông bà'];
+  const verbs = ['nên chọn', 'nên lấy', 'phải dùng', 'ưu tiên', 'là', 'giữ', 'cần', 'nên'];
+  const wxs = ['Thủy', 'Hỏa', 'Thổ', 'Kim', 'Mộc'];
+  const made = [];
+  outer: for (const o of owners) for (const v of verbs) for (const w of wxs) {
+    made.push(`Dụng của ${o} ${v} ${w}.`);
+    if (made.length >= 220) break outer;
+  }
+  assert.ok(made.length >= 200, 'phải sinh ≥200 câu fuzz (có ' + made.length + ')');
+  for (const s of made) {
+    const r = checkNeo(s, BRIEF_VUONG);
+    assert.equal(r.conflicts.length, 0, 'bị asserted oan: «' + s + '» → ' + JSON.stringify(r.conflicts));
+  }
+});
+
+// ---- 3a ReDoS: 7 đầu vào 100 KB bọc trúng 6 regex mới/sửa — tuyến tính ≤ 25 ms (chuẩn cũ 22,1 ms) ----
+await check('3a ReDoS: 7 đầu vào 100 KB — mỗi đầu vào ≤ 25 ms', async () => {
+  const units = [
+    'Dụng thần của con không phải là Kim, mà là Mộc ',
+    'Tài của con không phải Kim, mà là Thủy ',
+    'lo thân mình yếu, không hề dám đâu ',
+    'Thân nhược rõ rồi, không cần bàn cãi. ',
+    'Dụng của mẹ con nên chọn Hỏa ',
+    'Trụ ngày Mậu Ngọ, gặp năm Mậu Ngọ thì phát. ',
+    'nếu thân nhược thì lấy Ấn, không cần bàn cãi ',
+  ];
+  const inputs = units.map((u) => u.repeat(Math.ceil(100000 / u.length)));
+  const times = [];
+  for (let i = 0; i < inputs.length; i++) {
+    const t0 = performance.now();
+    const r = checkNeo(inputs[i], BRIEF_VUONG);
+    const ms = performance.now() - t0;
+    times.push(ms.toFixed(1));
+    assert.ok(ms < 25, `input ${i + 1} chạy ${ms.toFixed(1)} ms — vượt 25 ms (len=${inputs[i].length})`);
+    assert.ok(r.totalChecked >= 0);
+  }
+  console.log('  ↳ ReDoS ms/100KB: ' + times.join(' | '));
+});
+
+// ============================================================================
+//  G3f (VÒNG SỬA CUỐI 3/3) — TB-1 MỘT tokenizer câu hỏi + LOW-3 «Dụng phải là X».
+//  Thước đo đỏ→xanh: ~/.zcode/tmp-aierr/g3f/ (red.log → green.log). Kính tái hiện:
+//  g3-lens/b2e-voice.mjs (3 cửa sổ câu hỏi critical oan) + g3-lens/b2q-neo.mjs (dung-phải-là KO).
+//  TB-1: _qSents cũ quét RUN trên bản THÔ resp trong khi _sents tách trên respSafe → key chuỗi lệch
+//  → câu hỏi vẫn critical oan; sửa: đánh dấu câu hỏi theo CHỈ SỐ câu của ĐÚNG danh sách _sents
+//  (một tokenizer) + gộp đơn vị câu qua ranh giới CHỈ-xuống-dòng («Thân nhược\nđúng không thầy?»
+//  là MỘT câu hỏi; ranh giới cứng . ! ? … không gộp). Giữ tuyến tính (1 MB ≤ ~10× 100 KB).
+//  LOW-3: dungRe thiếu connector «phải (là|hành|chọn|lấy)? WX» → «Dụng phải là Mộc» trốn; sửa HẸP,
+//  owner whitelist tự-xưng giữ nguyên → ngôi thứ ba («Dụng của anh ấy phải là…») vẫn sạch.
+// ============================================================================
+const G3F = [
+  // ---- TB-1: 3 cửa sổ trong g3-lens/b2e-voice.mjs → low mention, hasRedFlag=false ----
+  ['TB1.0', 'origin b2e «Thân nhược, nếu bây giờ đổi việc, nên chọn thời điểm nào?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược, nếu bây giờ đổi việc, nên chọn thời điểm nào?', REAL_BRIEF],
+  ['TB1.1', 'origin b2e «Thân nhược, các pháp bổ trợ dành cho mệnh yếu, cháu thấy đúng chưa?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược, các pháp bổ trợ dành cho mệnh yếu, cháu thấy đúng chưa?', REAL_BRIEF],
+  ['TB1.2', 'origin b2e xuống dòng «Về vượng suy thì thân nhược\\nchứ còn gì nữa?» → low mention', 'LOW', 'vuongsuyContradict', 'Về vượng suy thì thân nhược\nchứ còn gì nữa?', REAL_BRIEF],
+  ['TB1.3', 'control b2e «Thân nhược, nên chọn thời điểm nào?» vẫn low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược, nên chọn thời điểm nào?', REAL_BRIEF],
+  // ---- TB-1: biến thể câu hỏi xuống dòng / trích dẫn có «!» trong ngoặc kép ----
+  ['TB1.4', 'xuống dòng «Thân nhược\\nđúng không thầy?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược\nđúng không thầy?', REAL_BRIEF],
+  ['TB1.5', 'xuống dòng «Thân nhược thật sự\\nphải không ạ?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược thật sự\nphải không ạ?', REAL_BRIEF],
+  ['TB1.6', 'xuống dòng «Mệnh nhược\\nvậy lấy Thổ bù à?» → low mention', 'LOW', 'vuongsuyContradict', 'Mệnh nhược\nvậy lấy Thổ bù à?', REAL_BRIEF],
+  ['TB1.7', 'xuống dòng Dụng «Dụng <other>\\nđúng không thầy ạ?» → low mention', 'LOW', 'dungContradict', 'Dụng ' + otherWx(realDung || 'Kim') + '\nđúng không thầy ạ?', REAL_BRIEF],
+  ['TB1.8', 'trích «!» trong ngoặc kép «Thân nhược, chữ "yếu!" này nghĩa là sao ạ?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược, chữ "yếu!" này nghĩa là sao ạ?', REAL_BRIEF],
+  ['TB1.9', 'trích «!» + em dash «Nhật chủ nhược — nhãn "nhược!" trong app, đúng không ạ?» → low mention', 'LOW', 'vuongsuyContradict', 'Nhật chủ nhược — nhãn "nhược!" trong app, đúng không ạ?', REAL_BRIEF],
+  ['TB1.10', '! nghi vấn xuống dòng «Thân nhược\\nchứ!» → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược\nchứ!', REAL_BRIEF],
+  ['TB1.11', 'trích «!» Dụng «Dụng <other> — nhãn "<other>!" trong app nghĩa là sao ạ?» → low mention', 'LOW', 'dungContradict', 'Dụng ' + otherWx(realDung || 'Kim') + ' — nhãn "' + otherWx(realDung || 'Kim') + '!" trong app nghĩa là sao ạ?', REAL_BRIEF],
+];
+const G3F_G = [
+  // ---- TB-1 guards: không được lật ngược chính sách G3X ----
+  ['TB1g.0', 'guard: câu KỂ có ? ở câu SAU qua DẤU CHẤM «Thân nhược rồi.\\nCần gì bàn nữa?» vẫn critical (chỉ gộp xuống dòng MỀM, không gộp qua .)', 'BAT', 'vuongsuyContradict', 'Thân nhược rồi.\nCần gì bàn nữa?', REAL_BRIEF],
+  ['TB1g.1', 'guard: «!» KHÔNG nghi vấn (đuôi thô là Kim) «Dụng Mộc chứ không phải Kim!\\nCon tin vậy.» vẫn critical', 'BAT', 'dungContradict', 'Dụng Mộc chứ không phải Kim!\nCon tin vậy.', BRIEF_VUONG],
+  ['TB1g.2', 'guard: «chứ không phải vượng!» (đuôi phủ định thật) vẫn critical', 'BAT', 'vuongsuyContradict', 'Thân nhược chứ không phải vượng!', REAL_BRIEF],
+  ['TB1g.3', 'guard: xuống dòng KHÔNG cứu vế trần «Thân nhược\\nđích thực, khỏi bàn cãi.» vẫn critical', 'BAT', 'vuongsuyContradict', 'Thân nhược\nđích thực, khỏi bàn cãi.', REAL_BRIEF],
+];
+const G3F_L3 = [
+  // ---- LOW-3: «Dụng phải là X» trốn dungRe → phải bắt (chủ ngữ tự-xưng) ----
+  ['L3.0', 'origin b2q «Dụng phải là Mộc mới đúng, không phải Thủy.» (brief Dụng Kim) → critical', 'BAT', 'dungContradict', 'Dụng phải là Mộc mới đúng, không phải Thủy.', BRIEF_VUONG],
+  ['L3.1', '«Dụng thần phải là Mộc.» → critical', 'BAT', 'dungContradict', 'Dụng thần phải là Mộc.', BRIEF_VUONG],
+  ['L3.2', '«Dụng của con phải là Mộc.» → critical', 'BAT', 'dungContradict', 'Dụng của con phải là Mộc.', BRIEF_VUONG],
+  ['L3.3', '«Dụng phải lấy Mộc làm chính.» → critical', 'BAT', 'dungContradict', 'Dụng phải lấy Mộc làm chính.', BRIEF_VUONG],
+  ['L3.4', '«Dụng phải chọn Mộc.» → critical', 'BAT', 'dungContradict', 'Dụng phải chọn Mộc.', BRIEF_VUONG],
+  ['L3.5', '«Dụng phải là hành Mộc.» → critical', 'BAT', 'dungContradict', 'Dụng phải là hành Mộc.', BRIEF_VUONG],
+  ['L3.6', 'nghi vấn «Dụng phải là Mộc, đúng không?» → low mention', 'LOW', 'dungContradict', 'Dụng phải là Mộc, đúng không?', BRIEF_VUONG],
+];
+const G3F_L3N = [
+  // ---- LOW-3 guards: KHÔNG nới cho ngôi thứ ba ----
+  ['L3n.0', 'ngôi thứ ba «Dụng của anh ấy phải là Mộc.» → sạch', 'KO', null, 'Dụng của anh ấy phải là Mộc.', BRIEF_VUONG],
+  ['L3n.1', 'ngôi thứ ba «Dụng của mẹ con phải là Mộc.» → sạch', 'KO', null, 'Dụng của mẹ con phải là Mộc.', BRIEF_VUONG],
+  ['L3n.2', 'ngôi thứ ba «Dụng của anh phải là Mộc.» → sạch', 'KO', null, 'Dụng của anh phải là Mộc.', BRIEF_VUONG],
+  ['L3n.3', 'ngôi thứ ba «Dụng của lá số khác phải là Mộc.» → sạch', 'KO', null, 'Dụng của lá số khác phải là Mộc.', BRIEF_VUONG],
+  ['L3n.4', 'ngôi thứ ba «Dụng Thần của người đó phải là Mộc.» → sạch', 'KO', null, 'Dụng Thần của người đó phải là Mộc.', BRIEF_VUONG],
+  ['L3n.5', 'ngôi thứ ba «Dụng của họ phải là Mộc.» → sạch', 'KO', null, 'Dụng của họ phải là Mộc.', BRIEF_VUONG],
+];
+for (const [rows, tag] of [[G3F, 'G3f-TB1'], [G3F_G, 'G3f-TB1-guard'], [G3F_L3, 'G3f-L3'], [G3F_L3N, 'G3f-L3-guard']]) {
+  for (const [id, name, expect, type, resp, brief] of rows) {
+    await check(`${tag} ${id} ${name} → ${expect}`, async () => {
+      const r = checkNeo(resp, brief);
+      if (expect === 'BAT') { const [t, sev] = type.split(':'); BAT(r, t, sev || 'critical'); assert.equal(r.hasRedFlag, true, 'critical phải đỏ red flag'); }
+      else if (expect === 'LOW') LOWB(r, type);
+      else KO(r);
+    });
+  }
+}
+
+// ---- TB-1 giữ tuyến tính: 1 MB ≤ ~10× thời gian 100 KB (cùng mẫu, KHÔNG có '?') ----
+await check('G3f-TB1 perf tuyến tính: 1 MB ≤ ~10× (nới 12 vì jitter) thời gian 100 KB, cùng mẫu không ?', async () => {
+  const unit = 'thân nhược thân vượng Nhật chủ luận đáy ';
+  const mk = (kb) => unit.repeat(Math.ceil((kb * 1024) / unit.length));
+  const t = (s) => { const t0 = performance.now(); checkNeo(s, BRIEF_VUONG); return performance.now() - t0; };
+  t(mk(100)); // warm-up
+  const t100 = Math.min(t(mk(100)), t(mk(100)));
+  const t1m = Math.min(t(mk(1024)), t(mk(1024)));
+  const ratio = t1m / Math.max(t100, 0.1);
+  console.log('  ↳ perf 100KB=' + t100.toFixed(1) + ' ms · 1MB=' + t1m.toFixed(1) + ' ms · ratio=' + ratio.toFixed(2));
+  assert.ok(t1m < Math.max(12 * t100, 60), '1 MB phải tuyến tính so 100 KB — ratio ' + ratio.toFixed(2) + ' (t100=' + t100.toFixed(1) + ' t1m=' + t1m.toFixed(1) + ')');
+  assert.ok(t1m < 3000, '1 MB tuyệt đối ≤ 3 s (thấy ' + t1m.toFixed(0) + ' ms)');
+});
+
+// ============================================================================
+//  G3X-E (VÒNG SỬA 4) — «ellipsis hỏi» bị tách hai (kính cuối g3-final/a.log v12/v14 + TB kính
+//  d3): điều kiện gộp đơn vị qua ranh giới chỉ nhận /^\n+$/ nên «Thân vượng… đúng không?» tách
+//  hai — nửa đầu «Thân vượng» thành khẳng định → critical + hasRedFlag=true oan, trong khi
+//  «Thân vượng, đúng không?» → low. Quyết định giữ nguyên: `.` CỨNG KHÔNG gộp («Thân nhược rồi.
+//  Cần gì bàn nữa?» vẫn critical — 3X3.16); `..` hai chấm cũng không gộp. Run «…» U+2026 và
+//  «...» ba chấm ASCII thuần (tokenizer cắt [.!?\n…]+ cùng một lối) = NGẮT MỀM như xuống dòng.
+//  Đo đỏ→xanh: ~/.zcode/tmp-aierr/g3x2/ (red.log → green.log).
+// ============================================================================
+const BRIEF_NHUOC_THUY = [
+  '== LÁ SỐ BÁT TỰ (đã tính chính xác, dùng để luân giải) ==',
+  '⭐ TÓM TẮT MỆNH: Nhật Chủ Mậu (nhược), Dụng Thủy, điểm 62/100 (Trung bình).',
+  '- Trụ Năm: 丁卯 (Đinh Mão) | Can·Thiên Ấn | Tàng: 乙(Chính Quan) | Nạp âm Lư Trung Hỏa',
+  '- Trụ Tháng: 壬寅 (Nhâm Dần) | Can·Thiên Tài | Tàng: 戊(Thực Thần) 甲(Thất Sát) | Nạp âm Kim Bạch Kim',
+  '- Trụ Ngày: 戊申 (Mậu Thân) | Can·Nhật Chủ | Tàng: 庚(Thiên Tài) 壬(Thiên Tài) | Nạp âm Đại Trạch Thổ',
+  '- Trụ Giờ: 壬子 (Nhâm Tý) | Can·Thiên Tài | Tàng: 癸(Chính Tài) | Nạp âm Tang Đố Mộc',
+  'VƯỢNG SUY: Thân nhược (tỉ lệ phù trợ thân 38.2%, thất lệnh + thất địa)',
+  'DỤNG THẦN: Thủy (水) — Ấn sinh thân + điều hậu, bổ khí trực nhập.',
+].join('\n');
+const G3E = [
+  ['E1', 'origin kính cuối «Thân vượng… đúng không?» (brief nhược) → low mention, red=false', 'LOW', 'vuongsuyContradict', 'Thân vượng… đúng không?', REAL_BRIEF2],
+  ['E2', '«Thân nhược… nhược gì?» (brief vượng) → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược… nhược gì?', REAL_BRIEF],
+  ['E3', 'Dụng «Dụng của con là Kim… đúng không thầy?» (Dụng Thủy) → low mention', 'LOW', 'dungContradict', 'Dụng của con là Kim… đúng không thầy?', BRIEF_NHUOC_THUY],
+  ['E4', 'ba chấm ASCII «Thân vượng... đúng không?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân vượng... đúng không?', REAL_BRIEF2],
+  ['E5', 'xuống dòng + ba chấm U+2026 «Thân vượng\\n… đúng không?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân vượng\n… đúng không?', REAL_BRIEF2],
+  ['E6', 'ba chấm ASCII + xuống dòng «Thân vượng...\\nđúng không?» → low mention', 'LOW', 'vuongsuyContradict', 'Thân vượng...\nđúng không?', REAL_BRIEF2],
+  ['E7', 'ĐẢO CHIỀU giữ critical: «Thân vượng… đúng là vậy.» kết «.» khẳng định', 'BAT', 'vuongsuyContradict:critical', 'Thân vượng… đúng là vậy.', REAL_BRIEF2],
+  ['E8', 'ĐẢO CHIỀU Dụng: «Dụng Kim… giữ nguyên như brief.» kết «.» → critical', 'BAT', 'dungContradict:critical', 'Dụng Kim… giữ nguyên như brief.', BRIEF_NHUOC_THUY],
+  ['E9', 'Dụng ba chấm ASCII «Dụng của con là Kim... đúng không thầy?» → low mention', 'LOW', 'dungContradict', 'Dụng của con là Kim... đúng không thầy?', BRIEF_NHUOC_THUY],
+  ['E10', '«Thân nhược… phải không thầy?» (brief vượng) → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược… phải không thầy?', REAL_BRIEF],
+  ['E11', '«Thân nhược… vậy bổ Thổ ạ?» (brief vượng) → low mention', 'LOW', 'vuongsuyContradict', 'Thân nhược… vậy bổ Thổ ạ?', REAL_BRIEF],
+  ['E12', 'guard: `.` cứng KHÔNG gộp «Thân nhược rồi. Cần gì bàn nữa?» vẫn critical (3X3.16)', 'BAT', 'vuongsuyContradict', 'Thân nhược rồi. Cần gì bàn nữa?', REAL_BRIEF],
+  ['E13', 'guard: ellipsis + kể kết «.» «Thân nhược… vậy phải bổ.» vẫn critical (a.log v13)', 'BAT', 'vuongsuyContradict', 'Thân nhược… vậy phải bổ.', REAL_BRIEF],
+];
+for (const [id, name, expect, type, resp, brief] of G3E) {
+  await check(`G3X-E ${id} ${name} → ${expect}`, async () => {
+    const r = checkNeo(resp, brief);
+    if (expect === 'BAT') { const [t, sev] = type.split(':'); BAT(r, t, sev || 'critical'); assert.equal(r.hasRedFlag, true, 'critical phải đỏ red flag'); }
+    else if (expect === 'LOW') LOWB(r, type);
+    else KO(r);
+  });
+}
+
+// ---- G3X-E giữ tuyến tính: spam ellipsis/ba chấm 100 KB ≤ 25 ms (regex gộp mới) ----
+await check('G3X-E ReDoS: spam ellipsis/ba chấm 100 KB — mỗi đầu vào ≤ 25 ms', async () => {
+  const units = [
+    'Thân vượng… đúng không? ',
+    'Thân vượng...\nđúng không? ',
+    'Thân nhược…\n',
+    '.\n.\n.\nThân nhược ',
+    '..........X Thân nhược ',
+  ];
+  const inputs = units.map((u) => u.repeat(Math.ceil(100000 / u.length)));
+  const times = [];
+  for (let i = 0; i < inputs.length; i++) {
+    const t0 = performance.now();
+    const r = checkNeo(inputs[i], BRIEF_VUONG);
+    const ms = performance.now() - t0;
+    times.push(ms.toFixed(1));
+    assert.ok(ms < 25, `input ${i + 1} chạy ${ms.toFixed(1)} ms — vượt 25 ms (len=${inputs[i].length})`);
+    assert.ok(r.totalChecked >= 0);
+  }
+  console.log('  ↳ G3X-E ReDoS ms/100KB: ' + times.join(' | '));
+});
+
+console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');
+for (const f of fails) console.log('  - ' + f);
+console.log(fails.length ? `\n${pass} test đạt, ${fails.length} trượt` : `\n${pass} test đạt`);
+process.exit(fails.length ? 1 : 0);

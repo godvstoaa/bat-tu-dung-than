@@ -122,6 +122,7 @@ import { viToHan } from './engine/vi2han.js';
 import { askAI, getConfig, setConfig, isAIReady, PRESETS, testAIConnection, suggestFollowups, buildChartBrief } from './engine/ai.js';
 import { crisisCheck, CRISIS_B_STRIP } from './engine/crisis.js'; // mức B: dải hỗ trợ dưới câu trả lời của Thầy
 import { checkNeo } from './engine/neo-checker.js';
+import { buildChartFacts, assertVerdictLock, parseVerdictLock, splitNeoConflicts } from './engine/chart-facts.js';   // [GÓI 2 PHASE 2] sự kiện lá số do engine quyết — khối dữ liệu thuần, không qua model; [GÓI 3Y 31/12] + khoá verdict phiên; [CHIP_SOFT 31/12] + tách conflict neo hard/soft theo phủ của két
 import { initLanding } from './landing.js'; // [LANDING v1] màn đầu sống động — hôm nay + quote + sample // [RESTORE] bị mất khi process song song prune — neo accuracy checker
 // [NATIVE iOS] Capacitor plugins — native feel (haptics + status bar) để không bị coi là «repackaged website» (4.2).
 //   Web: plugin tự no-op (web implementation) — không crash trình duyệt.
@@ -254,6 +255,31 @@ let currentPartner = '';  // [SAME-SEX] đối tượng quan tâm (''|'nam'|'nu'
 let currentTopic = 'general';
 let chatHistory = []; // bộ nhớ hội thoại AI: [{role:'user'|'assistant', content}]
 let _skipChatReset = false; // [loop 389] flag: skip chatHistory reset on initial auto-render (same chart)
+// [GÓI 3Y 31/12] MỤC 3 — KHOÁ VERDICT PHIÊN: chốt facts engine (Dụng thần, vượng/nhược, tứ trụ,
+//   hành Kỵ, đại vận hiện tại) ở LƯỢT ĐẦU của một lá; các lượt sau đối chiếu khai báo của model
+//   với KHOÁ (không phải engine live) → verdict không trôi giữa hội thoại. Đổi lá/xoá hội thoại → huỷ.
+let _verdictLock = null;
+function _chartKeyOf(R) {
+  // định danh lá từ input sinh — KHÔNG pha ngày hiện tại (khác _briefCacheKey)
+  const i = R && R.chart && R.chart.input ? R.chart.input : null;
+  if (!i) return null;
+  return i.year + '-' + i.month + '-' + i.day + '-' + i.hour + '-' + i.minute + '-' + (i.gender || '');
+}
+
+// [G3f/LOW-2] hàm THUẦN (test node được — scripts/test-ai-chart-facts.mjs extract chạy): canh năm
+//   khoá verdict — refYear ≠ năm hiện tại → dựng lại facts theo năm mới, GIỮ chartKey; KHÔNG mutate
+//   khoá vào (trả khoá mới). Khoá rác/thiếu cấu trúc hoặc buildFacts lỗi → null (caller giữ khoá cũ).
+export function _verdictLockRefreshYear(lock, R, nowYear, buildFacts) {
+  try {
+    if (!lock || typeof lock !== 'object' || Array.isArray(lock)) return null;
+    if (lock.v !== 1 || typeof lock.chartKey !== 'string' || !lock.chartKey) return null;
+    if (!lock.facts || typeof lock.facts !== 'object' || Array.isArray(lock.facts)) return null;
+    if (!R || typeof nowYear !== 'number' || typeof buildFacts !== 'function') return null;
+    const facts = buildFacts(R, { refYear: nowYear });
+    if (!facts || typeof facts !== 'object' || !facts.dung || !facts.vuongNhieu) return null;
+    return { v: 1, chartKey: lock.chartKey, refYear: nowYear, facts, setAt: Date.now() };
+  } catch (_) { return null; }
+}
 
 const $ = (id) => document.getElementById(id);
 function wxClass(w) { return `wx-${w}`; }
@@ -4361,6 +4387,53 @@ function updateAIStatus() {
 
 let _aiBusy = false;
 let _pendingQuestion = '';
+// [GÓI 2 PHASE 2] SỰ KIỆN LÁ SỐ · theo engine — khối dữ liệu do buildChartFacts(R0) sinh (không qua model),
+//   chèn PHÍA TRÊN bong bóng câu trả lời. Lượt đầu của một lá (chatHistory trống) mở đầy đủ;
+//   các lượt sau thu gọn còn một dòng chip; chip mở/đóng ≥38px + aria-expanded. Không màu mới —
+//   chỉ class có sẵn (.msg-followups/.followup-chip/.msg-followups-label) + token var(--silk).
+function _factsSummaryText(f) {
+  const parts = ['⚙ SỰ KIỆN LÁ SỐ'];
+  if (f.vuongNhieu && f.vuongNhieu.level) parts.push(f.vuongNhieu.level);
+  if (f.dung && f.dung.primaryVi) parts.push('Dụng ' + f.dung.primaryVi);
+  return parts.join(' · ');
+}
+function buildChartFactsNodes(f, expanded) {
+  if (!f) return null;
+  const root = document.createElement('div');
+  root.className = 'msg-followups';
+  root.dataset.chartFacts = '1';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'followup-chip';
+  toggle.setAttribute('data-facts-toggle', '1');
+  toggle.style.minWidth = '38px';
+  toggle.style.minHeight = '38px';
+  toggle.textContent = _factsSummaryText(f);
+  root.appendChild(toggle);
+  const detail = document.createElement('div');
+  detail.className = 'msg-followups-label';
+  detail.style.color = 'var(--silk)';
+  const line = (txt) => { if (!txt) return; const d = document.createElement('div'); d.textContent = txt; detail.appendChild(d); };
+  if (Array.isArray(f.tru)) {
+    const ps = f.tru.filter((t) => t && t.han).map((t) => `${t.loai[0].toUpperCase() + t.loai.slice(1)} ${t.han} (${t.viet || '?'})`);
+    if (ps.length) line('4 trụ · ' + ps.join(' · '));
+  }
+  if (f.vuongNhieu && f.vuongNhieu.level) line(`Vượng/nhược: ${f.vuongNhieu.level}${f.vuongNhieu.ratioPct != null ? ' · ' + f.vuongNhieu.ratioPct + '%' : ''}`);
+  if (f.dung && f.dung.primaryVi) line(`Dụng: ${f.dung.primaryVi} (chính)${f.dung.secondaryVi ? ' · ' + f.dung.secondaryVi + ' (phụ)' : ''}`);
+  if (f.ky && f.ky.viet) {
+    const av = Array.isArray(f.avoid) ? f.avoid.filter((a) => a && a.viet).map((a) => a.viet) : [];
+    line(`Kỵ: ${f.ky.viet}${av.length ? ' · Nên tránh: ' + av.join(', ') : ''}`);
+  }
+  if (f.daiVanHienTai && f.daiVanHienTai.han) {
+    const dv = f.daiVanHienTai;
+    line(`Đại vận hiện tại: ${dv.han}${dv.viet ? ' (' + dv.viet + ')' : ''}${dv.tu != null && dv.den != null ? ' · tuổi ' + dv.tu + '–' + dv.den : ''}${dv.rating ? ' · ' + dv.rating : ''}`);
+  }
+  const setExpanded = (on) => { detail.hidden = !on; toggle.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  toggle.addEventListener('click', () => setExpanded(!!detail.hidden));
+  setExpanded(!!expanded);
+  root.appendChild(detail);
+  return root;
+}
 // [loop 933] fallback copy (khi clipboard API không khả dụng — vd http, iframe chặn)
 function _fallbackCopy(text, done) {
   try {
@@ -4372,10 +4445,13 @@ function _fallbackCopy(text, done) {
   if (done) done();
 }
 let _aiAbort = null;   // [loop 948] AbortController cho request AI đang chạy (cancel)
+let _aiAbortWhy = null;   // [WP5 H3/L4] lý do abort gần nhất: 'user' (nút ⏹ Dừng) | 'chart_change' (run() reset chat khi đổi lá số) — catch dùng phân loại log + bỏ vẽ card
 function _setAskBtn(label, disabled) { const b = $('ask-btn'); if (b) { b.textContent = label; b.disabled = !!disabled; b.classList.toggle('canceling', label === '⏹ Dừng'); } }
 async function handleAsk() {
   // [loop 948] nếu đang bận → bấm «Hỏi» (=«⏹ Dừng») sẽ HỦY request đang chạy
-  if (_aiBusy) { if (_aiAbort) { try { _aiAbort.abort(); } catch (_) {} } return; }
+  // [WP5 v2] trong cửa sổ drain sau đổi lá/xoá hội thoại, lý do 'chart_change'/'clear' phải THẮNG
+  // (DOM sẽ bị xoá — không được đè bằng 'user' rồi vẽ card sai phiên)
+  if (_aiBusy) { if (_aiAbort) { if (_aiAbortWhy !== 'chart_change' && _aiAbortWhy !== 'clear') _aiAbortWhy = 'user'; try { _aiAbort.abort(); } catch (_) {} } return; }   // [WP5 L4] gắn lý do 'user' để catch log ai_chat
   // [loop 933] dừng đọc to đang chạy khi user hỏi câu mới (tránh 2 giọng chồng nhau)
   try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
   const q = $('question').value.trim();
@@ -4401,33 +4477,72 @@ async function handleAsk() {
   setSuggestOpen(false);
   _aiBusy = true;
   _aiAbort = new AbortController();
+  _aiAbortWhy = null;   // [WP5 H3] request mới → xoá lý do cũ (stale không được nhiễm vào catch)
+  const _aiStart = Date.now();   // [WP5 L4] hoist ra TRƯỚC try — nhánh catch (Dừng/lỗi) cũng cần durationMs
   _setAskBtn('⏹ Dừng', false);   // nút thành «Dừng» khi đang chạy
   appendMsg('user', q);
   const { body, badge } = appendMsg('assistant', renderThinkingHtml('Chuyên gia đang tra lá số & luận giải…'), { rawHtml: true });
   body.classList.add('streaming');
   const cfg = getConfig();
   let lastStatus = '';
+  let _gotContent = false;   // [WP5 H8] đã nhận token content đầu tiên → onStatus không được ghi đè nữa
+  let _repairWait = false;   // [G3f/LOW-5] dòng «Đang hiệu chỉnh theo engine…» giữ chỗ tới khi token đầu của bản sửa tới
   const _cl = $('chat-log');
   const _atBottom = () => { if (!_cl) return true; return _cl.scrollHeight - _cl.scrollTop - _cl.clientHeight < 100; };
   try {
+    // [WP5 H3] chốt tham chiếu lá số LÚC GỌI — neo-check/log không bao giờ soi nhầm brief lá khác
+    // (currentResult module-level có thể đã đổi sang lá B nếu user submit giữa stream)
+    const R0 = currentResult;
+    // [GÓI 3Y 31/12] khoá verdict: CHỈ dùng khi chartKey khớp lá ĐANG hỏi (R0 chốt lúc gọi) —
+    //   khoá của lá khác (từ session cũ/đổi lá) phải bỏ NGAY trước khi đối chiếu khai báo.
+    const _ckNow = _chartKeyOf(R0);
+    if (_verdictLock && (!_ckNow || _verdictLock.chartKey !== _ckNow)) _verdictLock = null;
+    // [G3f/LOW-2] canh năm: khoá dựng theo năm cũ (refYear ≠ năm hiện tại — vd load từ localStorage
+    //   cuối năm) → dựng lại facts NGAY TRƯỚC khi dùng làm mốc đối chiếu (assertVerdictLock của dòng
+    //   hiệu chỉnh bên dưới) — trước đây lượt hỏi ĐẦU sau giao thừa so lệch theo trị năm cũ cho tới
+    //   khi khối SỰ KIỆN (SAU dòng hiệu chỉnh) vẽ lại → dòng hiệu chỉnh oan sai giá trị. Giữ chartKey,
+    //   cập nhật refYear, persist ngay.
+    if (_verdictLock && _verdictLock.refYear && _verdictLock.refYear !== new Date().getFullYear()) {
+      const _ryLock = _verdictLockRefreshYear(_verdictLock, R0, new Date().getFullYear(), buildChartFacts);
+      if (_ryLock) {
+        _verdictLock = _ryLock;
+        try { localStorage.setItem('bazi-verdict-lock', JSON.stringify(_verdictLock)); } catch (_) {}
+      }
+    }
     // [loop 613] Pass family members to AI brief so it KNOWS who's in the family
     const _famData = familyMembers.filter((m) => m.date).map((m) => ({
       relation: m.role, label: m.label || m.role, date: m.date, time: m.time || '?',
       gender: m.gender, hourUnknown: m.hourUnknown,
     }));
     currentResult._family = _famData.length ? _famData : undefined;
-    const _aiStart = Date.now();
-    const { source, text, meta } = await askAI(q, currentResult, cfg, {
+    const { source, text, meta } = await askAI(q, R0, cfg, {
       style: getAIStyle(),
       history: chatHistory,
       signal: _aiAbort.signal,   // [loop 948] cho phép cancel
       onStatus: (s) => {
         lastStatus = s;
+        // [GÓI 3Y 31/12] vòng tự sửa: bản sửa THAY bản gốc trong CÙNG bong bóng — xoá nội dung cũ
+        //   TRƯỚC khi token đầu của bản sửa tới; _gotContent xử lại để stream bản sửa vào bóng trống.
+        //   [G3f/LOW-5] dòng hiệu chỉnh HIỆN ĐÚNG MỘT LẦN (s đã kết «…» — không cộng dấu thứ hai),
+        //   thay placeholder cũ, và GIỮ chỗ tới khi token đầu của bản sửa tới (status 💭/🔧 giữa
+        //   lượt sửa KHÔNG được đè lên — trước đây _reasonStageLabel ghi đè mất dòng hiệu chỉnh).
+        if (s === 'Đang hiệu chỉnh theo engine…') {
+          _gotContent = false;
+          _repairWait = true;
+          body.innerHTML = renderThinkingHtml(s);
+          if (_atBottom()) _cl.scrollTop = _cl.scrollHeight;
+          syncScrollBottomBtn();
+          return;
+        }
+        if (_repairWait) return;   // [G3f/LOW-5] giữ dòng hiệu chỉnh — token đầu bản sửa mới nhường chỗ
+        if (_gotContent) return;   // [WP5 H8] once có content → không ghi đè chữ đã stream bằng thinking
         body.innerHTML = renderThinkingHtml(s + '…');
         if (_atBottom()) _cl.scrollTop = _cl.scrollHeight;
         syncScrollBottomBtn();
       },
       onToken: (_delta, full) => {
+        _gotContent = true;   // [WP5 H8]
+        _repairWait = false;   // [G3f/LOW-5] token đầu của bản sửa tới → dòng hiệu chỉnh nhường chỗ cho chữ
         body.textContent = _streamClean(full);
         if (_atBottom()) _cl.scrollTop = _cl.scrollHeight;
         syncScrollBottomBtn();
@@ -4438,23 +4553,100 @@ async function handleAsk() {
     body.classList.remove('streaming');
     setAssistantBadge(badge, source);
     // [NEO-CHECKER] đo accuracy neo-data của response vs brief → log score + conflicts cho admin theo dõi
+    // [WP5 H3] soi với R0 (lá số chốt lúc hỏi) — KHÔNG dùng currentResult (có thể là lá B lúc stream xong)
     let _neo = null;
-    try { if (source === 'ai' && currentResult) { const _brief = buildChartBrief(currentResult); _neo = checkNeo(String(text).slice(0, 8000), _brief); } } catch (_) {}
-    if (source !== 'crisis') _logEvent('ai_chat', { q: q.slice(0,2000), response: String(text).slice(0,16000), source: source, durationMs: Date.now() - _aiStart, rounds: meta && meta.rounds, bailed: meta && meta.bailed, detail: meta && meta.detail, toolsOn0: meta && meta.toolsOn0, error: meta && meta.error, neoScore: _neo && _neo.score, neoConflicts: _neo && _neo.conflicts, neoHasRedFlag: _neo && _neo.hasRedFlag, neoChecked: _neo && _neo.totalChecked }); // [loop 1387] LUÔN log frontend — [FIX] cap 16000 để log ĐỦ câu trả lời + [NEO] score/conflicts
+    try { if (source === 'ai' && R0) { const _brief = buildChartBrief(R0); _neo = checkNeo(String(text).slice(0, 8000), _brief); } } catch (_) {}
+    // [GÓI 4 PHASE 2] telemetry hợp đồng két chart-facts — admin đo model khai lệch engine bao nhiêu
+    //   (client ĐÈ BẰNG giá trị engine — không tự gọi lại model)
+    const _fcMis = (meta && meta.factCheck && Array.isArray(meta.factCheck.mismatches)) ? meta.factCheck.mismatches : [];
+    // [GÓI 3Y 31/12] có khoá verdict → dòng hiệu chỉnh đối chiếu khai báo với KHOÁ (giá trị đã chốt
+    //   lượt đầu, in GIÁ TRỊ KHOÁ); không có khoá → dùng meta.factCheck.mismatches như cũ.
+    const _lockDiff = _verdictLock ? assertVerdictLock(meta && meta.declaredFacts, _verdictLock) : null;
+    // [CHIP_SOFT 31/12] tách conflict neo thành hard/soft theo phủ TỪNG TRƯỜNG của két: conflict
+    //   thuộc trường đã khai string + khớp engine (checkedFields) → soft (không tính «điểm lệch»,
+    //   không ⚠); còn lại hard như cũ. Nguồn mismatches/checkedFields soi theo nguồn của dòng hiệu
+    //   chỉnh: có khoá verdict → _lockDiff, không khoá → meta.factCheck (không đổi hành vi dòng ⚠).
+    let _neoHard = [], _neoSoft = [];
+    if (_neo && Array.isArray(_neo.conflicts)) {
+      try {
+        const _mmSrc = (_verdictLock && _lockDiff && Array.isArray(_lockDiff.mismatches)) ? _lockDiff : ((meta && meta.factCheck && Array.isArray(meta.factCheck.mismatches)) ? meta.factCheck : null);
+        const _sp = splitNeoConflicts(_neo.conflicts, _mmSrc ? { mismatches: _mmSrc.mismatches, checkedFields: _mmSrc.checkedFields || [] } : null);
+        _neoHard = _sp.hard; _neoSoft = _sp.soft;
+      } catch (_) { _neoHard = _neo.conflicts.slice(); _neoSoft = []; } // lỗi lạ → coi toàn bộ hard (an toàn về phía cũ)
+    }
+    // Bản hiển thị chip: hasRedFlag + đếm «điểm lệch» chỉ tính HARD; soft đi cuối list với dấu
+    //   trung tính (xem buildNeoBadgeNodes). neoScore % giữ nguyên từ engine. Log neoConflicts cũ.
+    const _neoDisp = _neo ? Object.assign({}, _neo, {
+      hasRedFlag: _neoHard.some((c) => c && c.severity === 'critical'),
+      conflicts: _neoHard.concat(_neoSoft.map((c) => Object.assign({}, c, { soft: true }))),
+      conflictsHard: _neoHard,
+      conflictsSoft: _neoSoft,
+    }) : null;
+    const _fcLog = meta ? { declared: !!meta.declaredFacts, checked: (meta.factCheck && meta.factCheck.checked) || 0, mismatches: _fcMis.length, fields: _fcMis.map((m) => m.field), locked: !!_verdictLock } : null;
+    // [GÓI 3Y 31/12] vòng tự sửa — log repair: {attempt, mismatches(bản gốc: field/said/truth), ok}
+    const _repLog = meta && meta.repair ? { attempt: meta.repair.attempt || 0, ok: meta.repair.ok == null ? null : !!meta.repair.ok, mismatches: (meta.repair.mismatches || []).map((m) => ({ field: m.field, said: m.said, truth: m.truth })) } : undefined;
+    if (source !== 'crisis') _logEvent('ai_chat', { q: q.slice(0,2000), response: String(text).slice(0,16000), source: source, durationMs: Date.now() - _aiStart, rounds: meta && meta.rounds, bailed: meta && meta.bailed, detail: meta && meta.detail, toolsOn0: meta && meta.toolsOn0, error: meta && meta.error, why: meta && meta.why, errorReport: meta && meta.errorReport ? { sent: meta.errorReport.sent, via: meta.errorReport.via } : undefined, factCheck: _fcLog, repair: _repLog, neoScore: _neo && _neo.score, neoConflicts: _neo && _neo.conflicts, neoConflictsHard: _neo ? _neoHard : undefined, neoConflictsSoft: _neo ? _neoSoft : undefined, neoHasRedFlag: _neo && _neo.hasRedFlag, neoChecked: _neo && _neo.totalChecked }); // [loop 1387] LUÔN log frontend — [WP5 U3] thêm why (timeout/ai_off/offline/error) + errorReport {sent,via}; [CHIP_SOFT 31/12] + neoConflictsHard/Soft (giữ neoConflicts cho admin)
     // [loop 947] message actions (refactored → addMsgActions helper, dùng cả cho restore)
     addMsgActions(body, text);
+    // [WP5 U1] xác nhận ghi nhận lỗi — chỉ khi log_error gửi THẬT (sent=true); dùng lại class muted có sẵn của chat
+    try { if (meta && meta.errorReport && meta.errorReport.sent) { const _erNote = document.createElement('div'); _erNote.className = 'msg-followups-label'; _erNote.textContent = '✔ Lỗi đã được ghi nhận'; body.parentElement.insertBefore(_erNote, body.nextSibling); } } catch (_) {}
+    // [GÓI 4 PHASE 2] hợp đồng két chart-facts LỆCH engine → dòng hiệu chỉnh nhỏ dưới câu trả lời,
+    //   từng mismatch một dòng; class muted có sẵn (.msg-followups-label), KHÔNG màu mới.
+    //   Engine ĐÈ BẰNG giá trị đúng — KHÔNG tự gọi lại model (vòng tự sửa là Gói 3).
+    //   [GÓI 3Y 31/12] có khoá verdict → mismatch lấy từ assertVerdictLock (giá trị KHOÁ); không khoá → factCheck như cũ.
+    try {
+      const _diffSrc = _verdictLock ? (_lockDiff && _lockDiff.mismatches && _lockDiff.mismatches.length ? _lockDiff : null) : (meta && meta.factCheck && !meta.factCheck.ok ? meta.factCheck : null);
+      if (_diffSrc && Array.isArray(_diffSrc.mismatches) && _diffSrc.mismatches.length) {
+        let _fcAnchor = body.nextSibling;
+        for (const _mm of _diffSrc.mismatches) {
+          const _fcNote = document.createElement('div');
+          _fcNote.className = 'msg-followups-label';
+          _fcNote.textContent = '⚠ Đã hiệu chỉnh theo engine: ' + _mm.field + ' đúng là ' + _mm.truth + ' (câu trả lời ghi ' + _mm.said + ')';
+          body.parentElement.insertBefore(_fcNote, _fcAnchor);
+          _fcAnchor = _fcNote;
+        }
+      }
+    } catch (_) {}
     // [NEO BADGE — user-facing] pill sạch theo theme (không inline style, không rò chuỗi nội bộ)
     try {
-      if (_neo && _neo.hasRedFlag) hapticNotify('WARNING'); else hapticNotify('SUCCESS'); // [NATIVE] rung báo kết quả kiểm chứng
-      const neoNodes = buildNeoBadgeNodes(_neo);
+      if (_neoDisp && _neoDisp.hasRedFlag) hapticNotify('WARNING'); else hapticNotify('SUCCESS'); // [NATIVE] rung báo kết quả kiểm chứng — [CHIP_SOFT 31/12] chỉ conflict HARD mới rung WARNING (két phủ trường → soft, không thổi ⚠)
+      const neoNodes = buildNeoBadgeNodes(_neoDisp);
       if (neoNodes && body.parentElement) {
+        // [WP5 U2] dòng bất biến của engine cho chính lá được hỏi (R0) — thêm vào chip, không class/màu mới;
+        // score null → buildNeoBadgeNodes trả null → không có chip, không thêm dòng gì
+        try { const _chev = neoNodes.chip.querySelector('.ai-neo-chev'); if (_chev && R0 && R0.strength && R0.strength.level && R0.yong && R0.yong.primary) { const _eng = document.createElement('span'); _eng.textContent = ' · Engine chấm: ' + R0.strength.level + ' · Dụng ' + (WX_VI[R0.yong.primary] || R0.yong.primary); _chev.parentElement.insertBefore(_eng, _chev); } } catch (_) {}
         body.parentElement.insertBefore(neoNodes.chip, body.nextSibling);
         body.parentElement.insertBefore(neoNodes.det, neoNodes.chip.nextSibling);
       }
     } catch (_) {}
+    // [GÓI 2 PHASE 2] khối SỰ KIỆN LÁ SỐ phía trên câu luận — từ buildChartFacts(R0) (engine quyết, model không sinh trị nào ở đây):
+    //   lượt đầu của lá (chatHistory trống) mở đầy đủ; lượt sau thu gọn còn một dòng chip
+    //   [GÓI 3Y 31/12] lần đầu vẽ khối của một lá → CHỐT KHOÁ VERDICT PHIÊN (facts chụp tại đây,
+    //   chartKey từ input sinh — không pha ngày hiện tại). Canh năm (refYear cũ) → dựng lại facts,
+    //   GIỮ chartKey. Lượt 2-3 cùng lá → khoá nguyên vẹn (verdict không đổi giữa các lượt).
+    try {
+      if (R0) {
+        const _ck = _chartKeyOf(R0);
+        if (_ck) {
+          const _nowY = new Date().getFullYear();
+          if (!_verdictLock || _verdictLock.chartKey !== _ck) {
+            _verdictLock = { v: 1, chartKey: _ck, refYear: _nowY, facts: buildChartFacts(R0, { refYear: _nowY }), setAt: Date.now() };
+          } else if (_verdictLock.refYear !== _nowY) {
+            _verdictLock.refYear = _nowY; // canh năm: facts tươi theo năm mới, chartKey GIỮ
+            _verdictLock.facts = buildChartFacts(R0, { refYear: _nowY });
+            _verdictLock.setAt = Date.now();
+          }
+        }
+        const _facts = _verdictLock ? _verdictLock.facts : buildChartFacts(R0);
+        if (_facts && body.parentElement && body.parentElement.parentElement) {
+          const _factsEl = buildChartFactsNodes(_facts, chatHistory.length === 0);
+          if (_factsEl) body.parentElement.parentElement.insertBefore(_factsEl, body.parentElement);
+        }
+      }
+    } catch (_) {}
     // [loop 928 → SMART v2] gợi ý câu hỏi kế tiếp — engine thông minh: đọc câu hỏi + câu trả lời AI + lịch sử chat
     try {
-      const _fups = suggestFollowups(q, currentResult, text, chatHistory);
+      const _fups = suggestFollowups(q, R0, text, chatHistory);   // [WP5 v2] R0 = lá chốt lúc hỏi — không lệch lá trên đường skip-chat-reset
       if (_fups && _fups.length) {
         const fc = document.createElement('div');
         fc.className = 'msg-followups';
@@ -4482,14 +4674,25 @@ async function handleAsk() {
     syncScrollBottomBtn();
   } catch (e) {
     const isAborted = !!(e && (e.name === 'AbortError' || /aborted/i.test(e.message || '')));
-    body.innerHTML = renderErrorCardHtml({ message: e && e.message, isAborted, lastQuestion: q });
-    body.classList.remove('streaming');
-    setAssistantBadge(badge, null);
+    // [WP5 X] _aiAbortWhy là NGUỒN SỰ THẬT của việc dừng chủ động: abort của user/chart_change/clear
+    //   có thể rơi đúng lúc stream ném Error('HTTP 503…')/lỗi khác (không AbortError — ví dụ abort đón
+    //   đầu lúc đọc body lỗi 503) → lúc đó vẫn là DỪNG CỦA USER, không phải lỗi hệ thống
+    const _stoppedBy = (_aiAbortWhy === 'chart_change' || _aiAbortWhy === 'clear' || _aiAbortWhy === 'user') ? _aiAbortWhy : (isAborted ? 'user' : null);   // [WP5 H3/L4/v2] dừng chủ động thắng error-shape
+    const _abortedFlag = isAborted || _stoppedBy !== null;   // [WP5 X] dừng chủ động → aborted=true trong log dù error shape khác AbortError
+    // [WP5 L4] MỌI nhánh throw đều log ai_chat — trước đây bấm ⏹ Dừng thì mất log hoàn toàn (chỉ có ai_question)
+    try { _logEvent('ai_chat', { q: q.slice(0,2000), response:'', source:'error', durationMs: Date.now() - _aiStart, error: String((e && e.message) || e).slice(0,300), aborted: _abortedFlag, userStopped: _stoppedBy === 'user', stoppedBy: _stoppedBy }); } catch (_) {}
+    if (_stoppedBy !== 'chart_change' && _stoppedBy !== 'clear') {   // [WP5 H3/v2] đổi lá/xoá hội thoại: KHÔNG vẽ card (DOM đã bị xoá — card sẽ rơi vào phiên mới), KHÔNG push history
+      body.innerHTML = renderErrorCardHtml({ message: e && e.message, isAborted: _stoppedBy === 'user' ? true : isAborted, lastQuestion: q });   // [WP5 X] Dừng của user luôn đi nhánh «Đã tạm dừng» kể cả khi error không phải AbortError
+      body.classList.remove('streaming');
+      setAssistantBadge(badge, null);
+    }
   } finally {
     _aiBusy = false;
     _aiAbort = null;
     _setAskBtn('Hỏi', false);   // [loop 948] trả nút về «Hỏi»
     try { localStorage.setItem('bazi-chat', JSON.stringify(chatHistory.slice(-12))); } catch (_) {}
+    // [GÓI 3Y 31/12] persist khoá verdict phiên CÙNG lúc lưu chat (đủ shape mới ghi)
+    try { if (_verdictLock && _verdictLock.v === 1 && _verdictLock.chartKey && _verdictLock.facts) localStorage.setItem('bazi-verdict-lock', JSON.stringify(_verdictLock)); } catch (_) {}
   }
 }
 
@@ -5134,7 +5337,9 @@ async function run() {
     });
   }
 
-  if (!_skipChatReset) { chatHistory = []; try { localStorage.removeItem('bazi-chat'); } catch (_) {} $('chat-log').replaceChildren(); }
+  // [WP5 H3] reset chat khi có stream đang chạy: gắn lý do 'chart_change' RỒI abort TRƯỚC khi xoá —
+  // stream lá A không được chạy tiếp vô hình rồi nhét Q/A vào localStorage/history của lá B
+  if (!_skipChatReset) { if (_aiBusy && _aiAbort) { _aiAbortWhy = 'chart_change'; try { _aiAbort.abort(); } catch (_) {} } chatHistory = []; _verdictLock = null; try { localStorage.removeItem('bazi-chat'); } catch (_) {} try { localStorage.removeItem('bazi-verdict-lock'); } catch (_) {} $('chat-log').replaceChildren(); }   // [GÓI 3Y 31/12] đổi lá → khoá verdict của lá cũ phải huỷ cùng chỗ xoá chat
   updateAIStatus();
   syncAIChartContext();
 
@@ -6741,10 +6946,13 @@ $('ai-settings-btn')?.addEventListener('click', openModal);
 })();
 // [loop 658] clear-chat button — reset hội thoại và hiện lại thẻ chào thân thiện
 $('ai-chat-clear').addEventListener('click', () => {
+  if (_aiBusy && _aiAbort) { _aiAbortWhy = 'clear'; try { _aiAbort.abort(); } catch (_) {} }   // [WP5 v2] stream đang chạy phải abort TRƯỚC khi xoá — Q/A cũ không được chui vào phiên sau
   chatHistory = [];
+  _verdictLock = null;   // [GÓI 3Y 31/12] xoá hội thoại → khoá verdict phiên huỷ cùng chỗ
   try { localStorage.removeItem('bazi-chat'); } catch (_) {}
+  try { localStorage.removeItem('bazi-verdict-lock'); } catch (_) {}
   renderChatWelcome();
-  _skipChatReset = true; // tránh reset thêm khi render
+  _skipChatReset = false;   // [WP5 v2] dùng đúng MỘT lần rồi về false — trước đây dính true vĩnh viễn, submit lá mới sau đó bỏ qua nhánh reset chat (không abort, không xoá)
   try { const st = $('ai-status'); if (st) st.textContent = 'Đã tạo hội thoại mới · Sẵn sàng'; } catch (_) {}
   _updateExportBtn();
 });
@@ -8238,6 +8446,13 @@ try {
     setTimeout(() => { savedChat.forEach((m) => { try { const r = appendMsg(m.role, m.content); if (m.role === 'assistant' && r) addMsgActions(r.body, m.content); } catch (_) {} }); try { _updateExportBtn(); } catch (_) {} }, 200);
   }
 } catch (_) {}
+// [GÓI 3Y 31/12] tải trang — đọc lại khoá verdict phiên: JSON vỡ/thiếu v (parseVerdictLock) → bỏ;
+//   giữ TẠM nếu shape chuẩn, chartKey khớp lá đang có được kiểm lại khi hỏi đầu tiên (handleAsk)
+//   và khi vẽ khối SỰ KIỆN — không khớp thì bỏ ngay, không đối chiếu nhầm lá.
+try {
+  const _vl = parseVerdictLock(localStorage.getItem('bazi-verdict-lock'));
+  if (_vl) _verdictLock = _vl; else { try { localStorage.removeItem('bazi-verdict-lock'); } catch (_) {} }
+} catch (_) { _verdictLock = null; }
 // [loop 23] city change → hiện/ẩn ô kinh độ thủ công
 function syncLongField() {
   const lf = $('long-field'); const c = $('city');

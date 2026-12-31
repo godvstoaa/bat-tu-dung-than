@@ -8,6 +8,10 @@
 //  * Đạt ≥2 pháp → thân mạnh «chính thống»; đạt 0-1 → thân nhược. ĐẶC BIỆT: nếu
 //    mạnh nhưng KHÔNG do 3 pháp mà do Ấn vượng (tài nguyên quá dồi dào) → «thân mạnh
 //    do Ấn» — mạnh nhưng dễ thụ động/phụ thuộc/ít quyết đoán.
+//  * [WP1 30/12/2026] verdict/summary HOÀ GIẢI theo verdict cha R.strength (analyzeStrength
+//    — nơi quyết Dụng Thần): không bao giờ trái hướng với cha — mở đầu theo hướng khớp
+//    cha, chẩn đoán N/3 pháp thành dữ kiện phụ (cờ reconciled=true). Hai bên tự đồng
+//    hướng thì giữ nguyên chữ cũ (reconciled=false). Số đo không đổi — chỉ chọn chữ.
 //  Nguồn: 渊海子平 得令得地得势, 滴天髓 旺衰判断, 子平真诠 身强身弱.
 // ============================================================================
 import { GAN, HIDDEN, HIDDEN_WEIGHT, WX_VI } from './constants.js';
@@ -16,7 +20,9 @@ import { tongGen } from './tonggen.js';
 const SHENG = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' }; // a sinh b
 
 /**
- * @returns {{ deLenh, deDia, deShi, count, dmWx, monthMainWx, monthCommandWx, silingWx, root, verdict, driver, summary }}
+ * @returns {{ deLenh, deDia, deShi, count, dmWx, monthMainWx, monthCommandWx, silingWx, root, biCount, yinWx, yinRoot, verdict, driver, note, summary, reconciled }}
+ *  reconciled: true khi verdict 3 pháp được hoà giải theo verdict cha R.strength
+ *  (khớp hướng tổng hợp — gồm nhóm «mạnh do Ấn»); false khi hai bên tự đồng hướng.
  */
 export function strength3Fa(R) {
   const dmWx = R.chart.dayMaster.wx;
@@ -58,17 +64,58 @@ export function strength3Fa(R) {
   else if (count === 1) { verdict = 'Thân nhược nhẹ'; driver = `chỉ đạt 1/3 pháp.`; }
   else { verdict = 'Thân nhược'; driver = `không đạt pháp nào trong 3 pháp.`; }
 
-  // đặc biệt: mạnh do Ấn (resource vượng) dù 3 pháp yếu
+  // đặc biệt: mạnh do Ấn (resource vượng) dù 3 pháp yếu — note giữ nguyên chữ + điều kiện
   let note = '';
   if (R.strength?.strong && count <= 1 && yinRoot >= 1.5) {
-    verdict = `Thân NHƯỢC (theo 3 pháp) nhưng chức năng THÂN MẠNH do Ấn (${WX_VI[yinWx]}) vượng`;
     note = ` → «mạnh do Ấn» (căn ${yinRoot.toFixed(1)}): mạnh nhưng dễ thụ động/phụ thuộc/ít quyết đoán, cần khắc phục bằng Dụng (Tài/Thực) thúc đẩy hành động.`;
   }
 
-  const summary = `Nhật Chủ ${WX_VI[dmWx]}: ${verdict}. ${driver}${note} (得令=${deLenh ? '✓' : '✗'}, 得地=${deDia ? '✓' + ` (căn ${root.total})` : '✗'}, 得势=${deShi ? '✓' + ` (tỷ ${biCount})` : '✗'}).`;
+  // [WP1 30/12/2026 — sửa AI SAI hướng verdict] Hoà giải CHỮ với verdict cha R.strength
+  // (analyzeStrength — nơi QUYẾT Dụng Thần). Trước đây module tự khai verdict độc lập →
+  // ~26,6% lá strong=true bị 3 pháp kết luận «Thân nhược.» và ~4,0% lá strong=false bị
+  // nói «Thân mạnh» — brief AI (ai.js WHY VƯỢNG SUY) in hai dòng kề nhau trái chiều, UI
+  // (main.js renderStrength3Fa) in summary thô cho người chơi. Nay KHÔNG đổi số đo nào
+  // (deLenh/deDia/deShi/root/biCount/yinRoot/count/note y nguyên) — chỉ nhánh CHỌN CHỮ:
+  // mở đầu theo hướng khớp cha, chẩn đoán N/3 pháp thành dữ kiện phụ, lời giải thích
+  // CHỈ dẫn số ĐÃ ĐO trong hàm (root, biCount, yinRoot, count).
+  const parentStrong = R.strength ? (R.strength.strong === true ? true : R.strength.strong === false ? false : null) : null; // [F3] strict — thiếu/undefined → null → rơi nhánh (3) chữ cũ
+  const faFlags = `得令=${deLenh ? '✓' : '✗'}, 得地=${deDia ? '✓' + ` (căn ${root.total})` : '✗'}, 得势=${deShi ? '✓' + ` (tỷ ${biCount})` : '✗'}`;
+  let reconciled = false; // true = verdict 3 pháp ĐÃ hoà giải theo verdict cha
+  let summary;
+  if (R.strength && parentStrong === true && count <= 1) {
+    // (1) cha nói VƯỢNG, 3 pháp đọc yếu (0-1 pháp) — gồm cả lá «mạnh do Ấn» cũ:
+    // verdict mở đầu «Thân vượng» khớp cha, note «mạnh do Ấn» (nếu có) giữ nguyên.
+    reconciled = true;
+    verdict = 'Thân vượng (tổng hợp engine)';
+    // [F1] câu «chủ yếu từ Ấn» chỉ khi Ấn THỰC SỰ thống trị: điểm ngũ hành Ấn > điểm Nhật Chủ
+    // (R.wx.score — cùng bảng điểm analyzeStrength dùng; field thiếu → câu tổng quát, không bịa).
+    const anScore = R.wx && R.wx.score ? R.wx.score[yinWx] : undefined;
+    const dmScore = R.wx && R.wx.score ? R.wx.score[dmWx] : undefined;
+    const anThongTri = typeof anScore === 'number' && typeof dmScore === 'number' && anScore > dmScore;
+    const giaiThich = yinWx && yinRoot >= 1.2 && anThongTri
+      ? `Sức mạnh đến chủ yếu từ Ấn (${WX_VI[yinWx]}) có căn (yinRoot ${yinRoot.toFixed(2)}) mà 3 pháp chính không đếm.`
+      : 'Sức mạnh đến từ căn nhánh/trung khí và phép tổng hợp (kể cả điều hậu) mà 3 pháp chính không đếm.';
+    summary = `Nhật Chủ ${WX_VI[dmWx]}: ${verdict} — chẩn đoán ${count}/3 pháp (${faFlags}): ${driver} ${giaiThich}${note}`;
+  } else if (R.strength && parentStrong === false && count >= 2) {
+    // (2) NHÁNH ĐỐI XỨNG — cha nói NHƯỢC, 3 pháp đọc mạnh (≥2 pháp): verdict mở đầu
+    // «Thân nhược» khớp cha; giải thích bằng đúng yếu tố analyzeStrength dùng thật
+    // (tỉ lệ phù trợ thân = thân+Ấn đối lại khắc/tiết, cộng phụ 得令/得地 vào effRatio).
+    reconciled = true;
+    verdict = 'Thân nhược (tổng hợp engine)';
+    // [F2] mệnh đề Dụng theo SỰ THẬT: Dụng ∈ {DM, Ấn} → Phù Ức trợ thân; Dụng ngoài nhóm
+    // (override Điều Hậu / cách cục đặc biệt — chart.js computeFuYi/findYongShen) → nói đè.
+    const yongP = R.yong && R.yong.primary;
+    const dungClause = yongP == null ? '' : (yongP === dmWx || yongP === yinWx)
+      ? ' Dụng Thần theo Phù Ức hướng trợ thân.'
+      : ' Dụng Thần bị Điều Hậu / cách cục đặc biệt đè, không hẳn trợ thân.';
+    summary = `Nhật Chủ ${WX_VI[dmWx]}: ${verdict} — chẩn đoán ${count}/3 pháp đọc mạnh (${faFlags}): ${driver} Phép tổng hợp (tỉ lệ phù trợ thân đối lại lực khắc/tiết, kể cả cộng 得令/得地) chấm nhược.${dungClause}`;
+  } else {
+    // (3) hai bên tự đồng hướng — giữ nguyên chữ cũ.
+    summary = `Nhật Chủ ${WX_VI[dmWx]}: ${verdict}. ${driver}${note} (${faFlags}).`;
+  }
 
   return { deLenh, deDia, deShi, count, dmWx, monthMainWx, monthCommandWx: cmdWx, silingWx,
-    root: root.total, biCount, yinWx, yinRoot, verdict, driver, note, summary };
+    root: root.total, biCount, yinWx, yinRoot, verdict, driver, note, summary, reconciled };
 }
 
 export { SHENG };

@@ -329,22 +329,41 @@ export function renderThinkingHtml(phaseText = 'Chuyên gia đang tra lá số &
  */
 export function buildNeoBadgeNodes(neo) {
   if (!neo || neo.score == null) return null;
+  // [CHIP_SOFT 31/12] hasRedFlag + đếm «điểm lệch» chỉ tính conflict HARD (main.js tách qua
+  //   splitNeoConflicts theo phủ TỪNG TRƯỜNG của két); conflict soft chỉ liệt kê CUỐI list với
+  //   dấu ✓ trung tính (không CSS mới). Chip cũ lưu trước Phase 2 (không có conflictsHard) →
+  //   fallback đếm cả conflicts như trước — hành vi cũ giữ nguyên ở chỗ két không phủ.
   const hasWarn = !!neo.hasRedFlag;
-  const conflicts = Array.isArray(neo.conflicts) ? neo.conflicts : [];
+  const hardC = Array.isArray(neo.conflictsHard) ? neo.conflictsHard : (Array.isArray(neo.conflicts) ? neo.conflicts : []);
+  const softC = Array.isArray(neo.conflictsSoft) ? neo.conflictsSoft : [];
+  const hardCount = Array.isArray(neo.conflictsHard) ? neo.conflictsHard.length : hardC.length;
+  const conflicts = hardC.concat(softC.map((c) => Object.assign({}, c, { soft: true })));
 
   const chip = document.createElement('button');
   chip.type = 'button';
   chip.className = `ai-neo-chip ${hasWarn ? 'is-warn' : 'is-ok'}`;
   chip.setAttribute('aria-expanded', 'false');
+  // [CHIP_SOFT_TEXT 31/12] chỉ-soft (chip MỚI có conflictsHard, hard=0) → KHÔNG in % neoScore
+  //   («✓» cạnh «0%» tự mâu thuẫn): in «Khớp lá số · N ghi chú đối chiếu». Không in «mốc»:
+  //   totalChecked = matches + conflicts (neo-checker.js:532) — khi hard=0 số còn lại chính là
+  //   conflict đã bỏ đếm → vô nghĩa. hard>0 giữ nguyên định dạng + thêm « · M ghi chú đối chiếu»
+  //   nếu có soft. Chip CŨ (không có conflictsHard — dữ liệu localStorage/legacy) và chip không
+  //   conflict nào → NGUYÊN VĂN như trước (fallback/fixture, không hồi quy).
+  const softOnly = Array.isArray(neo.conflictsHard) && !hardCount && conflicts.length > 0;
+  const softNote = hardCount && softC.length ? ` · ${escHtml(softC.length)} ghi chú đối chiếu` : '';
   chip.innerHTML = `<span class="ai-neo-ico" aria-hidden="true">${hasWarn ? '⚠' : '✓'}</span>`
-    + `<span>Đối chiếu lá số <b>${escHtml(neo.score)}%</b> · ${escHtml(neo.totalChecked)} mốc`
-    + `${conflicts.length ? ` · ${conflicts.length} điểm lệch` : ' · khớp dữ liệu'}</span>`
+    + (softOnly
+      ? `<span>Khớp lá số · ${escHtml(conflicts.length)} ghi chú đối chiếu</span>`
+      : `<span>Đối chiếu lá số <b>${escHtml(neo.score)}%</b> · ${escHtml(neo.totalChecked)} mốc`
+        + `${hardCount ? ` · ${escHtml(hardCount)} điểm lệch` : (conflicts.length ? ` · ${escHtml(conflicts.length)} ghi chú đối chiếu` : ' · khớp dữ liệu')}${softNote}</span>`)
     + `<span class="ai-neo-chev" aria-hidden="true">▾</span>`;
 
   const det = document.createElement('div');
   det.className = 'ai-neo-detail hidden';
   const conflictHtml = conflicts.length
-    ? `<div class="ai-neo-conflicts"><b>Điểm cần lưu ý đối chiếu:</b><ul>${conflicts.map((c) => `<li><b>[${escHtml(c.type || '?')}]</b> diễn giải «${escHtml(c.said || '?')}» — lá số ghi «${escHtml(c.brief || '?')}»</li>`).join('')}</ul></div>`
+    ? `<div class="ai-neo-conflicts"><b>Điểm cần lưu ý đối chiếu:</b><ul>${conflicts.map((c) => c.soft
+      ? `<li>✓ <b>[${escHtml(c.type || '?')}]</b> diễn giải «${escHtml(c.said || '?')}» — lá số ghi «${escHtml(c.brief || '?')}» (thông tin — khớp két đã ghi, không tính điểm lệch)</li>`
+      : `<li><b>[${escHtml(c.type || '?')}]</b> diễn giải «${escHtml(c.said || '?')}» — lá số ghi «${escHtml(c.brief || '?')}»</li>`).join('')}</ul></div>`
     : `<div class="ai-neo-pass">✅ Toàn bộ mốc ngũ hành, can chi và vận hạn nêu trong bài đều khớp với lá số đã tính.</div>`;
   det.innerHTML = `<p class="ai-neo-lead"><b>Kiểm chứng tự động:</b> đối chiếu từng mốc dữ liệu trong câu trả lời với Tứ Trụ tính bằng thuật toán.</p>${conflictHtml}`;
 

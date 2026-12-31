@@ -204,7 +204,31 @@ export async function logEvent(env, request, type, data) {
   let logWrite = true;
   try {
     const logRaw = await env.ADMIN_KV.get('events:log');
-    try { log = logRaw ? JSON.parse(logRaw) : []; } catch (e) { log = []; } // corrupt → reset (self-heal)
+    let brokenRaw = null;
+    try { log = logRaw ? JSON.parse(logRaw) : []; } catch (e) { brokenRaw = logRaw; } // JSON hỏng
+    // [FIX ai-admin-log-salvage-nonarray] JSON HỢP LỆ nhưng KHÔNG phải mảng ({}, null, "x", 0) —
+    //   trước đây parse thành công → log.some/unshift ném TypeError → /api/event trả 400 cho MỌI
+    //   request VÀ blob không bao giờ được ghi đè (brick vĩnh viễn đến khi sửa KV tay). Coi như
+    //   hỏng → rơi vào cùng nhánh salvage bên dưới.
+    if (!Array.isArray(log)) { brokenRaw = logRaw; log = []; }
+    if (brokenRaw != null) {
+      // [FIX ai-admin-log-salvage] blob hỏng KHÔNG được mất trắng: trước đây log=[] rồi put đè bên
+      //   dưới ⇒ toàn bộ history (vd 1498 sự kiện) biến mất chỉ còn 1 event mới. Giờ lưu NGUYÊN VĂN
+      //   blob cũ vào events:log:broken:<ts>:<rand> (best-effort, TTL 90 ngày như các khoá log khác
+      //   — admin có thể đối soát/khôi phục) TRƯỚC khi events:log bị ghi đè. Hậu tố rand chống trùng
+      //   khoá khi 2 lần văng cùng 1 ms (như id err:* của /api/log-error). [LOW-3 round-2]
+      //   [FIX ai-admin-log-salvage-putfail] put salvage ném lỗi → đặt logWrite=false GIỮ blob cũ
+      //   trong KV (đừng put đè mất trắng) — lần sự kiện kế sẽ thử salvage lại. [LOW-1 round-2]
+      // [FIX ai-admin-log-salvage-dedupe] tên khoá theo HASH NỘI DUNG (12 hex đầu SHA-256, qua
+      //   crypto.subtle — fallback ts:rand nếu runtime thiếu): cùng blob salvage 2 lần → cùng 1
+      //   khoá, 2 request salvage đồng thời không nhân bản khoá. [LOW round-3]
+      let _bk = null;
+      try { const _h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(brokenRaw)); _bk = Array.from(new Uint8Array(_h).slice(0, 6)).map((b) => b.toString(16).padStart(2, '0')).join(''); } catch (e3) {}
+      if (!_bk) _bk = ts + ':' + Math.random().toString(36).slice(2, 8); // fallback runtime thiếu crypto.subtle
+      try { await env.ADMIN_KV.put('events:log:broken:' + _bk, brokenRaw, { expirationTtl: TTL_EVENT }); }
+      catch (e2) { logWrite = false; }
+      log = []; // corrupt → reset (self-heal) — event mới ghi lần này hoặc lần sự kiện kế
+    }
   } catch (e) { logWrite = false; /* throttle → bỏ qua ghi bản ghi này */ }
   const isNewIp = logWrite && type === 'visit' && !log.some((e) => e.ip === ip);
   if (logWrite) {
@@ -242,7 +266,11 @@ export async function logEvent(env, request, type, data) {
       agg[type] = (agg[type] || 0) + 1;
       agg.all = (agg.all || 0) + 1;
       await env.ADMIN_KV.put('dayagg:' + day, JSON.stringify(agg), { expirationTtl: TTL_EVENT });
-      for (const k of ['cnt:' + type, 'cnt:all']) {
+      const _cntKeys = ['cnt:' + type, 'cnt:all'];
+      // [FIX admin-ai-kpi-window] đếm all-time lượt chat HOÀN TẤT (source !== 'error') — tử số
+      //   aiSuccessRate; cùng khối best-effort với cnt:ai_chat, KV lỗi → mất mẫu, không chặn user.
+      if (type === 'ai_chat' && data && data.source !== 'error') _cntKeys.push('cnt:ai_chat_ok');
+      for (const k of _cntKeys) {
         const cur = parseInt((await env.ADMIN_KV.get(k)) || '0', 10);
         await env.ADMIN_KV.put(k, String(cur + 1));
       }
@@ -374,11 +402,14 @@ export async function handleAdminRoute(request, env, url) {
   // [R46] /api/log-error — AI tự log lỗi khi luận SAI (public POST → lưu KV 30 ngày)
   if (path === '/api/log-error' && method === 'POST') {
     // [AUDIT FIX] throttle như logEvent — trước đây tạo key KV MỚI mỗi request không giới hạn
+    // [FIX ai-admin-log-throttle] bucket RIÊNG 'elrl:' — trước đây dùng chung 'rl:' với /api/event +
+    //   /api/feedback: phiên hỏi AI dày (mỗi lượt log ai_question/ai_chat) cạn bucket 30/phút/IP
+    //   chung ⇒ log-error tự ghi của AI bị 429 nuốt im. Cap 30/phút/IP giữ nguyên cho bucket mới.
     // [FIX admin-public-kv-uncatch] throttle best-effort như /api/feedback: cặp get/put nằm NGOÀI
     //   try phía dưới nên KV hỏng sẽ ném lỗi ra ngoài route → worker 500. Bọc guard riêng:
     //   KV lỗi → cho qua (telemetry không chặn user), không exception thoát route.
     try {
-      const _elrk = 'rl:' + clientIP(request) + ':' + Math.floor(Date.now() / 60000);
+      const _elrk = 'elrl:' + clientIP(request) + ':' + Math.floor(Date.now() / 60000);
       const _elc = parseInt((env.ADMIN_KV && await env.ADMIN_KV.get(_elrk)) || '0', 10);
       if (_elc >= 30) return json({ ok: false, err: 'rate_limited' }, 429);
       if (env.ADMIN_KV) await env.ADMIN_KV.put(_elrk, String(_elc + 1), { expirationTtl: 120 });
@@ -521,7 +552,23 @@ export async function handleAdminRoute(request, env, url) {
         try { const bRaw = env.ADMIN_KV ? await env.ADMIN_KV.get('neo:baseline') : null; if (bRaw) baseline = JSON.parse(bRaw); } catch (e) {}
         let events = []; try { events = logRaw ? JSON.parse(logRaw) : []; } catch (e) {}
         const chats = events.filter((e) => e.type === 'ai_chat' && e.data && e.data.source === 'ai' && e.data.neoScore != null);
-        const scored = chats.map((e) => ({ ts: e.ts, ip: e.ip, score: e.data.neoScore, redFlag: e.data.neoHasRedFlag, q: (e.data.q || '').slice(0, 100), conflicts: e.data.neoConflicts || [], checked: e.data.neoChecked || 0 }));
+        // [CHIP_SOFT 31/12] KPI neo thống nhất với chip user thấy — main.js _neoDisp:
+        //   hasRedFlag = hard.some(c => c && c.severity === 'critical'), đếm «điểm lệch» theo HARD.
+        //   Sự kiện có neoConflictsHard (mảng) → redFlag/conflicts/conflictTypes theo HARD +
+        //   softConflicts (số soft); sự kiện CŨ (chỉ neoHasRedFlag/neoConflicts) → logic cũ nguyên vẹn.
+        const scored = chats.map((e) => {
+          const d = e.data || {};
+          const hard = Array.isArray(d.neoConflictsHard) ? d.neoConflictsHard : null;
+          const soft = Array.isArray(d.neoConflictsSoft) ? d.neoConflictsSoft : [];
+          return {
+            ts: e.ts, ip: e.ip, score: d.neoScore,
+            redFlag: hard ? hard.some((c) => c && c.severity === 'critical') : !!d.neoHasRedFlag,
+            q: (d.q || '').slice(0, 100),
+            conflicts: hard || d.neoConflicts || [],
+            softConflicts: hard ? soft.length : undefined, // undefined → JSON bỏ field (sự kiện cũ không có)
+            checked: d.neoChecked || 0,
+          };
+        });
         const scores = scored.map((x) => x.score).filter((x) => x != null);
         const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
         const dist = { ge90: scores.filter((x) => x >= 90).length, '70_89': scores.filter((x) => x >= 70 && x < 90).length, lt70: scores.filter((x) => x < 70).length };
@@ -681,8 +728,9 @@ async function adminStats(env, url) {
   const _cnt = env.ADMIN_KV ? await Promise.all([
     env.ADMIN_KV.get('cnt:visit'), env.ADMIN_KV.get('cnt:chart'), env.ADMIN_KV.get('cnt:ai_question'),
     env.ADMIN_KV.get('cnt:ai_chat'), env.ADMIN_KV.get('cnt:error'), env.ADMIN_KV.get('cnt:all'),
-  ]) : [null,null,null,null,null,null];
-  const totals = { visit: parseInt(_cnt[0]||'0',10), chart: parseInt(_cnt[1]||'0',10), ai_question: parseInt(_cnt[2]||'0',10), ai_chat: parseInt(_cnt[3]||'0',10), error: parseInt(_cnt[4]||'0',10), all: parseInt(_cnt[5]||'0',10) };
+    env.ADMIN_KV.get('cnt:ai_chat_ok'), // [FIX admin-ai-kpi-window] all-time ok-chats — tử số cùng cửa sổ all-time với mẫu số
+  ]) : [null,null,null,null,null,null,null];
+  const totals = { visit: parseInt(_cnt[0]||'0',10), chart: parseInt(_cnt[1]||'0',10), ai_question: parseInt(_cnt[2]||'0',10), ai_chat: parseInt(_cnt[3]||'0',10), error: parseInt(_cnt[4]||'0',10), all: parseInt(_cnt[5]||'0',10), ai_chat_ok: parseInt(_cnt[6]||'0',10) };
   const get = async (k) => parseInt((env.ADMIN_KV ? await env.ADMIN_KV.get(k) : null) || '0', 10);
   const ips = new Set(events.map((e) => e.ip));
   // [loop 1351] byIp — group events theo visitor (đúng nhu cầu «người nào xem gì hỏi gì»)
@@ -822,7 +870,14 @@ async function adminStats(env, url) {
   });
   // [loop 1352] AI latency — durationMs aggregation (admin thấy AI chậm hay nhanh).
   //   156589ms (2.6 phút) là outlier nghiêm trọng — trước đây invisible.
-  const durs = events.filter((e) => e.type === 'ai_chat' && e.data && e.data.durationMs).map((e) => e.data.durationMs);
+  //   [FIX admin-ai-kpi-error-source] tách lượt ai_chat LỖI (source:'error' — Dừng/đổi lá/lỗi)
+  //   khỏi KPI hoàn tất + độ trễ: trước đây đếm thô mọi nguồn → 2 lượt abort 0,8s phóng «tỉ lệ
+  //   hoàn tất AI» lên >100% (cnt:ai_chat gộp lỗi) và kéo avg/P95 xuống như AI nhanh lên.
+  //   Tính từ events trong blob (cnt:ai_chat không phân biệt nguồn); aiErrors = số lượt lỗi trong
+  //   cửa sổ events (blob 1500) để admin thấy riêng.
+  const aiChatsOk = events.filter((e) => e.type === 'ai_chat' && (!e.data || e.data.source !== 'error'));
+  const aiErrors = events.reduce((n, e) => (e.type === 'ai_chat' && e.data && e.data.source === 'error' ? n + 1 : n), 0);
+  const durs = aiChatsOk.filter((e) => e.data && e.data.durationMs).map((e) => e.data.durationMs);
   const dSorted = durs.slice().sort((a, b) => a - b);
   const aiLatency = durs.length ? {
     count: durs.length,
@@ -892,7 +947,11 @@ async function adminStats(env, url) {
     avgLoadMs: avgLoadMs,
     sessions: totalSessions,
     avgSessionMin: avgSessionMin,
-    aiSuccessRate: totals.ai_question > 0 ? Math.round((totals.ai_chat / totals.ai_question) * 100) : null,
+    // [FIX admin-ai-kpi-window] tử số = counter ALL-TIME cnt:ai_chat_ok (cùng cửa sổ all-time với
+    //   mẫu số cnt:ai_question — trước đây tử số là cửa sổ blob 1500 → site chạy lâu tỉ lệ rơi về 0).
+    //   Counter chưa tồn tại (deploy lần đầu, _cnt[6] null) → null («—» trên dashboard) thay vì 0%.
+    aiSuccessRate: (totals.ai_question > 0 && _cnt[6] != null) ? Math.round((totals.ai_chat_ok / totals.ai_question) * 100) : null,
+    aiErrors: aiErrors, // [FIX admin-ai-kpi-error-source] field MỚI — lượt ai_chat source:'error' trong cửa sổ
     returningVisitors: Object.values(ipDays).filter((s) => s.size > 1).length,
   };
   const fiveMinAgo = Date.now() - 5 * 60 * 1000;

@@ -64,7 +64,7 @@ Game là gì, trong một câu: **một thành phố huyền học sống trên 
 | Tệp | Nội dung |
 |---|---|
 | [A1](phu-luc/A1-ban-do-ma.md) | 218 mô-đun → chương → bộ phận → test |
-| [A2](phu-luc/A2-kiem-thu.md) | 122 bộ test, lệnh npm |
+| [A2](phu-luc/A2-kiem-thu.md) | 132 bộ test, lệnh npm |
 | [A3](phu-luc/A3-so-lieu.md) | Mọi bảng số liệu: nghề, món, vật phẩm, hạng nhà, cảnh giới… |
 | [A4](phu-luc/A4-giao-thuc.md) | Gói mạng, route HTTP, Durable Object |
 | [A5](phu-luc/A5-dia-diem.md) | Hằng số bố cục, vùng, trạm, số nhà và tiệm đếm thật |

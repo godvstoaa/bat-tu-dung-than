@@ -461,7 +461,9 @@ function pTiming(R, intent) {
       }
     }
   }
-  // [loop 16] Đại vận Nay hiển thị 格局 tags (★RESCUES / ⚠WORSENS)
+  // [G1-PHASE 2b 31/12/2026] Đại vận hiển thị MỘT verdict khung 格局 (phụ) hoà giải theo dữ liệu đã
+  //   tổng hợp — không in 2 nhãn trái chiều cạnh nhau (★RESCUES/⚠WORSENS/★CÁCH THUẬN/⚠CÁCH NGHỊCH cũ bỏ;
+  //   ±delta cách cục của adjustDayunByGeju ĐÃ nằm trong điểm TỔNG — chỉ nói «đã cộng/trừ trong TỔNG»).
   const goodDy = dy.filter((d) => d.score > 0).slice(0, 3);
   // [loop 999] badDy: top-2 âm, nhưng LUÔN gồm dayun clashMitigated (天克地冲+Dụng) —
   //   nuance «đổi thay có lợi» quan trọng, không được cắt vì slice(0,2).
@@ -469,8 +471,8 @@ function pTiming(R, intent) {
   const badDy = [];
   for (const d of _badAll.slice(0, 2)) badDy.push(d);
   for (const d of _badAll) if (d.clashMitigated && !badDy.includes(d)) badDy.push(d);
-  if (goodDy.length) lines.push(`Đại vận CÁT: ${goodDy.map((d) => `${hanviet(d.ganZhi)} [${d.startAge}–${d.startAge + 9}t]${d.gejuRescue ? ' ★RESCUES' : d.gejuDelta > 0 ? ' ★CÁCH THUẬN' : ''}${d.clashType === '天克地冲' ? (d.clashMitigated ? ' ⚡đổithayCÓLỢI' : ' ⚡biếnloạn') : d.clashType === '地冲' ? ' ⚡biến động' : d.clashType === '伏吟' ? ' ⚡trù phúc' : ''}`).join('; ')} — tiến thủ.`);
-  if (badDy.length) lines.push(`Đại vận cần THẬN TRỌNG: ${badDy.map((d) => `${hanviet(d.ganZhi)} [${d.startAge}–${d.startAge + 9}t]${d.gejuWorsen ? ' ⚠WORSENS' : d.gejuDelta < 0 ? ' ⚠CÁCH NGHỊCH' : ''}${d.clashType === '天克地冲' ? (d.clashMitigated ? ' ⚡nhưngMangDụng→đổithayCÓLỢI(chủđộngnắm)' : ' ⚡天克地冲đạiLoạn') : d.clashType === '地冲' ? ' ⚡地冲biến động' : d.clashType === '伏吟' ? ' ⚡伏吟trù phúc' : ''}`).join('; ')} — giữ ổn định.`);
+  if (goodDy.length) lines.push(`Đại vận CÁT: ${goodDy.map((d) => `${hanviet(d.ganZhi)} [${d.startAge}–${d.startAge + 9}t]${d.gejuRescue ? ' (cách cục được cứu ứng — lợi đã nằm trong điểm TỔNG)' : d.gejuDelta > 0 ? ' (thuận cách, đã cộng vào TỔNG)' : ''}${d.clashType === '天克地冲' ? (d.clashMitigated ? ' ⚡đổithayCÓLỢI' : ' ⚡biếnloạn') : d.clashType === '地冲' ? ' ⚡biến động' : d.clashType === '伏吟' ? ' ⚡trù phúc' : ''}`).join('; ')} — tiến thủ.`);
+  if (badDy.length) lines.push(`Đại vận cần THẬN TRỌNG: ${badDy.map((d) => `${hanviet(d.ganZhi)} [${d.startAge}–${d.startAge + 9}t]${d.gejuWorsen ? ' (bệnh của cách bị đè nặng — đã trừ trong điểm TỔNG)' : d.gejuDelta < 0 ? ' (nghịch cách, đã trừ trong TỔNG)' : ''}${d.clashType === '天克地冲' ? (d.clashMitigated ? ' ⚡nhưngMangDụng→đổithayCÓLỢI(chủđộngnắm)' : ' ⚡天克地冲đạiLoạn') : d.clashType === '地冲' ? ' ⚡地冲biến động' : d.clashType === '伏吟' ? ' ⚡伏吟trù phúc' : ''}`).join('; ')} — giữ ổn định.`);
   // Session module supplements (khi không có AI, NLG vẫn có dữ liệu timing đầy đủ)
   try { const jy = jiaoYunAnalysis(R); if (jy.next) lines.push(`🔄 Giao thời đại vận kế: ${jy.next.ganZhi} [${jy.next.age}t, ${jy.next.rating}] — còn ${jy.daysUntil} ngày.`); } catch (e) {}
   try { const wc = scanWealthCareerYingqi(R, new Date().getFullYear(), 8); if (wc.caiYears.length) lines.push(`💰 Tài kích hoạt: ${wc.caiYears.map((y) => y.year).join(', ')}${wc.guanYears.length ? ' | 🎯 Quan: ' + wc.guanYears.map((y) => y.year).join(', ') : ''}.`); } catch (e) {}

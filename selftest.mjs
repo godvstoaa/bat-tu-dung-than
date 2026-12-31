@@ -891,7 +891,7 @@ assert(buildChartBrief(R1990).includes('辛金'), 'chart brief chứa luận 滴
 //   Trước đây 5 tool bói (analyze_char/meihua/liuren/qimen/guiguzi) FLAT → Z.ai API reject → AI không bao giờ gọi được.
 {
   const { AI_TOOLS } = await import('./src/engine/ai.js');
-  assert(AI_TOOLS.length === 38, `[loop 623→R42] AI_TOOLS có đúng 38 tool (got ${AI_TOOLS.length})`);
+  assert(AI_TOOLS.length === 39, `[loop 623→R42] AI_TOOLS có đúng 38 tool (got ${AI_TOOLS.length})`);
   const flat = AI_TOOLS.filter((t) => !(t && t.type === 'function' && t.function && t.function.name));
   assert(flat.length === 0, `[loop 623] KHÔNG còn tool FLAT — tất cả phải có wrapper {type:function,function:{name}} (còn ${flat.length} flat: ${flat.map(t=>t&&t.name).join(',')})`);
   const names = AI_TOOLS.map((t) => t.function.name);
@@ -4493,7 +4493,7 @@ console.log('   [loop 735] «giải hạn năm nay» route remedy ✓ (isRemedyS
 // [loop 792] 19 AI tool descriptions — mỗi tool có description + when-to-use guidance.
 {
   const { AI_TOOLS } = await import('./src/engine/ai.js');
-  assert(AI_TOOLS.length === 38, `[loop 792→R49] 38 tools (got ${AI_TOOLS.length})`);
+  assert(AI_TOOLS.length === 39, `[loop 792→R49] 38 tools (got ${AI_TOOLS.length})`);
   let _noDesc = 0;
   for (const t of AI_TOOLS) {
     const _d = t.function?.description || t.description || '';
@@ -9030,7 +9030,7 @@ import { suggestFollowups as _sf } from './src/engine/ai.js';
 {
   const { execSync } = await import('child_process');
   let buildOk = false, buildErr = '';
-  try { execSync('npx vite build', { stdio: 'pipe', env: { ...process.env, GH_PAGES: '1' }, timeout: 60000 }); buildOk = true; }
+  try { execSync('npx vite build', { stdio: 'pipe', env: { ...process.env, GH_PAGES: '1' }, timeout: 180000 }); buildOk = true; } // [R3] 60s→180s: máy thật build 61-127s — 60s đỏ giả tải máy
   catch (e) {
     const _raw = (e.stderr || e.stdout || '').toString() || (e.message || '');
     const _lines = _raw.split('\n').filter((l) => /error|Error|Unexpected|failed|postcss|css|CssSyntax/i.test(l));
@@ -9088,12 +9088,22 @@ import { suggestFollowups as _sf } from './src/engine/ai.js';
     ['analyze_taiyi', {year:2026}], // [R36] 太乙神数 quốc vận
     ['analyze_chenggu', {year:1990,month:5,day:15,hour:10}], // [R37] 称骨
     ['analyze_wuyun', {year:2026}], // [R42] 五运六气
-    ['log_error', {wrong_claim:'test', root_cause:'test'}], // [R46] log lỗi
   ];
   let _ok = 0;
   for (const [_n, _a] of _tests) { const _r = execTool(_n, _a, Ru); if (!_r.error) _ok++; }
-  assert(_ok === 28, `[loop 708→R42] 28/28 tools pass smoke test (got ${_ok}/28)`);
-  console.log(`   28-TOOL SMOKE ✓ — ${_ok}/28 tools trả data với valid params`);
+  assert(_ok === 27, `[loop 708→R42] 27/27 tools sync pass smoke test (got ${_ok}/27)`);
+  console.log(`   27-TOOL SMOKE ✓ — ${_ok}/27 tools trả data với valid params`);
+  // [R3] log_error là tool ASYNC (trả Promise qua _sendErrorLog) — tách khỏi vòng sync: phải await
+  //   thật + fetch giả trả {ok:true,status:200,json} (KHÔNG gọi mạng thật) → sent:true, via:'fetch'.
+  //   Assert TRƯỢT nếu quên await (_r là Promise thì _r.sent là undefined).
+  {
+    const _realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, id: 't1' }) });
+    let _lr = null;
+    try { _lr = await execTool('log_error', { wrong_claim: 'test', root_cause: 'test' }, Ru); }
+    finally { globalThis.fetch = _realFetch; }
+    assert(_lr && _lr.sent === true && _lr.via === 'fetch', `[loop 708-R3] log_error phải await + gửi qua fetch (got ${JSON.stringify(_lr)})`);
+  }
 }
 // [loop 741] analyze_year / best_days_in_year — year RANGE validation.
 //   Trước đây chỉ Number.isFinite → năm -100 (TCN) / 9999 được luận tự tin gây hiểu nhầm.

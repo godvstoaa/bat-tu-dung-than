@@ -605,7 +605,7 @@ tbody tr:hover{background:rgba(224,184,92,.05)}
       { lbl: 'Đang Online (5p)', val: fmtNum(d.activeNow), sub: 'IP thật: ' + fmtNum(d.realUniqueIps) + ' · Bot: ' + fmtNum(d.bots), acc: '#52c98a' },
       { lbl: 'Tổng Truy Cập', val: fmtNum(t.visit), sub: 'Phiên: ' + fmtNum(eng.sessions) + ' · TB ' + (eng.avgSessionMin || 0) + ' phút', acc: '#68b4ff' },
       { lbl: 'Lá Số Đã Lập', val: fmtNum(t.chart), sub: 'TB ' + (eng.avgCharts || '0') + ' lá số / khách', acc: '#e0b85c' },
-      { lbl: 'Giải Mệnh AI', val: fmtNum(t.ai_chat) + ' / ' + fmtNum(t.ai_question), sub: 'Tỉ lệ hoàn tất: ' + (eng.aiSuccessRate != null ? eng.aiSuccessRate + '%' : '—'), acc: '#bc86e6' },
+      { lbl: 'Giải Mệnh AI', val: fmtNum(t.ai_chat_ok) + ' / ' + fmtNum(t.ai_question), sub: 'Tỉ lệ hoàn tất: ' + (eng.aiSuccessRate != null ? eng.aiSuccessRate + '%' : '—'), pill: 'lỗi: ' + fmtNum(eng.aiErrors || 0), pillCls: (eng.aiErrors || 0) > 0 ? 'warn' : 'info', acc: '#bc86e6' }, // [FIX r4] hoàn tất đã lọc lỗi (ai_chat_ok) + pill lỗi: N (aiErrors) — t.ai_chat thô chỉ còn ở badge tab
       { lbl: 'Khách Độc Nhất', val: fmtNum(d.uniqueIps), sub: 'Quay lại nhiều ngày: ' + fmtNum(eng.returningVisitors), acc: '#f0b24a' },
       { lbl: 'Phản Hồi Hài Lòng', val: fb.rate != null ? fb.rate + '%' : '—', sub: '👍 ' + fmtNum(fb.good) + ' · 👎 ' + fmtNum(fb.bad) + ' (Tổng ' + fmtNum(fb.total) + ')', acc: '#52c98a' },
       { lbl: 'Độ Trễ AI (Avg)', val: lat ? (lat.avgMs / 1000).toFixed(1) + 's' : '—', sub: lat ? ('P95: ' + (lat.p95Ms / 1000).toFixed(1) + 's · Bail: ' + fmtNum(lat.bailCount)) : 'Chưa có mẫu latency', acc: '#68b4ff' },
@@ -615,6 +615,7 @@ tbody tr:hover{background:rgba(224,184,92,.05)}
       var box = h('div', 'kpi'); box.style.setProperty('--kpi-acc', k.acc);
       box.appendChild(h('div', 'kpi-lbl', k.lbl));
       box.appendChild(h('div', 'kpi-val', k.val));
+      if (k.pill) box.appendChild(h('span', 'pill ' + (k.pillCls || 'info'), k.pill)); // [FIX r4] pill nhỏ tái dùng .pill có sẵn — không màu mới
       box.appendChild(h('div', 'kpi-sub', k.sub));
       kg.appendChild(box);
     });

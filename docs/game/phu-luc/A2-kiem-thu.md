@@ -3,7 +3,7 @@
 
 > Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.
 
-Tổng **122** bộ test. **40** bộ không nằm trong lệnh npm nào. Lệnh npm trỏ tệp không tồn tại: **0**.
+Tổng **132** bộ test. **50** bộ không nằm trong lệnh npm nào. Lệnh npm trỏ tệp không tồn tại: **0**.
 
 ## A2.2 Bộ test
 
@@ -13,7 +13,17 @@ Tổng **122** bộ test. **40** bộ không nằm trong lệnh npm nào. Lệnh
 | `scripts/test-achievements-long.mjs` | 138 | `test:game:recovery` |  |  | state, realm, progress |
 | `scripts/test-admin-events-recent.mjs` | 146 | **không** |  |  | admin |
 | `scripts/test-admin-kv-uncatch.mjs` | 179 | `test:hardening` |  |  | admin |
+| `scripts/test-ai-admin-log.mjs` | 352 | **không** |  | TEST — WP4 (fix/ai-sai-2026-12-30): hai lỗi telemetry admin.js làm AI-log im lặng / mất history (+ round-2 soát ngược): T1 [ai-admin-log-throttle] /api/event, /api/feedba… | index, admin-ui |
+| `scripts/test-ai-chart-facts.mjs` | 617 | **không** |  | [GÓI 2 — PHASE 2] TEST buildChartFacts — node thuần, qua analyze() THẬT của engine Corpus ≥ 300 lá (quét ngày/giờ/giới) — mỗi trường của facts khớp engine: · dung.primary… |  |
 | `scripts/test-ai-chat-ux.mjs` | 433 | **không** | có |  |  |
+| `scripts/test-ai-dayun-label.mjs` | 438 | **không** |  | language: Node ESM ¦ file: scripts/test-ai-dayun-label.mjs ¦ target: src/engine/ai.js — vùng dựng brief đại vận (dayunStr/gejuDayunBrief) [GÓI 1 PHASE 2] Cấu trúc trả lời… |  |
+| `scripts/test-ai-facts-box.mjs` | 473 | **không** |  | language: Node ESM (mjs) ¦ file: scripts/test-ai-facts-box.mjs target: src/engine/chart-facts.js (parseFactsBox/validateDeclaredFacts) + src/engine/ai.js (askAI/streamRou… |  |
+| `scripts/test-ai-log-error.mjs` | 309 | **không** | có | WP3 — TOOL log_error NÓI THẬT + PROMPT KHÔNG ÉP MODEL TỰ VIẾT «ĐÃ LOG». Bối cảnh (sự cố prod 28/12/2026): tool log_error cũ fetch fire-and-forget .catch(()=>{}) rồi trả l… | admin |
+| `scripts/test-ai-main-flow.mjs` | 933 | **không** | có | WP5 — TEST LUỒNG CHÍNH AI TRANG CHỦ (trình duyệt thật, Playwright) Phủ 3 lỗi động đã xác nhận (C2: repro-a/repro-b, log-a/log-b) + 2 việc UI: H3 — đổi lá số giữa stream: … |  |
+| `scripts/test-ai-neo-checker.mjs` | 714 | **không** |  | TEST NEO-CHECKER — chấm độ chuẩn neo-data của câu trả lời AI vs brief (src/engine/neo-checker.js). Vòng 1 (T1-T9): lỗi đo trên bản ghi 28/12/2026 — bắt oan trích điều kiệ… |  |
+| `scripts/test-ai-repair.mjs` | 465 | **không** |  | language: Node ESM (mjs) ¦ file: scripts/test-ai-repair.mjs ¦ target: src/engine/ai.js (askAI — vòng tự sửa đúng 1 lần, kích hoạt bằng lệch két JSON deterministic) + src/… |  |
+| `scripts/test-ai-stream-guard.mjs` | 345 | **không** |  | language: Node ESM (mjs) ¦ file: scripts/test-ai-stream-guard.mjs ¦ target: src/engine/ai.js — askAI/streamRound [WP6] GUARD TEST 5 lỗi (H1/H2/H6/H7/H9) qua askAI THẬT + … | index |
+| `scripts/test-ai-strength-3fa.mjs` | 279 | **không** |  | scripts/test-ai-strength-3fa.mjs — WP1 kiểm thử HOÀ GIẢI verdict 3 pháp ↔ tổng hợp Lỗi: strength3Fa (3 pháp cổ) và analyzeStrength (tổng hợp, quyết Dụng Thần) từng mâu th… |  |
 | `scripts/test-auth-rpc-retry.mjs` | 133 | `test:hardening` |  |  | auth, index |
 | `scripts/test-auth-timeout.mjs` | 117 | `test:hardening` |  |  | auth |
 | `scripts/test-bark-pool.mjs` | 96 | `test:npcai` |  |  | bark-pool, persona-data |
