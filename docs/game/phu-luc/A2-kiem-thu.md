@@ -20,7 +20,7 @@ Tổng **132** bộ test. **50** bộ không nằm trong lệnh npm nào. Lệnh
 | `scripts/test-ai-facts-box.mjs` | 473 | **không** |  |  |  |
 | `scripts/test-ai-log-error.mjs` | 309 | **không** | có |  | admin |
 | `scripts/test-ai-main-flow.mjs` | 933 | **không** | có |  |  |
-| `scripts/test-ai-neo-checker.mjs` | 714 | **không** |  |  |  |
+| `scripts/test-ai-neo-checker.mjs` | 1201 | **không** |  |  | i18n/terms, features, i18n |
 | `scripts/test-ai-repair.mjs` | 465 | **không** |  |  |  |
 | `scripts/test-ai-stream-guard.mjs` | 345 | **không** |  |  | index |
 | `scripts/test-ai-strength-3fa.mjs` | 279 | **không** |  |  |  |

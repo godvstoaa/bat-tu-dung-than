@@ -87,7 +87,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `estate.js` | 59 | 15 | Thiết kế game + Backend | NHÀ RIÊNG — danh sách nhà rao bán, giá, hợp mệnh, mã hoá bố cục đồ đạc, kiểm tra bài trí. Thuần JS, tất định (máy chủ worker/estate.js và test Node dùng chung). Chủ sở hữu do máy chủ giữ (Es | 8: listings, listing, fitStars, FIT_TEXT, roomOf, isPhu, … |  | game-estate, game-heaven, game-items |
 | `fast-geometry.js` | 61 | 30 | Client/3D | BIẾN ĐỔI ĐỈNH THEO KHỐI — thay 3 hàm của THREE.BufferAttribute (applyMatrix4, applyNormalMatrix, transformDirection) bằng bản tính thẳng trên mảng. Kết quả phải Y HỆT hàm gốc (test so từng g | 1: installFastGeometry |  | game-fast-geometry |
 | `fatequest.js` | 103 | 14 | Thiết kế game + Backend |  | 13: HOURS, HOUR_TEXT, inHours, QUESTS, PERK, DAY_MIN, … |  | game-fate |
-| `features.js` | 58 | 11 | Thiết kế game + Client/UI |  | 4: IOS, FEATURES, TEXT, hasStation |  | game-ai-model, game-ai-persona |
+| `features.js` | 58 | 11 | Thiết kế game + Client/UI |  | 4: IOS, FEATURES, TEXT, hasStation |  | ai-neo-checker, game-ai-model, game-ai-persona |
 | `flight-poses.js` | 63 | 16 | Thiết kế game + Client/3D |  | 2: POSES, poseOf |  | game-flight |
 | `flight.js` | 40 | 16 | Thiết kế game + Client/3D |  | 9: FS, FS_NAME, TAKEOFF_S, rarityBonus, SPEED_CAP, newFlight, … |  | game-flight |
 | `forest.js` | 151 | 30 | Client/3D |  | 2: FOREST_Q, createForest |  |  |
@@ -115,7 +115,7 @@ Cột «test» lấy tự động: bộ test nào có nhắc tới tệp đó. �
 | `homes.js` | 145 | 10 | Thiết kế game + Client/3D |  | 7: FORTUNE_ROTA, enterables, doorOfRoom, doorNear, houseAt, knockReply, … |  | game-homes-interaction, game-homes, saga-waypoint |
 | `hud-narrow.css` | 127 | 22 | Client/UI |  | 0 |  | css-hud-overlap |
 | `huyenhoc.js` | 71 | 18 | Thiết kế game |  | 16: AD_LEVELS, NG_LEVELS, adLevel, ngLevel, ngWords, addNghiep, … |  | game-huyenhoc, saga-core |
-| `i18n.js` | 642 | 22 | Client/UI | HUYỀN QUÁN — Hệ thống đa ngôn ngữ 3 thứ tiếng (Tiếng Việt · English · 中文) - Mặc định: `vi` (thuần Việt 100%, không sót ký tự ngoại ngữ). - Hỗ trợ chuyển đổi tức thì giữa `vi` / `en` / `zh` k | 21: LANGS, LANG_STORAGE_KEY, LANG_INFO, getLang, getLocale, L, … |  | game-chat-contract, game-chat-history, game-i18n, game-maps, game-npc-variety, game-titles |
+| `i18n.js` | 642 | 22 | Client/UI | HUYỀN QUÁN — Hệ thống đa ngôn ngữ 3 thứ tiếng (Tiếng Việt · English · 中文) - Mặc định: `vi` (thuần Việt 100%, không sót ký tự ngoại ngữ). - Hỗ trợ chuyển đổi tức thì giữa `vi` / `en` / `zh` k | 21: LANGS, LANG_STORAGE_KEY, LANG_INFO, getLang, getLocale, L, … |  | ai-neo-checker, game-chat-contract, game-chat-history, game-i18n, game-maps, game-npc-variety, game-titles |
 | `illness.js` | 183 | 13 | Thiết kế game |  | 23: ILLS, EXAM, CURE_MS, SELF_HEAL_H, DEBT_RATE, illState, … |  | game-amduc, game-fate, game-illness, game-vehicles |
 | `incense3d.js` | 100 | 10 | Thiết kế game + Client/3D |  | 1: createIncense |  |  |
 | `innerfill.js` | 114 | 10 | Thiết kế game + Client/3D |  | 2: occupancy, innerHouses |  | game-batquai, game-items, game-water |
