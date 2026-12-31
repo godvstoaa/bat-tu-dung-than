@@ -1616,7 +1616,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, .tab:focus-visi
 }
 .chat-log {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: 14px 14px 16px;
+  /* [HF/C 31/12] đệm đáy 46px ≥ chiều cao pill «↓ Tin mới nhất» (≈28px + bottom 10px + hở 8px):
+     chip «Đối chiếu lá số» đáy tin cuối không bao giờ nằm trong vùng pill đè (kể cả khi pill
+     hiển thị lệch trạng thái sau stream). Chỉ padding — không thêm màu mới. */
+  padding: 14px 14px 46px;
   display: flex; flex-direction: column; gap: 12px;
 }
 .ai-scroll-bottom {

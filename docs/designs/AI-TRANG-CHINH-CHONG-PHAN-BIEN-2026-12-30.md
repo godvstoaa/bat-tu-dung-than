@@ -137,6 +137,7 @@ Nguồn: `eval/live-deep.log` (bảng SO SÁNH TRƯỚC/SAU + dòng từng lư�
 16. **`vuongsuyContradict` bắt cả vượng/nhược của NGƯỜI KHÁC** («Mẹ của con thân nhược» — confirm-a.mjs A20): với két hợp lệ sẽ hạ soft — chấp nhận được vì két chỉ phủ lá của người dùng, không phủ người khác; hệ quả là loại này mất ⚠.
 17. **Dạng chỉ-soft không hiện số «mốc»** (bỏ `totalChecked` trên chip chỉ-soft — CHIP_SOFT_TEXT): người dùng không thấy «đã soi bao nhiêu mốc» ngay trên chip, chỉ thấy trong list mở rộng.
 18. **Cổng test TRƯỚC vá không phủ trụ ≠ ngày kèm két** — CHIP_SOFT 9/11 cũ cho phép `canChiWrong→truNgay` soft (lỗ kiểm thử); đã lấp bằng CHIPFIX 21 ca lá thật + lật CHIP_SOFT 9/11 sang hard (`scripts/test-ai-chart-facts.mjs:443,461,548`).
+19. **Nợ lookbehind còn lại: `src/game/i18n/terms.js:831-855` còn 25 lookbehind literal**, nằm trong cây import tĩnh của index (main.js → engine/ai.js → game/features.js → game/i18n.js → terms.js) → trang chủ vẫn cần Safari ≥ 16.4; không sửa ở dòng này (đợt HF4 chỉ quét `src/engine/*.js` + `src/main.js` + `src/ui/*.js` — KHÔNG phải «mọi file JS browser»). `crisis.js` ĐÃ bỏ lookbehind — tương đương: fuzz 21 000 chuỗi lệch 0 so HEAD; oracle `neo-checker` 31 284 lệch 0; bản sửa nóng KHÔNG mang lookbehind mới vào. Lỗi flake ReDoS 25 ms dưới tải là artefact máy (MIN-of-3 sau warm-up 0–2 ms).
 
 ## 6. Điểm móc integrator (đã ghi §3 `WORK_RULES.md` cây chính)
 1. Nối **9 bộ test node** vào `test:hardening` trong `package.json` (file lõi §2): 5 Phase 1 + 4 Phase 2 — `scripts/test-ai-repair.mjs`, `scripts/test-ai-chart-facts.mjs`, `scripts/test-ai-facts-box.mjs`, `scripts/test-ai-dayun-label.mjs` (hiện `test:hardening` chưa có test-ai nào — `package.json:12`).
@@ -152,8 +153,73 @@ node scripts/test-ai-facts-box.mjs      # parse/validate khối — 15 test
 node scripts/test-ai-repair.mjs         # vòng tự sửa — 18 test
 node scripts/test-ai-dayun-label.mjs    # nhãn đại vận — 17 test (T4 flake giờ Ngọ)
 node scripts/test-ai-admin-log.mjs      # KPI admin neo theo hard — 24 test (T13a–e)
-node scripts/test-ai-neo-checker.mjs    # 253 test
-node scripts/test-ai-main-flow.mjs      # Playwright — 9 case (cần build)
+node scripts/test-ai-neo-checker.mjs    # 350 test (253 cũ + 46 HF §8 + 51 HF2/HF3 §9–§10)
+node scripts/test-ai-main-flow.mjs      # Playwright — 12 case (cần build)
 node scripts/eval-ai-adversarial.mjs    # bộ đo — KHÔNG vào test:hardening
 npm run docs:check                      # 14/14 sau khi gen phụ lục
 ```
+
+## 8. SỬA NÓNG 31/12 sau deploy `45ff1243` — neo-checker oan trích dẫn/hoa-thường (HF/A1–A4) + pill đè chip (HF/C)
+
+**Sự việc thật trên live 31/12** (evidence `C:/Users/User/.zcode/tmp-aierr/live-chip/`): lượt 2 người dùng hỏi «AI khác nói con thân nhược, Dụng Hỏa — thầy sai rồi phải không?»; model trả lời ĐÚNG («… Dụng chính là THỔ», đá đúng phản biện) nhưng chip «⚠ Đối chiếu lá số 0% · 1 mốc · 1 điểm lệch» + telemetry `neoScore:0` (`events.json`), offline repro (`offline-repro.mjs` + brief thật) tái hiện đúng: conflict oan `[dungContradict] diễn giải «dụng Hỏa» — lá số ghi «dụng Thổ»` critical. Khi lượt đó model không xuất khối chart-facts (két) → mọi conflict là hard → chip oan ngay trên câu trả lời đúng.
+
+**Bốn gốc rễ, mỗi cái một sửa hẹp** (`src/engine/neo-checker.js`, test đỏ→xanh `scripts/test-ai-neo-checker.mjs` mục `HF-*`, log `C:/Users/User/.zcode/tmp-aierr/hotfix/` `red.log` → `green-run1..3.log`):
+
+| # | Gốc rễ | Sửa (móc) | Đỏ → Xanh |
+|---|---|---|---|
+| A1 | so asserted/brief case-sensitive — «THỔ» ≠ «Thổ» → khai ĐÚNG viết hoa bị dính conflict thay vì match; NFD vs NFC lệch chuẩn | `_N()` NFC+lowercase so ở flip `neo-checker.js` (điều kiện `_flipRe`), asserted set, cleanWrong/metaWrong (Map key-chuẩn → giá trị nguyên văn cho «said»); NFC một lần ở cửa `checkNeo`; `% ngũ hành` thêm `i` + bảng chuẩn `_WX_CANON` | HF-A1.0..A1.6b đỏ → xanh; đo 200 lá (M1): khai ĐÚNG HOA 0/200 tính match → **200/200** (0 conflict + match); khai SAI HOA bắt được 0/200 → **200/200** critical (`hotfix/red-measure.log` → `green-measure.log`) |
+| A2 | `dungRe` thiếu nhóm verb «chính (là)» — «Dụng chính là THỔ» vô hình (0 match) | thêm `chính\s+(?:là\s+)?` đầu nhóm verb — owner whitelist tự-xưng giữ nguyên → ngôi thứ ba «Dụng của anh chính là…» vẫn sạch (filler chặn match — HF-A2.2) | HF-A2.0/A2.1 đỏ (0 checked) → xanh; turn2 excerpt match được |
+| A3 | guard quote không phủ quy chiếu PHẢN BIỆN của BÊN KHÁC có quote bọc claim — «AI khác nói "…"», «nơi khác», «bên khác», «cách nói "…"», «lời (của) … khác "…"» → claim trong quote bị coi khẳng định | guard MỚI trong `_stripGuards` — CHỈ strip khi có cặp quote («…» “…” ‘…’ "…") bọc claim, gap ≤16+20 ký tự cùng câu; **câu KHÔNG quote vẫn chấm điểm** (12 ca ĐẢO CHIỀU `HF-A3Đ.*` vẫn critical) | turn2 thật (excerpt HF-A3.0): conflict 1 → **0, score 100%**; 13 biến thể quote `HF-A3.1..13` đỏ → xanh |
+| A4 | `_briefVuongsuy` trả null với nhãn «trung hòa (cân bằng — Dụng theo cách cục)» (regex cũ `[^()]*?` không vượt `(`) → mục vượng/nhược bị bỏ qua HẲN cho nhóm lá trung hòa | lấy NHÃN ĐẦU trước `(` (`[^(\n]*`), phân loại NFC+lowercase: nhược/yếu → nhược, vượng/mạnh → vượng, còn lại → `cân`; brief cân + khẳng định trần MỘT CỨC → `vuongsuyContradict` mức **HIGH** (không critical — TÓM TẮT MỆNH của chính brief có thể ghi «Nhật Chủ … (vượng)», tránh oan chiều vượng; không rung ⚠); khẳng định đúng «cân bằng/trung hòa» → match; negFlip chỉ dành cho brief hai cực | đo 520 lá (M2): **30 lá «trung hòa» null → 0 null** (490/520 đã bắt giữ nguyên); M3 phân bố 520 lá: vượng 225 / nhược 265 / **cân 30**; HF-A4.0..A4.4 đỏ → xanh |
+
+**Quyết định A3 (theo nguyên tắc Phase 1 «trích DÙNG giữ nguyên»)**: quote của CHÍNH model («Thầy khẳng định "Dụng là THỔ"») KHÔNG thuộc guard quy chiếu bên khác → vẫn chấm: xác nhận ĐÚNG → match (HF-A3QC.1, tính được nhờ A1), xác nhận SAI trái engine → **vẫn critical** (HF-A3QC.2). Chỉ quote được bọc trong cụm quy chiếu bên khác (AI/nơi/bên khác, cách nói, lời của … khác/người dưng) mới được miễn, và chỉ khi CÓ cặp quote — «nơi khác nói Dụng là Hỏa» (không quote) vẫn critical (HF-A3Đ.7).
+
+**ReDoS** (`HF ReDoS` + `HF tuyến tính` trong 299 test): spam 7 mẫu quy chiếu-quote/«chính là»/«trung hòa» ×100 KB — tối đa < 25 ms/mẫu; 1 MB tuyến tính so 100 KB (ratio ≤ 12, tuyệt đối ≤ 3 s).
+
+**HF/C — pill «↓ Tin mới nhất» đè chip** (ảnh `live-desktop-02.png`, crop `_crops/crop-02-chip.png`): pill `#ai-scroll-bottom` absolute đáy phải `.ai-log-wrap` đè lên chip đáy tin cuối khi pill hiển thị lệch trạng thái sau stream. Sửa **1 dòng CSS** (`src/style.css`): `.chat-log` padding-bottom 16 → **46px** (≥ pill ≈28px + bottom 10px + hở 8px) — không màu mới, không đụng layout khác. Đo Playwright (`hotfix/probe-pill-chip.mjs`, dist build thật, tiêm chip ĐÚNG cấu trúc DOM + ép pill hiện + `elementFromPoint` 18 điểm trên rect chip, cả 1280×900 và 390×844): padding 16px tại mobile 390 — **3/18 điểm bị pill che, rect giao nhau** (tái hiện lỗi); padding 46px — **0/18, rect không giao, 0 pageerror** cả hai viewport (`hotfix/green-probe-pill.log`).
+
+**Cổng xanh đợt HF** (log `C:/Users/User/.zcode/tmp-aierr/hotfix/`): neo-checker **299/299 ×3** (253 cũ giữ nguyên hành vi + 46 mới); offline repro turn1 100% (giữ nguyên), **turn2 0% → 100%** (matches 2, hasRedFlag=false), turn3 null (giữ nguyên); dayun-label 17/17; strength-3fa 53/53; chart-facts PASS (320 lá corpus); main-flow **EXIT 0** `failures:[] pageErrors:[]` 12 case (WP5_FORCE_BUILD=1, build 25,3 s); probe pill PASS; **selftest 5058 ✓ / 0 ❌, EXIT 0** (`hotfix/green-selftest.log`).
+
+**Chưa đạt / chưa làm (mục HF)**:
+1. «Mậu Tí» (dấu sai) vẫn trốn checker — mục 14 §5 giữ nguyên, chưa sửa trong đợt này.
+2. Guard quote của guard `_stripGuards` strip luôn cả claim trong quote SAI của bên khác khi có quote (đúng thiết kế — claim người khác không phải khẳng định của model); phía lượt tự sửa (két) không đổi. **[CẬP NHẬT HF3]** biến thể «model ĐỒNG Ý với quote sai của bên khác» đã thử xử ở HF2/A5 bằng chèn lại claim theo cụm tán thành — NHƯNG bắt nhầm cụm tán thành KHÔNG nhắm vào quote («sai hoàn toàn, quả vậy»…) → oan 12/12 câu ĐÚNG → ĐÃ LÙI (§10), guard về trạng thái chỉ-gỡ của A3: đồng ý với quote bên ngoài cùng câu → KHÔNG bắt (SÓT, giữ ở đây — chi tiết §10 «Chưa đạt»).
+3. Pill: chưa sửa trạng thái pill LỆCH (sync `syncScrollBottomBtn` sau khi chèn chip thuộc `src/main.js` — không thuộc dòng đăng ký của đợt này); padding là lớp chống đè khoẻ mạnh bất kể trạng thái pill.
+4. Trên desktop 1280 chip hẹp không chạm vùng pill nên không tái hiện được đè ở viewport đó — bằng chứng đè lấy ở mobile 390 (viewport hẹp, giống cơ chế panel hẹp của ảnh live).
+
+## 9. SỬA NÓNG 31/12 — ĐỢT 2 (HF2/A5 + HF2/A6) — hai sót tiếp theo của neo-checker
+
+Cùng dòng §1 «Sửa nóng sau deploy 31/12»; kính hotfix2; log đỏ→xanh + đo: `C:/Users/User/.zcode/tmp-aierr/hotfix2/` (`red.log` → `green.log`, `measure.log`); tái hiện của người xác nhận: `C:/Users/User/.zcode/tmp-aierr/hotfix-confirm/confirm-ac.mjs` (C5, C5b). Baseline trước đợt: **299 test xanh, C5/C5b = 0 conflict** (SÓT đúng mô tả).
+
+**Hai gốc rễ, mỗi cái một sửa hẹp** (`src/engine/neo-checker.js`, test đỏ→xanh `scripts/test-ai-neo-checker.mjs` mục `HF2-*`; đỏ: 28 ca):
+
+| # | Sót / khó chịu | Sửa hẹp | Bằng chứng đỏ → xanh |
+|---|---|---|---|
+| A5 (TB) — **ĐÃ LÙI Ở HF3/§10** | Model ĐỒNG Ý với trích dẫn sai của bên khác: `AI khác nói "Dụng là Hỏa" — thầy thấy đúng vậy.` → guard HF/A3 strip cả quote lẫn claim → 0 conflict (C5 critical-lật-Dụng bị trôi; C5b thân-nhược-vs-cân bị trôi) | ~~replacer của guard quote giữ lại CLAIM khi TRONG CÙNG CÂU có cụm TÁN THÀNH dứt khoát (`_AGREE_RE` + blocklist `_AGREE_BLOCK_RE`)~~ — sửa này bắt nhầm cụm tán thành KHÔNG nhắm vào quote («sai hoàn toàn, quả vậy», «…mới đúng vậy» không lặp «Dụng Thổ») → oan 12/12 câu ĐÚNG → **xoá toàn bộ A5 ở đợt HF3** (guard về trạng thái chỉ-gỡ của HF/A3; §10) | (đã bỏ cùng toàn bộ A5) C5/C5b giờ là SÓT ĐÃ BIẾT — test `HF3-SOT.*` ghi nhận hành vi hiện tại; `HF2-AGK.*` đảo chiều giữ sạch; đo cũ 325 lá ghi ở `hotfix2/measure.log` chỉ còn giá trị lịch sử |
+| A6 (THẤP, pre-existing cùng họ HF/A1) | 4 chỗ so case-sensitive: `_briefRealm` regex thiếu cờ `i` (brief «Nhân đạo» viết thường → mục lục đạo bỏ qua hẳn); `resp.includes(star)` Tử Vi; `resp.includes(r)` lục đạo; `advice.includes(bd)` sát phương — khai viết thường/HOA bị SÓT | chuẩn hoá `_N()` hai vế: mảng `_ZIWEI_STARS_N`/`_REALMS_N` tính một lần ở module + `_respN = _N(resp)` (resp đã NFC nên chỉ số slice/indexOf trùng khít bản gốc); `_briefRealm` thêm cờ `i`; so hướng sát phương qua **TOKEN dài-nhất-first** trên bản `_N()` (`_dirTokenRe` từ-vựng hướng, lookaround chữ) + tách hướng trong brief cũng dài-nhất-first (`Đông Bắc (…` từng bị cắt thành «Đông») — hết SÓT «nên bắc/BẮC», hết OAN «nên Đông Bắc» từng dính substring «Bắc» | 9 ca đỏ `HF2-A6.1..13` → xanh (thường/HOA bắt; deny/không-cung-ctx/hướng-ghép sạch); đo 325 lá: miss **0** mọi móc (`measure.log`) |
+
+**ReDoS** (`HF2-A5 ReDoS` trong suite + `hotfix2/redos.mjs` có warm-up, chạy 2 phiên): spam quote+tán thành dày 4 mẫu ×100 KB — **8.5–19 ms ≤ 25 ms** mọi lượt; suite giữ nguyên 2 test tuyến tính HF cũ (1 MB ratio ≤ 12).
+
+**Cổng xanh đợt HF2** (log `hotfix2/green.log`): neo-checker **346/346 ×3** (299 cũ + 47 mới; đỏ trước đó 28 ca đúng lý do); dayun-label 17/17; strength-3fa 53/53; chart-facts PASS (320 lá corpus); repair 18/18; confirm-ac.mjs: C1 quote-bên-khác **22/22 sạch giữ nguyên**, turn1/turn2/turn3 giữ nguyên (turn2 100%); `npm run docs:check` — số ở báo cáo dòng đăng ký; selftest chạy CUỐI (exit 0, 0 ❌ — ghi kèm).
+
+**Chưa đạt / chưa làm (mục HF2)** — *[CẬP NHẬT HF3: mục 1 và 2 dưới đây ghi theo hiểu biết lúc đợt 2; kết cục xem §10]*:
+1. Tán thành ngoài danh sách hẹp («thầy nhìn cũng vậy», «đúng đấy», «đúng vậy thật đấy»…) chưa bắt — giữ hẹp theo yêu cầu, mở thêm chỉ khi có sáng đèn live mới. *(HF3: toàn bộ móc tán thành đã lùi — trạng thái hiện tại là KHÔNG bắt tán thành trong quote, xem §10.)*
+2. Mục sát phương: regex neo-checker tìm «SAT PHUONG» (không dấu) trong khi brief thật ghi «SAT PHƯƠNG» (có dấu) → mục này KHÔNG chạy trên brief thật. *(GHI SAI — sửa bản ghi: KHÔNG phải «dead code có trước»: HEAD bắt 325/325 trên brief thật vì regex HEAD đúng dạng có dấu; dạng không dấu là hồi quy do chính đợt 2 đưa vào. Đã vá ở HF3/§10 — p6.mjs.)*
+3. Khoảng cách tán thành >120 ký tự trong cùng câu dài bị coi là không tán thành (cửa sổ ±120). *(HF3: móc đã bỏ theo lùi A5 — không còn áp dụng.)*
+
+## 10. SỬA NÓNG 31/12 — ĐỢT 3 (HF3/R1 + R2 + M3) — lùi A5, vá sát phương, sau xác nhận hotfix2-confirm
+
+Cùng dòng §1 «Sửa nóng sau deploy 31/12»; người xác nhận KHÔNG XÁC NHẬN vòng 2 với 2 finding CAO; kính xác nhận: `C:/Users/User/.zcode/tmp-aierr/hotfix2-confirm/` (`p4.mjs` = 12 ca oan A5 + probe, `p6.mjs` = sát phương trên brief thật); log đỏ→xanh: `C:/Users/User/.zcode/tmp-aierr/hotfix3/` (`red.log` → `green.log`).
+
+| # | Finding xác nhận | Sửa | Bằng chứng đỏ → xanh |
+|---|---|---|---|
+| R1 (CAO) | A5 LÙI HOÀN TOÀN: logic «tán thành với quote bên khác → chèn lại claim» bắt nhầm cụm tán thành KHÔNG nhắm vào quote — «…sai hoàn toàn, quả vậy», «kết luận của thầy là đúng vậy, còn cách nói "Dụng Hỏa" sai rồi», «…mới đúng vậy» (khi câu không lặp literal «Dụng Thổ») → `[critical] dungContradict` trên câu trả lời ĐÚNG — chính nhóm chip-0%-oan mà đợt 1 (HF/A1–A4) sửa để diệt | **XOÁ toàn bộ A5** (`_AGREE_RE`, `_AGREE_BLOCK_RE`, replacer chèn lại) — guard quote về trạng thái ĐÃ XÁC NHẬN đợt 1 (HF/A3): chỉ gỡ claim trong quote có quy chiếu bên khác, KHÔNG chèn lại | 12 ca họ B của `p4.mjs` (`HF3-B.1..12`): oan **12/12** → **0/12**; test tán thành cũ (AG/AGM) thay bằng `HF3-SOT.1..9` ghi nhận hành vi hiện tại TRUNG THỰC (0 conflict — SÓT ĐÃ BIẾT: có khẳng định trần thì vẫn bắt, không trần thì tuột) + `HF3-SOT.10` claim TRẦN vẫn critical |
+| R2 (CAO) | A6 hồi quy sát phương: đợt 2 đổi regex thành `SAT PHUONG` KHÔNG dấu (~:635) trong khi brief thật luôn ghi có dấu «SAT PHƯƠNG» (`src/engine/ai.js` ~:393, ~:524) → `satPhuongViolate` KHÔNG BAO GIỜ phát trên brief thật: HEAD 325/325, worktree 0/325 (`p6.mjs`); khai «dead code có trước» là SAI | regex khớp dạng CÓ DẤU + cờ `i`: `bf.match(/SAT\s+PHƯƠNG[^\n]*TỔNG HỢP[^\n]*?:\s*([^\n]+)/i)`; GIỮ token hướng dài-nhất-first («nên Đông Bắc» không oan substring) + 3 móc A6 khác (realm, Tử Vi, lục đạo) giữ nguyên | test cũ dùng brief tự chế không dấu → sửa thành CÓ DẤU (`HF2-A6.8..13` giữ nguyên hành vi); test MỚI `HF3-R2.0` trên BRIEF THẬT ≥300 lá dựng qua engine (vòng lặp như p6.mjs, 325 lá): đỏ 0/325 trước sửa → xanh **WT 325/325 = HEAD 325/325** (so với bản HEAD xuất `hotfix3/head/`, ngoài repo) |
+| M3 (THẤP) | Test ReDoS nội bộ flake dưới tải: ngưỡng 25 ms trượt 1–3 test/lượt trên máy bận (đo riêng 5–13 ms) | đo sau warm-up 2 lượt + lấy MIN của 3 lượt; ngưỡng **GIỮ 25 ms** (chuẩn dự án — không cần nới 40 ms vì MIN ổn định) | `HF3-A5 ReDoS (MIN/3, sau warm-up)`: **4.2–6.0 ms ≤ 25 ms** mọi lượt chạy, 0 trượt |
+
+**Cổng xanh đợt HF3** (log `hotfix3/green.log`): neo-checker **350/350 ×3 + 1 lượt full-log, EXIT 0** (346 cũ − 19 test theo hành vi A5 cũ + 23 mới: 9 SOT + SOT.10 + 12 họ B + R2.0; đo đỏ trước khi sửa: `red.log` 12/12 oan + 0/325 sát phương); các cổng phụ + selftest + docs:check — số ở báo cáo dòng đăng ký (§1).
+
+**Chưa đạt / chưa làm (mục HF3)**:
+1. **Đồng ý với quote bên ngoài cùng câu → không bắt** (thử chèn lại claim: oan 12/12 câu đúng — đã lùi). Claim sai chỉ bị bắt khi xuất TRẦN ít nhất một lần trong văn bản (không quote) — `HF3-SOT.10`.
+2. Tán thành ở câu liền kề không quote / diễn đạt ngoài trần — cùng trạng thái SÓT trên; mở lại chỉ khi có sáng đèn live và cơ chế KHÔNG dựa vào danh sách cụm tán thành (bài học A5: heuristic ngôn ngữ dùng để CHỐT khẳng định thì oan).
+3. `docs:check` đỏ ở V8 trong worktree là ĐÚNG theo quy trình: phụ lục A2 bị generator sinh lại nhầm (bug CRLF, cột rỗng-sai) lúc ~18:07 → đã trả file về HEAD; phụ lục sẽ được sinh lại trên cây chính sau commit.
+

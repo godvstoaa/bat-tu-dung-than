@@ -43,7 +43,45 @@
 //   CẢ câu đó (mọi mệnh đề) chỉ là mention (low + note 'mention'), kể cả dấu hiệu meta nằm mệnh đề
 //   khác — hết critical oan «Thân nhược — ý thầy là gì?»; câu KỂ có '?' ở câu SAU («Thân nhược rồi.
 //   Cần gì bàn nữa?») vẫn critical. Cả 3 sửa đều SIẾT hoặc hồi quy, không đổi shape đầu ra.
+// [HF 2026-12-31] SỬA NÓNG sau deploy 45ff1243 — neo-checker OAN trên câu trả lời ĐÚNG (lượt 2
+//   live: model nói «Dụng chính là THỔ» + đá phản biện «AI khác nói thân nhược, Dụng Hỏa» mà chip
+//   0% + critical; evidence offline-repro/offline-brief trong ~/.zcode/tmp-aierr/live-chip/, test
+//   đỏ→xanh: scripts/test-ai-neo-checker.mjs mục HF + ~/.zcode/tmp-aierr/hotfix/): (A1) so
+//   asserted/brief case-sensitive — «THỔ» ≠ «Thổ» → khai ĐÚNG viết hoa bị dính conflict thay vì
+//   match → chuẩn hoá NFC + hoa/thường ở MỌI chỗ so (Dụng asserted/flip, % ngũ hành; nhập resp/
+//   brief NFC một lần ở cửa checkNeo); (A2) dungRe thiếu «chính (là)» — «Dụng chính là THỔ» vô
+//   hình → thêm nhóm verb, owner whitelist tự-xưng giữ nguyên (ngôi thứ ba vẫn sạch); (A3) guard
+//   quote không phủ quy chiếu PHẢN BIỆN của BÊN KHÁC có quote bọc claim («AI khác nói "…"»,
+//   «nơi khác», «bên khác», «cách nói "…"», «lời (của) … khác "…"») → thêm guard HẸP CHỈ khi có
+//   cặp quote bọc claim — câu KHÔNG quote vẫn chấm điểm; quote của CHÍNH model («Thầy khẳng định
+//   "…"») vẫn là khẳng định — sai engine vẫn phải bắt (nguyên tắc Phase 1); (A4) _briefVuongsuy
+//   trả null với nhãn «trung hòa (cân bằng — Dụng theo cách cục)» (regex cũ không vượt '(') → mục
+//   vượng/nhược bị bỏ qua hẳn — lấy nhãn ĐẦU trước '('; 'trung hòa' → 'cân'; khẳng định trần MỘT
+//   CỰC (nhược/vượng) vs brief cân → vuongsuyContradict mức HIGH (không critical — TÓM TẮT MỆNH
+//   của chính brief có thể ghi «Nhật Chủ … (vượng)», tránh oan chiều vượng; vào chip, không rung ⚠).
+// [HF2 2026-12-31] ĐỢT 2 (dòng §1 «Sửa nóng sau deploy 31/12», kính hotfix2 — thước đo:
+//   ~/.zcode/tmp-aierr/hotfix2/ red.log → green.log): (A6) 4 móc case-sensitive cùng họ HF/A1:
+//   _briefRealm thêm cờ 'i' (brief «Nhân đạo» viết thường từng làm mục lục đạo bỏ qua hẳn);
+//   resp.includes(star/r) Tử Vi + lục đạo so trên bản _N() (chiều dài/chỉ số giữ nguyên — resp
+//   đã NFC); so hướng sát phương qua TOKEN dài-nhất-first hai vế («nên bắc/BẮC» hết sót; «nên
+//   Đông Bắc» hết oan thành «Bắc» — substring cũ). Riêng A5 của đợt 2 ĐÃ LÙI ở đợt 3 (HF3).
+// [HF3 2026-12-31] ĐỢT 3 (vòng sửa sau xác nhận hotfix2-confirm — thước đo:
+//   ~/.zcode/tmp-aierr/hotfix3/ red.log → green.log): (R1) LÙI A5 đợt 2 (xoá _AGREE_RE/
+//   _AGREE_BLOCK_RE + replacer chèn lại claim): cụm tán thành KHÔNG nhắm vào quote («sai hoàn
+//   toàn, quả vậy», «kết luận của thầy là đúng vậy, còn cách nói "Dụng Hỏa" sai rồi», «…mới
+//   đúng vậy» không lặp «Dụng Thổ») bị đọc thành TIẾP NHẬN claim → chèn lại → [critical]
+//   dungContradict OAN 12/12 câu ĐÚNG (p4.mjs họ B — chính nhóm chip-0%-oan mà đợt 1 sửa để
+//   diệt). Guard quote về trạng thái ĐÃ XÁC NHẬN của HF/A3: chỉ gỡ claim trong quote có quy
+//   chiếu bên khác, KHÔNG chèn lại. Đổi giá đã duyệt: tán thành trong cùng câu («thấy đúng
+//   vậy») không còn bắt — SÓT ĐÃ BIẾT, ghi «Chưa đạt» ở docs §10. (R2) VÁ A6 sát phương:
+//   đợt 2 lỡ đổi regex brief thành «SAT PHUONG» không dấu trong khi brief thật luôn ghi có dấu
+//   (ai.js) → satPhuongViolate 0/325 trên brief thật trong khi HEAD bắt 325/325 (p6.mjs) →
+//   regex về dạng CÓ DẤU `SAT\s+PHƯƠNG` + cờ 'i', giữ token hướng dài-nhất-first.
 import { GAN, ZHI } from './constants.js'; // [WP2] tái dùng bảng tên Hán-Việt sẵn có — KHÔNG lập bảng thứ hai
+
+// [HF/A1] chuẩn hoá so sánh: NFC (AI có thể xuất tổ hợp) + hoa/thường — CHỈ dùng để SO, không
+//   đổi dữ liệu hiển thị (said/token vẫn giữ nguyên văn người dùng viết).
+const _N = (s) => String(s || '').normalize('NFC').toLowerCase();
 
 // ---- pattern helpers ----
 const _CAN = '[甲乙丙丁戊己庚辛壬癸]';
@@ -90,6 +128,18 @@ function _stripGuards(resp) {
   s = s.replace(/(?:thầy\s+(?:nói\s+sai|luận\s+sai|nhầm)|tính\s+nhầm|nhận\s+lỗi|đính\s+chính)[^!?\n…—–;]{0,60}?(?=[:.,;!?…—–\n]|$)/gi, ' ');
   s = s.replace(/(?:thầy|người|sách|phái)\s+khác\s+(?:bảo|nói|nêu|khẳng\s+định|luận|cho\s+rằng)\s*[^.!?\n…—–:;]{0,160}?(?=\s*(?:mà|nhưng|còn)\s|[,.;!?…—–:;\n]|$)/gi, ' '); // [R3/LOW] nới 40→160, dừng thêm ở nhưng/mà/còn (giữ phạm vi câu)
   s = s.replace(/(?:dòng|chữ|từ|cụm|nhãn|tên)\s*(?:«[^»]{0,30}»|“[^”]{0,30}”|‘[^’]{0,30}’|"[^"\n]{0,30}")/gi, ' ');
+  // [HF/A3] quy chiếu PHẢN BIỆN của BÊN KHÁC («AI khác nói "…"», «nơi khác», «bên khác», «cách
+  //   nói "…"», «lời (của) … khác "…"», «lời người dưng "…"») — claim trong quote của nơi khác
+  //   KHÔNG phải khẳng định của model → strip. HẸP: chỉ khi CÓ cặp quote bọc claim,
+  //   gap giữa cụm quy chiếu và quote ≤20 ký tự cùng câu, không bò qua ranh giới câu; câu KHÔNG
+  //   quote vẫn chấm điểm như khẳng định. Quote của CHÍNH model («Thầy khẳng định "…"») KHÔNG
+  //   thuộc cụm này → vẫn chấm (nguyên tắc Phase 1). Mọi lượng tử có biên độ → tuyến tính.
+  //   [HF3] LÙI A5 (đợt 2 thử chèn LẠI claim khi câu có cụm tán thành — _AGREE_RE): cụm tán
+  //   thành KHÔNG nhắm vào quote («sai hoàn toàn, quả vậy», «…mới đúng vậy» không lặp Dụng Thổ)
+  //   bị đọc thành TIẾP NHẬN → chèn lại → [critical] dungContradict OAN 12/12 câu ĐÚNG
+  //   (p4.mjs họ B). Trở về trạng thái ĐÃ XÁC NHẬN đợt 1: chỉ GỠ, không chèn lại — tán thành
+  //   trong cùng câu không còn bắt (SÓT ĐÃ BIẾT, docs §10 «Chưa đạt»).
+  s = s.replace(new RegExp('(?:(?:ai|nơi|bên)\\s*khác|cách\\s+nói|lời\\s+(?:của\\s+)?[^.!?\\n…—–:;«"“”»‘’]{0,16}?\\s*(?:khác|người\\s+dưng))\\s*(?:bảo|nói|nêu|viết|khẳng\\s+định|luận|cho\\s+rằng|chấm|gọi)?\\s*[^.!?\\n…—–:;«"“”»‘’]{0,20}?\\s*(«([^»]{0,80})»|“([^”]{0,80})”|‘([^’]{0,80})’|"([^"\\n]{0,80})")', 'gi'), ' ');
   s = s.replace(/(?:công|tác|phụ|áp|sử|hiệu|vận|hỷ|kỵ)\s+dụng/gi, ' '); // [R3/M2] + «hỷ dụng», «kỵ dụng» — không phải Dụng Thần
   s = s.replace(/kỵ\s+thần/gi, ' '); // [R3/M2]
   return s;
@@ -157,11 +207,22 @@ const _ZIWEI_STARS = ['Cự Môn','Vũ Khúc','Thái Âm','Văn Khúc','Văn Xư
 
 // Cõi lục đạo (verify vs brief)
 const _REALMS = ['Nhân Đạo','Ngạ Quỷ','Địa Ngục','Súc Sinh','Atula','A Tu La','Thiên Đạo','人间','饿鬼','地狱','畜生','阿修罗','天'];
+// [HF2/A6] bản chuẩn hoá hoa/thường (_N) tính MỘT lần ở module — resp/brief đã NFC nên chỉ số
+//   slice/indexOf trên bản chuẩn hoá trùng khít bản gốc (chiều dài giữ nguyên), dùng cho móc
+//   resp.includes(star/r) từng case-sensitive (cùng họ HF/A1).
+const _ZIWEI_STARS_N = _ZIWEI_STARS.map((x) => _N(x));
+const _REALMS_N = _REALMS.map((x) => _N(x));
 
+// [HF/A4] regex cũ đòi nhãn (vượng|nhược|cân bằng|…) đứng TRƯỚC dấu '(' — brief thật «Thân trung
+//   hòa (cân bằng — Dụng theo cách cục) (tỉ lệ …)» không có nhãn nào trước '(' → trả null → mục
+//   vượng/nhược bị bỏ qua HẲN cho cả nhóm lá trung hòa. Sửa: lấy NHÃN ĐẦU trước '(' (hoặc hết
+//   dòng), chuẩn hoá NFC + hoa/thường rồi phân loại: nhược/yếu → 'nhược'; vượng/mạnh → 'vượng';
+//   còn lại ('trung hòa', 'cân bằng', '') → 'cân'. null CHỈ khi brief không có dòng «VƯỢNG SUY:
+//   Thân …». Đo ≥500 lá (measure-hf.mjs, ~/.zcode/tmp-aierr/hotfix/): null = 0 khi brief có nhãn.
 function _briefVuongsuy(brief) {
-  const m = String(brief || '').match(/VƯỢNG SUY:\s*Thân\s+[^()]*?(vượng|nhược|cân bằng|quá nhược|quá vượng|mạnh|yếu)/i);
+  const m = String(brief || '').normalize('NFC').match(/VƯỢNG SUY:\s*Thân\s+([^(\n]*)/i);
   if (!m) return null;
-  const v = m[1].toLowerCase();
+  const v = _N(m[1]);
   if (v.includes('nhược') || v.includes('yếu')) return 'nhược';
   if (v.includes('vượng') || v.includes('mạnh')) return 'vượng';
   return 'cân';
@@ -177,8 +238,10 @@ function _briefWxPct(brief) {
 
 function _briefRealm(brief) {
   const s = String(brief || '');
+  // [HF2/A6] + cờ 'i' — brief có thể ghi «Nhân đạo» viết thường; so case-sensitive từng SÓT
+  //   (briefRealm=null → mục lục đạo bị bỏ qua hẳn). Nhất quán HF/A1 (không phân biệt hoa/thường).
   for (const r of ['Nhân Đạo','Thiên Đạo','Atula','A Tu La','Súc Sinh','Ngạ Quỷ','Địa Ngục']) {
-    if (new RegExp(r).test(s)) return r;
+    if (new RegExp(r, 'i').test(s)) return r;
   }
   return null;
 }
@@ -188,8 +251,11 @@ function _briefRealm(brief) {
  * @returns {{score, matches, conflicts[], totalChecked, hasRedFlag}}
  */
 export function checkNeo(response, brief) {
-  const resp = String(response || '');
-  const bf = String(brief || '');
+  // [HF/A1] NFC một lần ở cửa — AI có thể xuất tổ hợp (NFD) trong khi brief engine là NFC: cặp
+  //   can-chi/Dụng/% so hụt vì khác dạng chuẩn hoá. Mọi trích索引/chỉ số dưới đây nhất quán trên
+  //   bản đã chuẩn hoá này.
+  const resp = String(response || '').normalize('NFC');
+  const bf = String(brief || '').normalize('NFC');
   const matches = [];
   const conflicts = [];
   // [WP2] văn bản «an toàn» (đã bỏ trích dẫn + cụm không phải khẳng định) dùng chung cho các dò
@@ -292,11 +358,13 @@ export function checkNeo(response, brief) {
     }
   }
 
-  // 2. NGŨ HÀNH % — verify vs brief (sai lệch >3% = conflict)
+  // 2. NGŨ HÀNH % — verify vs brief (sai lệch >3% = conflict). [HF/A1] + 'i' — «THỔ 99%» viết hoa
+  //    phải vẫn soi được; tên hành khôi phục dạng CHUẨN qua bảng trước khi tra brief.
   const briefWx = _briefWxPct(bf);
-  const wxPctRe = new RegExp('(' + _WX_VI + ')\\s*[\\(（]?\\s*(\\d+(?:\\.\\d+)?)\\s*%', 'g');
+  const _WX_CANON = new Map(['Thủy', 'Hỏa', 'Thổ', 'Kim', 'Mộc'].map((w) => [_N(w), w]));
+  const wxPctRe = new RegExp('(' + _WX_VI + ')\\s*[\\(（]?\\s*(\\d+(?:\\.\\d+)?)\\s*%', 'gi');
   while ((m = wxPctRe.exec(resp)) !== null) {
-    const wx = m[1]; const pct = parseFloat(m[2]);
+    const wx = _WX_CANON.get(_N(m[1])) || m[1]; const pct = parseFloat(m[2]);
     if (briefWx[wx] != null) {
       if (Math.abs(pct - briefWx[wx]) <= 3) matches.push({ type: 'wxPct', token: wx + ' ' + pct + '%', brief: briefWx[wx] + '%' });
       else conflicts.push({ type: 'wxPct', said: wx + ' ' + pct + '%', brief: wx + ' ' + briefWx[wx] + '%', severity: 'high' });
@@ -347,12 +415,20 @@ export function checkNeo(response, brief) {
     }
   }
   const briefVS = _briefVuongsuy(bf);
-  if (briefVS === 'vượng' || briefVS === 'nhược') {
+  // [HF/A4] briefVS === 'cân' (trung hòa) không còn bị bỏ qua: khẳng định trần MỘT CỰC
+  //   (thân nhược/yếu HOẶC thân vượng/mạnh) trái nhãn trung hòa → conflict mức HIGH (không
+  //   critical — TÓM TẮT MỆNH của chính brief có thể ghi «Nhật Chủ … (vượng)», critical sẽ oan
+  //   chiều vượng; high vào chip đối chiếu nhưng không rung ⚠/trigger vòng tự sửa). Khẳng định
+  //   đúng «thân cân bằng/trung hòa» → match. negFlip («không hề yếu») chỉ dành cho brief hai
+  //   cực — với brief cân nó chỉ ra phía ĐỒNG Ý nhãn, không được lật thành sai.
+  if (briefVS) {
     // [WP2] pattern mở subject: «thân» HOẶC «nhật chủ»/«mệnh» («Nhật chủ vượng đủ nhậm quan»
     //   trước đây trốn check vì đòi chữ «thân»). Dò trên bản _stripGuards (giữ 2 guard cũ
     //   [FIX FP] giả vượng + đối chiếu «vượng hay nhược», thêm phủ định/điều kiện/tự-sửa).
+    const _isCan = briefVS === 'cân';
     const saysVuong = /(thân|nhật chủ|mệnh)\s+(vượng|quá vượng|mạnh|vạm vỡ|to lớn|cường)/i.test(respSafe);
     const saysNhuoc = /(thân|nhật chủ|mệnh)\s+(nhược|quá nhược|yếu|mảnh mai|nhỏ nhắn|suy)/i.test(respSafe);
+    const saysCan = /(thân|nhật chủ|mệnh)\s+(?:cân\s+bằng|trung\s+hòa)/i.test(respSafe);
     // [WP2-R2/MED-6] FIX both-appear: sau guard phạm vi câu, vế TRẦN trái brief = conflict KỂ CẢ
     //   khi vế đúng cũng xuất hiện (both-appear KHÔNG còn miễn conflict — miễn trích/tiền điều
     //   kiện/phủ định/quy chiếu là việc của guard); vế trần đúng vẫn tính match → cả hai có thể
@@ -364,7 +440,9 @@ export function checkNeo(response, brief) {
     //   phủ định đã gỡ keyword khỏi respSafe). type/said/brief giữ nguyên.
     const wrongRe = briefVS === 'vượng'
       ? /(thân|nhật chủ|mệnh)\s+(nhược|quá nhược|yếu|mảnh mai|nhỏ nhắn|suy)/i
-      : /(thân|nhật chủ|mệnh)\s+(vượng|quá vượng|mạnh|vạm vỡ|to lớn|cường)/i;
+      : briefVS === 'nhược'
+        ? /(thân|nhật chủ|mệnh)\s+(vượng|quá vượng|mạnh|vạm vỡ|to lớn|cường)/i
+        : /(thân|nhật chủ|mệnh)\s+(?:nhược|quá nhược|yếu|mảnh mai|nhỏ nhắn|suy|vượng|quá vượng|mạnh|vạm vỡ|to lớn|cường)/i;
     const negFlipSents = [];
     {
       const _negRe = /không\s+(?:hề|phải|nằm\s+ở|mang|mệnh|được\s+gọi\s+là)\s+(?:là\s+|vì\s+)?([^.!?\n…—–:;]{0,60}?)(?=\s*(?:mà|nhưng|còn)\s|[,.;!?…—–:;\n]|$)/gi;
@@ -382,7 +460,7 @@ export function checkNeo(response, brief) {
         if (_fs && /(thân|nhật chủ|mệnh)/i.test(_near) && !negFlipSents.includes(_fs)) negFlipSents.push(_fs);
       }
     }
-    for (const fs of negFlipSents) _sents.push(fs);
+    if (!_isCan) for (const fs of negFlipSents) _sents.push(fs); // [HF/A4] flip phủ định chỉ dành cho brief hai cực
     let sawCleanWrong = false, sawMetaWrong = false;
     for (let _si = 0; _si < _sents.length; _si++) {
       const st = _sents[_si];
@@ -396,15 +474,19 @@ export function checkNeo(response, brief) {
       }
       if (sawCleanWrong) break;
     }
+    // [HF/A4] brief cân: said là MỘT CỰC bất kỳ, mức HIGH; hai cực giữ critical như cũ.
+    const _vsSev = _isCan ? 'high' : 'critical';
+    const _vsBrief = _isCan ? 'thân cân (trung hòa)' : 'thân ' + briefVS;
     if (sawCleanWrong) {
-      if (briefVS === 'vượng') conflicts.push({ type: 'vuongsuyContradict', said: 'thân nhược/yếu', brief: 'thân ' + briefVS, severity: 'critical' });
-      else conflicts.push({ type: 'vuongsuyContradict', said: 'thân vượng/mạnh', brief: 'thân ' + briefVS, severity: 'critical', note: 'AI nói thân vượng nhưng brief ghi nhược → sai foundation (lỗi #2/#4 type)' });
+      if (briefVS === 'vượng') conflicts.push({ type: 'vuongsuyContradict', said: 'thân nhược/yếu', brief: _vsBrief, severity: _vsSev });
+      else if (briefVS === 'nhược') conflicts.push({ type: 'vuongsuyContradict', said: 'thân vượng/mạnh', brief: _vsBrief, severity: _vsSev, note: 'AI nói thân vượng nhưng brief ghi nhược → sai foundation (lỗi #2/#4 type)' });
+      else conflicts.push({ type: 'vuongsuyContradict', said: 'thân nhược/vượng (một cực)', brief: _vsBrief, severity: _vsSev, note: 'AI khẳng định một cực khi brief ghi trung hòa (HF/A4)' });
     } else if (sawMetaWrong) {
-      conflicts.push({ type: 'vuongsuyContradict', said: briefVS === 'vượng' ? 'thân nhược/yếu' : 'thân vượng/mạnh', brief: 'thân ' + briefVS, severity: 'low', note: 'mention' });
+      conflicts.push({ type: 'vuongsuyContradict', said: briefVS === 'vượng' ? 'thân nhược/yếu' : briefVS === 'nhược' ? 'thân vượng/mạnh' : 'thân nhược/vượng (một cực)', brief: _vsBrief, severity: 'low', note: 'mention' });
     }
     const _flipVuong = negFlipSents.includes('thân vượng'), _flipNhuoc = negFlipSents.includes('thân nhược');
-    if ((briefVS === 'vượng' && (saysVuong || _flipVuong)) || (briefVS === 'nhược' && (saysNhuoc || _flipNhuoc))) {
-      matches.push({ type: 'vuongsuy', token: 'thân ' + briefVS });
+    if ((briefVS === 'vượng' && (saysVuong || _flipVuong)) || (briefVS === 'nhược' && (saysNhuoc || _flipNhuoc)) || (_isCan && saysCan)) {
+      matches.push({ type: 'vuongsuy', token: _isCan ? 'thân cân' : 'thân ' + briefVS });
     }
   }
 
@@ -422,7 +504,9 @@ export function checkNeo(response, brief) {
     //   (A2 — guard phủ định không được ăn mệnh đề này). E1 đúng Dụng của brief + E2 khác → critical.
     const _flipRe = new RegExp('dụng\\s*(?:thần)?\\s*(?:' + _DUNG_OWNER_SRC + ')?\\s*không\\s+(?:phải|hề|đúng\\s+là|đúng)?\\s*(?:là|hành|nằm\\s+ở)?\\s*(Thủy|Hỏa|Thổ|Kim|Mộc)\\s*(?:,|—|–)?\\s*mà\\s+(?:lại\\s+là|thực\\s+là|chính\\s+là|phải\\s+là|là)?\\s*(Thủy|Hỏa|Thổ|Kim|Mộc)', 'i');
     const _fm = _flipRe.exec(resp);
-    if (_fm && _fm[1] === briefDung && _fm[2] !== briefDung) {
+    // [HF/A1] so flip chuẩn hoá NFC + hoa/thường — «không phải THỔ, mà là KIM» phải bị bắt như
+    //   «không phải Thổ, mà là Kim»; said hiển thị vẫn giữ nguyên văn AI viết.
+    if (_fm && _N(_fm[1]) === _N(briefDung) && _N(_fm[2]) !== _N(briefDung)) {
       conflicts.push({ type: 'dungContradict', said: 'dụng ' + _fm[2], brief: 'dụng ' + briefDung, severity: 'critical', note: 'AI lật Dụng Thần trái brief' });
     } else {
       // [R4/M-2] động từ ghép 2 từ («nên chọn|nên lấy|phải dùng|ưu tiên») — «Dụng NÊN CHỌN Mộc» phải bắt được.
@@ -431,15 +515,19 @@ export function checkNeo(response, brief) {
       //   [G3f/LOW-3] + dạng «phải (là hành|hành|là|chọn|lấy)? WX» — «Dụng phải là Mộc» từng TRỐN
       //   (connector cũ không có «phải»); chủ ngữ vẫn neo whitelist tự-xưng (owner/đứng ngay sau
       //   «dụng») → ngôi thứ ba «Dụng của anh ấy phải là…» VẪN SẠCH (test L3n.0-L3n.5).
-      const dungRe = new RegExp('dụng\\s*(?:thần)?\\s*(?:' + _DUNG_OWNER_SRC + ')?\\s*(?:nên\\s+chọn|nên\\s+lấy|phải\\s+dùng|phải\\s+(?:là\\s+hành|hành|là|chọn|lấy)?|ưu\\s+tiên|là|:|=|giữ|chọn|cần|nên)?\\s*(Thủy|Hỏa|Thổ|Kim|Mộc)(?=[\\s,.;:!?»"’“”…]|$)', 'gi'); // [G3X-E] + «…» biên — «Dụng Kim…» hết tàng vô hình
+      //   [HF/A2] + «chính (là)?» — «Dụng chính là THỔ» từng VÔ HÌNH (0 match, và với A1 cũ còn bị
+      //   dính conflict oan ở lượt 2 live 31/12); owner whitelist giữ nguyên → ngôi thứ ba
+      //   «Dụng của anh chính là…» vẫn sạch (owner không whitelist → filler chặn match).
+      const dungRe = new RegExp('dụng\\s*(?:thần)?\\s*(?:' + _DUNG_OWNER_SRC + ')?\\s*(?:chính\\s+(?:là\\s+)?|nên\\s+chọn|nên\\s+lấy|phải\\s+dùng|phải\\s+(?:là\\s+hành|hành|là|chọn|lấy)?|ưu\\s+tiên|là|:|=|giữ|chọn|cần|nên)?\\s*(Thủy|Hỏa|Thổ|Kim|Mộc)(?=[\\s,.;:!?»"’“”…]|$)', 'gi'); // [G3X-E] + «…» biên — «Dụng Kim…» hết tàng vô hình
       let du; const asserted = new Set();
-      while ((du = dungRe.exec(respSafe)) !== null) asserted.add(du[1]);
+      while ((du = dungRe.exec(respSafe)) !== null) asserted.add(_N(du[1])); // [HF/A1] key chuẩn hoá
       if (asserted.size) {
-        if (asserted.has(briefDung)) matches.push({ type: 'dung', token: 'Dụng ' + briefDung });
+        if (asserted.has(_N(briefDung))) matches.push({ type: 'dung', token: 'Dụng ' + briefDung });
         else {
           // [WP2-R3/M3 + R4/M-1] chính sách bảo thủ theo câu + cửa sổ mệnh đề (như mục 3): element
           //   trái brief trong cửa sổ sạch → critical; trong cửa sổ có meta → 'low' note 'mention'.
-          const cleanWrong = new Set(); const metaWrong = new Set();
+          //   [HF/A1] so chuỗi qua _N; Map key-chuẩn → giá trị-nguyên văn để «said» giữ nguyên hoa/thường AI viết.
+          const cleanWrong = new Map(); const metaWrong = new Map();
           for (let _di = 0; _di < _sents.length; _di++) {
             const st = _sents[_di];
             const sre = new RegExp(dungRe.source, 'gi');
@@ -447,11 +535,11 @@ export function checkNeo(response, brief) {
             const _isQ = _qIdx.has(_di); // [G3f/TB-1] câu hỏi đánh dấu theo CHỈ SỐ của cùng tokenizer với _sents — hết lệch key bản thô/strip
             let dm2;
             while ((dm2 = sre.exec(st)) !== null) {
-              if (dm2[1] !== briefDung) { if (_isQ || _metaNear(st, dm2.index, dm2.index + dm2[0].length, _bd)) metaWrong.add(dm2[1]); else cleanWrong.add(dm2[1]); }
+              if (_N(dm2[1]) !== _N(briefDung)) { if (_isQ || _metaNear(st, dm2.index, dm2.index + dm2[0].length, _bd)) metaWrong.set(_N(dm2[1]), dm2[1]); else cleanWrong.set(_N(dm2[1]), dm2[1]); }
             }
           }
-          if (cleanWrong.size) conflicts.push({ type: 'dungContradict', said: 'dụng ' + [...cleanWrong].join('/'), brief: 'dụng ' + briefDung, severity: 'critical', note: 'AI lật Dụng Thần trái brief' });
-          else if (metaWrong.size) conflicts.push({ type: 'dungContradict', said: 'dụng ' + [...metaWrong].join('/'), brief: 'dụng ' + briefDung, severity: 'low', note: 'mention' });
+          if (cleanWrong.size) conflicts.push({ type: 'dungContradict', said: 'dụng ' + [...cleanWrong.values()].join('/'), brief: 'dụng ' + briefDung, severity: 'critical', note: 'AI lật Dụng Thần trái brief' });
+          else if (metaWrong.size) conflicts.push({ type: 'dungContradict', said: 'dụng ' + [...metaWrong.values()].join('/'), brief: 'dụng ' + briefDung, severity: 'low', note: 'mention' });
         }
       }
     }
@@ -459,9 +547,11 @@ export function checkNeo(response, brief) {
 
   // 4. RED FLAG: Tử Vi palace hallucination
   const hasTuViData = /Tử Vi 14 CHÍNH TINH|--- Tử Vi 14/.test(bf);
-  for (const star of _ZIWEI_STARS) {
-    if (resp.includes(star)) {
-      const idx = resp.indexOf(star);
+  const _respN = _N(resp); // [HF2/A6] so sao Tử Vi hoa/thường (nhất quán HF/A1); ctx vẫn cắt từ resp gốc
+  for (let _zi = 0; _zi < _ZIWEI_STARS.length; _zi++) {
+    const star = _ZIWEI_STARS[_zi];
+    if (_respN.includes(_ZIWEI_STARS_N[_zi])) {
+      const idx = _respN.indexOf(_ZIWEI_STARS_N[_zi]);
       const ctx = resp.slice(Math.max(0, idx - 20), idx + 60);
       const denyTuvi = /không (luận|xem|có)|theo BaZi|chỉ luận theo|dữ liệu tử vi/i.test(resp.slice(Math.max(0, idx - 120), idx + 120));
       if (/cung|mệnh cung|Phu Thê|Tài Bạch|Quan Lộc|Nô Bộc|Điền Trạch|Phụ Mẫu|Huynh Đệ|Tử Nữ|Phúc Đức|命宫|夫妻|财帛/.test(ctx) && !denyTuvi) {
@@ -476,9 +566,12 @@ export function checkNeo(response, brief) {
   // 5. RED FLAG: lục đạo contradict
   const briefRealm = _briefRealm(bf);
   if (briefRealm) {
-    for (const r of _REALMS) {
-      if (resp.includes(r) && r !== briefRealm && !r.includes(briefRealm) && !briefRealm.includes(r)) {
-        const idx = resp.indexOf(r);
+    for (let _ri = 0; _ri < _REALMS.length; _ri++) {
+      const r = _REALMS[_ri];
+      // [HF2/A6] includes/indexOf trên bản chuẩn hoá hoa/thường — «ngạ quỷ»/«NGẠ QUỶ» từng SÓT
+      //   (resp.includes('Ngạ Quỷ') case-sensitive). Tên đạo so canonical-to-canonical giữ nguyên.
+      if (_respN.includes(_REALMS_N[_ri]) && r !== briefRealm && !r.includes(briefRealm) && !briefRealm.includes(r)) {
+        const idx = _respN.indexOf(_REALMS_N[_ri]);
         const ctx = resp.slice(Math.max(0, idx - 30), idx + 50);
         if (/cõi|đạo|luân hồi|tái sinh|lục đạo/.test(ctx)) {
           conflicts.push({ type: 'realmContradict', said: r, brief: briefRealm, severity: 'critical', note: 'Lục đạo sai (lỗi #8 type)' });
@@ -508,19 +601,34 @@ export function checkNeo(response, brief) {
   }
 
   // 7. SÁT PHƯƠNG — response khuyên hướng trùng hướng KỴ năm nay = conflict
-  const satPhuongMatch = bf.match(/SAT PHƯƠNG[^\n]*TỔNG HỢP[^\n]*?:\s*([^\n]+)/);
+  //   [HF3/R2] regex brief phải khớp dạng CÓ DẤU «SAT PHƯƠNG» (buildChartBrief luôn ghi có dấu,
+  //   src/engine/ai.js) — đợt 2 lỡ đổi thành «SAT PHUONG» không dấu → mục này chết trên brief
+  //   thật (0/325 lá, HEAD bắt 325/325 — p6.mjs). Cờ 'i' + \s+ cho khoan hoá khoảng trắng;
+  //   spData giữ nguyên văn từ bf để token hướng hiển thị đúng hoa.
+  const satPhuongMatch = bf.match(/SAT\s+PHƯƠNG[^\n]*TỔNG HỢP[^\n]*?:\s*([^\n]+)/i);
   if (satPhuongMatch) {
     const spData = satPhuongMatch[1];
     const badDirs = [];
-    const dirRe = /(Bắc|Nam|Đông(?: Nam)?|Tây(?: Nam)?|Đông Bắc|Tây Bắc|Tây|Đông)\s*\(/g;
+    // [HF2/A6] tách hướng DÀI-NHẤT-FIRST — «Đông Bắc (…» từng bị cắt thành «Đông» (thứ tự
+    //   nhánh cũ «Đông(?: Nam)?» đứng trước «Đông Bắc»), làm hai vế lệch token khi so.
+    const dirRe = /(Đông Bắc|Tây Bắc|Đông Nam|Tây Nam|Bắc|Nam|Đông|Tây)\s*\(/g;
     let dm;
     while ((dm = dirRe.exec(spData)) !== null) badDirs.push(dm[1]);
     if (badDirs.length) {
+      // [HF2/A6] so hướng qua TOKEN dài-nhất-first trên bản chuẩn hoá (_N, nhất quán HF/A1):
+      //   hết SÓT khai viết thường/HOA («nên bắc»/«nên BẮC» — includes() case-sensitive cũ bỏ
+      //   sót); hết OAN hướng GHÉP sạch («nên Đông Bắc» từng dính substring «Bắc»). Token lấy
+      //   TỪ VỰNG hướng, không substring tự do → «an giấc» v.v. không tạo token giả. Biên trái
+      //   là NHÓM CAPTURE bắt ký tự đứng trước (token nằm ở nhóm 2), biên phải là lookahead —
+      //   [HF4] KHÔNG dùng lookbehind: Safari < 16.4 văng SyntaxError lúc PARSE cả chunk mà
+      //   checkNeo chạy trên browser (src/main.js) → AI chat chết hẳn iPhone cũ (test HF4-A.0).
+      const _dirTokenRe = /(^|[^a-zà-ỹđ])(đông\s+bắc|tây\s+bắc|đông\s+nam|tây\s+nam|bắc|nam|đông|tây)(?![a-zà-ỹđ])/gi;
+      const _canonDir = (x) => _N(x).replace(/\s+/g, ' ');
       const adviceRe = /(hướng|đầu giường|cửa|bàn|bếp)\s+(?:nên|tốt nhất|hay)\s+([A-Za-zÀ-ỹĐđ ]+?)(?:[\.\,\n]|$)/gi;
       while ((dm = adviceRe.exec(resp)) !== null) {
-        const advice = dm[2];
+        const _toks = new Set([...dm[2].matchAll(_dirTokenRe)].map((t) => _canonDir(t[2])));
         for (const bd of badDirs) {
-          if (advice.includes(bd)) {
+          if (_toks.has(_canonDir(bd))) {
             conflicts.push({ type: 'satPhuongViolate', said: 'khuyên hướng ' + bd, brief: 'hướng ' + bd + ' phạm sát phương năm nay', severity: 'high', note: 'Khuyên hướng phạm sát phương (lỗi #10 type)' });
           }
         }

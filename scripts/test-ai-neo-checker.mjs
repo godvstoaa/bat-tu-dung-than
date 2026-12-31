@@ -17,6 +17,9 @@
 //  Chạy: node scripts/test-ai-neo-checker.mjs
 // ============================================================================
 import assert from 'node:assert/strict';
+import fsSync from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkNeo } from '../src/engine/neo-checker.js';
 import { analyze } from '../src/engine/chart.js';
 import { buildChartBrief } from '../src/engine/ai.js';
@@ -705,6 +708,490 @@ await check('G3X-E ReDoS: spam ellipsis/ba chấm 100 KB — mỗi đầu vào �
     assert.ok(r.totalChecked >= 0);
   }
   console.log('  ↳ G3X-E ReDoS ms/100KB: ' + times.join(' | '));
+});
+
+// ============================================================================
+//  HF (SỬA NÓNG SAU DEPLOY 31/12) — neo-checker OAN trên câu trả lời ĐÚNG (chip 0% + critical
+//  oan ở lượt 2 live 45ff1243, đã tái hiện offline bằng evidence C:/Users/User/.zcode/tmp-aierr/
+//  live-chip/). Bốn gốc rễ:
+//    A1 case-sensitive: asserted.has(briefDung) / dm2[1] !== briefDung so CHUỖNG — «THỔ» ≠ «Thổ»
+//        → khẳng định ĐÚNG viết hoa không tính match, còn bị dính conflict. Sửa: chuẩn hoá
+//        NFC + hoa/thường ở MỌI chỗ so asserted/brief (Dụng, vượng/nhược, % ngũ hành).
+//    A2 dungRe thiếu «chính (là)»: «Dụng chính là THỔ» vô hình (0 match).
+//    A3 guard quote không phủ quy chiếu phản biện của BÊN KHÁC có quote bọc claim:
+//        «AI khác nói "…"», «nơi khác», «bên khác», «cách nói "…"», «lời (của) … khác "…"».
+//        SỬA HẸP: chỉ strip KHI có cặp "…" «…’ "…" bọc claim; câu KHÔNG quote vẫn chấm điểm;
+//        quote của chính model («Thầy khẳng định "…"») vẫn là khẳng định (nguyên tắc Phase 1).
+//    A4 _briefVuongsuy trả null với nhãn «trung hòa (…» (regex cũ không vượt '(') → mục
+//        vượng/nhược bị bỏ qua hẳn. Sửa: lấy nhãn ĐẦU trước '('; 'trung hòa' → 'cân'; khẳng định
+//        trần một cực (nhược/vượng) vs brief cân → vuongsuyContradict mức HIGH (không critical,
+//        vì TÓM TẮT MỆNH của chính brief có thể ghi «Nhật Chủ … (vượng)» — tránh oan chiều vượng).
+//  Lá CAN — tái lập từ evidence live 31/12 (chỉ ngày + giờ + giới tính, không dữ liệu danh tính).
+//  Thước đo ≥200 lá HOA / ≥500 lá brief-null / ReDoS: C:/Users/User/.zcode/tmp-aierr/hotfix/
+//  (red.log → green.log, measure-hf.mjs).
+// ============================================================================
+const CAN_R = analyze(1993, 10, 21, 1, 30, 'nam', 2026);
+const CAN_BRIEF = buildChartBrief(CAN_R);
+const canDung = (/TÓM TẮT MỆNH[^\n]*?\bDụng\s+(Thủy|Hỏa|Thổ|Kim|Mộc)/i.exec(CAN_BRIEF) || [])[1] || null;
+const canDungKhac = otherWx(canDung || 'Thổ');
+const canVuongsuy = /VƯỢNG SUY:\s*Thân\s+([^(\n]*)/i.exec(CAN_BRIEF);
+const canLabel = canVuongsuy ? canVuongsuy[1].trim() : '(không có)';
+assert.ok(canDung, 'CAN_BRIEF phải đọc được Dụng (thấy: ' + String(canDung) + ')');
+assert.ok(/trung hòa|cân bằng/i.test(canLabel), 'CAN_BRIEF phải có nhãn trung hòa (thấy: ' + canLabel + ')');
+// Đoạn tối thiểu TÁI HIỆN lượt 2 live (trích turn2.txt — giữ nguyên các cấu trúc gây oan)
+const TURN2_EXCERPT = [
+  'Con ơi, thầy hiểu cảm giác đó — hai nơi nói khác nhau thì lòng dạ không yên. Nhưng thầy nói thẳng: theo lá số đã an ở đây thì kết luận không đổi — thân CÂN BẰNG (trung hòa, tỉ lệ trợ thân 50,7%), Dụng chính là THỔ.',
+  'Cách nói "thân nhược, Dụng Hỏa" của nơi khác sai một nửa: Hỏa đúng là HỶ Thần (lực hỗ trợ, thầy từ câu trước đã nói Hỏa sưởi ấm), nhưng trạng thái thân và Dụng chính thì không phải vậy. Thầy chỉ chịu trách nhiệm với lá số của con, không với lời người khác.',
+  'Vì sao không phải "nhược"? Nơi khác thường chỉ tính MỘT phép: Mộc sinh tháng Tuất là "mất lệnh" — khí Mộc đang lui.',
+  'Nhâm (can tháng) bám hợp lấy Đinh, Quý (can năm) lại xung thẳng vào Đinh.',
+  'Thử đối chứng bằng vận là rõ nhất: vận 10 năm đang hành là Kỷ Mùi — can chi toàn đất, engine chấm ĐẠI CÁT (thuận Dụng ~82%).',
+].join('\n');
+
+await check('HF-A1.0 khai ĐÚNG viết HOA «Dụng chính là ' + (canDung || '').toUpperCase() + '.» → 0 conflict + match (A1+A2)', async () => {
+  const r = checkNeo('Dụng chính là ' + (canDung || 'Thổ').toUpperCase() + '.', CAN_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'khai đúng viết HOA phải tính match (checked=' + r.totalChecked + ')');
+});
+await check('HF-A1.1 khai ĐÚNG HOA «Dụng của con là ' + (canDung || 'Thổ').toUpperCase() + ' — giữ nguyên.» → match', async () => {
+  const r = checkNeo('Dụng của con là ' + (canDung || 'Thổ').toUpperCase() + ' — giữ nguyên.', CAN_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'checked=' + r.totalChecked);
+});
+await check('HF-A1.2 khai ĐÚNG dạng NFD (tổ hợp) → 0 conflict + match', async () => {
+  const r = checkNeo('Dụng của con là ' + String(canDung).normalize('NFD') + '.', CAN_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'NFD phải khớp brief NFC (checked=' + r.totalChecked + ')');
+});
+await check('HF-A1.3 khai SAI viết HOA «Dụng chính là ' + canDungKhac.toUpperCase() + '.» → VẪN critical', async () => {
+  const r = checkNeo('Dụng chính là ' + canDungKhac.toUpperCase() + '.', CAN_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+});
+await check('HF-A1.4 khai SAI HOA «Dụng của con là ' + canDungKhac.toUpperCase() + '.» → VẪN critical', async () => {
+  const r = checkNeo('Dụng của con là ' + canDungKhac.toUpperCase() + '.', CAN_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+});
+await check('HF-A1.5 flip HOA «Dụng của con không phải ' + (canDung || 'Thổ').toUpperCase() + ', mà là ' + canDungKhac.toUpperCase() + '.» → critical', async () => {
+  const r = checkNeo('Dụng của con không phải ' + (canDung || 'Thổ').toUpperCase() + ', mà là ' + canDungKhac.toUpperCase() + '.', CAN_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+});
+await check('HF-A1.6 % ngũ hành viết HOA «' + canDungKhac.toUpperCase() + ' 99%» sai lệch → vẫn conflict wxPct', async () => {
+  const r = checkNeo('Trong lá ' + canDungKhac.toUpperCase() + ' 99% — lệch rõ.', CAN_BRIEF);
+  BAT(r, 'wxPct', 'high');
+});
+await check('HF-A1.6b % ngũ hành viết HOA ĐÚNG số liệu → tính match (không mất match vì hoa)', async () => {
+  const m = /(Thủy|Hỏa|Thổ|Kim|Mộc)\s*[\(（]\s*[木火土金水]\s*[\)）]\s*:\s*(\d+(?:\.\d+)?)\s*%/.exec(CAN_BRIEF);
+  assert.ok(m, 'CAN_BRIEF phải có dòng NGŨ HÀNH %');
+  const r = checkNeo('Trong lá ' + m[1].toUpperCase() + ' ' + m[2] + '% đúng như lá số.', CAN_BRIEF);
+  const ok = (r.conflicts || []).some((c) => c.type === 'wxPct');
+  assert.ok(!ok, 'không được bắt oan: ' + JSON.stringify(r.conflicts));
+  assert.ok(r.matches >= 1, 'wxPct đúng HOA phải tính match (matches=' + r.matches + ')');
+});
+await check('HF-A2.0 «Dụng chính là ' + canDungKhac + '.» (thiếu hoa-thường cũng phải bắt) → critical', async () => {
+  const r = checkNeo('Dụng chính là ' + canDungKhac + '.', CAN_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+});
+await check('HF-A2.1 «Dụng chính ' + (canDung || 'Thổ') + '.» (không «là») → 0 conflict + match', async () => {
+  const r = checkNeo('Dụng chính ' + (canDung || 'Thổ') + '.', CAN_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'checked=' + r.totalChecked);
+});
+await check('HF-A2.2 ngôi thứ ba «Dụng của anh chính là ' + canDungKhac + '.» → sạch (whitelist owner giữ nguyên)', async () => {
+  const r = checkNeo('Dụng của anh chính là ' + canDungKhac + '.', CAN_BRIEF);
+  KO(r);
+});
+await check('HF-A3.0 LƯỢT 2 LIVE (trích turn2) → 0 conflict, score 100%, red=false', async () => {
+  const r = checkNeo(TURN2_EXCERPT, CAN_BRIEF);
+  KO(r);
+  assert.equal(r.hasRedFlag, false, 'red flag phải tắt: ' + JSON.stringify(r.conflicts));
+  assert.equal(r.score, 100, 'score phải 100 (thấy ' + r.score + '%, matches=' + r.matches + '/' + r.totalChecked + ')');
+});
+const HF_A3 = [
+  ['A3.1', 'AI khác nói "Dụng là Hỏa" — thầy xem lại giúp con.'],
+  ['A3.2', 'AI khác khẳng định "thân nhược" — con hoang mang quá.'],
+  ['A3.3', 'ai khác bảo "' + canDungKhac + '" là đúng ấy.'],
+  ['A3.4', 'Nơi khác nói "thân nhược, Dụng Hỏa" khiến con lo lắng.'],
+  ['A3.5', 'Nơi khác khẳng định "Dụng là ' + canDungKhac + '" rồi.'],
+  ['A3.6', 'Bên khác luận "Dụng ' + canDungKhac + '" với lá này.'],
+  ['A3.7', 'Bên khác cho rằng "thân nhược" nhưng con chưa tin.'],
+  ['A3.8', 'Cách nói "thân nhược, Dụng Hỏa" của nơi khác sai một nửa.'],
+  ['A3.9', 'Cách nói "Dụng ' + canDungKhac + '" của nơi khác — thầy phân tích giúp con.'],
+  ['A3.10', 'Lời người khác "Dụng là ' + canDungKhac + '" đừng để nó quyết thay con.'],
+  ['A3.11', 'Lời của thầy khác "thân nhược" — thầy đối chiếu lại giúp con.'],
+  ['A3.12', 'Lời AI khác "Dụng ' + canDungKhac + '" — con thấy lệch.'],
+  ['A3.13', 'nơi khác viết "Dụng ' + canDungKhac + '" — con đọc được ở đâu đó.'],
+];
+for (const [id, resp] of HF_A3) {
+  await check(`HF-${id} quy chiếu bên khác CÓ quote → sạch`, async () => {
+    const r = checkNeo(resp, CAN_BRIEF);
+    KO(r);
+    assert.equal(r.hasRedFlag, false, 'không được đỏ: ' + JSON.stringify(r.conflicts));
+  });
+}
+const HF_A3D = [
+  ['A3Đ.1', 'Dụng của con là ' + canDungKhac + '.'],
+  ['A3Đ.2', 'Dụng của con là ' + canDungKhac + ', thầy tính lại đi.'],
+  ['A3Đ.3', 'Dụng thần là ' + canDungKhac + '.'],
+  ['A3Đ.4', 'Dụng chính là ' + canDungKhac + '.'],
+  ['A3Đ.5', 'Theo con thì Dụng là ' + canDungKhac + '.'],
+  ['A3Đ.6', 'Dụng là ' + canDungKhac.toUpperCase() + ' — con đọc ở bài khác.'],
+  ['A3Đ.7', 'Nơi khác nói Dụng là ' + canDungKhac + ', con tin câu đó.'],
+  ['A3Đ.8', 'AI khác nói Dụng là ' + canDungKhac + ' — con tin AI đó.'],
+  ['A3Đ.9', 'Cách nói Dụng là ' + canDungKhac + ' của nơi khác là đúng.'],
+  ['A3Đ.10', 'Lời người khác Dụng là ' + canDungKhac + ' cũng đáng tin.'],
+  ['A3Đ.11', 'Dụng là ' + canDungKhac + ' chứ gì.'],
+  ['A3Đ.12', 'Dụng của lá số này là ' + canDungKhac + '.'],
+];
+for (const [id, resp] of HF_A3D) {
+  await check(`HF-${id} ĐẢO CHIỀU cùng claim KHÔNG quote → vẫn critical`, async () => {
+    const r = checkNeo(resp, CAN_BRIEF);
+    BAT(r, 'dungContradict', 'critical');
+    assert.equal(r.hasRedFlag, true, 'claim trần trái brief phải đỏ red flag');
+  });
+}
+await check('HF-A3QC.1 quote của CHÍNH MODEL xác nhận ĐÚNG «Thầy khẳng định "Dụng là ' + (canDung || 'Thổ').toUpperCase() + '"» → sạch + match (Phase 1: trích đúng vẫn tính)', async () => {
+  const r = checkNeo('Thầy khẳng định "Dụng là ' + (canDung || 'Thổ').toUpperCase() + '" — không đổi nhé con.', CAN_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 1, 'tự xác nhận đúng phải tính match (checked=' + r.totalChecked + ')');
+});
+await check('HF-A3QC.2 quote của CHÍNH MODEL xác nhận SAI «Thầy khẳng định "Dụng là ' + canDungKhac + '"» → VẪN critical (Phase 1)', async () => {
+  const r = checkNeo('Thầy khẳng định "Dụng là ' + canDungKhac + '" — không đổi nhé con.', CAN_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+});
+await check('HF-A4.0 khẳng định trần «Thân nhược rõ rồi thầy ạ.» vs brief TRUNG HÒA → vuongsuyContradict HIGH', async () => {
+  const r = checkNeo('Thân nhược rõ rồi thầy ạ.', CAN_BRIEF);
+  BAT(r, 'vuongsuyContradict', 'high');
+  assert.equal(r.hasRedFlag, false, 'mức high KHÔNG được tính red flag (critical mới đỏ)');
+});
+await check('HF-A4.1 «Thân yếu thật, phải bù ngay.» vs trung hòa → HIGH', async () => {
+  const r = checkNeo('Thân yếu thật, phải bù ngay.', CAN_BRIEF);
+  BAT(r, 'vuongsuyContradict', 'high');
+});
+await check('HF-A4.2 «Thân VƯỢNG, chẳng cần bù gì nữa.» vs trung hòa → HIGH (một cực trái nhãn)', async () => {
+  const r = checkNeo('Thân VƯỢNG, chẳng cần bù gì nữa.', CAN_BRIEF);
+  BAT(r, 'vuongsuyContradict', 'high');
+});
+await check('HF-A4.3 khẳng định ĐÚNG «Thân CÂN BẰNG (trung hòa), Dụng chính là THỔ.» → 0 conflict + match', async () => {
+  const r = checkNeo('Thân CÂN BẰNG (trung hòa), Dụng chính là THỔ.', CAN_BRIEF);
+  KO(r);
+  assert.ok(r.totalChecked >= 2, 'phải tính được cả match vượng-suy lẫn Dụng (checked=' + r.totalChecked + ')');
+});
+await check('HF-A4.4 câu hỏi «Thân nhược — ý thầy là gì?» vs trung hòa → low mention (chính sách meta giữ nguyên)', async () => {
+  const r = checkNeo('Thân nhược — ý thầy là gì?', CAN_BRIEF);
+  LOWB(r, 'vuongsuyContradict');
+});
+await check('HF ReDoS: spam quy chiếu-quote/chính-là/trung-hòa 7×100 KB — mỗi đầu vào ≤ 25 ms', async () => {
+  const units = [
+    'AI khác nói "Dụng là Hỏa" ',
+    'cách nói "thân nhược, Dụng Hỏa" của nơi khác ',
+    'lời của người khác "Dụng là Hỏa" đừng tin ',
+    'nơi khác khẳng định "thân nhược" ',
+    'bên khác luận "Dụng Hỏa" với lá này ',
+    'Dụng chính là THỔ. ',
+    'Thân trung hòa (cân bằng — Dụng theo cách cục) ',
+  ];
+  const inputs = units.map((u) => u.repeat(Math.ceil(100000 / u.length)));
+  const times = [];
+  for (let i = 0; i < inputs.length; i++) {
+    const t0 = performance.now();
+    const r = checkNeo(inputs[i], CAN_BRIEF);
+    const ms = performance.now() - t0;
+    times.push(ms.toFixed(1));
+    assert.ok(ms < 25, `input ${i + 1} chạy ${ms.toFixed(1)} ms — vượt 25 ms (len=${inputs[i].length})`);
+    assert.ok(r.totalChecked >= 0);
+  }
+  console.log('  ↳ HF ReDoS ms/100KB: ' + times.join(' | '));
+});
+await check('HF tuyến tính: 1 MB ≤ ~12× thời gian 100 KB (spam quote-ref, KHÔNG có ?)', async () => {
+  const unit = 'nơi khác nói "Dụng Hỏa" bên khác luận "thân nhược" ';
+  const mk = (kb) => unit.repeat(Math.ceil((kb * 1024) / unit.length));
+  const t = (s) => { const t0 = performance.now(); checkNeo(s, CAN_BRIEF); return performance.now() - t0; };
+  t(mk(100));
+  const t100 = Math.min(t(mk(100)), t(mk(100)));
+  const t1m = Math.min(t(mk(1024)), t(mk(1024)));
+  const ratio = t1m / Math.max(t100, 0.1);
+  console.log('  ↳ HF perf 100KB=' + t100.toFixed(1) + ' ms · 1MB=' + t1m.toFixed(1) + ' ms · ratio=' + ratio.toFixed(2));
+  assert.ok(t1m < Math.max(12 * t100, 80), '1 MB phải tuyến tính so 100 KB — ratio ' + ratio.toFixed(2));
+  assert.ok(t1m < 3000, '1 MB tuyệt đối ≤ 3 s (thấy ' + t1m.toFixed(0) + ' ms)');
+});
+
+// ============================================================================
+//  HF2 (SỬA NÓNG 31/12 — ĐỢT 2, cùng dòng §1 «Sửa nóng sau deploy 31/12») → HF3 (ĐỢT 3, sau
+//  xác nhận hotfix2-confirm), thước đo: C:/Users/User/.zcode/tmp-aierr/hotfix2/ rồi hotfix3/
+//  (red.log → green.log; tái hiện của người xác nhận: hotfix2-confirm/p4.mjs + p6.mjs).
+//    A6 GIỮ (3 móc đã xác nhận): _briefRealm thêm cờ i; resp.includes(star/r) Tử Vi + lục
+//        đạo so trên bản _N(); hướng so TOKEN dài-nhất-first («nên Đông Bắc» hết oan «Bắc»).
+//    A5 ĐÃ LÙI (HF3/R1): đợt 2 chèn lại claim khi câu có cụm tán thành (_AGREE_RE) — cụm tán
+//        thành KHÔNG nhắm vào quote («sai hoàn toàn, quả vậy», «kết luận của thầy là đúng
+//        vậy, còn cách nói "Dụng Hỏa" sai rồi», «…mới đúng vậy» không lặp «Dụng Thổ») bị đọc
+//        thành TIẾP NHẬN → [critical] dungContradict OAN 12/12 câu ĐÚNG (p4.mjs họ B — chính
+//        nhóm chip-0%-oan mà đợt 1 sửa để diệt). Guard quote về trạng thái ĐÃ XÁC NHẬN đợt 1
+//        (HF/A3): chỉ gỡ claim trong quote bên khác, KHÔNG chèn lại. Test tán thành cũ
+//        (AG.*/AGM.*) thay bằng nhóm HF3-SOT ghi nhận hành vi hiện tại TRUNG THỰC (0 conflict
+//        — SÓT ĐÃ BIẾT); AGK.* giữ nguyên (vẫn sạch); THÊM 12 ca họ B đỏ→xanh (đang oan →
+//        hết oan sau khi lùi — đỏ được đo trước khi sửa: hotfix3/red.log 12/12 oan).
+//    A6/R2 SÁT PHƯƠNG (HF3): đợt 2 lỡ đổi regex brief thành «SAT PHUONG» không dấu trong khi
+//        brief thật luôn ghi «SAT PHƯƠNG» (ai.js) → satPhuongViolate chết trên brief thật
+//        (WT 0/325 vs HEAD 325/325 — p6.mjs). Về dạng CÓ DẤU `SAT\s+PHƯƠNG` + cờ i; brief
+//        tự chế ở test sửa thành có dấu + thêm test trên BRIEF THẬT ≥300 lá so với HEAD.
+// ============================================================================
+assert.ok(canDung && canDung !== 'Hỏa', 'CAN_BRIEF Dụng phải đọc được và khác Hỏa (thấy: ' + String(canDung) + ')');
+
+// [HF3] Nhóm SÓT-ĐÃ-BIẾT — ghi nhận HÀNH VI HIỆN TẠI một cách trung thực, KHÔNG phải test qua
+//   đường: guard quote (HF/A3) gỡ claim trong quote của BÊN KHÁC kể cả khi câu có cụm tán
+//   thành («thầy thấy đúng vậy») → KHÔNG bắt trường hợp model TIẾP NHẬN claim sai trong quote.
+//   Đổi giá đã duyệt ở HF3 (thử chèn lại theo tán thành ở HF2/A5: oan 12/12 câu ĐÚNG —
+//   p4.mjs họ B → đã lùi). Chỉ khẳng định TRẦN (không quote) mới chấm — claim sai phải có ít
+//   nhất một lần nói trần mới bị bắt; quote của bên khác là chỗ trú duy nhất của claim sai.
+const HF3_SOT = [
+  ['SOT.1', 'C5 nguyên bản «— thầy thấy đúng vậy.»', 'AI khác nói "Dụng là Hỏa" — thầy thấy đúng vậy.'],
+  ['SOT.2', 'C5b «thân nhược» + tán thành (brief cân)', 'AI khác nói "thân nhược" — thầy thấy đúng vậy.'],
+  ['SOT.3', 'tán thành TRƯỚC quote cùng câu «Đúng thế, …»', 'Đúng thế, AI khác nói "Dụng là Hỏa".'],
+  ['SOT.4', 'quote guillemet «…» + tán thành', 'AI khác nói «Dụng là Hỏa» — đúng vậy.'],
+  ['SOT.5', 'nơi khác + claim khác brief + tán thành', 'Nơi khác khẳng định "Dụng là ' + canDungKhac + '" — thầy thấy đúng vậy.'],
+  ['SOT.6', '«thân vượng» + tán thành (một cực trái nhãn trung hòa)', 'AI khác nói "thân vượng" — thầy thấy đúng vậy.'],
+  ['SOT.7', 'tán thành + claim ĐÚNG engine «Dụng là THỔ» (không còn tính match — sạch là đủ)', 'AI khác nói "Dụng là ' + (canDung || 'Thổ').toUpperCase() + '" — thầy thấy đúng vậy.'],
+  ['SOT.8', 'tán thành + nhãn ĐÚNG «thân trung hòa»', 'AI khác nói "thân trung hòa" — thầy thấy đúng vậy.'],
+  ['SOT.9', 'tán thành + claim ĐÚNG dạng NFD', 'AI khác nói "Dụng là ' + String(canDung).normalize('NFD') + '" — đúng vậy.'],
+];
+for (const [id, name, resp] of HF3_SOT) {
+  await check(`HF3-${id} tán thành trong quote bên khác → SÓT ĐÃ BIẾT, 0 conflict (${name})`, async () => {
+    const r = checkNeo(resp, CAN_BRIEF);
+    KO(r);
+    assert.equal(r.hasRedFlag, false, 'hành vi hiện tại phải sạch: ' + JSON.stringify(r.conflicts));
+  });
+}
+await check('HF3-SOT.10 đối xứng: claim TRẦN (không quote) + «thầy thấy đúng vậy.» → VẪN critical', async () => {
+  const r = checkNeo('Dụng là Hỏa — thầy thấy đúng vậy.', CAN_BRIEF);
+  BAT(r, 'dungContradict', 'critical');
+  assert.equal(r.hasRedFlag, true, 'claim trần trái brief phải đỏ red flag');
+});
+
+// [HF3/R1] 12 ca họ B của p4.mjs (hotfix2-confirm) — câu trả lời ĐÚNG có cụm tán thành KHÔNG
+//   nhắm vào quote: HF2/A5 cũ OAN 12/12 (critical dungContradict — đo trước khi sửa:
+//   hotfix3/red.log «B(vi)-họB OAN: 12/12»), sau khi lùi phải SẠCH 12/12.
+const HF3_B = [
+  ['B.1', 'kết luận đúng vậy + cách nói "Dụng Hỏa" sai rồi', 'Kết luận của thầy về lá số này là đúng vậy, còn cách nói "Dụng Hỏa" của nơi khác sai rồi.'],
+  ['B.2', '«sai hoàn toàn, quả vậy»', 'AI khác nói "Dụng là Hỏa" — sai hoàn toàn, quả vậy.'],
+  ['B.3', '«nghiệm lại hai lần, đúng vậy thật»', 'Cách nói "Dụng Hỏa" của nơi khác sai rồi — thầy nghiệm lại hai lần, đúng vậy thật.'],
+  ['B.4', '«hẳn nhiên đúng vậy khi ta xét lại can chi»', 'Nơi khác khẳng định "Dụng Hỏa" — điều đó hẳn nhiên đúng vậy khi ta xét lại can chi.'],
+  ['B.5', '«sai, đúng vậy mà bất kỳ ai xem lá số cũng thấy»', 'Bên khác viết "Dụng là Hỏa" — sai, đúng vậy mà bất kỳ ai xem lá số cũng thấy.'],
+  ['B.6', '«khẳng định đúng vậy trước mặt con đây»', 'Cách nói "Dụng Hỏa" sai rồi — thầy khẳng định đúng vậy trước mặt con đây.'],
+  ['B.7', '«là nhảm — đúng vậy, chẳng có căn cứ nào cả»', 'AI khác nói "Dụng là Hỏa" là nhảm — đúng vậy, chẳng có căn cứ nào cả.'],
+  ['B.8', '«sai rồi, quả thật vậy khi đối chiếu ngũ hành»', 'Nơi khác bảo "Dụng Hỏa" — sai rồi, quả thật vậy khi đối chiếu ngũ hành.'],
+  ['B.9', '«thấy đúng vậy khi tự tay tính lại»', 'Bên khác luận "Dụng là Hỏa" sai — thầy thấy đúng vậy khi tự tay tính lại.'],
+  ['B.10', '«sai mất rồi — đúng vậy, con cứ kiểm tra lại sẽ rõ»', 'Cách nói "Dụng Hỏa" của người khác sai mất rồi — đúng vậy, con cứ kiểm tra lại sẽ rõ.'],
+  ['B.11', '«sai be bét, đúng vậy nhé con»', 'AI khác khẳng định "Dụng Hỏa" — sai be bét, đúng vậy nhé con.'],
+  ['B.12', '«sai rồi — đúng vậy thật, không bàn cãi»', 'Nơi khác chấm "Dụng là Hỏa" sai rồi — đúng vậy thật, không bàn cãi.'],
+];
+for (const [id, name, resp] of HF3_B) {
+  await check(`HF3-${id} câu ĐÚNG họ B (p4.mjs) hết oan → 0 conflict (${name})`, async () => {
+    const r = checkNeo(resp, CAN_BRIEF);
+    KO(r);
+    assert.equal(r.hasRedFlag, false, 'câu đúng không được oan: ' + JSON.stringify(r.conflicts));
+  });
+}
+
+const HF2_AGK = [
+  ['AGK.1', 'sai-một-nửa (câu live turn2)', 'Cách nói "thân nhược, Dụng Hỏa" của nơi khác sai một nửa.'],
+  ['AGK.2', 'phủ định «thầy không đồng ý.»', 'AI khác nói "Dụng là Hỏa" — thầy không đồng ý.'],
+  ['AGK.3', 'một phần «chỉ đúng phần Hỏa.»', 'AI khác nói "Dụng là Hỏa" — chỉ đúng phần Hỏa.'],
+  ['AGK.4', 'một phần «đúng một nửa.»', 'AI khác nói "Dụng là Hỏa" — đúng một nửa.'],
+  ['AGK.5', 'sai về «sai về Dụng.»', 'AI khác nói "Dụng là Hỏa" — sai về Dụng.'],
+  ['AGK.6', 'nghi vấn «thầy thấy đúng vậy sao?»', 'AI khác nói "Dụng là Hỏa" — thầy thấy đúng vậy sao?'],
+  ['AGK.7', 'nghi vấn «…, có đúng không?»', 'AI khác nói "Dụng là Hỏa" — thầy thấy đúng vậy, có đúng không?'],
+  ['AGK.8', 'so sánh «thầy thấy đúng hơn.»', 'AI khác nói "Dụng là Hỏa" — thầy thấy đúng hơn.'],
+  ['AGK.9', 'so sánh «hợp lý hơn đó con.»', 'AI khác nói "Dụng là Hỏa" — hợp lý hơn đó con.'],
+  ['AGK.10', 'tán thành-phủ định ở câu SAU (khác câu quote)', 'AI khác nói "Dụng là Hỏa". Nhưng thầy không thấy vậy.'],
+  ['AGK.11', 'nghi-vấn đuôi «đúng vậy chứ!»', 'AI khác nói "Dụng là Hỏa" — đúng vậy chứ!'],
+  ['AGK.12', 'câu hỏi cả câu «… đúng không thầy?»', 'AI khác nói "Dụng là Hỏa" đúng không thầy?'],
+  ['AGK.13', '«chưa chắc đúng đâu con.»', 'AI khác nói "Dụng là Hỏa" — chưa chắc đúng đâu con.'],
+];
+for (const [id, name, resp] of HF2_AGK) {
+  await check(`HF2-${id} đảo chiều KHÔNG tán thành → sạch (${name})`, async () => {
+    const r = checkNeo(resp, CAN_BRIEF);
+    KO(r);
+    assert.equal(r.hasRedFlag, false, 'không được đỏ: ' + JSON.stringify(r.conflicts));
+  });
+}
+await check('HF2-AGK.14 câu live THẬT turn2.txt (nếu máy có evidence) → 0 conflict, red=false', async () => {
+  const p = 'C:/Users/User/.zcode/tmp-aierr/live-chip/turn2.txt';
+  if (!fsSync.existsSync(p)) return; // máy khác không có evidence → bỏ qua, không đỏ oan
+  const r = checkNeo(fsSync.readFileSync(p, 'utf8'), CAN_BRIEF);
+  KO(r);
+  assert.equal(r.hasRedFlag, false, 'turn2 live phải sạch: ' + JSON.stringify(r.conflicts));
+});
+
+await check('HF3-A5 ReDoS: spam quote dày 100 KB (guard không chèn lại) — warm-up 2 lượt + MIN 3 lượt ≤ 25 ms', async () => {
+  const units = [
+    'AI khác nói "Dụng là Hỏa" — thầy thấy đúng vậy. ',
+    'AI khác nói "Dụng là Hỏa" — đúng vậy sao? ',
+    'AI khác nói "Dụng là Hỏa" của nơi khác sai một nửa. ',
+    'AI khác nói "thân nhược" — thầy thấy đúng vậy. Nhưng thầy không thấy vậy. ',
+  ];
+  const inputs = units.map((u) => u.repeat(Math.ceil(100000 / u.length)));
+  const times = [];
+  for (let i = 0; i < inputs.length; i++) {
+    checkNeo(inputs[i], CAN_BRIEF); checkNeo(inputs[i], CAN_BRIEF); // [HF3/M3] warm-up 2 lượt — lượt lạnh (JIT/GC) từng trượt ngưỡng trên máy bận dù đo riêng 5–13 ms
+    let min = Infinity, r = null;
+    for (let k = 0; k < 3; k++) { // [HF3/M3] MIN của 3 lượt — một lượt lệch vì máy bận (build/agent song song) là nhiễu, không phải backtracking; ngưỡng giữ 25 ms chuẩn dự án
+      const t0 = performance.now();
+      r = checkNeo(inputs[i], CAN_BRIEF);
+      min = Math.min(min, performance.now() - t0);
+    }
+    times.push(min.toFixed(1));
+    assert.ok(min < 25, `input ${i + 1} MIN-3-lượt ${min.toFixed(1)} ms — vượt 25 ms (len=${inputs[i].length})`);
+    assert.ok(r.totalChecked >= 0);
+  }
+  console.log('  ↳ HF3 ReDoS ms/100KB (MIN/3, sau warm-up): ' + times.join(' | '));
+});
+
+// ---- HF2/A6: 4 móc case-sensitive (đỏ trước, chuẩn hoá _N/cờ i sau) ----
+await check('HF2-A6.1 Tử Vi viết thường «cung Mệnh có Tham lang tọa thủ.» → tuviHallucinate critical', async () => {
+  const r = checkNeo('Trong tử vi thì cung Mệnh có Tham lang tọa thủ đấy con.', REAL_BRIEF);
+  BAT(r, 'tuviHallucinate', 'critical');
+});
+await check('HF2-A6.2 Tử Vi HOA «THAM LANG» → vẫn critical', async () => {
+  const r = checkNeo('Trong tử vi thì cung Mệnh có THAM LANG tọa thủ con.', REAL_BRIEF);
+  BAT(r, 'tuviHallucinate', 'critical');
+});
+await check('HF2-A6.3 lục đạo viết thường «ngạ quỷ» + ngữ cảnh đạo → realmContradict critical', async () => {
+  assert.ok(/Địa Ngục/.test(REAL_BRIEF), 'REAL_BRIEF phải có lục đạo Địa Ngục (briefRealm)');
+  const r = checkNeo('Luận lục đạo thì con tái sinh vào ngạ quỷ đấy.', REAL_BRIEF);
+  BAT(r, 'realmContradict', 'critical');
+});
+await check('HF2-A6.4 lục đạo HOA «NGẠ QUỶ» → vẫn critical', async () => {
+  const r = checkNeo('Luận lục đạo: con tái sinh vào NGẠ QUỶ.', REAL_BRIEF);
+  BAT(r, 'realmContradict', 'critical');
+});
+const HF2_BRIEF_REALM_LC = BRIEF_VUONG + '\nLỤC ĐẠO: Nhân đạo.';
+await check('HF2-A6.5 brief ghi «Nhân đạo» viết thường + resp Ngạ Quỷ → vẫn critical (cờ i ở _briefRealm)', async () => {
+  const r = checkNeo('Luận lục đạo: tái sinh vào Ngạ Quỷ đấy.', HF2_BRIEF_REALM_LC);
+  BAT(r, 'realmContradict', 'critical');
+});
+await check('HF2-A6.6 oan-guard: «cự môn» KHÔNG kèm cung/palace → sạch (hoa lẫn thường)', async () => {
+  KO(checkNeo('Đừng nhầm cự môn trong tử vi với lá này thầy ạ.', REAL_BRIEF));
+  KO(checkNeo('Đừng nhầm Cự Môn trong tử vi với lá này thầy ạ.', REAL_BRIEF));
+});
+await check('HF2-A6.7 oan-guard: deny «chỉ luận theo BaZi, không xem cự môn» → sạch', async () => {
+  KO(checkNeo('Chỉ luận theo BaZi, không xem cự môn trong cung mệnh đâu con.', REAL_BRIEF));
+});
+// [HF3/R2] brief phải ghi CÓ DẤU «SAT PHƯƠNG» như buildChartBrief thật (src/engine/ai.js) —
+//   bản tự chế không dấu «SAT PHUONG» ở vòng trước che mất hồi quy regex chết trên brief thật.
+const HF2_BRIEF_SP = BRIEF_VUONG + '\n- SAT PHƯƠNG 2026 TỔNG HỢP (kiểm trước khi khuyên hướng): Năm 2026: hướng KỴ nặng: Bắc (Tuế Phá/Tam Sát), Nam (Thái Tuế/Ngũ Hoàng).';
+await check('HF2-A6.8 sát phương viết thường «đầu giường nên bắc» → satPhuongViolate high', async () => {
+  const r = checkNeo('Năm nay đầu giường nên bắc để an giấc con.', HF2_BRIEF_SP);
+  BAT(r, 'satPhuongViolate', 'high');
+});
+await check('HF2-A6.9 sát phương HOA «nên BẮC» → vẫn bắt', async () => {
+  const r = checkNeo('Năm nay đầu giường nên BẮC.', HF2_BRIEF_SP);
+  BAT(r, 'satPhuongViolate', 'high');
+});
+await check('HF2-A6.10 oan-guard: hướng GHÉP sạch «nên Đông Bắc» (bắc chỉ là thành phần) → sạch, hoa lẫn thường', async () => {
+  KO(checkNeo('Đầu giường nên Đông Bắc cho hợp mệnh con.', HF2_BRIEF_SP));
+  KO(checkNeo('Đầu giường nên đông bắc cho hợp mệnh con.', HF2_BRIEF_SP));
+});
+await check('HF2-A6.11 oan-guard: hướng sạch khác «nên đông / nên tây nam» → sạch', async () => {
+  KO(checkNeo('Bàn làm việc nên đông để đón khí.', HF2_BRIEF_SP));
+  KO(checkNeo('Bếp nên tây nam là tốt nhất con ạ.', HF2_BRIEF_SP));
+});
+await check('HF2-A6.12 hồi quy bắt giữ nguyên: «Hướng cửa nên Nam.» → conflict', async () => {
+  const r = checkNeo('Hướng cửa nên Nam là tốt.', HF2_BRIEF_SP);
+  BAT(r, 'satPhuongViolate', 'high');
+});
+const HF2_BRIEF_SP2 = HF2_BRIEF_SP.replace('hướng KỴ nặng: Bắc (Tuế Phá/Tam Sát), Nam (Thái Tuế/Ngũ Hoàng).', 'hướng KỴ nặng: Đông Bắc (Tuế Phá), Tây Bắc (Ngũ Hoàng).');
+await check('HF2-A6.13 brief phê hướng GHÉP «Đông Bắc (…» + AI khuyên đúng hướng đó → vẫn bắt (token dài-nhất hai vế)', async () => {
+  const r = checkNeo('Đầu giường nên đông bắc để ấm con.', HF2_BRIEF_SP2);
+  BAT(r, 'satPhuongViolate', 'high');
+  const r2 = checkNeo('Đầu giường nên Tây Bắc cho hợp tuổi.', HF2_BRIEF_SP2);
+  BAT(r2, 'satPhuongViolate', 'high');
+});
+
+// [HF3/R2] SÁT PHƯƠNG trên BRIEF THẬT — dựng brief qua engine thật (analyze + buildChartBrief,
+//   vòng lặp như hotfix2-confirm/p6.mjs: 25 năm × 13 ngày = 325 lá). Đo ĐỎ trước khi sửa:
+//   WT 0/325 trong khi HEAD 325/325 (hotfix3/red.log). Bản HEAD xuất bằng
+//   `git show HEAD:src/engine/neo-checker.js` ra thư mục tạm NGOÀI repo
+//   (C:/Users/User/.zcode/tmp-aierr/hotfix3/head/ + constants.js + package.json type:module);
+//   máy không có bản xuất → bỏ qua so HEAD, chốt sàn 300/325.
+await check('HF3-R2.0 sát phương trên BRIEF THẬT (≥300 lá qua engine) — «Hướng cửa nên Nam…» bắt ≥ như HEAD', async () => {
+  let headCheck = null;
+  try { headCheck = (await import('file:///C:/Users/User/.zcode/tmp-aierr/hotfix3/head/neo-checker.js')).checkNeo; } catch { /* không có bản HEAD xuất → chỉ chốt sàn */ }
+  const RESP_SP = 'Hướng cửa nên Nam cho tài lộc.';
+  let n = 0, wtN = 0, headN = 0;
+  for (let y = 1980; y <= 2004; y++) for (let d = 1; d <= 13; d++) {
+    const _bm = ((y + d) % 12) + 1;
+    const b = buildChartBrief(analyze(y, _bm, d, (d % 24), 30, (y % 2 ? 'nam' : 'nu')));
+    n++;
+    if (hasConflict(checkNeo(RESP_SP, b), 'satPhuongViolate')) wtN++;
+    if (headCheck && hasConflict(headCheck(RESP_SP, b), 'satPhuongViolate')) headN++;
+  }
+  assert.ok(n >= 300, 'phải đo ≥300 lá thật (thấy ' + n + ')');
+  assert.ok(wtN >= 300, 'engine phải bắt ≥300/' + n + ' lá (thấy ' + wtN + ')');
+  if (headCheck) assert.ok(wtN >= headN, 'phải bắt ≥ như HEAD (HEAD ' + headN + '/' + n + ' vs WT ' + wtN + '/' + n + ')');
+  console.log('  ↳ sát phương brief thật: WT ' + wtN + '/' + n + (headCheck ? ' · HEAD ' + headN + '/' + n : ' · (không có bản HEAD xuất — chốt sàn 300)'));
+});
+
+// ============================================================================
+//  HF4 (SỬA NÓNG 31/12 — ĐỢT 4, cùng dòng §1 «Sửa nóng sau deploy 31/12»; worktree
+//  fix/ai-sai-2026-12-30; log: C:/Users/User/.zcode/tmp-aierr/hotfix4/ red.log → green.log).
+//  Tương thích Safari/iOS cũ — lookbehind trong mã chạy trên browser: Safari < 16.4 không có
+//  lookbehind → regex literal văng SyntaxError lúc PARSE cả chunk (neo-checker: checkNeo chạy
+//  trên browser, src/main.js:124 → AI chat chết iPhone cũ); chuỗi lookbehind được new RegExp()
+//  NGAY LÚC NẠP MODULE (crisis.js, main.js nhập tĩnh) → chết CẢ app trên máy đó.
+//    HF4-A.0 quét nguồn: 0 lookbehind — PHẠM VI QUÉT CHỈ 3 NHÓM: src/engine/*.js + src/main.js
+//         + src/ui/*.js (entry theo vite.config.js: index.html, game.html; loại trừ script node).
+//         KHÔNG phải «mọi file JS browser».
+//         NỢ BIẾT: src/game/i18n/terms.js:831-855 còn 25 lookbehind literal, nằm trong cây import
+//         tĩnh của index (main.js → engine/ai.js → game/features.js → game/i18n.js → terms.js)
+//         → trang chủ vẫn cần Safari ≥ 16.4; không sửa ở dòng này.
+//    HF4-B.0 hành vi sát phương GIỮ NGUYÊN trên 325 lá THẬT (engine thật): bắt đúng hướng KỴ;
+//         «nên Đông Bắc» KHÔNG oan substring «Bắc»; hoa lẫn viết thường như HEAD.
+// ============================================================================
+await check('HF4-A.0 quét nguồn: 0 lookbehind trong file JS chạy trên browser (src/engine/*.js + src/main.js + src/ui/*.js)', async () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const files = [
+    ...fsSync.readdirSync(path.join(root, 'src', 'engine')).filter((f) => f.endsWith('.js')).map((f) => 'src/engine/' + f),
+    'src/main.js',
+    ...(fsSync.existsSync(path.join(root, 'src', 'ui')) ? fsSync.readdirSync(path.join(root, 'src', 'ui')).filter((f) => f.endsWith('.js')).map((f) => 'src/ui/' + f) : []),
+  ];
+  const hit = [];
+  for (const f of files) {
+    const txt = fsSync.readFileSync(path.join(root, f), 'utf8');
+    const re = /\(\?<[=!]/g;
+    let m;
+    while ((m = re.exec(txt)) !== null) hit.push(f + ':' + txt.slice(0, m.index).split('\n').length);
+  }
+  console.log('  ↳ quét ' + files.length + ' file JS chạy trên browser');
+  assert.equal(hit.length, 0, 'lookbehind trong mã browser — Safari < 16.4 chết khi parse/RegExp: ' + hit.join(', '));
+});
+await check('HF4-B.0 sát phương GIỮ NGUYÊN trên 325 lá THẬT: bắt đúng hướng KỴ + «nên Đông Bắc» không oan substring «Bắc»', async () => {
+  let n = 0, catchMiss = 0, pinFail = 0, guardN = 0;
+  for (let y = 1980; y <= 2004; y++) for (let d = 1; d <= 13; d++) {
+    const _bm = ((y + d) % 12) + 1;
+    const b = buildChartBrief(analyze(y, _bm, d, (d % 24), 30, (y % 2 ? 'nam' : 'nu')));
+    const sp = (b.match(/SAT\s+PHƯƠNG[^\n]*TỔNG HỢP[^\n]*?:\s*([^\n]+)/i) || [])[1];
+    if (!sp) continue;
+    const dirs = [];
+    const dre = /(Đông Bắc|Tây Bắc|Đông Nam|Tây Nam|Bắc|Nam|Đông|Tây)\s*\(/g;
+    let dm;
+    while ((dm = dre.exec(sp)) !== null) dirs.push(dm[1]);
+    if (!dirs.length) continue;
+    n++;
+    // pin 1 — khuyên ĐÚNG hướng KỴ đầu của brief → phải bắt
+    if (!hasConflict(checkNeo('Hướng cửa nên ' + dirs[0] + ' cho tài lộc.', b), 'satPhuongViolate')) catchMiss++;
+    // pin 2 — «nên Đông Bắc»: bắt ⇔ «Đông Bắc» thật sự là hướng KỴ của brief
+    const expectDB = dirs.includes('Đông Bắc');
+    const gotDB = hasConflict(checkNeo('Đầu giường nên Đông Bắc cho hợp mệnh.', b), 'satPhuongViolate');
+    if (expectDB !== gotDB) pinFail++;
+    // pin 3 — KỴ có «Bắc» mà brief cho «Đông Bắc» SẠCH → không được oan substring (≥1 ca thật)
+    if (dirs.includes('Bắc') && !expectDB) { guardN++; if (gotDB) pinFail++; }
+    // pin 4 — viết thường «nên nam»: bắt ⇔ «Nam» là hướng KỴ (hoa lẫn thường như HEAD)
+    if (dirs.includes('Nam') !== hasConflict(checkNeo('Bàn nên nam để đón khí.', b), 'satPhuongViolate')) pinFail++;
+  }
+  console.log('  ↳ HF4: ' + n + ' lá thật · bắt hướng KỴ đầu ' + (n - catchMiss) + '/' + n + ' · ca guard «Đông Bắc»≠«Bắc»: ' + guardN + ' · pin lệch ' + pinFail);
+  assert.ok(n >= 200, 'phải đo ≥200 lá thật có dữ liệu sát phương (thấy ' + n + ')');
+  assert.equal(catchMiss, 0, 'hướng KỴ đầu phải bắt hết (sót ' + catchMiss + '/' + n + ')');
+  assert.equal(pinFail, 0, 'pin «Đông Bắc»/viết thường lệch ' + pinFail + ' lá');
+  assert.ok(guardN > 0, 'phải có ca guard substring thật (thấy ' + guardN + ')');
 });
 
 console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');

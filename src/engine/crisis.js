@@ -16,9 +16,24 @@ export function foldVi(s) {
 
 // Mẫu viết bằng chữ ĐÃ BỎ DẤU, khớp trên chuỗi đã bỏ dấu.
 // «muốn chết» đi sau các từ phóng đại đời thường («đói muốn chết», «cười muốn chết») thì bỏ qua.
-const HYPERBOLE = '(?<!(?:doi|no|nong|lanh|cuoi|suong|ngon|met|buon ngu|ngai|ghen|thom|dep|vui|so|hoi hop|thich|nho|them) )';
+// [HF4] guard phóng đại KHÔNG dùng lookbehind: bản cũ là chuỗi lookbehind được new RegExp() ngay
+//   lúc nạp module (dòng re() dưới), mà main.js/ai.js nhập tĩnh crisis.js → Safari < 16.4 văng
+//   SyntaxError lúc dựng RegExp = chết cả app trên iPhone cũ. Giờ: quét mọi chỗ khớp «muon chet»
+//   rồi kiểm chữ đứng trước trong mã (tương đương từng vị trí khớp của lookbehind cũ — test-crisis).
+const HYPERBOLE_WORDS = ['doi', 'no', 'nong', 'lanh', 'cuoi', 'suong', 'ngon', 'met', 'buon ngu', 'ngai', 'ghen', 'thom', 'dep', 'vui', 'so', 'hoi hop', 'thich', 'nho', 'them'];
+const isHyperbolePre = (folded, index) => {
+  const pre = folded.slice(0, index);
+  return HYPERBOLE_WORDS.some((w) => pre.endsWith(w + ' '));
+};
+const MUON_CHET_RE = /muon chet\b/g;
+/** Có chỗ «muon chet» KHÔNG phóng đại (đứng trước không phải từ đời thường + dấu cách) → mức A. */
+const muonChetReal = (folded) => {
+  let m;
+  MUON_CHET_RE.lastIndex = 0;
+  while ((m = MUON_CHET_RE.exec(folded)) !== null) if (!isHyperbolePre(folded, m.index)) return true;
+  return false;
+};
 const A_FOLDED = [
-  `${HYPERBOLE}muon chet\\b`,
   'tu sat\\b', 'tu van\\b', 'ket lieu (doi|ban than|chinh minh|minh|cuoc song)',
   'khong muon song', 'chang muon song', 'khong con muon song', 'het muon song',
   'nhay (cau|lau) (tu|cho chet|chet)', 'uong thuoc (ngu|chuot) (cho chet|tu|de chet|het)',
@@ -72,7 +87,7 @@ export function crisisCheck(text) {
   const low = raw.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
   const f = foldVi(raw);
   const accented = hasDiacritics(raw);
-  if (RA.some((r) => r.test(f))) return 'A';
+  if (RA.some((r) => r.test(f)) || muonChetReal(f)) return 'A';
   if (accented ? A_ACCENTED.some((w) => low.includes(w)) : RA_PLAIN.some((r) => r.test(f))) return 'A';
   if (RC.some((r) => r.test(f))) return 'C';
   if (RB.some((r) => r.test(f))) return 'B';
