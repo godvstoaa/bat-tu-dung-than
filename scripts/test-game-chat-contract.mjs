@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { buildChartFacts } from '../src/engine/chart-facts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); const ORIGIN = 'https://battu.god8.shop';
 const MASTER_PATH = '/zai/api/paas/v4/chat/completions'; const OWNER_KEY = (o) => `hq-chat:v1:${o}`;
@@ -179,10 +180,25 @@ function resetNet() { try { NET.release?.(); } catch (_) {} NET.release = null; 
 const holdStream = () => { NET.gate = new Promise((r) => { NET.release = r; }); };
 const raceAbort = (signal, p) => new Promise((res, rej) => { const on = () => rej(abortErr()); if (signal) { if (signal.aborted) return on(); signal.addEventListener('abort', on, { once: true }); } p.then(res, rej); });
 const modelJson = (content) => JSON.stringify({ choices: [{ message: { content } }], usage: {} }); const sseFrame = (delta) => ENC.encode(`data: ${JSON.stringify({ id: 'm', choices: [{ index: 0, delta }] })}\n\n`);
+// [MISSING-BOX 2/1/2027] câu trả lời mock PHẢI kết thúc bằng khối két chart-facts ĐÚNG engine —
+// từ 1/1 trả lời thiếu két kích hoạt vòng tự sửa 1 lần (ai.js nhánh missing_box) → lượt SSE kéo dài
+// 2 request ⇒ M11 hết 15000 ms chờ «luồng SSE xong». Box dựng từ buildChartFacts của lá mặc định
+// mkApi (1990-5-15 8:30 nam) — mọi request trong file này dùng lá đó.
+let _factsBoxChunks = null;
+const factsBoxChunks = () => {
+  if (_factsBoxChunks) return _factsBoxChunks;
+  if (!FU || typeof FU.playerChart !== 'function') return [];
+  const R = FU.playerChart({ player: { birth: { y: 1990, m: 5, d: 15, h: 8, mi: 30, gender: 'nam' } } });
+  if (!R) return [];
+  const F = buildChartFacts(R);
+  _factsBoxChunks = ['\n\n```chart-facts\n', '{ "dung": "' + ((F.dung && (F.dung.primaryVi || F.dung.primary)) || 'null') + '", "vuongNhieu": "' + ((F.vuongNhieu && F.vuongNhieu.level) || 'null') + '", "truNgay": "' + ((Array.isArray(F.tru) && F.tru[2] && (F.tru[2].han || F.tru[2].viet)) || 'null') + '", "ky": null, "daiVanHienTai": ' + (F.daiVanHienTai ? '"' + (F.daiVanHienTai.han || F.daiVanHienTai.viet) + '"' : 'null') + ' }\n```'];
+  return _factsBoxChunks;
+};
 function answerSteps(text, { chunk = 40, gap = 6, holdAfter = 0 } = {}) {
   const steps = [{ ms: 4, delta: { reasoning_content: '…' } }];
   let sent = 0, held = false;
   for (let i = 0; i < text.length; i += chunk) { const p = text.slice(i, i + chunk); sent += p.length; steps.push({ ms: gap, delta: { content: p }, hold: holdAfter && !held && sent >= holdAfter ? ((held = true), true) : false }); }
+  for (const p of factsBoxChunks()) steps.push({ ms: gap, delta: { content: p }, hold: false });
   return steps;
 }
 async function masterRoute(rec, init) {

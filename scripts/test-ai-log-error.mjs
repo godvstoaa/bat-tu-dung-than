@@ -13,6 +13,7 @@
 // ============================================================================
 import assert from 'node:assert/strict';
 import { execTool, askAI, AI_TOOLS, SYSTEM_PROMPT } from '../src/engine/ai.js';
+import { buildChartFacts } from '../src/engine/chart-facts.js';
 import { analyze } from '../src/engine/chart.js';
 
 let passed = 0;
@@ -52,6 +53,18 @@ const sseResponse = (deltas) => new Response(new ReadableStream({
 }), { status: 200 });
 const contentDelta = (t) => ({ content: t });
 const toolDelta = (id, name, argsJson) => ({ tool_calls: [{ index: 0, id, function: { name, arguments: argsJson } }] });
+
+// [MISSING-BOX 2/1/2027] khối két chart-facts ĐÚNG engine (buildChartFacts của lá R ở trên) —
+// từ 1/1 câu trả lời KHÔNG có két kích hoạt vòng tự sửa 1 lần (ai.js nhánh missing_box) → các
+// mock test KỲ VỌNG đúng N request phải trả kèm két để không đếm thừa lượt (T5 «đúng 1 request»).
+const factsBox = () => {
+  const F = buildChartFacts(R);
+  return '\n\n```chart-facts\n{ "dung": "' + ((F.dung && (F.dung.primaryVi || F.dung.primary)) || 'null') + '"'
+    + ', "vuongNhieu": "' + ((F.vuongNhieu && F.vuongNhieu.level) || 'null') + '"'
+    + ', "truNgay": "' + ((Array.isArray(F.tru) && F.tru[2] && (F.tru[2].han || F.tru[2].viet)) || 'null') + '"'
+    + ', "ky": null'
+    + ', "daiVanHienTai": ' + (F.daiVanHienTai ? '"' + (F.daiVanHienTai.han || F.daiVanHienTai.viet) + '"' : 'null') + ' }\n```';
+};
 
 // fetch giả định tuyến: /chat/completions → SSE theo kịch bản các round; /api/log-error → theo cài đặt
 const makeChatFetch = ({ rounds, logStatus = 200, logBody = { ok: true, id: 'le-9' }, logReject = false, onLog }) => {
@@ -156,7 +169,7 @@ await test('T5: bắt nguyên body request (buildBody thật) — không lệnh 
   const captured = [];
   await withEnv((url, init = {}) => {
     const u = String(url);
-    if (u.includes('/chat/completions')) { captured.push(JSON.parse(init.body)); return Promise.resolve(sseResponse([contentDelta('Thầy nghe con.')])); }
+    if (u.includes('/chat/completions')) { captured.push(JSON.parse(init.body)); return Promise.resolve(sseResponse([contentDelta('Thầy nghe con.'), contentDelta(factsBox())])); }
     return Promise.reject(new Error('URL lạ ' + u));
   }, false, async () => {
     const out = await askAI(Q, R, CFG, {});
@@ -186,7 +199,7 @@ await test('T6: vòng tool gọi log_error (fetch OK) → askAI trả meta.error
   await withEnv(makeChatFetch({
     rounds: [
       [toolDelta('call_1', 'log_error', JSON.stringify(ARGS))],
-      [contentDelta('Thầy đã ghi nhận ý kiến của con.')],
+      [contentDelta('Thầy đã ghi nhận ý kiến của con.'), contentDelta(factsBox())],
     ],
     onLog: (x) => logCalls.push(x),
   }), false, async () => {
@@ -203,7 +216,7 @@ await test('T6b: vòng tool log_error gửi THẤT BẠI (500, không beacon) �
   await withEnv(makeChatFetch({
     rounds: [
       [toolDelta('call_1', 'log_error', JSON.stringify(ARGS))],
-      [contentDelta('Thầy đã ghi nhận ý kiến của con.')],
+      [contentDelta('Thầy đã ghi nhận ý kiến của con.'), contentDelta(factsBox())],
     ],
     logStatus: 500,
   }), false, async () => {
@@ -214,7 +227,7 @@ await test('T6b: vòng tool log_error gửi THẤT BẠI (500, không beacon) �
 });
 
 await test('T6c: hỏi thường KHÔNG gọi log_error → meta KHÔNG có errorReport (không nhiễu UI)', async () => {
-  await withEnv(makeChatFetch({ rounds: [[contentDelta('Trả lời thường.')]] }), false, async () => {
+  await withEnv(makeChatFetch({ rounds: [[contentDelta('Trả lời thường.'), contentDelta(factsBox())]] }), false, async () => {
     const out = await askAI(Q, R, CFG, {});
     assert.equal(out.source, 'ai');
     assert.equal(out.meta.errorReport, undefined);

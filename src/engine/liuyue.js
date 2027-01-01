@@ -203,4 +203,33 @@ export function computeLiuyue(R, solarYear, patternQuality) {
   return { year: solarYear, months: finalMonths, best, worst };
 }
 
+// ============================================================================
+//  [THÁNG NAY 2/1/2027] MỘT NGUỒN cho «tháng này» (không tham số) — entry lưu nguyệt của tháng
+//  TIẾT KHÍ đang chứa refDate, đúng NĂM CHUỖI: tháng 子 (~7/12→小寒) và 丑 (小寒→立春) vào đầu
+//  năm dương lịch thuộc chuỗi NĂM TRƯỚC — cùng quy ước trụ tháng EightChar mà header brief in
+//  («THÁNG NAY = curMonthGZ»). Trước đây buildChartBrief + analyze_month dùng computeLiuyue(R,
+//  năm-dương-hiện-hành) → cửa sổ 1/1→小寒 hai can-chi khác nhau trên cùng một dòng (vd 2/1/2027:
+//  «THÁNG NAY = 庚子 (Canh Tý) — rating 壬子 (tháng Tý (壬子))») — AI tự mâu thuẫn với chính brief.
+//  Trả { cm, lm, idx, seriesYear }: cm = entry tháng hiện tại (null nếu không tính được),
+//  lm = cả chuỗi 12 tháng của năm chuỗi (dùng cho best/worst ghi chú), idx = chỉ tiết khí 0..11.
+// ============================================================================
+const _ZHI2LY = { 寅:0,卯:1,辰:2,巳:3,午:4,未:5,申:6,酉:7,戌:8,亥:9,子:10,丑:11 };
+export function liuyueMonthFor(R, refDate = new Date(), patternQuality) {
+  const d = (refDate instanceof Date) ? refDate : new Date(refDate);
+  let idx = -1;
+  // [nhãn tháng trước 小寒 2/1/2027] idx lấy từ getEightChar().getMonthZhi() — CẤP GIỜ-TIẾT
+  //   (lật đúng giây tiết), CÙNG NGUỒN + CÙNG quy ước 12:00 với nhãn curMonthGZ (ai.js nowSolar
+  //   ghim 12:00). Trước đây dùng Lunar.getMonthZhi() CẤP NGÀY (lật cả ngày tiết) → đúng NGÀY
+  //   TIẾT hai nguồn lệch một bậc: vd 5/1/2027 (小寒 22:09) Lunar cả ngày đã 丑 → rating 辛丑
+  //   trong khi EightChar 12:00 còn 庚子 → «THÁNG NAY = 庚子 — rating 辛丑». (T13 test neo.)
+  try { idx = _ZHI2LY[Solar.fromYmdHms(d.getFullYear(), d.getMonth() + 1, d.getDate(), 12, 0, 0).getLunar().getEightChar().getMonthZhi()]; } catch (_) {}
+  // Năm chuỗi: idx 11 (丑) luôn thuộc chuỗi năm trước; idx 10 (子) thuộc năm trước khi hôm nay
+  //   là tháng 1 dương (còn trong 子 mở từ ~7/12 năm trước), năm nay khi đang tháng 12.
+  const seriesYear = (idx === 11 || (idx === 10 && d.getMonth() + 1 === 1)) ? d.getFullYear() - 1 : d.getFullYear();
+  let lm = null;
+  try { lm = computeLiuyue(R, seriesYear, patternQuality); } catch (_) { lm = null; }
+  const cm = (lm && Array.isArray(lm.months)) ? (lm.months[idx] || null) : null;
+  return { cm, lm, idx, seriesYear };
+}
+
 export { MONTH_ZH, MONTH_LABEL };

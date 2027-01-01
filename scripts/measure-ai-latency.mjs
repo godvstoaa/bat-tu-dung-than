@@ -29,6 +29,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
+import { buildChartFacts } from '../src/engine/chart-facts.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -40,6 +41,16 @@ const PROBE_PATH = '/favicon.ico'; // chỉ để đo nền mạng của máy đ
 const UA = 'hq-measure-ai-latency/1.0 (node; QA by site owner)'; // ASCII thuần: giá trị header chỉ nhận Latin-1
 // Lá số mẫu theo đề bài 15/06/1995 12:00 (đề bài không ghi giới tính → lấy nam, ghi trong method).
 const SAMPLE = { year: 1995, month: 6, day: 15, hour: 12, minute: 0, gender: 'nam' };
+// [MISSING-BOX 2/1/2027] câu trả lời mock của chầy đo (vòng role==='tool') phải kết thúc bằng khối
+// két chart-facts ĐÚNG engine — thiếu két nay kích hoạt vòng tự sửa 1 lần (ai.js missing_box) →
+// totalMs/rounds đo nhầm 2 lượt thay vì 1 lượt sinh. Box từ buildChartFacts của lá mẫu R.
+// Khai báo Ở ĐẦY (trước `await main()` dòng 106) — mẫu của lỗi TDZ cũ ghi ở dòng 102.
+const factsText = (R) => {
+  try {
+    const F = buildChartFacts(R);
+    return '\n\n```chart-facts\n{ "dung": "' + ((F.dung && (F.dung.primaryVi || F.dung.primary)) || 'null') + '", "vuongNhieu": "' + ((F.vuongNhieu && F.vuongNhieu.level) || 'null') + '", "truNgay": "' + ((Array.isArray(F.tru) && F.tru[2] && (F.tru[2].han || F.tru[2].viet)) || 'null') + '", "ky": null, "daiVanHienTai": ' + (F.daiVanHienTai ? '"' + (F.daiVanHienTai.han || F.daiVanHienTai.viet) + '"' : 'null') + ' }\n```';
+  } catch (_) { return ''; }
+};
 const SHOP_TYPE = 'duoc'; // Dược Phòng — tiệm có hàng và tuyển người (jobs.js JOB_OF_SHOP)
 const PLAYER = 'Văn An';
 // Nhãn ngôn ngữ game dán vào câu hỏi khi lang = vi — y hệt master-ui.js:78 (chuỗi nội tuyến, không export).
@@ -155,7 +166,7 @@ async function main() {
   say(`lá số mẫu ${SAMPLE.day}/${SAMPLE.month}/${SAMPLE.year} ${SAMPLE.hour}:${String(SAMPLE.minute).padStart(2, '0')} ${SAMPLE.gender} · brief đầy đủ ${FULL_BRIEF} ký tự · model ${CFG.model} · ${Array.isArray(ai.AI_TOOLS) ? ai.AI_TOOLS.length : '?'} tool · persona ${M.persona} (personaForce=${personaForce})`);
 
   // ---- fetch đo: url tương đối → origin, đếm ngân sách, ghi thời điểm có headers ----
-  const realFetch = MOCK ? makeMock(NC, argv.includes('--mock-503')) : globalThis.fetch;
+  const realFetch = MOCK ? makeMock(NC, argv.includes('--mock-503'), R) : globalThis.fetch;
   const reqLog = [], swallowed = [];
   let llmUsed = 0, npcUsed = 0, probeUsed = 0, cur = null, stopAfter = null;
   globalThis.fetch = async function measureFetch(input, init = {}) {
@@ -361,7 +372,8 @@ function previousRun(file) {
 
 // Mô phỏng máy chủ để tự thử đoạn đo (không gọi mạng): luồng thầy 2 vòng (tool → trả lời; failFirst: request LLM
 // đầu tiên trả 503 như khi proxy hết backend), NPC trả đúng hình dạng thật của máy chủ.
-function makeMock(NC, failFirst) {
+// [MISSING-BOX 2/1/2027] factsText khai báo ở ĐẦU file (trước `await main()`) — xem dòng 42.
+function makeMock(NC, failFirst, R) {
   const enc = new TextEncoder();
   const frame = (delta) => enc.encode('data: ' + JSON.stringify({ id: 'mock', choices: [{ index: 0, delta }] }) + '\n\n');
   const DONE = () => enc.encode('data: [DONE]\n\n');
@@ -378,7 +390,7 @@ function makeMock(NC, failFirst) {
     if (failFirst && llmSeen++ === 0) return new Response(JSON.stringify({ error: { message: 'mock: mọi backend đều thất bại', type: 'free_disabled' } }), { status: 503, headers: { 'Content-Type': 'application/json' } });
     const last = body.messages[body.messages.length - 1];
     const steps = last.role === 'tool'
-      ? [[15, frame({ role: 'assistant', reasoning_content: '…' })], [25, frame({ reasoning_content: '…' })], [10, frame({ content: '\n' })], [15, frame({ content: 'Thầy xem lá số này.' })], [5, DONE()]]
+      ? [[15, frame({ role: 'assistant', reasoning_content: '…' })], [25, frame({ reasoning_content: '…' })], [10, frame({ content: '\n' })], [15, frame({ content: 'Thầy xem lá số này.' })], [5, frame({ content: factsText(R) })], [5, DONE()]]
       : [[10, frame({ role: 'assistant', reasoning_content: '…' })], [20, frame({ tool_calls: [{ index: 0, id: 'call_mock_1', type: 'function', function: { name: 'analyze_year', arguments: '{"year":' } }] })], [5, frame({ tool_calls: [{ index: 0, function: { arguments: '2026}' } }] })], [5, DONE()]];
     const stream = new ReadableStream({ async start(c) { for (const [ms, f] of steps) { await sleep(ms); c.enqueue(f); } c.close(); } });
     return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });

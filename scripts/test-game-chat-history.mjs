@@ -36,6 +36,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
+import { buildChartFacts } from '../src/engine/chart-facts.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -605,6 +606,21 @@ const TOOL_ROUND = [
 ];
 // Vòng trả lời: reasoning (→ onStatus «💭 đang đọc lá số…», ai.js:2955) rồi content thành mảnh.
 // holdAfter: sau đủ N ký tự thì giữ stream (test tự NET.release()); failAfter: sau đủ N ký tự thì MẤT MẠNG.
+// [MISSING-BOX 2/1/2027] câu trả lời mock PHẢI kết thúc bằng khối két chart-facts ĐÚNG engine —
+// từ 1/1 trả lời thiếu két kích hoạt vòng tự sửa 1 lần (ai.js nhánh missing_box) → sinh request
+// thứ 2 (H0 «đúng 1 request», V5 «2 !== 2», V9 tự hỏi «2 !== 1») và test chờ đúng 1 lượt SSE hết giờ
+// (V1/V3/V4/V8/T9/T23). Box dựng từ buildChartFacts của lá BIRTH_A — MỌI request trong file này đều
+// dùng lá đó (V5 đổi sang BIRTH_B chỉ để kiểm lịch sử, KHÔNG kèm request AI). Box nằm CUỐI kịch bản:
+// failAfter (mất mạng giữa stream) cắt trước khi tới box — đúng như lượt thật mất mạng không có két.
+let _factsBoxChunks = null;
+const factsBoxChunks = () => {
+  if (_factsBoxChunks) return _factsBoxChunks;
+  if (!ST || typeof ST.chartOf !== 'function') return [];
+  const R = ST.chartOf({ year: BIRTH_A.y, month: BIRTH_A.m, day: BIRTH_A.d, hour: BIRTH_A.h, minute: BIRTH_A.mi, gender: BIRTH_A.gender });
+  const F = buildChartFacts(R);
+  _factsBoxChunks = ['\n\n```chart-facts\n', '{ "dung": "' + ((F.dung && (F.dung.primaryVi || F.dung.primary)) || 'null') + '", "vuongNhieu": "' + ((F.vuongNhieu && F.vuongNhieu.level) || 'null') + '", "truNgay": "' + ((Array.isArray(F.tru) && F.tru[2] && (F.tru[2].han || F.tru[2].viet)) || 'null') + '", "ky": null, "daiVanHienTai": ' + (F.daiVanHienTai ? '"' + (F.daiVanHienTai.han || F.daiVanHienTai.viet) + '"' : 'null') + ' }\n```'];
+  return _factsBoxChunks;
+};
 function answerSteps(text, { chunk = 28, gap = 8, holdAfter = 0, failAfter = 0 } = {}) {
   const steps = [{ ms: 4, delta: { reasoning_content: '…' } }];
   let sent = 0, held = false;
@@ -615,6 +631,7 @@ function answerSteps(text, { chunk = 28, gap = 8, holdAfter = 0, failAfter = 0 }
     if (failAfter && sent >= failAfter) { steps.push({ error: 'Failed to fetch' }); return steps; }
     if (holdAfter && !held && sent >= holdAfter) { steps.push({ gate: true }); held = true; }
   }
+  for (const piece of factsBoxChunks()) steps.push({ ms: gap, delta: { content: piece } });
   return steps;
 }
 async function runSteps(c, steps, rec, signal) {

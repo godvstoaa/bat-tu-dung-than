@@ -41,7 +41,7 @@ import { analyzeKongwang } from './kongwang.js';
 import { analyzePillarAges } from './pillar-age.js';
 import { nayinInfo } from './nayin.js';
 import { analyzeChangsheng } from './changsheng-deep.js';
-import { computeLiuyue } from './liuyue.js';
+import { computeLiuyue, liuyueMonthFor } from './liuyue.js';
 import { analyzeLiuRi, findGoodDays } from './liuri.js';
 import { dailyGuide } from './daily-guide.js'; // [loop 1102] directions (caishen/xishen/fushen) cho analyze_day
 import { computeYearDaily } from './year-daily.js';
@@ -285,11 +285,16 @@ export function buildChartBrief(R) {
     // [cycle 53] chỉ số TIẾT KHÍ của tháng hiện tại (getMonthZhi→idx) — KHÔNG phải lunar/dương month number.
     //   Trước đây dùng lunar getMonth (brief) vs solar getMonth (analyze_month tool) → 2 kết quả khác nhau
     //   cho cùng "tháng này" (甲午 vs 乙未) → rule-12 verify-trap. Nay cả 2 dùng getMonthZhi→节气 idx.
-    const ZHI_LYIDX = { 寅:0,卯:1,辰:2,巳:3,午:4,未:5,申:6,酉:7,戌:8,亥:9,子:10,丑:11 };
-    let curJieqiIdx = -1;
-    try { curJieqiIdx = ZHI_LYIDX[Solar.fromYmdHms(_now.getFullYear(), _now.getMonth() + 1, _now.getDate(), 12, 0, 0).getLunar().getMonthZhi()]; } catch (_) {}
-    const lm = computeLiuyue(R, curYear, R.patternQuality);
-    const cm = curJieqiIdx >= 0 ? lm.months[curJieqiIdx] : null;
+    // [THÁNG NAY 2/1/2027] rating «THÁNG NAY» dùng MỘT NGUỒN trụ tháng tiết khí với nhãn (curMonthGZ —
+    //   EightChar của hôm nay tại 12:00): liuyueMonthFor lấy idx từ getEightChar().getMonthZhi()
+    //   (CẤP GIỜ-TIẾT — cùng nguồn + cùng quy ước 12:00, lật đúng giây tiết) và chọn đúng NĂM CHUỖI
+    //   (tháng 子/丑 vào đầu năm dương thuộc chuỗi năm trước) → cm.ganZhi === curMonthGZ mọi ngày,
+    //   kể cả NGÀY TIẾT. Trước này idx lấy Lunar.getMonthZhi() cấp NGÀY → đúng ngày tiết hai nguồn
+    //   lệch một bậc (vd 5/1/2027 «庚子 … rating 辛丑»); trước nữa computeLiuyue(R, curYear) theo năm
+    //   dương lịch → cửa sổ 1/1→小寒 cùng một dòng in hai can-chi (vd «庚子 … rating 壬子»). (T13 neo.)
+    const _lyNow = liuyueMonthFor(R, _now, R.patternQuality);
+    const lm = _lyNow.lm;
+    const cm = _lyNow.cm;
     if (cm) {
       // [G1-PHASE 2b 31/12/2026] THÁNG NAY = MỘT verdict «TỔNG» như đại vận/lưu niên. adjustLiuyueByGeju
       //   (pattern-quality.js:1114, gọi tại liuyue.js:198 khi computeLiuyue nhận R.patternQuality) ĐÃ cộng
@@ -2160,17 +2165,25 @@ export function execTool(name, args, R) {
       case 'analyze_month': {
         const n = new Date();
         const yr = a.year ?? n.getFullYear(); const mo = a.month ?? (n.getMonth() + 1);
-        const lm = computeLiuyue(R, yr, R.patternQuality);
         // [loop 559 FIX BUG1] idx phải dùng CÙNG ngày nguồn như brief header (curMonthGZ = today).
         //   Trước đây cố định ngày 15 → đầu tháng (trước tiết khí, vd 1-5/6 trước 芒种) idx lệch
         //   vs brief → AI tự mâu thuẫn«tháng này». Nay:«tháng này» (no params) dùng hôm nay,
         //   tháng cụ thể dùng ngày 15 (đại diện giữa tháng).
+        // [THÁNG NAY 2/1/2027] «tháng này» (no params) đi qua liuyueMonthFor — MỘT hàm với buildChartBrief:
+        //   đúng NĂM CHUỖI tiết khí (子/丑 đầu năm dương thuộc chuỗi năm trước) → tool trả cùng can-chi
+        //   với nhãn/rating «THÁNG NAY» của brief mọi ngày trong năm. Tháng/năm chỉ rõ giữ nguyên hợp
+        //   đồng cũ (chuỗi năm dương của năm được hỏi — user muốn xem tháng cụ thể của năm đó).
         const ZLI = { 寅:0,卯:1,辰:2,巳:3,午:4,未:5,申:6,酉:7,戌:8,亥:9,子:10,丑:11 };
         const thisMonth = (a.year == null && a.month == null);
-        const dayForIdx = thisMonth ? n.getDate() : 15;
-        let idx = -1;
-        try { idx = ZLI[Solar.fromYmdHms(yr, mo, dayForIdx, 12, 0, 0).getLunar().getMonthZhi()]; } catch (_) {}
-        const cm = idx >= 0 ? lm.months[idx] : null;
+        let lm, cm, idx = -1;
+        if (thisMonth) {
+          ({ lm, cm, idx } = liuyueMonthFor(R, n, R.patternQuality));
+        } else {
+          lm = computeLiuyue(R, yr, R.patternQuality);
+          const dayForIdx = 15;
+          try { idx = ZLI[Solar.fromYmdHms(yr, mo, dayForIdx, 12, 0, 0).getLunar().getMonthZhi()]; } catch (_) {}
+          cm = idx >= 0 ? lm.months[idx] : null;
+        }
         // [loop 4] Trả thêm gejuDelta/gejuNote để AI biết tháng có 格局 喜忌.
         return cm ? { month: mo, ganZhi: cm.ganZhi, ganGod: cm.ganGod, rating: cm.rating, gejuDelta: cm.gejuDelta || 0, gejuNote: cm.gejuNote || '' } : { error: 'không tính được tháng ' + mo };
       }
@@ -2973,17 +2986,32 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
   let _repairSent = false; // đã GỬI lệnh sửa trong lần gọi này chưa (đúng 1 lần — không sửa lần 2)
   let _repairMismatches = []; // mismatch của bản GỐC (gắn vào meta.repair để log ai_chat)
   let _repairOriginal = null; // [G3f/LOW-1] {facts, factCheck} của BẢN GỐC lúc gửi lệnh sửa — trả lại khi bản sửa rỗng
+  let _repairKind = null; // [MISSING-BOX 1/1/2027] loại lượt sửa: 'mismatch' (lệch két) | 'missing_box' (thiếu két)
   // [G3f/LOW-1] đường trả BẢN GỐC khi bản sửa rỗng — dùng chung cho 2 điểm: stream sửa 0 ký tự
   //   (`if (!content)`) và bản sửa chỉ có khối két (cleanText rẽ rỗng sau parse). meta.repair
-  //   = {attempt:1, ok:false, reason:'empty', mismatches bản gốc}; factCheck = bản GỐC (ok=false)
+  //   = {attempt:1, kind, ok:false, reason:'empty', mismatches bản gốc}; factCheck = bản GỐC (ok=false)
   //   → UI vẫn vẽ dòng hiệu chỉnh thay vì bong bóng trắng mất chữ gốc.
-  const _repairEmptyReturn = () => ({ source: 'ai', text: _repairOriginal.facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _repairOriginal.facts.declared, factCheck: _repairOriginal.factCheck, repair: { attempt: 1, ok: false, reason: 'empty', mismatches: _repairMismatches }, ...(_errorReport ? { errorReport: _errorReport } : {}) } });
+  const _repairEmptyReturn = () => ({ source: 'ai', text: _repairOriginal.facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _repairOriginal.facts.declared, factCheck: _repairOriginal.factCheck, repair: { attempt: 1, kind: _repairKind, ok: false, reason: 'empty', mismatches: _repairMismatches }, ...(_errorReport ? { errorReport: _errorReport } : {}) } });
   const _repairInstruction = (mm) => {
     const lines = mm.map((m) => '- ' + m.field + ': engine = ' + m.truth + ' (câu trả lời ghi ' + m.said + ')').join('\n');
     return '[ĐỐI CHIẾU ENGINE — KÉT CHART-FACTS LỆCH] Câu trả lời vừa rồi khai lệch dữ liệu lá số so với engine. Các dòng lệch:\n'
       + lines
       + '\n\nYÊU CẦU: viết lại TOÀN BỘ câu trả lời — giữ nguyên cấu trúc và ý, thay mọi giá trị sai ở trên bằng ĐÚNG giá trị engine ở trên, không tranh luận, không xin lỗi. Kết thúc bằng ĐÚNG MỘT khối ```chart-facts đủ 5 trường (dung, vuongNhieu, truNgay, ky, daiVanHienTai) ghi đúng giá trị engine (không chắc trường nào thì ghi null), khối chỉ xuất hiện đúng 1 lần ở cuối câu.';
   };
+  // [MISSING-BOX 1/1/2027 — quyết định user] NHÁNH THỨ HAI của vòng tự sửa: câu trả lời KHÔNG có
+  //   khối két chart-facts (declared === null) → cũng tự sửa đúng 1 lần: push bản gốc + lệnh bổ sung
+  //   két NGUYÊN VĂN kèm ĐÚNG 5 giá trị engine (buildChartFacts(R)) để model chép. Giá trị dạng hiển thị
+  //   Việt (viet/primaryVi/level) ưu tiên, rớt về Hán; thiếu → 'null'. Tổng vẫn ≤ 2 lần sinh cho một
+  //   lần askAI; Dừng/đổi lá/bail tái dùng đúng đường của nhánh lệch két (không nhánh riêng).
+  const _factsValueLines = (F) => [
+    'dung: ' + ((F && F.dung && (F.dung.primaryVi || F.dung.primary)) || 'null'),
+    'vuongNhieu: ' + ((F && F.vuongNhieu && F.vuongNhieu.level) || 'null'),
+    'truNgay: ' + ((F && Array.isArray(F.tru) && F.tru[2] && (F.tru[2].viet || F.tru[2].han)) || 'null'),
+    'ky: ' + ((F && F.ky && (F.ky.viet || F.ky.han)) || 'null'),
+    'daiVanHienTai: ' + ((F && F.daiVanHienTai && (F.daiVanHienTai.viet || F.daiVanHienTai.han)) || 'null'),
+  ].join('\n');
+  const _missingBoxInstruction = (F) => '[THIẾU KÉT CHART-FACTS] Câu trả lời vừa rồi thiếu khối ```chart-facts bắt buộc ở cuối. Viết lại TOÀN BỘ câu trả lời — giữ nguyên nội dung và lập trường, KHÔNG thêm nhận định mới — rồi kết thúc bằng ĐÚNG MỘT khối ```chart-facts đủ 5 trường (dung, vuongNhieu, truNgay, ky, daiVanHienTai) ghi ĐÚNG các giá trị engine sau, không chắc trường nào thì ghi null:\n'
+    + _factsValueLines(F);
   const _bail = (reason) => {
     const last = messages.slice(histLen).reverse().find((m) => m.role === 'assistant' && m.content); // [H7] history (lượt hỏi trước) tuyệt đối không được nhặt làm câu mới
     const meta = { rounds: _roundsDone, totalMs: Date.now() - _tStart, bailed: reason, repair: { attempt: 0, ok: null, mismatches: [] } };
@@ -3063,7 +3091,18 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
         //   return chuỗi rỗng làm bong bóng trắng mất bản gốc.
         if (!_facts.cleanText && _repairOriginal) return _repairEmptyReturn();
         _roundsDetail.push('repair');
-        return { source: 'ai', text: _facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _facts.declared, factCheck: _factCheck, repair: { attempt: 1, ok: _factCheck ? _factCheck.ok : null, mismatches: _repairMismatches }, ...(_errorReport ? { errorReport: _errorReport } : {}) } };
+        // [MISSING-BOX 1/1/2027] bản sửa VẪN thiếu két → trả BẢN SỬA (đã có đủ 5 giá trị engine trong
+        //   lệnh nên thường vẫn tốt hơn bản gốc không két), repair.ok=false reason='missing_box',
+        //   KHÔNG sửa lần 2 (tổng vẫn ≤ 2 lần sinh cho một lần askAI).
+        if (_repairKind === 'missing_box' && !_facts.declared) {
+          return { source: 'ai', text: _facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: null, factCheck: null, repair: { attempt: 1, kind: 'missing_box', ok: false, reason: 'missing_box', mismatches: [] }, ...(_errorReport ? { errorReport: _errorReport } : {}) } };
+        }
+        // [MISSING-BOX] kind='missing_box' + bản sửa CÓ két → ok theo validate của BẢN SỬA, mismatches
+        //   = của BẢN SỬA nếu lệch; kind='mismatch' giữ nguyên hợp đồng cũ (mismatches = của BẢN GỐC).
+        const _repMm = _repairKind === 'missing_box'
+          ? ((_factCheck && Array.isArray(_factCheck.mismatches)) ? _factCheck.mismatches : [])
+          : _repairMismatches;
+        return { source: 'ai', text: _facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _facts.declared, factCheck: _factCheck, repair: { attempt: 1, kind: _repairKind || 'mismatch', ok: _factCheck ? _factCheck.ok : null, mismatches: _repMm }, ...(_errorReport ? { errorReport: _errorReport } : {}) } };
       }
       // [G3f/LOW-4] câu trả lời CHỈ có khối két (tách xong cleanText rỗng — hoặc whitespace thuần
       //   đã rơi `if (!content)` phía trên) → coi như NỘI DUNG RỖNG, đi vào đường xử «stream rỗng»
@@ -3080,11 +3119,27 @@ ${CRISIS_B_STRIP}`, meta: Object.assign({ rounds: _roundsDone, totalMs: Date.now
         //   Lượt sửa ăn 1 attempt trong trần totalAttempts<9 có sẵn (hết attempt → _bail trả bản gốc);
         //   step=-1 cho lượt sửa vòng riêng — 5 vòng tool rồi lệch vẫn được sửa (trần source giữ nguyên).
         _repairSent = true;
+        _repairKind = 'mismatch';
         _repairOriginal = { facts: _facts, factCheck: _factCheck }; // [G3f/LOW-1] giữ bản gốc — trả lại nếu bản sửa rỗng
         _repairMismatches = _factCheck.mismatches.map((m) => ({ field: m.field, said: m.said, truth: m.truth }));
         messages.push({ role: 'assistant', content });
         messages.push({ role: 'user', content: _repairInstruction(_repairMismatches) });
         if (onStatus) onStatus('Đang hiệu chỉnh theo engine…');
+        step = -1; continue;
+      }
+      // [MISSING-BOX 1/1/2027 — quyết định user] nhánh THỨ HAI: KHÔNG có khối két nào trong câu trả
+      //   lời (declared === null) → cũng TỰ SỬA đúng 1 lần (trước đây bỏ qua — quyết định cũ «thiếu
+      //   két → không sửa» được user lật 1/1). Chỉ chạy khi nguồn là AI (vòng này nằm trong đường
+      //   stream AI; local fallback không vào đây) và khi câu trả lời gốc CÓ nội dung (đã qua hai cổng
+      //   `!content` và `!_facts.cleanText` phía trên). Push bản gốc + lệnh bổ sung két NGUYÊN VĂN kèm
+      //   5 giá trị engine buildChartFacts(R); vòng kế stream như thường (cùng gate, cùng trần).
+      if (_facts.declared === null) {
+        _repairSent = true;
+        _repairKind = 'missing_box';
+        _repairOriginal = { facts: _facts, factCheck: null }; // bản gốc không két — trả lại nếu bản sửa rỗng
+        messages.push({ role: 'assistant', content });
+        messages.push({ role: 'user', content: _missingBoxInstruction(buildChartFacts(R)) });
+        if (onStatus) onStatus('Đang hiệu chỉnh theo engine…'); // GIỮ NGUYÊN chuỗi — main.js khớp chính xác cho _repairWait
         step = -1; continue;
       }
       return { source: 'ai', text: _facts.cleanText, meta: { rounds: _roundsDone, totalMs: Date.now() - _tStart, detail: _roundsDetail, toolsOn0: !_isTrivial(question), why: 'ok', declaredFacts: _facts.declared, factCheck: _factCheck, repair: { attempt: 0, ok: null, mismatches: [] }, ...(_errorReport ? { errorReport: _errorReport } : {}) } };

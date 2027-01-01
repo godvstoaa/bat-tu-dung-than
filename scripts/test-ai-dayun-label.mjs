@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { analyze } from '../src/engine/chart.js';
 import { buildChartBrief, SYSTEM_PROMPT } from '../src/engine/ai.js';
 import { composeAnswer } from '../src/engine/nlg.js';
-import { computeLiuyue } from '../src/engine/liuyue.js';
+import { computeLiuyue, liuyueMonthFor } from '../src/engine/liuyue.js';
 import { checkNeo } from '../src/engine/neo-checker.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -257,7 +257,10 @@ const oldNlg = await import(pathToFileURL(headNlgPath).href);
 const newNlg = { composeAnswer }; // bản chạy hiện tại — cùng điểm vào localFallback (ai.js:2841 composeAnswer(question, R))
 const NLG_Q = 'dai van luu nien bao gio doi'; // detectIntent → isTiming → composer có pTiming (nlg.js:1287)
 const localLines = (mod, R) => { const b = mod.composeAnswer(NLG_Q, R); return [b.lead || '', ...(b.paragraphs || [])]; };
-const computeLiuyueSafe = (R) => { try { return computeLiuyue(R, new Date().getFullYear(), R.patternQuality).months || []; } catch (_) { return []; } };
+// [THÁNG NAY 2/1/2027] tra tháng «bây giờ» qua liuyueMonthFor (MỘT nguồn với brief) — trước đây
+//   computeLiuyue(R, new Date().getFullYear()) theo năm dương → cửa sổ 1/1→小寒 find(ganZhi nhãn) trượt
+//   (nhãn 庚子 chỉ có trong chuỗi năm trước) → cmF null → cho phép số thêm sai (cgd=0).
+const computeLiuyueSafe = (R) => { try { return (liuyueMonthFor(R, new Date(), R.patternQuality).lm || {}).months || []; } catch (_) { return []; } };
 
 // --- T6: lưu niên — một verdict/năm, 0 dòng ≥2 nhãn trái chiều ----------------
 await check('T6 corpus 500 lá (≥300 yêu cầu): 0 dòng LƯU NIÊN có ≥2 nhãn trái chiều + mỗi năm đúng 1 từ rating (đỏ: dòng cũ gom cả ★格局喜 lẫn ⚠格局忌)', async () => {
@@ -361,21 +364,34 @@ await check('T10 FREEZE: lưu niên (năm/can-chi/rating/★nay) + THÁNG NAY (r
       checked++;
     }
     // (b) THÁNG NAY: cùng MỘT từ rating; số cũ ⊆ số mới; số thêm chỉ |gejuDelta| tháng này
+    //     [THÁNG NAY 2/1/2027] dòng THÁNG NAY phụ thuộc NGÀY (curYear + chuỗi liuyue theo năm dương);
+    //     cache HEAD ghim ngày cũ → từ 1/1 tới trước 小寒 hai bên lấy khác chuỗi năm (庚子 vs 壬子) —
+    //     NỢ «hai can-chi cùng một dòng» đang được vá (T12). Freeze số/chữ chỉ áp dụng khi hai bên
+    //     CÙNG trụ tháng rating; trong cửa sổ lệch trụ → ghim hợp đồng MỘT NGUỒN mới (nhãn = rating).
     const oM = monthLine(bo), nM = monthLine(bn);
     assert.ok(oM && nM, 'mất dòng THÁNG NAY khi freeze');
-    const rwO = ratingWordsIn(oM), rwN = ratingWordsIn(nM);
-    assert.equal(rwO.length, 1, `dòng cũ THÁNG NAY có ${rwO.length} từ rating`);
-    assert.equal(rwN.length, 1, `dòng mới THÁNG NAY có ${rwN.length} từ rating (cũ: ${rwO.join(',')})`);
-    assert.equal(rwN[0], rwO[0], `rating THÁNG NAY đổi: «${rwO.join(',')}» → «${rwN.join(',')}»`);
-    // ghim đúng tháng hiện tại: ganZhi ngay sau «= » trong tiền tố chung cũ/mới (KHÔNG dò cả dòng —
+    const gzNewM = (nM.match(/= ([^\s(]+) \(/) || [])[1] || '';
+    const rOldGZ = (oM.match(/rating ([^\s(]+) \(/) || [])[1] || '';
+    const rNewGZ = (nM.match(/rating ([^\s(]+) \(/) || [])[1] || '';
+    // ghim đúng tháng hiện tại: ganZhi ngay sau «= » trong tiền tố (KHÔNG dò cả dòng —
     //   ghi chú «tháng CÁT: tháng Thìn (壬辰)…» chứa ganZhi tháng KHÁC sẽ làm find nhầm tháng)
-    const _mgz = (oM.match(/= ([^\s(]+) \(/) || [])[1] || '';
+    const _mgz = gzNewM || (oM.match(/= ([^\s(]+) \(/) || [])[1] || '';
     const cmF = lms.find((m) => m.ganZhi === _mgz) || null;
     const cgd = Math.abs(cmF?.gejuDelta || 0);
-    assert.ok(subIn(numsOf(oM), numsOf(nM)), `THÁNG NAY mất/đổi số cũ: ${oM.slice(0, 90)}`);
-    const usedM = [...numsOf(nM)];
-    for (const n of numsOf(oM)) { const k = usedM.indexOf(n); if (k >= 0) usedM.splice(k, 1); }
-    for (const x of usedM) assert.ok(x === cgd, `THÁNG NAY số thêm lạ ${x} (cho phép ${cgd})`);
+    assert.equal(rNewGZ, gzNewM, `THÁNG NAY hai nguồn trên cùng một dòng (nhãn ${gzNewM} vs rating ${rNewGZ}) — hợp đồng MỘT NGUỒN`);
+    if (rOldGZ && rNewGZ && rOldGZ !== rNewGZ) {
+      // cửa sổ ranh giới năm: rating đổi trụ là ĐÚNG (vá NỢ) — bỏ freeze chữ/số so cache cũ theo ngày
+      console.log(`    … THÁNG NAY cửa sổ ranh giới năm (rating cũ ${rOldGZ} → mới ${rNewGZ}) — ghim hợp đồng một nguồn, bỏ freeze theo cache ngày cũ`);
+    } else {
+      const rwO = ratingWordsIn(oM), rwN = ratingWordsIn(nM);
+      assert.equal(rwO.length, 1, `dòng cũ THÁNG NAY có ${rwO.length} từ rating`);
+      assert.equal(rwN.length, 1, `dòng mới THÁNG NAY có ${rwN.length} từ rating (cũ: ${rwO.join(',')})`);
+      assert.equal(rwN[0], rwO[0], `rating THÁNG NAY đổi: «${rwO.join(',')}» → «${rwN.join(',')}»`);
+      assert.ok(subIn(numsOf(oM), numsOf(nM)), `THÁNG NAY mất/đổi số cũ: ${oM.slice(0, 90)}`);
+      const usedM = [...numsOf(nM)];
+      for (const n of numsOf(oM)) { const k = usedM.indexOf(n); if (k >= 0) usedM.splice(k, 1); }
+      for (const x of usedM) assert.ok(x === cgd, `THÁNG NAY số thêm lạ ${x} (cho phép ${cgd})`);
+    }
     // (c) luận cục bộ: dòng «Đại vận CÁT:» / «Đại vận cần THẬN TRỌNG:» — số cũ ⊆ số mới (chữ đổi, tuổi/giữ nguyên)
     const cached = localCache[corpus.findIndex((c) => c.R === R)];
     for (const key of ['Đại vận CÁT:', 'Đại vận cần THẬN TRỌNG:']) {
@@ -418,17 +434,119 @@ await check('T11 [G4-D] corpus 500 lá: dòng LUẬN VẬN NĂM có tag 格局 (
       if (!nn.includes('khung 格局 (phụ, chưa cộng vào điểm này)')) { bad++; ex = ex || 'thiếu khung 格局 (phụ, chưa cộng vào điểm này): ' + nn.slice(0, 110); }
     }
     // FREEZE: rating đúng 1 từ + số cũ ⊆ số mới (year + score giữ nguyên; chữ mới KHÔNG thêm số lạ)
+    //   [THÁNG NAY 2/1/2027] dòng LUẬN VẬN NĂM in năm curYear (Date-dependent) — cache HEAD ghim năm
+    //   cũ → từ 1/1 hai bên lệch năm in ra (2026 vs 2027) — lệch NĂM = cache stale theo ngày, KHÔNG
+    //   phải lệch code → bỏ freeze số/rating cho lá đó (giữ nguyên các assert chữ «chưa cộng»).
+    const yOldL = (o.match(/Năm (\d{4})/) || [])[1] || '';
+    const yNewL = (nn.match(/Năm (\d{4})/) || [])[1] || '';
+    const sameYear = !!yOldL && !!yNewL && yOldL === yNewL;
     const rw = ratingWordsIn(nn);
     if (rw.length !== 1) { bad++; ex = ex || 'số từ rating ' + rw.join(',') + ': ' + nn.slice(0, 90); }
     const oRating = ratingWordsIn(o);
-    if (oRating.length === 1 && rw.length === 1 && rw[0] !== oRating[0]) { bad++; ex = ex || 'rating đổi «' + oRating[0] + '» → «' + rw[0] + '»: ' + nn.slice(0, 90); }
-    if (!subIn(numsOf(o), numsOf(nn))) { bad++; ex = ex || 'mất/đổi số cũ ' + JSON.stringify(numsOf(o)) + ' → ' + JSON.stringify(numsOf(nn)) + ': ' + nn.slice(0, 90); }
+    if (oRating.length === 1 && rw.length === 1 && rw[0] !== oRating[0] && sameYear) { bad++; ex = ex || 'rating đổi «' + oRating[0] + '» → «' + rw[0] + '»: ' + nn.slice(0, 90); }
+    if (sameYear && !subIn(numsOf(o), numsOf(nn))) { bad++; ex = ex || 'mất/đổi số cũ ' + JSON.stringify(numsOf(o)) + ' → ' + JSON.stringify(numsOf(nn)) + ': ' + nn.slice(0, 90); }
   }
   console.log(`    … bằng chứng đỏ: ${redOld}/${corpus.length} dòng LUẬN VẬN NĂM bản HEAD có tag trái chiều mà thiếu «chưa cộng» — ví dụ: ${JSON.stringify(exOld)}`);
   console.log(`    … dòng mới có tag 格局: ${tagged}/${tot}`);
   assert.ok(redOld > 0, 'corpus không tái hiện được lỗi bản cũ (cần ≥1 dòng HEAD có tag mà thiếu «chưa cộng») — nới corpus');
   assert.ok(tagged > 0, 'corpus không có dòng mới mang tag 格局 để kiểm chữ «chưa cộng»');
   assert.equal(bad, 0, `${bad} dòng LUẬN VẬN NĂM vi phạm — ví dụ: ${ex}`);
+});
+
+// ============================================================================
+//  [THÁNG NAY 2/1/2027 — nhóm mới T12] cửa sổ ranh giới năm dương lịch (1/1 → 小寒 ~5/1):
+//  nhãn «THÁNG NAY (lưu nguyệt)» lấy trụ tháng theo TIẾT KHÍ (EightChar — còn thuộc chuỗi năm
+//  trước) trong khi rating «tháng này» lấy chuỗi liuyue theo NĂM DƯƠNG LỊCH hiện hành → CÙNG MỘT
+//  dòng in hai can-chi khác nhau (vd 2/1/2027: «= 庚子 (Canh Tý) — rating 壬子 …») và tool
+//  analyze_month «tháng này» trả 壬子 — AI tự mâu thuẫn. T12 ghim hợp đồng MỘT NGUỒN: nhãn =
+//  rating = dòng lệnh «PHẢI dùng … lưu nguyệt X» = tool = trụ tháng EightChar của «bây giờ»,
+//  ở CẢ HAI phía ranh giới. Fake Date 2 mốc: 2027-01-02 10:00 (trước 小寒 — tái hiện NỢ) và
+//  2027-01-20 (sau 小寒 — hồi quy không phá cửa sổ thường).
+// ============================================================================
+const withFakeDate = async (iso, fn) => {
+  const Real = Date;
+  const FAKE = new Real(iso);
+  class FakeDate extends Real {
+    constructor(...a) { if (a.length === 0) super(FAKE.getTime()); else super(...a); }
+    static now() { return FAKE.getTime(); }
+  }
+  globalThis.Date = FakeDate;
+  try { return await fn(); } finally { globalThis.Date = Real; }
+};
+const labelGzOf = (line) => (line.match(/= ([^\s(]+) \(/) || [])[1] || '';
+const ratingGzOf = (line) => (line.match(/rating ([^\s(]+) \(/) || [])[1] || '';
+await check('T12 [THÁNG NAY một nguồn] fake Date 2027-01-02 (trước 小寒) + 2027-01-20 (sau), ≥100 lá/mốc: nhãn «THÁNG NAY», rating cùng dòng, dòng lệnh «PHẢI dùng … lưu nguyệt X» và tool analyze_month «tháng này» — CẢ BỐN cùng MỘT can-chi, khớp trụ tháng EightChar của bây giờ', async () => {
+  const { execTool } = await import('../src/engine/ai.js');
+  const { Solar: SS12 } = await import('lunar-javascript');
+  for (const iso of ['2027-01-02T10:00:00', '2027-01-20T10:00:00']) {
+    let checked = 0;
+    let expGZ = '';
+    await withFakeDate(iso, () => {
+      const fakeNow = new Date();
+      const _s1 = SS12.fromYmdHms(fakeNow.getFullYear(), fakeNow.getMonth() + 1, fakeNow.getDate(), 12, 0, 0).getLunar().getEightChar();
+      expGZ = _s1.getMonthGan() + _s1.getMonthZhi();
+      for (const c of charts.slice(0, 120)) {
+        const R = analyze(c.y, c.m, c.d, c.h, c.mi, c.g, 2026);
+        const brief = newBrief(R);
+        const mLine = brief.split('\n').find((l) => l.includes('THÁNG NAY (lưu nguyệt)')) || '';
+        assert.ok(mLine, `${iso}: mất dòng THÁNG NAY`);
+        assert.equal(labelGzOf(mLine), expGZ, `${iso}: nhãn THÁNG NAY = ${labelGzOf(mLine)} ≠ trụ tháng EightChar ${expGZ}`);
+        assert.equal(ratingGzOf(mLine), expGZ, `${iso}: rating cùng dòng = ${ratingGzOf(mLine)} ≠ nhãn ${expGZ} — hai nguồn (dòng: ${mLine.slice(0, 110)})`);
+        const cmdGZ = (brief.match(/PHẢI dùng \d{4} và lưu nguyệt ([^\s(]+)/) || [])[1] || '';
+        assert.equal(cmdGZ, expGZ, `${iso}: dòng lệnh PHẢI dùng lưu nguyệt ${cmdGZ} ≠ ${expGZ}`);
+        const am = execTool('analyze_month', {}, R);
+        assert.equal(am.ganZhi, expGZ, `${iso}: analyze_month «tháng này» trả ${am.ganZhi} ≠ ${expGZ}`);
+        checked++;
+      }
+    });
+    assert.ok(checked >= 100, `${iso}: chỉ kiểm ${checked} lá (<100)`);
+    console.log(`    … ${iso}: ${checked} lá — «THÁNG NAY» một nguồn ${expGZ} ✓`);
+  }
+});
+
+// ============================================================================
+//  [nhãn tháng trước 小寒 2/1/2027 — nhóm T13] ĐÚNG NGÀY TIẾT hai nguồn lệch một bậc:
+//  liuyueMonthFor lấy idx từ Lunar.getMonthZhi() CẤP NGÀY (lật cả ngày tiết) trong khi nhãn
+//  curMonthGZ lấy EightChar.getMonthZhi() CẤP GIỜ-TIẾT (lật đúng giây tiết) → vd 5/1/2027
+//  (小寒 22:09): Lunar ngày 5/1 đã là 丑/辛丑 trong khi EightChar 12:00 còn 庚子 → cùng một
+//  dòng in «THÁNG NAY = 庚子 — rating 辛丑» và tool «tháng này» trả 辛丑. T13 ghim hợp đồng
+//  MỘT NGUỒN tại ranh giới tiết: idx phải lấy từ getEightChar().getMonthZhi() — CÙNG nguồn +
+//  CÙNG quy ước 12:00 với nhãn (ai.js nowSolar ghim 12:00). 6 mốc × ≥60 lá: 2027-01-05 12:00
+//  (trước 小寒) + 23:00, 2027-07-07 12:00 (trước 小暑 15:37) + 23:30, 2026-11-07 12:00
+//  (trước 立冬) + 23:00 — nhãn = rating = dòng lệnh = analyze_month = trụ EightChar(12:00).
+// ============================================================================
+await check('T13 [ngày tiết một nguồn] fake Date 6 mốc trưa/đêm của 3 ngày tiết (小寒 5/1/2027, 小暑 7/7/2027, 立冬 7/11/2026) × ≥60 lá: nhãn THÁNG NAY = rating = dòng lệnh = analyze_month = trụ tháng EightChar(12:00) của chính mốc — hết lệch một bậc đúng ngày tiết', async () => {
+  const { execTool } = await import('../src/engine/ai.js');
+  const { Solar: SS13 } = await import('lunar-javascript');
+  // ghim ranh giới GIỜ-TIẾT của EightChar (sự thật thư viện, không phụ thuộc vá):
+  const ecAt = (y, m, d, h) => { const e = SS13.fromYmdHms(y, m, d, h, 0, 0).getLunar().getEightChar(); return e.getMonthGan() + e.getMonthZhi(); };
+  assert.equal(ecAt(2027, 1, 5, 12), '庚子', 'EightChar 12:00 trước 小寒 22:09 phải còn 庚子');
+  assert.equal(ecAt(2027, 1, 5, 23), '辛丑', 'EightChar cấp giờ-tiết phải lật đúng giây tiết — 23:00 sau 小寒 22:09 = 辛丑');
+  for (const iso of ['2027-01-05T12:00:00', '2027-01-05T23:00:00', '2027-07-07T12:00:00', '2027-07-07T23:30:00', '2026-11-07T12:00:00', '2026-11-07T23:00:00']) {
+    let checked = 0;
+    let expGZ = '';
+    await withFakeDate(iso, () => {
+      const fakeNow = new Date();
+      // trụ tháng engine của chính mốc — cùng quy ước với nhãn (12:00 của ngày fake)
+      const _s13 = SS13.fromYmdHms(fakeNow.getFullYear(), fakeNow.getMonth() + 1, fakeNow.getDate(), 12, 0, 0).getLunar().getEightChar();
+      expGZ = _s13.getMonthGan() + _s13.getMonthZhi();
+      for (const c of charts.slice(0, 60)) {
+        const R = analyze(c.y, c.m, c.d, c.h, c.mi, c.g, 2026);
+        const brief = newBrief(R);
+        const mLine = brief.split('\n').find((l) => l.includes('THÁNG NAY (lưu nguyệt)')) || '';
+        assert.ok(mLine, `${iso}: mất dòng THÁNG NAY`);
+        assert.equal(labelGzOf(mLine), expGZ, `${iso}: nhãn THÁNG NAY = ${labelGzOf(mLine)} ≠ trụ tháng EightChar ${expGZ}`);
+        assert.equal(ratingGzOf(mLine), expGZ, `${iso}: rating cùng dòng = ${ratingGzOf(mLine)} ≠ nhãn ${expGZ} — ngày tiết hai nguồn (dòng: ${mLine.slice(0, 110)})`);
+        const cmdGZ = (brief.match(/PHẢI dùng \d{4} và lưu nguyệt ([^\s(]+)/) || [])[1] || '';
+        assert.equal(cmdGZ, expGZ, `${iso}: dòng lệnh PHẢI dùng lưu nguyệt ${cmdGZ} ≠ ${expGZ}`);
+        const am = execTool('analyze_month', {}, R);
+        assert.equal(am.ganZhi, expGZ, `${iso}: analyze_month «tháng này» trả ${am.ganZhi} ≠ ${expGZ}`);
+        checked++;
+      }
+    });
+    assert.ok(checked >= 60, `${iso}: chỉ kiểm ${checked} lá (<60)`);
+    console.log(`    … ${iso}: ${checked} lá — một nguồn ${expGZ} ✓`);
+  }
 });
 
 console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');

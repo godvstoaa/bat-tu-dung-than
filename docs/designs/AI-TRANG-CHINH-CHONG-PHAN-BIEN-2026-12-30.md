@@ -25,7 +25,9 @@ Lượt đầu phiên, code tự vẽ khối dữ liệu từ `buildChartFacts(R
 Khai lệch → UI vẽ dòng hiệu chỉnh: «⚠ Đã hiệu chỉnh theo engine: <trường> đúng là <truth> (câu trả lời ghi <said>)» (`src/main.js:4584`); chip đối chiếu đầu câu: «⚠ Đối chiếu lá số 40% · 5 mốc · 3 điểm lệch · Engine chấm: Thân quá nhược · Dụng Thủy» (case U2 — `g3f/green.log`). Mọi lượt đều log `factCheck` + `repair` vào sự kiện `ai_chat` (`src/main.js:4565-4568`).
 
 ### (d) Vòng TỰ SỬA đúng 1 lần (Gói 3)
-- **Kích hoạt CHỈ khi két lệch** (`factCheck.ok === false`, deterministic), KHÔNG phải conflict regex; thiếu két → không sửa (`src/engine/ai.js:2969-2977`).
+- **Kích hoạt khi két lệch** (`factCheck.ok === false`, deterministic) **HOẶC THIẾU KÉT** (`declared === null` — **[ĐỔI THEO QUYẾT USER 1/1/2027]**, trước đây «thiếu két → không sửa»), KHÔNG phải conflict regex. Hai nhánh cùng chung trần, chung `onStatus`, chung đường Dừng/đổi lá/bail (`src/engine/ai.js:~3069-3113`).
+- **[MISSING-BOX 1/1/2027] Lệnh bổ sung két nguyên văn** khi câu trả lời không có khối két nào (bản gốc còn nội dung, nguồn là AI): «[THIẾU KÉT CHART-FACTS] Câu trả lời vừa rồi thiếu khối ```chart-facts bắt buộc ở cuối. Viết lại TOÀN BỘ câu trả lời — giữ nguyên nội dung và lập trường, KHÔNG thêm nhận định mới — rồi kết thúc bằng ĐÚNG MỘT khối ```chart-facts đủ 5 trường (dung, vuongNhieu, truNgay, ky, daiVanHienTai) ghi ĐÚNG các giá trị engine sau, không chắc trường nào thì ghi null:» + 5 dòng `dung/vuongNhieu/truNgay/ky/daiVanHienTai: <giá trị engine>` từ `buildChartFacts(R)` (Việt ưu tiên, rớt Hán, thiếu → null) (`src/engine/ai.js:~3005-3020`).
+- **Sau lượt bổ sung két**: bản sửa CÓ két hợp lệ → `repair={attempt:1, kind:"missing_box", ok:true, mismatches:[]}` (lệch thì `ok:false` + mismatches của BẢN SỬA); bản sửa VẪN thiếu két → trả BẢN SỬA với `repair={attempt:1, kind:"missing_box", ok:false, reason:"missing_box"}`, KHÔNG sửa lần 2 (tổng vẫn ≤ 2 lần sinh cho một lần askAI); bản sửa rỗng → trả BẢN GỐC `reason:"empty"` như luật có. Nhánh lệch két giữ `kind:"mismatch"` (thêm trường, hợp đồng cũ nguyên vẹn).
 - **Lệnh sửa nguyên văn**: «[ĐỐI CHIẾU ENGINE — KÉT CHART-FACTS LỆCH] … - <trường>: engine = X (câu trả lời ghi Y) … viết lại TOÀN BỘ câu trả lời … két đúng 1 khối cuối» (`src/engine/ai.js:2983-2995`).
 - **Trần giữ nguyên**: `step < 6 && totalAttempts < 9` (`src/engine/ai.js:3001`), lượt sửa ăn 1 attempt, hết attempt → trả BẢN GỐC (`src/engine/ai.js:3080`); KHÔNG `max_tokens` (chỉ health-check ping có — `src/engine/ai.js:3141`); temperature 0,55 (`src/engine/ai.js:2949`); KHÔNG hẹn giờ tổng (total-duration bail đã xoá — `src/engine/ai.js:3002-3010`).
 - **Bản sửa THAY bản gốc**; bản sửa rỗng/whitespace/chỉ-có-két → trả BẢN GỐC nguyên vẹn kèm factCheck gốc, `repair={attempt:1, ok:false, reason:"empty"}` (`src/engine/ai.js:2974-2981`; test `g3-final/b.log`; case n `g3f/green.log`); sửa vẫn lệch → không sửa lần 2, trả kèm factCheck lệch cho UI vẽ dòng hiệu chỉnh (case c `g3f/green.log`).
@@ -111,7 +113,7 @@ Nguồn: `eval/live-deep.log` (bảng SO SÁNH TRƯỚC/SAU + dòng từng lư�
 4. p95 tăng 205 s → 270 s (lượt tự sửa kéo dài đuôi) — chưa có ngưỡng chốt cho độ trễ này.
 
 ## 4. Quyết định đã chốt
-1. **Thiếu két → không tự sửa** (chỉ factCheck lệch mới kích hoạt — `src/engine/ai.js:2972-2973`; case g `g3f/green.log`).
+1. **Thiếu két → tự sửa 1 lần (user quyết 1/1/2027 — LẬT quyết định cũ «thiếu két → không sửa»)**: `declared === null` + bản gốc còn nội dung + nguồn là AI → push bản gốc + lệnh bổ sung két nguyên văn kèm 5 giá trị engine `buildChartFacts(R)`; bản sửa vẫn thiếu két → trả BẢN SỬA `reason:"missing_box"`, không sửa lần 2 (`src/engine/ai.js:~3005-3113`; case g/s/t/u/w/x/y/z/aa `missing-box/red.log → green.log`).
 2. **Trần vòng sửa theo lượt gọi** (`step<6 && totalAttempts<9`), không max_tokens, temperature 0,55, không hẹn giờ tổng (`src/engine/ai.js:2949,3001,3006-3010`).
 3. **A3 cửa sổ cùng mệnh đề** — dấu hiệu meta chỉ tính trong cùng mệnh đề, ±30 hai phía (`src/engine/neo-checker.js:111-113`).
 4. **Câu có `?` không critical** — chỉ low mention (`g3f/green.log` L3.6, G3X-E E1–E6).
@@ -223,3 +225,47 @@ Cùng dòng §1 «Sửa nóng sau deploy 31/12»; người xác nhận KHÔNG X�
 2. Tán thành ở câu liền kề không quote / diễn đạt ngoài trần — cùng trạng thái SÓT trên; mở lại chỉ khi có sáng đèn live và cơ chế KHÔNG dựa vào danh sách cụm tán thành (bài học A5: heuristic ngôn ngữ dùng để CHỐT khẳng định thì oan).
 3. `docs:check` đỏ ở V8 trong worktree là ĐÚNG theo quy trình: phụ lục A2 bị generator sinh lại nhầm (bug CRLF, cột rỗng-sai) lúc ~18:07 → đã trả file về HEAD; phụ lục sẽ được sinh lại trên cây chính sau commit.
 
+
+## 6. Cập nhật 2/1/2027 — vá hậu xác nhận (cùng worktree `hq-wt-ai-sai` / nhánh `fix/ai-sai-2026-12-30`)
+
+**Mục 1 — mock SSE vỡ bởi nhánh missing_box (CAO).** Từ 1/1 câu trả lời mock KHÔNG có két kích hoạt
+lượt tự sửa thừa → `test-ai-log-error` T5 (14/15, «đúng 1 request — 2 !== 1») và `test-game-chat-history`
+(35/43: H0 «2 !== 1», V5 «4 !== 2», V1/V3/V4/V8/T9/T23/V9 timeout chờ SSE lượt 2). Sửa đúng bản chất: mock
+trả kèm khối ```chart-facts ĐÚNG engine `buildChartFacts(R)` (không tắt tính năng, không nới assertion).
+Rà toàn bộ `scripts/*.mjs` + `selftest.mjs`: sửa thêm `test-game-chat-contract` (M11 18/19 → 19/19) và
+`measure-ai-latency` (chầy đo mock đếm 2 lượt/tháng nay → self-test `ok:true`, `tool:analyze_year > done`).
+Rà không đụng: `test-timeout-retry` (đang giữ ios-bcd — không qua gate askAI, không đỏ khi gộp),
+`eval-persona` (mô hình thật), `mock-llm` (worker llm econ), `test-kv-safe`, `test-studio-overhaul`
+(fixture log), `test-ai-chat-ux` (renderer riêng, stub JSON không stream), `selftest.mjs` (không mock SSE askAI).
+
+**Mục 5 — NỢ «THÁNG NAY hai can-chi cùng một dòng» ĐÃ vá.** Cửa sổ 1/1→小寒: nhãn «THÁNG NAY (lưu nguyệt)»
+lấy trụ tiết khí (`curMonthGZ` = 庚子) nhưng rating lấy chuỗi liuyue theo năm dương (壬子) → cùng một dòng
+hai can-chi; `analyze_month «tháng này»` cùng lệch. Vá MỘT NGUỒN: helper `liuyueMonthFor(R, refDate,
+patternQuality)` (`src/engine/liuyue.js`) — chọn đúng **năm chuỗi** (子/丑 vào đầu năm dương thuộc chuỗi năm
+trước, cùng quy ước EightChar); `buildChartBrief` (rating + best/worst) và `analyze_month «tháng này»`
+(tháng/năm chỉ rõ giữ hợp đồng cũ) cùng đi qua nó. Sau vá: trước 小寒 (2/1/2027) dòng là
+«THÁNG NAY (lưu nguyệt) = 庚子 (Canh Tý) — rating 庚子 (tháng Tý (庚子)) — TỔNG: …»; sau 小寒 (fake
+2027-01-20) một nguồn 辛丑; dòng lệnh «PHẢI dùng 2027 và lưu nguyệt 庚子» cùng X; tool «tháng này» trả cùng X.
+Test ĐỎ TRƯỚC: `test-ai-dayun-label.mjs` nhóm **T12** (fake Date 2027-01-02 10:00 + 2027-01-20 × ≥100 lá ×
+4 assert: nhãn / rating cùng dòng / dòng lệnh / tool) — đỏ đúng nguyên văn hai nguồn «= 庚子 (Canh Tý) —
+rating 壬子…» → xanh 18/18 ×3. Vòng 559 selftest **đã lật** thành khớp brief (`am.ganZhi === hdrGZ` mọi
+ngày — bỏ nhánh NỢ tautology + TODO).
+
+**Bổ sung 2/1 (vá 2) — đúng NGÀY TIẾT hai nguồn vẫn lệch một bậc.** T12 chỉ bọc cửa sổ năm; đúng ngày tiết (小寒 5/1/2027 22:09, 小暑 7/7/2027 15:37, 立冬 7/11 — tổng **7 ngày/năm**: 6/5, 8/7, 9/7, 10/8, 11/7/2026; 5/1, 7/7/2027) `liuyueMonthFor` lấy idx từ `Lunar.getMonthZhi()` **cấp NGÀY** trong khi nhãn `curMonthGZ` lấy `getEightChar().getMonthZhi()` **cấp GIỜ-TIẾT** (lật đúng giây tiết) → «THÁNG NAY = 庚子 — rating 辛丑». Vá: idx (`liuyue.js`) đổi sang `getEightChar().getMonthZhi()` — **cùng nguồn + cùng quy ước 12:00** với nhãn (nowSolar ai.js ghim 12:00); engine `analyze` tại 5/1/2027 12:00 = 庚子 khớp helper (idx=10, seriesYear=2026, 辛丑 chỉ khi qua 22:09 ở cấp giờ — ngoài hợp đồng 12:00). Test neo **T13** (6 mốc trưa/đêm × 3 ngày tiết × ≥60 lá × 4 assert + 2 assert giây-lật EightChar): đỏ nguyên văn «= 庚子 (Canh Tý) — rating 辛丑…» → xanh **19/19 ×3**; probe-c (52 lá × 111 mốc) i/ii/iv lệch **0** cả TZ mặc định + TZ=UTC (probe-c3: diverge-days=7 khớp danh sách); selftest **5059 ✓/0 ❌** exit 0; repair 26 ✓; facts-box 20 ✓; main-flow 12 case `failures:[]` (WP5_FORCE_BUILD=1); docs:check 13/14 (V8 phụ lục sinh máy quirk WIP — dự kiến).
+
+**Mục 2/4 kèm theo.** selftest vòng 784 khôi phục assert `/KỴ|xấu|TRÁNH/` theo nguồn năm hiện hành (WIP nới
+còn `!/CÁT/`); comment `selftest.mjs:1340` «2027 Tam Sát tại Đông Bắc» → đúng là **Tuế Phá** (Tam Sát 2027
+ở Tây). `test-ai-repair.mjs` case (aa) nâng 220 → **300 lá**. FEEDBACK_LOG «main-flow 13/13» sửa theo số
+`caseRun` thật (11 case khi đó → **12 case** sau khi thêm case **G4_NOBOX** — E2E nhánh không-két: lượt 1
+mock KHÔNG két → status «Đang hiệu chỉnh theo engine…» (soi sampler 30 ms — status tạm thời) → lượt 2 bản
+sửa có két → 2 request, 1 bong bóng, text = bản sửa, khối thô không lọt, `pageErrors:[]`).
+
+**Cổng** (log `C:/Users/User/.zcode/tmp-aierr/final3-fix/`): repair 26/26 ×2 · log-error 15/15 ×3 ·
+chat-history 43/43 ×3 · dayun-label 18/18 ×3 · main-flow 12 case `failures:[]` ×2 (WP5_FORCE_BUILD=1) ·
+chat-ux ALL GATES 0 errors · stream-guard 18/18 · facts-box 20/20 · neo-checker 352/352 · chart-facts PASS
+(320 lá) · selftest **5093 ✓ / 0 ❌ EXIT 0** · docs:check 13/14 (V8 đỏ sẵn — quirk phụ lục, không do đợt này).
+
+**Chưa đạt / chưa làm:** cùng cửa sổ ranh giới, `brief-extender.js:516` («LƯU THÁNG hiện tại» match tháng
+dương) và `main.js` `renderLiuyueChart` vẫn dựng chuỗi theo năm dương — vài ngày đầu năm hai nguồn chênh;
+ngoài đăng ký đợt này, chưa sửa. T10(b)/T11 freeze so cache HEAD (`head-briefs.json` ghim ngày cũ) bỏ
+freeze số khi hai bên lệch trụ tháng/năm in — đúng chủ đích. Chưa commit/merge/deploy — chờ integrator.

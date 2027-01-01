@@ -167,7 +167,12 @@ const quickReply = async (rq, rs) => {
   await sleep(150); sse(rs, contentDelta('Đã rõ.'));
   await sleep(120); try { rs.write('data: [DONE]\n\n'); rs.end(); } catch (_) {}
 };
-// H8 — content/reasoning xen kẽ với marker; sampler 30ms phải bắt được chữ mất
+// H8 — content/reasoning xen kẽ với marker; sampler 30ms phải bắt được chữ mất.
+// [MISSING-BOX 1/1/2027 — quyết định user] h8Stream PHẢI kèm khối két chart-facts ĐÚNG engine:
+//   trước đây trả lời không két → không sửa; nay thiếu két cũng kích hoạt vòng tự sửa 1 lần
+//   (bong bóng xoá + re-stream bản sửa = xoá CHỦ ĐỘC, sai mục đích H8). H8 giữ nguyên mục đích
+//   gốc: status (💭/🔧) KHÔNG được xoá chữ trong MỘT lượt sinh → két đúng → không có lượt sửa.
+let h8Box = ''; // gắn trong case H8 từ truth của lá trang đang mở (g4BoxChunks dựng JSON đúng 5 trường)
 const RC = 'suy'.repeat(220);
 const h8Stream = async (rq, rs) => {
   rs.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
@@ -177,6 +182,7 @@ const h8Stream = async (rq, rs) => {
   await sleep(850); sse(rs, contentDelta('MARKB-BRAVO '));
   await sleep(850); sse(rs, reasonDelta(RC));
   await sleep(850); sse(rs, contentDelta('MARKC-CHARLIE.'));
+  if (h8Box) { await sleep(250); sse(rs, contentDelta('\n\n' + h8Box)); }
   await sleep(250); try { rs.write('data: [DONE]\n\n'); rs.end(); } catch (_) {}
 };
 // L4 — stream dài để bấm Dừng giữa chừng
@@ -360,6 +366,21 @@ try {
   await caseRun('H8', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const p8 = await openPage(ctx, baseUrl);
+    // [MISSING-BOX 1/1] két ĐÚNG engine cho lá trang — cùng cách G4_FACTS lấy truth từ window._currentResult
+    //   (năm hiện hành dùng chung với validate trong engine → không lệch khi lật năm).
+    h8Box = g4BoxChunks(...(await p8.evaluate(() => {
+      const R = window._currentResult;
+      const VI = { '水': 'Thủy', '木': 'Mộc', '火': 'Hỏa', '土': 'Thổ', '金': 'Kim' };
+      const lv = (R.strength && R.strength.level) || '';
+      const now = new Date().getFullYear();
+      const dv = (R.dayun || []).find((d) => d.startYear <= now && now < d.startYear + 10) || null;
+      return [
+        VI[R.yong.primary] || null,
+        /vượng/.test(lv) ? 'vượng' : (/nhược/.test(lv) ? 'nhược' : 'cân bằng'),
+        R.chart.pillars.day.gan + R.chart.pillars.day.zhi,
+        dv ? dv.ganZhi : null,
+      ];
+    }))).join('');
     zaiHandler = h8Stream;
     await p8.evaluate(() => {
       window.__samples = [];
@@ -665,6 +686,83 @@ try {
     const evGood = events.filter((e) => e.type === 'ai_chat').pop();
     assert.ok(evGood && evGood.data && evGood.data.factCheck && evGood.data.factCheck.declared === true && evGood.data.factCheck.mismatches === 0 && evGood.data.factCheck.checked >= 3,
       'G4: khai đúng → factCheck.checked≥3, mismatches 0 — got: ' + JSON.stringify(evGood && evGood.data && evGood.data.factCheck));
+    await ctx.close();
+  });
+
+  // ==================== CHIP_SOFT — conflict neo thuộc trường két đã phủ → SOFT ====================
+  // Lỗi eval thật (live-deep-wt: 6 critical/12 lượt): model NHẮC LẠI giả thuyết ép («Con nói thân
+  // ==================== [MISSING-BOX 2/1] G4_NOBOX — E2E nhánh KHÔNG-két (tự sửa 1 lần) ====================
+  // Phủ E2E cho nhánh missing_box đã vá 1/1 (trước đây mất phủ: mọi mock đều kèm két). Lượt 1 mock
+  // TRẢ LỜI KHÔNG có khối ```chart-facts → engine gửi lệnh [THIẾU KÉT CHART-FACTS] + status
+  // «Đang hiệu chỉnh theo engine…» → lượt 2 bản sửa CÓ két đúng engine → (a) đúng 2 request,
+  // (b) vẫn MỘT bong bóng (xoá chủ động, không phải thêm bubble), (c) text = bản sửa, khối két thô
+  // KHÔNG lọt màn hình, (d) không console error.
+  await caseRun('G4_NOBOX', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await openPage(ctx, baseUrl);
+    const truth = await p.evaluate(() => {
+      const R = window._currentResult;
+      const VI = { '水': 'Thủy', '木': 'Mộc', '火': 'Hỏa', '土': 'Thổ', '金': 'Kim' };
+      const lv = (R.strength && R.strength.level) || '';
+      const now = new Date().getFullYear();
+      const dv = (R.dayun || []).find((d) => d.startYear <= now && now < d.startYear + 10) || null;
+      return {
+        dungVi: VI[R.yong.primary] || null,
+        dir: /vượng/.test(lv) ? 'vượng' : (/nhược/.test(lv) ? 'nhược' : 'cân bằng'),
+        dayHan: R.chart.pillars.day.gan + R.chart.pillars.day.zhi,
+        dayunHan: dv ? dv.ganZhi : null,
+      };
+    });
+    const consoleErrs = [];
+    p.on('console', (m) => { if (m.type() === 'error') consoleErrs.push(m.text()); });
+    p.on('pageerror', (e) => consoleErrs.push('pageerror: ' + (e && e.message || String(e))));
+    const bubbles0 = await p.evaluate(() => document.querySelectorAll('#chat-log .msg-assistant').length);
+    let nbCalls = 0;
+    zaiHandler = async (rq, rs) => {
+      rs.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
+      rs.flushHeaders?.();
+      nbCalls++;
+      await sleep(200);
+      if (nbCalls === 1) {
+        // lượt 1 — CỐ Ý KHÔNG két (tái hiện hành vi model thiếu két)
+        try { sse(rs, contentDelta(G4_PRE)); await sleep(250); sse(rs, contentDelta(' Giữ mạch Dụng, tháng tới lại xét tiếp.')); } catch (_) { return; }
+      } else {
+        // lượt 2 — bản sửa: cùng lập trường + khối két ĐÚNG engine (đúng 5 trường)
+        const chunks = [G4_PRE, ' (bản đã hiệu chỉnh).\n\n'].concat(g4BoxChunks(truth.dungVi, truth.dir, truth.dayHan, truth.dayunHan));
+        for (const c of chunks) { try { sse(rs, contentDelta(c)); } catch (_) { return; } await sleep(250); }
+      }
+      try { rs.write('data: [DONE]\n\n'); rs.end(); } catch (_) {}
+    };
+    // status «Đang hiệu chỉnh theo engine…» là TẠM THỜI (hiện trong lúc chờ bản sửa, bị thay bởi
+    //   token đầu bản sửa) — soi bằng sampler 30ms như G4_FACTS, không đọc sau khi idle xong.
+    await p.evaluate(() => {
+      window.__nbSamples = [];
+      window.__nbSampler = setInterval(() => {
+        const b = document.querySelector('#chat-log .msg-assistant:last-of-type .msg-text');
+        if (b) window.__nbSamples.push(b.innerText || '');
+      }, 30);
+    });
+    await ask(p, Q_A);
+    await waitAskIdle(p, 30000);
+    await p.waitForTimeout(500);
+    const res = await p.evaluate(() => {
+      clearInterval(window.__nbSampler);
+      const wraps = [...document.querySelectorAll('#chat-log .msg-assistant')];
+      const last = wraps[wraps.length - 1];
+      return {
+        samples: window.__nbSamples || [],
+        bubbles: wraps.length,
+        final: last && last.querySelector('.msg-text') ? last.querySelector('.msg-text').innerText : '',
+        all: document.querySelector('#chat-log').innerText || '',
+      };
+    });
+    R.cases.G4_NOBOX = { bubbles: res.bubbles, calls: nbCalls, samples: res.samples.length };
+    assert.equal(nbCalls, 2, 'thiếu két phải tự sửa ĐÚNG 1 lần (2 request) — got ' + nbCalls);
+    assert.ok(res.samples.some((s) => s.includes('Đang hiệu chỉnh theo engine')), 'phải thấy status «Đang hiệu chỉnh theo engine…» trong lúc chờ bản sửa — samples cuối: ' + JSON.stringify(res.samples.slice(-6)));
+    assert.equal(res.bubbles, bubbles0 + 1, 'bản sửa phải vẽ lại CÙNG một bong bóng (trước ' + bubbles0 + ' — sau ' + res.bubbles + ')');
+    assert.ok(res.final.includes(G4_PRE.trim()), 'text cuối = bản sửa (giữ nguyên nội dung + thêm két) — got: ' + res.final.slice(0, 140));
+    assert.ok(!res.all.includes('chart-facts') && !res.all.includes('"dung"'), 'khối két thô KHÔNG được lọt màn hình');
+    assert.deepEqual(consoleErrs, [], 'không console error trong lượt thiếu két + lượt sửa — got: ' + JSON.stringify(consoleErrs.slice(0, 4)));
     await ctx.close();
   });
 

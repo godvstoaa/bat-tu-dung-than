@@ -6,7 +6,12 @@
 //    + lệnh sửa (liệt kê TỪNG dòng field: engine = truth (câu trả lời ghi said)), vòng kế stream
 //    như thường (cùng gate), parse + validate lần 2, meta.repair = {attempt, mismatches(bản gốc), ok}.
 //    Đúng MỘT lượt sửa: sửa vẫn lệch → return kèm factCheck lệch (UI tự in dòng hiệu chỉnh), KHÔNG lần 3.
-//    Thiếu két → KHÔNG sửa. Abort (Dừng/đổi lá) giữa lượt sửa → throw như lượt thường.
+//    [ĐỔI THEO QUYẾT USER 1/1/2027 — không phải nới test] Thiếu két (declared===null) → CŨNG TỰ SỬA
+//    đúng 1 lần: push bản gốc + lệnh bổ sung két NGUYÊN VĂN «[THIẾU KÉT CHART-FACTS] …» kèm ĐÚNG 5
+//    giá trị engine (buildChartFacts(R)); bản sửa vẫn thiếu két → trả BẢN SỬA + repair.ok=false,
+//    reason='missing_box'; bản sửa rỗng → trả BẢN GỐC (reason='empty' như luật có); nhánh lệch két
+//    giữ kind='mismatch'. Tổng ≤ 2 lần sinh cho một lần askAI; Abort (Dừng/đổi lá) giữa lượt sửa →
+//    throw như lượt thường; bail giữa lượt sửa → trả bản gốc.
 //    Bail giữa lượt sửa → trả bản GỐC + factCheck gốc. Trần giữ nguyên: step<6 && totalAttempts<9,
 //    KHÔNG max_tokens, temperature 0.55, KHÔNG hẹn giờ tổng, cùng buildBody.
 //  Mock fetch stream SSE như scripts/test-ai-stream-guard.mjs — KHÔNG mạng, KHÔNG gọi AI thật.
@@ -46,6 +51,15 @@ const _otherZhiVi = (hanGz) => {
 const wrongDayViet = (GAN[truthDayHan[0]] ? GAN[truthDayHan[0]].vi : truthDayHan[0]) + ' ' + _otherZhiVi(truthDayHan);
 const wrongDaiViet = truthDaiHan && GAN[truthDaiHan[0]] ? GAN[truthDaiHan[0]].vi + ' ' + _otherZhiVi(truthDaiHan) : null;
 const WRONG_KY_VI = truthKyVi ? ['Mộc', 'Hỏa', 'Thổ', 'Kim', 'Thủy'].find((x) => x !== truthKyVi) : null;
+// [MISSING-BOX 1/1] 5 dòng giá trị engine trong lệnh bổ sung két — PHẢI cùng mapping với engine
+//   (`_factsValueLines` trong ai.js): dung=primaryVi||primary · vuongNhieu=level · truNgay=viet||han
+//   · ky=viet||han · daiVanHienTai=viet||han; thiếu → 'null'. Test (t)/(aa) đối chiếu từng dòng.
+const vOf = (v) => (v == null ? 'null' : String(v));
+const lineDung = 'dung: ' + vOf(F.dung && (F.dung.primaryVi || F.dung.primary));
+const lineVuong = 'vuongNhieu: ' + vOf(F.vuongNhieu && F.vuongNhieu.level);
+const lineTruNgay = 'truNgay: ' + vOf(F.tru && F.tru[2] && (F.tru[2].viet || F.tru[2].han));
+const lineKy = 'ky: ' + vOf(F.ky && (F.ky.viet || F.ky.han));
+const lineDai = 'daiVanHienTai: ' + vOf(F.daiVanHienTai && (F.daiVanHienTai.viet || F.daiVanHienTai.han));
 
 // khối két 5 trường — truyền null cho trường không set
 const box = (dung, vuongNhieu, truNgay, ky, daiVanHienTai) => '```chart-facts\n{ "dung": ' + JSON.stringify(dung)
@@ -101,6 +115,7 @@ await check('(a) lệch dung → đúng 1 lượt sửa (2 lần gọi, không l
   assert.equal(bodies.length, 2, 'phải gọi đúng 2 lần (gọi ' + bodies.length + ' lần — không được có lượt sửa thứ 2)');
   assert.ok(res.meta.repair, 'meta.repair phải có');
   assert.equal(res.meta.repair.attempt, 1);
+  assert.equal(res.meta.repair.kind, 'mismatch', 'nhánh lệch két phải gắn kind="mismatch"');
   assert.equal(res.meta.repair.ok, true);
   assert.ok(Array.isArray(res.meta.repair.mismatches) && res.meta.repair.mismatches.length >= 1, 'repair.mismatches phải liệt kê mismatch bản GỐC');
   assert.equal(res.meta.repair.mismatches[0].field, 'dung');
@@ -217,15 +232,28 @@ await check('(f) sửa lửng (5 vòng tool + lệch + sửa lại toàn tool) h
   assert.ok(!res.meta.repair || !res.meta.repair.attempt, 'không được gắn repair thành công khi trả bản gốc');
 });
 
-// --- (g) không có két → KHÔNG gọi lượt 2 -------------------------------------
-await check('(g) câu trả lời KHÔNG có khối két → KHÔNG sửa (đúng 1 lần gọi), meta.repair mặc định {attempt:0, ok:null, mismatches:[]}', async () => {
-  const bodies = [];
-  globalThis.fetch = mkScripted([{ text: PRE_WRONG }], { bodies });
-  const res = await askAI(Q, R, cfg, {});
-  assert.equal(bodies.length, 1, 'không két → KHÔNG được gọi lượt 2 (gọi ' + bodies.length + ')');
-  assert.equal(res.meta.declaredFacts, null);
-  assert.ok(res.meta.repair, 'meta.repair mặc định phải có');
-  assert.deepEqual(res.meta.repair, { attempt: 0, ok: null, mismatches: [] });
+// --- (g) [ĐỔI THEO QUYẾT USER 1/1 — lật từ «không két → không sửa»] không két → TỰ SỬA đúng 1 lượt
+// (2 lần gọi), bản sửa có két khớp engine → repair={attempt:1, kind:'missing_box', ok:true},
+// text hiển thị = bản sửa, không lọt khối thô, onStatus «Đang hiệu chỉnh theo engine…» -------------
+await check('(g) [ĐỔI QUYẾT USER 1/1] KHÔNG có khối két → TỰ SỬA ĐÚNG 1 LƯỢT (2 lần gọi), bản sửa có két khớp engine → repair={attempt:1,kind:"missing_box",ok:true}, text = bản sửa, không lọt khối thô', async () => {
+  const bodies = [], statuses = [];
+  globalThis.fetch = mkScripted([
+    { text: PRE_WRONG },
+    { text: PRE_FIXED + '\n\n' + box(truthDungVi, truthDir, truthDayViet, truthKyVi, truthDaiViet) },
+  ], { bodies });
+  const res = await askAI(Q, R, cfg, { onStatus: (s) => statuses.push(s) });
+  assert.equal(res.source, 'ai');
+  assert.equal(bodies.length, 2, 'không két → phải có ĐÚNG 1 lượt bổ sung két (gọi ' + bodies.length + ' lần)');
+  assert.ok(res.meta.repair, 'meta.repair phải có');
+  assert.equal(res.meta.repair.attempt, 1);
+  assert.equal(res.meta.repair.kind, 'missing_box');
+  assert.equal(res.meta.repair.ok, true);
+  assert.ok(res.text.includes(PRE_FIXED), 'text hiển thị phải là BẢN SỬA (nhận: ' + JSON.stringify(res.text.slice(0, 80)) + ')');
+  assert.ok(!res.text.includes(PRE_WRONG), 'bản gốc không-két KHÔNG được còn trong text hiển thị');
+  assert.ok(!res.text.includes('chart-facts'), 'khối két thô không được lọt text');
+  assert.equal(res.meta.declaredFacts && res.meta.declaredFacts.dung, truthDungVi, 'declaredFacts = két của BẢN SỬA');
+  assert.equal(res.meta.factCheck && res.meta.factCheck.ok, true, 'factCheck = validate BẢN SỬA');
+  assert.ok(statuses.includes('Đang hiệu chỉnh theo engine…'), 'onStatus phải báo «Đang hiệu chỉnh theo engine…» (nhận: ' + JSON.stringify(statuses) + ')');
 });
 
 // --- (h) 5 vòng tool rồi lệch → lượt sửa vẫn chạy trong totalAttempts<9 ------
@@ -285,7 +313,10 @@ await check('(j) 300 lá analyze(): két sai ngẫu nhiên 1 trường → LUÔN
     const hour = (i * 3) % 24;
     const gender = i % 2 ? 'nam' : 'nữ';
     let R2; try { R2 = analyze(year, month, day, hour, 0, gender, 2026); } catch (_) { continue; }
-    const F2 = buildChartFacts(R2, { refYear: 2026 });
+    // [1/1/2027] KHÔNG truyền refYear — buildChartFacts mặc định năm hiện hành Y NHƯNG validateDeclaredFacts
+    //   trong engine (cùng new Date().getFullYear()); trước đây ghim {refYear:2026} → lật năm làm đỏ giả
+    //   (lá có cửa sổ đại vận 2026→2027 lệch can-chi). Không phải nới: vẫn sai 1 trường, vẫn sửa 1 lượt.
+    const F2 = buildChartFacts(R2);
     const dayTru = Array.isArray(F2.tru) ? F2.tru[2] : null;
     if (!F2.dung.primaryVi || !dayTru || !dayTru.viet) continue;
     // chọn trường sai có truth engine KHÔNG null (daiVan/ky thiếu → chọn trường khác)
@@ -456,6 +487,205 @@ await check('(r) [LOW-5] hợp đồng main.js: onStatus sửa HIỆN ĐÚNG M�
   assert.ok(iTok >= 0);
   const segTok = src.slice(iTok, iTok + 300);
   assert.match(segTok, /_repairWait = false/, 'token đầu của bản sửa tới phải tắt cờ → status nhường chỗ cho chữ');
+});
+
+// ============================================================================
+//  [MISSING-BOX 1/1/2027 — quyết định user] NHÁNH THỨ HAI của vòng tự sửa: câu trả lời KHÔNG có
+//  khối két chart-facts (declared===null) → cũng TỰ SỬA đúng 1 lần. Thước đo đỏ→xanh:
+//  ~/.zcode/tmp-aierr/missing-box/ (red.log → green.log).
+// ============================================================================
+// --- (s) không két ở lượt 1 VÀ lượt 2 → trả BẢN SỬA, ok=false, reason 'missing_box' ----------
+await check('(s) [missing_box] KHÔNG két lượt 1 và bản sửa VẪN không két → trả BẢN SỬA, repair.ok=false, reason="missing_box", đúng 2 lần gọi (KHÔNG sửa lần 2)', async () => {
+  const bodies = [];
+  globalThis.fetch = mkScripted([
+    { text: PRE_WRONG },
+    { text: PRE_FIXED },
+  ], { bodies });
+  const res = await askAI(Q, R, cfg, {});
+  assert.equal(res.source, 'ai');
+  assert.equal(bodies.length, 2, 'vẫn thiếu két → KHÔNG được gọi lần 3 (gọi ' + bodies.length + ')');
+  assert.ok(res.text.includes(PRE_FIXED), 'phải trả BẢN SỬA (đã có 5 giá trị engine trong lệnh nên vẫn tốt hơn bản gốc không két; nhận: ' + JSON.stringify(res.text.slice(0, 80)) + ')');
+  assert.ok(!res.text.includes(PRE_WRONG), 'bản gốc không-két không được còn trong text');
+  assert.equal(res.meta.repair.attempt, 1);
+  assert.equal(res.meta.repair.kind, 'missing_box');
+  assert.equal(res.meta.repair.ok, false);
+  assert.equal(res.meta.repair.reason, 'missing_box');
+  assert.equal(res.meta.declaredFacts, null);
+  assert.equal(res.meta.factCheck, null);
+});
+
+// --- (t) lệnh bổ sung két: NGUYÊN VĂN + đủ 5 dòng giá trị engine ----------------------------
+await check('(t) [missing_box] lệnh gửi model NGUYÊN VĂN mở đầu «[THIẾU KÉT CHART-FACTS]», đòi Viết lại TOÀN BỘ + KHÔNG thêm nhận định mới + ĐÚNG MỘT khối ```chart-facts, chứa đủ 5 dòng giá trị engine đúng lá test', async () => {
+  const bodies = [];
+  globalThis.fetch = mkScripted([
+    { text: PRE_WRONG },
+    { text: PRE_FIXED + '\n\n' + box(truthDungVi, truthDir, truthDayViet, truthKyVi, truthDaiViet) },
+  ], { bodies });
+  const res = await askAI(Q, R, cfg, {});
+  assert.equal(bodies.length, 2);
+  const msgs = bodies[1].messages || [];
+  const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
+  assert.ok(lastUser, 'phải có lệnh bổ sung két (user message)');
+  assert.ok(lastUser.content.startsWith('[THIẾU KÉT CHART-FACTS]'), 'lệnh phải mở đầu nguyên văn (nhận: ' + JSON.stringify(lastUser.content.slice(0, 80)) + ')');
+  assert.match(lastUser.content, /Viết lại TOÀN BỘ câu trả lời/);
+  assert.match(lastUser.content, /KHÔNG thêm nhận định mới/);
+  assert.ok(lastUser.content.includes('```chart-facts'), 'lệnh phải đòi khối ```chart-facts');
+  assert.match(lastUser.content, /ĐÚNG MỘT khối/);
+  const lines = new Set(lastUser.content.split('\n'));
+  assert.ok(lines.has(lineDung), 'thiếu dòng ' + JSON.stringify(lineDung) + ' (có: ' + JSON.stringify([...lines].filter((l) => /^dung:/.test(l))) + ')');
+  assert.ok(lines.has(lineVuong), 'thiếu dòng ' + JSON.stringify(lineVuong));
+  assert.ok(lines.has(lineTruNgay), 'thiếu dòng ' + JSON.stringify(lineTruNgay));
+  assert.ok(lines.has(lineKy), 'thiếu dòng ' + JSON.stringify(lineKy));
+  assert.ok(lines.has(lineDai), 'thiếu dòng ' + JSON.stringify(lineDai));
+});
+
+// --- (u) body lượt bổ sung két: temperature 0.55, không max_tokens, bản gốc + lệnh -----------
+await check('(u) [missing_box] body lượt bổ sung két: temperature 0.55, KHÔNG max_tokens, stream=true, messages còn BẢN GỐC (không két) + lệnh sửa là user message cuối', async () => {
+  const bodies = [];
+  globalThis.fetch = mkScripted([
+    { text: PRE_WRONG },
+    { text: PRE_FIXED + '\n\n' + box(truthDungVi, truthDir, truthDayViet, truthKyVi, truthDaiViet) },
+  ], { bodies });
+  const res = await askAI(Q, R, cfg, {});
+  assert.equal(res.source, 'ai');
+  assert.equal(bodies.length, 2);
+  const b2 = bodies[1];
+  assert.equal(b2.temperature, 0.55, 'temperature lượt bổ sung phải 0.55');
+  assert.ok(!('max_tokens' in b2), 'cấm max_tokens trong body lượt bổ sung');
+  assert.equal(b2.stream, true, 'lượt bổ sung vẫn stream');
+  const msgs = b2.messages || [];
+  const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
+  const origAssistant = [...msgs].reverse().find((m) => m.role === 'assistant' && m.content && m.content.includes(PRE_WRONG));
+  assert.ok(origAssistant, 'messages phải còn BẢN GỐC (không két)');
+  assert.ok(!origAssistant.content.includes('chart-facts'), 'bản gốc vốn không có két');
+  assert.ok(lastUser && lastUser.content.startsWith('[THIẾU KÉT CHART-FACTS]'), 'lệnh bổ sung phải là user message cuối');
+});
+
+// --- (w) Dừng GIỮA lượt bổ sung két → throw, không lượt 3 -----------------------------------
+await check('(w) [missing_box] user Dừng GIỮA lượt bổ sung két (stream bản sửa) → rethrow AbortError, đúng 2 lần gọi, không lượt 3, không resolve fallback', async () => {
+  let calls = 0, ctrl = null;
+  globalThis.fetch = (url, init = {}) => {
+    calls++;
+    if (calls === 1) return Promise.resolve(contentStream(PRE_WRONG));
+    if (init.signal?.aborted) return Promise.reject(new DOMException('This operation was aborted', 'AbortError'));
+    return new Promise((resolve) => {
+      const stream = new ReadableStream({
+        start(c) { ctrl = c; c.enqueue(enc.encode(sseLine({ content: PRE_FIXED }))); },
+      });
+      init.signal?.addEventListener('abort', () => { try { ctrl.error(new DOMException('This operation was aborted', 'AbortError')); } catch (_) {} });
+      resolve(new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    });
+  };
+  const ac = new AbortController();
+  const p = askAI(Q, R, cfg, { signal: ac.signal });
+  let settled = null;
+  p.then(() => { settled = { resolved: true }; }, (e) => { settled = { resolved: false, name: e && e.name }; });
+  await sleep(120); // đang giữa stream bản sửa
+  ac.abort();
+  await sleep(80);
+  globalThis.fetch = realFetch;
+  assert.ok(settled, 'phải kết thúc sau abort');
+  assert.equal(settled.resolved, false, 'Dừng giữa lượt bổ sung két phải THROW (nhận: ' + JSON.stringify(settled) + ')');
+  assert.equal(settled.name, 'AbortError');
+  assert.equal(calls, 2, 'abort rồi → KHÔNG được có lượt 3 (calls=' + calls + ')');
+});
+
+// --- (x) đổi lá GIỮA lượt bổ sung két → huỷ, không resolve ----------------------------------
+await check('(x) [missing_box] đổi lá số GIỮA lượt bổ sung két (abort ngay sau bản gốc không két) → huỷ (throw AbortError, KHÔNG resolve trả bản gốc/bản sửa dở)', async () => {
+  let calls = 0;
+  const ac = new AbortController();
+  globalThis.fetch = async (url, init = {}) => {
+    calls++;
+    if (calls === 1) {
+      await contentStream(PRE_WRONG).text();  // bản gốc không két về trọn (server xong)
+      ac.abort();                              // user đổi lá ĐÚNG sau đó, trước lượt bổ sung
+      return contentStream(PRE_WRONG);
+    }
+    if (init.signal?.aborted) return Promise.reject(new DOMException('This operation was aborted', 'AbortError'));
+    return contentStream(PRE_FIXED + '\n\n' + box(truthDungVi, truthDir, truthDayViet, truthKyVi, truthDaiViet));
+  };
+  const p = askAI(Q, R, cfg, { signal: ac.signal });
+  let thrown = null;
+  try { await p; } catch (e) { thrown = e; }
+  globalThis.fetch = realFetch;
+  assert.ok(thrown, 'đổi lá giữa lượt bổ sung két phải huỷ (throw) — resolve là nhiễm card lá mới');
+  assert.equal(thrown.name, 'AbortError');
+  assert.equal(calls, 2);
+});
+
+// --- (y) 5 vòng tool rồi KHÔNG két → lượt bổ sung vẫn chạy trong trần; hết attempt → bail ----
+await check('(y) [missing_box] 5 vòng tool rồi KHÔNG két → lượt bổ sung VẪN chạy trong trần (totalAttempts<9); lượt bổ sung lại toàn tool → hết attempt → bail trả BẢN GỐC (không két)', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls <= 5) return toolRound(calls);
+    if (calls === 6) return contentStream(PRE_WRONG); // không két → gửi lệnh bổ sung
+    return toolRound(calls);                           // lượt bổ sung lại toàn tool → hết attempt
+  };
+  const res = await askAI(Q, R, cfg, {});
+  globalThis.fetch = realFetch;
+  assert.equal(calls, 9, 'trần 9 attempt giữ nguyên (calls=' + calls + ')');
+  assert.equal(res.source, 'ai');
+  assert.ok(String(res.meta.bailed || '').includes('vượt quá số vòng tối đa'), 'phải bail vì hết attempt (nhận: ' + res.meta.bailed + ')');
+  assert.ok(res.text.includes(PRE_WRONG), 'bail giữa lượt bổ sung phải trả BẢN GỐC (nhận: ' + JSON.stringify(res.text.slice(0, 80)) + ')');
+  assert.equal(res.meta.repair.attempt, 0, 'không gắn repair thành công khi trả bản gốc');
+  assert.ok(!res.meta.declaredFacts, 'bản gốc không két → không có declaredFacts (đường bail chỉ gắn khi có két — hợp đồng có sẵn)');
+});
+
+// --- (z) bản gốc rỗng/toàn whitespace → KHÔNG kích hoạt nhánh bổ sung két -------------------
+await check('(z) [missing_box] câu trả lời gốc rỗng/toàn whitespace → KHÔNG kích hoạt nhánh bổ sung két (đi đường stream rỗng Phase 1 có sẵn), đúng 3 lần gọi → localFallback, không lượt sửa', async () => {
+  const bodies = [];
+  globalThis.fetch = mkScripted([{ text: '   \n  ' }, { text: '\n\n' }, { text: ' \n ' }], { bodies });
+  const res = await askAI(Q, R, cfg, {});
+  assert.equal(bodies.length, 3, 'whitespace → đường stream rỗng Phase 1 retry đúng 2 lần (gọi ' + bodies.length + ')');
+  assert.equal(res.source, 'local', 'nhận: ' + res.source);
+  assert.ok(!(res.meta && res.meta.repair && res.meta.repair.attempt), 'không được có lượt bổ sung két');
+  assert.ok(String(res.text || '').trim().length > 0);
+});
+
+// --- (aa) ≥300 lá: KHÔNG két → đúng 1 lượt bổ sung, 5 giá trị trong lệnh ≡ buildChartFacts ---
+//     [nâng 220→300 — 2/1/2027] đề bài đợt final3-fix: phủ ≥300 lá cho nhánh missing_box.
+await check('(aa) [missing_box] 300 lá analyze(): KHÔNG két → LUÔN đúng 1 lượt bổ sung; lệnh chứa 5 dòng giá trị ≡ buildChartFacts(R) TỪNG TRƯỜNG; bản sửa có két khớp engine → kind="missing_box", ok=true', async () => {
+  let n = 0;
+  for (let i = 0; i < 300; i++) {
+    const year = 1950 + (i % 76);
+    const month = 1 + (i % 12);
+    const day = 1 + ((i * 5) % 28);
+    const hour = (i * 7) % 24;
+    const gender = i % 2 ? 'nam' : 'nữ';
+    let R2; try { R2 = analyze(year, month, day, hour, 0, gender, 2026); } catch (_) { continue; }
+    const F2 = buildChartFacts(R2); // KHÔNG refYear — cùng mặc định năm hiện hành với validateDeclaredFacts
+    const dayTru = Array.isArray(F2.tru) ? F2.tru[2] : null;
+    if (!F2.dung.primaryVi || !dayTru || !(dayTru.viet || dayTru.han)) continue;
+    const valOf = (f) => f === 'dung' ? (F2.dung.primaryVi || F2.dung.primary)
+      : f === 'vuongNhieu' ? (F2.vuongNhieu && F2.vuongNhieu.level)
+      : f === 'truNgay' ? (dayTru.viet || dayTru.han)
+      : f === 'ky' ? (F2.ky ? (F2.ky.viet || F2.ky.han) : null)
+      : (F2.daiVanHienTai ? (F2.daiVanHienTai.viet || F2.daiVanHienTai.han) : null);
+    const fixBox = () => box(valOf('dung'), (F2.vuongNhieu && F2.vuongNhieu.level) || null, valOf('truNgay'), valOf('ky'), valOf('daiVanHienTai'));
+    let calls = 0, cmd = null;
+    globalThis.fetch = async (url, init = {}) => {
+      calls++;
+      if (calls === 1) return contentStream('Luận lá ' + i + ' — câu trả lời không kèm khối két.');
+      if (init && init.body) { try { const j = JSON.parse(init.body); const u = [...(j.messages || [])].reverse().find((m) => m.role === 'user'); cmd = u && u.content; } catch (_) {} }
+      return contentStream('Luận lá ' + i + ' (đã bổ sung két).\n\n' + fixBox());
+    };
+    const res = await askAI('Vận năm 2026 của tôi thế nào?', R2, cfg, {});
+    globalThis.fetch = realFetch;
+    n++;
+    assert.equal(calls, 2, 'lá ' + i + ': phải đúng 1 lượt bổ sung (calls=' + calls + ')');
+    assert.equal(res.meta.repair.kind, 'missing_box', 'lá ' + i + ' repair.kind phải missing_box');
+    assert.equal(res.meta.repair.ok, true, 'lá ' + i + ' repair.ok phải true (bản sửa có két khớp engine)');
+    assert.ok(res.text.includes('đã bổ sung két'), 'lá ' + i + ' text phải là BẢN SỬA');
+    assert.ok(!res.text.includes('chart-facts'), 'lá ' + i + ' khối két không lọt text');
+    const lines = new Set(String(cmd || '').split('\n'));
+    for (const f of ['dung', 'vuongNhieu', 'truNgay', 'ky', 'daiVanHienTai']) {
+      const v = valOf(f);
+      assert.ok(lines.has(f + ': ' + vOf(v)), 'lá ' + i + ' dòng ' + f + ' lệch (kỳ vọng ' + JSON.stringify(f + ': ' + v) + ', thực tế ' + JSON.stringify([...lines].filter((l) => l.startsWith(f + ':'))) + ')');
+    }
+  }
+  assert.ok(n >= 300, 'phải so ≥300 lá (got ' + n + ')');
+  console.log('    … (aa) so ' + n + ' lá không két: đúng 1 lượt bổ sung, lệnh đủ 5 giá trị engine');
 });
 
 console.log(fails.length ? '\n' + fails.length + ' test TRƯỢT:' : '');
