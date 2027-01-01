@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = 'docs/game/phu-luc';
 const CHECK = process.argv.includes('--check');
-const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n?/g, '\n'); // chuẩn hoá CRLF/CR lẻ → LF: regex dot của headerOf không khớp \r
 const ls = (p) => fs.readdirSync(path.join(ROOT, p)).sort();
 const G = (f) => import(pathToFileURL(path.join(ROOT, 'src/game', f)).href);
 const head = (title) => `<!-- TỆP SINH TỰ ĐỘNG bởi scripts/docs-game-gen.mjs — KHÔNG SỬA TAY. Sinh lại: node scripts/docs-game-gen.mjs -->\n# ${title}\n\n> Sinh từ mã nguồn. Khi một con số ở chương khác lệch với tệp này thì **tệp này (tức là mã đang chạy) thắng** và chương kia phải sửa.\n\n`;
