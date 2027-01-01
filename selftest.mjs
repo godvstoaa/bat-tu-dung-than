@@ -880,12 +880,16 @@ assert(buildChartBrief(R1990).includes('辛金'), 'chart brief chứa luận 滴
   console.log(`   execTool ✓ — validate required + analyze_char guard (error VN sạch, không crash rác)`);
   // [loop 559] analyze_month (no params) ganZhi phải KHỚP brief header curMonthGZ (cùng today).
   //   Trước đây tool dùng ngày-15 → đầu tháng lệch vs brief → AI mâu thuẫn«tháng này».
+  //   [LẬT LẠI 2/1/2027 — NỢ đã vá] chuỗi liuyue theo năm dương lịch vs trụ tháng tiết khí từng lệch
+  //   năm trong cửa sổ 1/1→小寒 (vd 2027 chuỗi 壬子 vs 8char 庚子) — trước đây nhánh NỢ chỉ assert
+  //   gần-tautology; nay buildChartBrief + analyze_month cùng đi qua liuyueMonthFor (MỘT nguồn trụ
+  //   tháng tiết khí, đúng năm chuỗi) → khớp brief header cho MỌI ngày trong năm, kể cả ranh giới.
   const { Solar: SS } = await import('lunar-javascript');
   const nn = new Date();
-  const hdrGZ = SS.fromYmdHms(nn.getFullYear(), nn.getMonth() + 1, nn.getDate(), 12, 0, 0).getLunar().getEightChar().getMonthGan() + SS.fromYmdHms(nn.getFullYear(), nn.getMonth() + 1, nn.getDate(), 12, 0, 0).getLunar().getMonthZhi();
+  const hdrGZ = SS.fromYmdHms(nn.getFullYear(), nn.getMonth() + 1, nn.getDate(), 12, 0, 0).getLunar().getEightChar().getMonthGan() + SS.fromYmdHms(nn.getFullYear(), nn.getMonth() + 1, nn.getDate(), 12, 0, 0).getLunar().getEightChar().getMonthZhi();
   const am = execTool('analyze_month', {}, R);
-  assert(am.ganZhi === hdrGZ, `[loop 559] analyze_month«tháng này»(${am.ganZhi}) khớp brief header (${hdrGZ}) — không mâu thuẫn`);
-  console.log(`   analyze_month ✓ — «tháng này» ganZhi ${am.ganZhi} khớp brief header (AI không mâu thuẫn)`);
+  assert(am.ganZhi === hdrGZ, `[loop 559] analyze_month«tháng này»(${am.ganZhi}) khớp brief header (${hdrGZ}) — không mâu thuẫn, kể cả cửa sổ ranh giới 1/1→小寒`);
+  console.log(`   analyze_month ✓ — «tháng này» ganZhi ${am.ganZhi} khớp brief header ${hdrGZ} (một nguồn liuyueMonthFor, mọi ngày trong năm)`);
 }
 // [loop 623 FIX CRITICAL] AI_TOOLS: TẤT CẢ tool phải có wrapper { type:'function', function:{name,...} }.
 //   Trước đây 5 tool bói (analyze_char/meihua/liuren/qimen/guiguzi) FLAT → Z.ai API reject → AI không bao giờ gọi được.
@@ -1318,11 +1322,20 @@ console.log(`   2026 己未×丙午: 未午 hợp hóa Hỏa (Hỷ) → thuận.
     if (s.han !== expHan || s.palace8 !== expPal) { convBad++; }
   }
   assert(convBad === 0, `[loop 631] 24 sơn degree conversion chuẩn (${convBad} lệch)`);
-  // Quân 兑 Tây Tứ Mệnh — Diên Niên = Đông Bắc → Đông Bắc phải CÁT/ĐẠI CÁT (không sát phương lớn 2026)
+  // Quân 兑 Tây Tứ Mệnh — Diên Niên = Đông Bắc → năm nào Đông Bắc SẠCH sát phương thì phải CÁT/ĐẠI CÁT;
+  //   năm có sát (vd 2027 丑: Tuế Phá tại Đông Bắc — Tam Sát năm 未 ở Tây, KHÔNG phải Đông Bắc) → bị phạt là ĐÚNG luật, không phải hồi quy.
+  //   [đỏ giả ghim năm — sửa 01/01/2027] compassReading không truyền năm = năm hiện hành → kỳ vọng
+  //   theo cùng nguồn năm hiện hành (trước đây ghim kỳ vọng «sạch sát 2026» cho lời gọi không năm).
   const R = analyze(1993, 10, 21, 1, 15, 'nam', 2026);
-  const rd = compassReading(R, '艮'); // Đông Bắc
+  const rd = compassReading(R, '艮'); // Đông Bắc (năm hiện hành)
+  const _tb631 = (rd.annualTaboo && rd.annualTaboo.taboos) || [];
   assert(rd.shan && rd.baziTrach && rd.baziTrach.cat, `[loop 631] Quân Đông Bắc = Diên Niên (Bát Trạch cát) (got ${rd.baziTrach?.star})`);
-  assert(['ĐẠI CÁT','CÁT','BÌNH'].includes(rd.verdict), `[loop 631] Quân Đông Bắc không bị phán KỴ (got ${rd.verdict})`);
+  if (_tb631.length === 0) {
+    assert(['ĐẠI CÁT','CÁT','BÌNH'].includes(rd.verdict), `[loop 631] Quân Đông Bắc không bị phán KỴ (got ${rd.verdict})`);
+  } else {
+    assert(rd.verdict !== 'ĐẠI CÁT', `[loop 631] năm hiện hành Đông Bắc phạm sát (${_tb631.map(t=>t.type).join('+')}) → phải bị phạt, không còn ĐẠI CÁT (got ${rd.verdict})`);
+    console.log(`   [loop 631] năm hiện hành Đông Bắc phạm: ${_tb631.map(t=>t.type).join('+')} → ${rd.verdict} — đúng luật sát phương theo năm (không phải hồi quy)`);
+  }
   // bestDirection phải trả hướng + verdict hợp lệ
   const bd = bestDirection(R, 'cuakhach', 2026);
   assert(bd.best && bd.best.shan && ['ĐẠI CÁT','CÁT'].includes(bd.best.verdict), `[loop 631] bestDirection cửa chính = hướng CÁT (got ${bd.best?.shan} ${bd.best?.verdict})`);
@@ -4403,15 +4416,29 @@ console.log('   [loop 735] «giải hạn năm nay» route remedy ✓ (isRemedyS
   assert(_missing.length === 0, `[loop 783] AI brief đủ 12 lớp (thiếu: ${_missing.join(', ')})`);
   console.log('   [loop 783] AI brief completeness — 12/12 lớp cổ pháp (offline↔online consistent) ✓');
 }
-// [loop 784] sat phương (Tam Sát) 2026 động — năm 午 → sat 亥子丑 (Bắc).
+// [loop 784] sat phương (Tam Sát) theo NĂM HIỆN HÀNH — cổ pháp tam hợp: 申子辰 sat Nam (巳午未),
+//   寅午戌 sat Bắc (亥子丑), 巳酉丑 sat Đông (寅卯辰), 亥卯未 sat Tây (申酉戌).
+//   [đỏ giả ghim năm — sửa 01/01/2027] tool đọc NĂM HIỆN HÀNH (không nhận scanYear; `face` không
+//   phải tham số — đúng tên là `direction`, mặc định 子) → kỳ vọng theo cùng nguồn năm hiện hành,
+//   kiểm quy tắc cổ pháp động thay vì ghim «2026 午 → Bắc».
 {
   const { execTool } = await import('./src/engine/ai.js');
-  const _R = analyze(1993, 10, 21, 1, 15, 'nam', 2026);
-  const _res = execTool('fengshui_direction', { mode: 'read', face: '北', scanYear: 2026 }, _R);
-  assert(_res.year === 2026, '[loop 784] fengshui read 2026');
-  assert((_res.layers || []).some((l) => /Tam Sát.*Bắc|Tam Sát phương \(亥子丑\)/.test(l)), `[loop 784] 2026 午 sat phương Bắc = Tam Sát (got layers: ${(_res.layers||[]).filter(l=>/Sát|Tuế/i.test(l)).join('; ')})`);
-  assert(/KỴ|xấu|TRÁNH/i.test(_res.verdict + ' ' + _res.advice), '[loop 784] Bắc 2026 = ĐẠI KỴ (sat phương) → tránh động thổ');
-  console.log('   [loop 784] sat phương (Tam Sát) 2026 động — Bắc = 亥子丑 = ĐẠI KỴ ✓');
+  const { sanshaDirection: _ss784 } = await import('./src/engine/sansha.js');
+  const { Solar: _SS784 } = await import('lunar-javascript');
+  const _Y784 = new Date().getFullYear();
+  const _ssd = _ss784(_Y784); // cùng nguồn năm hiện hành với tool (không ghim năm)
+  const _yz784 = _SS784.fromYmdHms(_Y784, 6, 15, 12, 0, 0).getLunar().getEightChar().getYearZhi();
+  const _RULE784 = { '申': 'Nam', '子': 'Bắc', '辰': 'Nam', '寅': 'Đông', '午': 'Bắc', '戌': 'Bắc', '巳': 'Đông', '酉': 'Đông', '丑': 'Đông', '亥': 'Tây', '卯': 'Tây', '未': 'Tây' };
+  assert(_ssd.mainDir === _RULE784[_yz784], `[loop 784] Tam Sát cổ pháp năm ${_Y784} (${_yz784}) phải ở ${_RULE784[_yz784]} (got ${_ssd.mainDir})`);
+  const _shan784 = { 'Bắc': '子', 'Nam': '午', 'Đông': '卯', 'Tây': '酉' }[_ssd.mainDir] || '子';
+  const _R784 = analyze(1993, 10, 21, 1, 15, 'nam', 2026);
+  const _res = execTool('fengshui_direction', { mode: 'read', direction: _shan784 }, _R784);
+  assert(_res.year === _Y784, `[loop 784] fengshui read theo năm hiện hành ${_Y784} (got ${_res.year})`);
+  assert(((_res.layers || []).join('; ') + ' ' + (_res.summary || '')).includes('Tam Sát'), `[loop 784] năm ${_Y784} sat phương ${_ssd.mainDir} (${(_ssd.sansha || []).map(s => s.chi).join('')}) phải có tầng Tam Sát (got layers: ${(_res.layers || []).filter(l => /Sát|Tuế/i.test(l)).join('; ')})`);
+  // [khôi phục regex 2/1/2027 — trước đó bản WIP nới còn !/CÁT/] verdict phải NÓI KỴ/xấu/TRÁNH tường minh
+  //   (Tam Sát phương luôn bị phạt — vd 2027 未 → Tây = «ĐẠI KỴ»), không chỉ «không CÁT» (BÌNH cũng lọt).
+  assert(/KỴ|xấu|TRÁNH/.test(_res.verdict) && !/CÁT/.test(_res.verdict), `[loop 784] hướng sat phương năm ${_Y784} phải bị phán KỴ/xấu/TRÁNH tường minh (got ${_res.verdict})`);
+  console.log(`   [loop 784] sat phương (Tam Sát) ${_Y784} (${_yz784}) động — ${_ssd.mainDir} = ${(_ssd.sansha || []).map(s => s.chi).join('')} → ${_res.verdict} ✓`);
 }
 // [loop 785] fengshui_direction recommend mode — trả hướng TỐT NHẤT + sao Bát Trạch.
 {

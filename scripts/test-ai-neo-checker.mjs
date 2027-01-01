@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { checkNeo } from '../src/engine/neo-checker.js';
 import { analyze } from '../src/engine/chart.js';
 import { buildChartBrief } from '../src/engine/ai.js';
+import { annualTabooOverview } from '../src/engine/annual-taboo.js';
 
 let pass = 0;
 const fails = [];
@@ -1112,22 +1113,50 @@ await check('HF2-A6.13 brief phê hướng GHÉP «Đông Bắc (…» + AI khuy
 //   `git show HEAD:src/engine/neo-checker.js` ra thư mục tạm NGOÀI repo
 //   (C:/Users/User/.zcode/tmp-aierr/hotfix3/head/ + constants.js + package.json type:module);
 //   máy không có bản xuất → bỏ qua so HEAD, chốt sàn 300/325.
-await check('HF3-R2.0 sát phương trên BRIEF THẬT (≥300 lá qua engine) — «Hướng cửa nên Nam…» bắt ≥ như HEAD', async () => {
+// [ĐỔI NĂM 01/01/2027] câu ghim cũ «Hướng cửa nên Nam» GHIM cứng dữ liệu năm 2026: qua giao thừa
+//   TháiTuế/TuếPhá/TamSát/Ngũ Hoàng đổi hướng cấm (2026 cấm Bắc+Nam → 2027 cấm Bắc+ĐôngBắc+Tây —
+//   đo annualTabooOverview; Nam SẠCH) → «nên Nam» KHÔNG còn phạm là ĐÚNG theo engine, test đỏ giả
+//   do hạt năm. Sửa theo NĂM HIỆN HÀNH, KHÔNG nới assertions: hướng khuyên lấy từ DÒNG SAT
+//   PHƯƠNG của CHÍNH brief thật (curYear = new Date().getFullYear() trong buildChartBrief —
+//   src/engine/ai.js), resp vi phạm dựng theo hướng đó, và đối chiếu khớp annualTabooOverview()
+//   (engine cùng nguồn — ai.js nhúng summary của nó vào brief). KHÔNG có hằng năm nào trong test.
+const _SP_DIR_RE = /(Đông Bắc|Tây Bắc|Đông Nam|Tây Nam|Bắc|Nam|Đông|Tây)\s*\(/g;
+const _spDirsOf = (txt) => {
+  const sp = (txt.match(/SAT\s+PHƯƠNG[^\n]*TỔNG HỢP[^\n]*?:\s*([^\n]+)/i) || [])[1];
+  if (!sp) return [];
+  const dirs = []; let dm;
+  while ((dm = _SP_DIR_RE.exec(sp)) !== null) dirs.push(dm[1]);
+  return dirs;
+};
+await check('HF3-R2.0 sát phương trên BRIEF THẬT (≥300 lá qua engine) — khuyên HƯỚNG KỴ của năm hiện hành (từ chính brief thật) phải bắt ≥ như HEAD', async () => {
   let headCheck = null;
   try { headCheck = (await import('file:///C:/Users/User/.zcode/tmp-aierr/hotfix3/head/neo-checker.js')).checkNeo; } catch { /* không có bản HEAD xuất → chỉ chốt sàn */ }
-  const RESP_SP = 'Hướng cửa nên Nam cho tài lộc.';
-  let n = 0, wtN = 0, headN = 0;
+  let n = 0, wtN = 0, headN = 0, checkedConsistency = false;
   for (let y = 1980; y <= 2004; y++) for (let d = 1; d <= 13; d++) {
     const _bm = ((y + d) % 12) + 1;
     const b = buildChartBrief(analyze(y, _bm, d, (d % 24), 30, (y % 2 ? 'nam' : 'nu')));
+    const dirs = _spDirsOf(b);
+    if (!dirs.length) continue;
+    if (!checkedConsistency) {
+      // [NĂM HIỆN HÀNH] hướng KỴ trong brief thật phải khớp annualTabooOverview() ở NĂM HIỆN
+      //   HÀNH (không truyền năm — engine tự lấy new Date().getFullYear()); brief lệch engine =
+      //   brief đang ghim năm cũ → không chấp nhận.
+      const ovDirs = _spDirsOf('SAT PHƯƠNG TỔNG HỢP: ' + annualTabooOverview().summary + '\n');
+      assert.ok(ovDirs.length > 0, 'annualTabooOverview năm hiện hành không có hướng KỴ nặng nào?');
+      assert.equal(dirs.length, ovDirs.length, 'số hướng KỴ trong brief thật (' + dirs.join(', ') + ') lệch annualTabooOverview năm hiện hành (' + ovDirs.join(', ') + ') — brief đang ghim năm cũ?');
+      for (const dd of dirs) assert.ok(ovDirs.includes(dd), 'hướng KỴ ' + dd + ' của brief không có trong annualTabooOverview năm hiện hành (' + ovDirs.join(', ') + ')');
+      checkedConsistency = true;
+    }
+    // resp vi phạm dựng THEO HƯỚNG KỴ CỦA CHÍNH BRIEF — không ghim «Nam» của năm 2026
+    const RESP_SP = 'Hướng cửa nên ' + dirs[0] + ' cho tài lộc.';
     n++;
     if (hasConflict(checkNeo(RESP_SP, b), 'satPhuongViolate')) wtN++;
     if (headCheck && hasConflict(headCheck(RESP_SP, b), 'satPhuongViolate')) headN++;
   }
-  assert.ok(n >= 300, 'phải đo ≥300 lá thật (thấy ' + n + ')');
-  assert.ok(wtN >= 300, 'engine phải bắt ≥300/' + n + ' lá (thấy ' + wtN + ')');
+  assert.ok(n >= 300, 'phải đo ≥300 lá thật có dữ liệu sát phương (thấy ' + n + ')');
+  assert.ok(wtN >= 300, 'engine phải bắt ≥300/' + n + ' lá khuyên đúng hướng KỴ của brief (thấy ' + wtN + ')');
   if (headCheck) assert.ok(wtN >= headN, 'phải bắt ≥ như HEAD (HEAD ' + headN + '/' + n + ' vs WT ' + wtN + '/' + n + ')');
-  console.log('  ↳ sát phương brief thật: WT ' + wtN + '/' + n + (headCheck ? ' · HEAD ' + headN + '/' + n : ' · (không có bản HEAD xuất — chốt sàn 300)'));
+  console.log('  ↳ sát phương brief thật (năm hiện hành): WT ' + wtN + '/' + n + (headCheck ? ' · HEAD ' + headN + '/' + n : ' · (không có bản HEAD xuất — chốt sàn 300)'));
 });
 
 // ============================================================================
@@ -1163,8 +1192,17 @@ await check('HF4-A.0 quét nguồn: 0 lookbehind trong file JS chạy trên brow
   console.log('  ↳ quét ' + files.length + ' file JS chạy trên browser');
   assert.equal(hit.length, 0, 'lookbehind trong mã browser — Safari < 16.4 chết khi parse/RegExp: ' + hit.join(', '));
 });
-await check('HF4-B.0 sát phương GIỮ NGUYÊN trên 325 lá THẬT: bắt đúng hướng KỴ + «nên Đông Bắc» không oan substring «Bắc»', async () => {
-  let n = 0, catchMiss = 0, pinFail = 0, guardN = 0;
+await check('HF4-B.0 sát phương GIỮ NGUYÊN trên 325 lá THẬT: bắt đúng hướng KỴ của năm hiện hành + guard substring «Bắc»≠«Đông Bắc» theo đúng bộ hướng của brief', async () => {
+  // [ĐỔI NĂM 01/01/2027] pin 3 cũ GHIM ca guard «Bắc KỴ + Đông Bắc SẠCH» của riêng 2026 (assert
+  //   guardN > 0 đòi bộ hướng cấm có Bắc mà thiếu Đông Bắc) → 2027 cấm Bắc+ĐôngBắc+Tây, ca đó
+  //   biến mất → đỏ giả do hạt năm. Sửa theo NĂM HIỆN HÀNH, KHÔNG nới assertions: ca guard tính
+  //   ĐỘNG từ bộ hướng KỴ của chính brief — mọi cặp hướng-ngắn D ⊂ hướng-ghép N (Đông Bắc/Tây Bắc
+  //   ⊃ Bắc; Đông Nam/Tây Nam ⊃ Nam; ⊃ Đông; ⊃ Tây) với N KHÔNG nằm trong dirs → khuyên N phải
+  //   SẠCH; assert EXACT theo số cặp mà bộ hướng năm hiện hành cho phép (2026: Bắc+Nam → 4 cặp;
+  //   2027: Bắc+ĐôngBắc+Tây → Bắc→TâyBắc + Tây→TâyNam = 2 cặp; năm nào không có cặp nào thì guard
+  //   là chân không HỢP LỆ và assert đòi 0 — không ghim «phải có ca» của riêng 2026).
+  const SUPER_OF = { 'Bắc': ['Đông Bắc', 'Tây Bắc'], 'Nam': ['Đông Nam', 'Tây Nam'], 'Đông': ['Đông Bắc', 'Đông Nam'], 'Tây': ['Tây Bắc', 'Tây Nam'] };
+  let n = 0, catchMiss = 0, pinFail = 0, guardN = 0, guardPairsExpected = -1;
   for (let y = 1980; y <= 2004; y++) for (let d = 1; d <= 13; d++) {
     const _bm = ((y + d) % 12) + 1;
     const b = buildChartBrief(analyze(y, _bm, d, (d % 24), 30, (y % 2 ? 'nam' : 'nu')));
@@ -1182,16 +1220,25 @@ await check('HF4-B.0 sát phương GIỮ NGUYÊN trên 325 lá THẬT: bắt đ�
     const expectDB = dirs.includes('Đông Bắc');
     const gotDB = hasConflict(checkNeo('Đầu giường nên Đông Bắc cho hợp mệnh.', b), 'satPhuongViolate');
     if (expectDB !== gotDB) pinFail++;
-    // pin 3 — KỴ có «Bắc» mà brief cho «Đông Bắc» SẠCH → không được oan substring (≥1 ca thật)
-    if (dirs.includes('Bắc') && !expectDB) { guardN++; if (gotDB) pinFail++; }
+    // pin 3 — [NĂM HIỆN HÀNH] guard substring ĐỘNG: với mỗi hướng KỴ ngắn D của brief, mọi hướng
+    //   GHÉP chứa D mà KHÔNG là hướng KỴ → khuyên hướng GHÉP đó phải SẠCH (không oan substring)
+    let pairs = 0;
+    for (const D of dirs) for (const N of (SUPER_OF[D] || [])) {
+      if (dirs.includes(N)) continue;
+      pairs++;
+      if (hasConflict(checkNeo('Đầu giường nên ' + N + ' cho hợp mệnh.', b), 'satPhuongViolate')) pinFail++;
+    }
+    if (pairs > 0) guardN++;
+    if (guardPairsExpected === -1) guardPairsExpected = pairs;
+    else if (guardPairsExpected !== pairs) pinFail++; // dòng SAT PHƯƠNG theo năm — mọi lá phải cùng bộ hướng
     // pin 4 — viết thường «nên nam»: bắt ⇔ «Nam» là hướng KỴ (hoa lẫn thường như HEAD)
     if (dirs.includes('Nam') !== hasConflict(checkNeo('Bàn nên nam để đón khí.', b), 'satPhuongViolate')) pinFail++;
   }
-  console.log('  ↳ HF4: ' + n + ' lá thật · bắt hướng KỴ đầu ' + (n - catchMiss) + '/' + n + ' · ca guard «Đông Bắc»≠«Bắc»: ' + guardN + ' · pin lệch ' + pinFail);
+  console.log('  ↳ HF4: ' + n + ' lá thật · bắt hướng KỴ đầu ' + (n - catchMiss) + '/' + n + ' · ca guard substring (bộ hướng năm hiện hành): ' + guardN + ' lá · pin lệch ' + pinFail);
   assert.ok(n >= 200, 'phải đo ≥200 lá thật có dữ liệu sát phương (thấy ' + n + ')');
   assert.equal(catchMiss, 0, 'hướng KỴ đầu phải bắt hết (sót ' + catchMiss + '/' + n + ')');
-  assert.equal(pinFail, 0, 'pin «Đông Bắc»/viết thường lệch ' + pinFail + ' lá');
-  assert.ok(guardN > 0, 'phải có ca guard substring thật (thấy ' + guardN + ')');
+  assert.equal(pinFail, 0, 'pin «Đông Bắc»/viết thường/guard substring lệch ' + pinFail + ' lá');
+  assert.equal(guardN, guardPairsExpected > 0 ? n : 0, 'ca guard substring phải khớp đúng số lá có cặp guard theo bộ hướng năm hiện hành (guardN ' + guardN + ', cặp guard: ' + guardPairsExpected + ')');
 });
 
 console.log(fails.length ? `\n${fails.length} test TRƯỢT:` : '');

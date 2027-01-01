@@ -167,7 +167,7 @@ await check('T7 ma trận validateDeclaredFacts (Mộc=木, hướng vượng, t
     chart: { pillars: { year: { gan: '庚', zhi: '午' }, month: { gan: '壬', zhi: '午' }, day: { gan: '甲', zhi: '子' }, time: { gan: '甲', zhi: '子' } } },
     strength: { level: 'Thân quá vượng', strong: true, ratio: 0.7 },
     yong: { primary: '木', ji: '土' },
-    dayun: [{ ganZhi: '庚午', gan: '庚', zhi: '午', startAge: 31, startYear: 2020, rating: 'Cát' }],
+    dayun: [{ ganZhi: '庚午', gan: '庚', zhi: '午', startAge: 31, startYear: new Date().getFullYear() - 7, rating: 'Cát' }], // [độc lập năm — sửa 01/01/2027] startYear ghim 2020 sẽ hết hạn 01/01/2030 → truth daiVan null, mất kiểm assert daiVan (phát hiện qua chạy Date giả 2030-07-01)
   };
   // 'Mộc' = '木' — cùng một hành → cùng kết quả ok
   const v1 = validateDeclaredFacts({ dung: 'Mộc' }, Rs);
@@ -318,10 +318,10 @@ await check('T12 [G] validateDeclaredFacts: dung/truNgay dạng MẢNG hoặc S�
 
 // --- T13 [A] corpus 320 lá tuổi 1–80: brief ↔ facts ↔ currentDayun -------------
 await check('T13 [A] corpus 320 lá (tuổi 1–80): đại vận «hiện tại» trong brief (TIMING 🥇 + TÓM TẮT MỆNH) === buildChartFacts(R).daiVanHienTai === currentDayun(R) (một phương pháp: cửa sổ startYear)', () => {
-  const REF = 2026;
+  const REF = new Date().getFullYear(); // [đỏ giả ghim năm — sửa 01/01/2027] brief dựng theo NĂM HIỆN HÀNH (buildChartBrief/currentDayun mặc định new Date()) → test lấy CÙNG nguồn, hết ghim 2026
   let n = 0, withDy = 0;
   for (let i = 0; i < 320; i++) {
-    const year = 1946 + (i % 80); // tuổi 1..80 năm 2026
+    const year = REF - 80 + (i % 80); // tuổi 1..80 so với REF (theo năm hiện hành — trước đây ghim 1946+i thì lệch mỗi năm)
     const month = 1 + (i % 12);
     const day = 1 + ((i * 5) % 28);
     const hour = (i * 7) % 24;
